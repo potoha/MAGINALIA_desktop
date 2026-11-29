@@ -48,6 +48,7 @@ from .publisher import (
 )
 from .rotate import normalize_degrees, rotate_image_file
 from .schema import validate_contract
+from .trash import MSG_SHELF_NOTICE, TRASH_KINDS, TrashError
 from .ui import INDEX_HTML
 
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
@@ -133,6 +134,14 @@ class CombineRequest(BaseModel):
     ids: list[str] = Field(max_length=200)
 
 
+class DeleteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # Required (true) to move APPROVED quotes to the trash. The Shelf is a separate authority and
+    # keeps whatever was already synced to it.
+    confirmApproved: bool = False
+
+
 class PublishRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -155,6 +164,7 @@ def create_app(
     settings.workspace.mkdir(parents=True, exist_ok=True)
     workspace = Workspace(settings.database_path)
     workspace.initialize()
+    workspace.sweep_orphan_imports(settings.imports_path)
     recovered = workspace.recover_interrupted()
     csrf_token = secrets.token_urlsafe(32)
     importer = BundleImporter(
@@ -466,6 +476,62 @@ def create_app(
         if result is None:
             raise HTTPException(404, "引用が見つかりません")
         return result
+
+    def trash_kind_or_404(kind: str) -> str:
+        if kind not in TRASH_KINDS:
+            raise HTTPException(404, "削除する項目が見つかりません")
+        return kind
+
+    def soft_delete(
+        kind: str, item_id: str, body: DeleteRequest | None, confirm_query: bool
+    ) -> dict[str, object]:
+        confirmed = confirm_query or bool(body and body.confirmApproved)
+        try:
+            result = workspace.soft_delete(kind, item_id, int(time.time() * 1000), confirmed)
+        except TrashError as exc:
+            raise HTTPException(exc.status, exc.message) from exc
+        notice = MSG_SHELF_NOTICE if result["counts"]["approvedAnnotations"] else None  # type: ignore[index]
+        return {"deleted": True, **result, "shelfNotice": notice}
+
+    @app.delete("/api/annotations/{annotation_id}")
+    def delete_annotation(
+        annotation_id: str, body: DeleteRequest | None = None, confirmApproved: bool = Query(default=False)
+    ) -> dict[str, object]:
+        return soft_delete("annotation", annotation_id, body, confirmApproved)
+
+    @app.delete("/api/pages/{page_id}")
+    def delete_page(
+        page_id: str, body: DeleteRequest | None = None, confirmApproved: bool = Query(default=False)
+    ) -> dict[str, object]:
+        return soft_delete("page", page_id, body, confirmApproved)
+
+    @app.delete("/api/imports/{import_id}")
+    def delete_import(
+        import_id: str, body: DeleteRequest | None = None, confirmApproved: bool = Query(default=False)
+    ) -> dict[str, object]:
+        return soft_delete("import", import_id, body, confirmApproved)
+
+    @app.get("/api/trash")
+    def trash() -> dict[str, object]:
+        items = workspace.list_trash()
+        return {"items": items, "total": len(items)}
+
+    @app.post("/api/trash/{kind}/{item_id}/restore")
+    def restore_trash(kind: str, item_id: str) -> dict[str, object]:
+        try:
+            result = workspace.restore_trash(trash_kind_or_404(kind), item_id)
+        except TrashError as exc:
+            raise HTTPException(exc.status, exc.message) from exc
+        return {"restored": True, **result}
+
+    @app.delete("/api/trash/{kind}/{item_id}")
+    def purge_trash(kind: str, item_id: str) -> dict[str, object]:
+        """Permanently delete an item that is already in the trash (rows and files inside the workspace)."""
+        try:
+            result = workspace.purge_trash(trash_kind_or_404(kind), item_id, settings.imports_path)
+        except TrashError as exc:
+            raise HTTPException(exc.status, exc.message) from exc
+        return {"purged": True, **result}
 
     @app.get("/api/books/{isbn13}/publication")
     def publication(isbn13: str) -> dict[str, object]:

@@ -17,6 +17,7 @@ from PIL import Image, UnidentifiedImageError
 
 from .db import Workspace, now_iso
 from .schema import ContractValidationError, validate_contract
+from .trash import live_annotation_sql
 
 JPEG_EXTENSIONS = {".jpg", ".jpeg"}
 ISBN13 = re.compile(r"^[0-9]{13}$")
@@ -664,7 +665,8 @@ class MagicapImporter:
                    JOIN books ON books.id=pages.book_id
                    JOIN imports ON imports.id=books.import_id
                    WHERE annotations.id=? AND annotations.review_state='APPROVED'
-                     AND annotations.selected_region_json IS NOT NULL""",
+                     AND annotations.selected_region_json IS NOT NULL
+                     AND """ + live_annotation_sql("annotations"),
                 (annotation_id,),
             ).fetchone()
         if row is None:

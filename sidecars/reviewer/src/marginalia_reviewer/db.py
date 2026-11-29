@@ -2,8 +2,11 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
+import shutil
 import sqlite3
+import time
 import uuid
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -29,6 +32,21 @@ from .combine import (
     plan_combination,
 )
 from .rotate import is_rotated_copy, normalize_degrees, rotate_geometry
+from .trash import (
+    MSG_APPROVED_CONFIRM,
+    MSG_MERGE_INVOLVED,
+    MSG_MERGE_SOURCE,
+    MSG_MERGE_SOURCE_PURGE,
+    MSG_NOT_FOUND as MSG_TRASH_NOT_FOUND,
+    MSG_NOT_IN_TRASH,
+    MSG_NOT_TRASHED,
+    MSG_PARENT_TRASHED,
+    MSG_RUNNING,
+    TRASH_KINDS,
+    TrashError,
+    live_annotation_sql,
+    live_page_sql,
+)
 
 REVIEW_STATES = frozenset({"PENDING", "RUNNING", "NEEDS_REVIEW", "APPROVED", "FAILED"})
 MAX_SEARCH_QUERY_LENGTH = 500
@@ -36,6 +54,10 @@ MAX_SEARCH_BOOK_LENGTH = 200
 MAX_SEARCH_ISBN_LENGTH = 32
 MAX_SEARCH_LIMIT = 100
 MAX_SEARCH_OFFSET = 100_000
+IMPORT_DIR_NAME = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+# Orphan import directories are moved here (never deleted by the sidecar); the name is not an import id.
+ORPHAN_DIRNAME = ".orphaned"
+ORPHAN_MIN_AGE_SECONDS = 24 * 60 * 60
 PACKAGE_ID = re.compile(r"^capkg:[0-7][0-9A-HJKMNP-TV-Z]{25}$")
 
 LOGGER = logging.getLogger(__name__)
@@ -124,7 +146,8 @@ class Workspace:
                     root_path TEXT NOT NULL,
                     manifest_json TEXT NOT NULL,
                     imported_at TEXT NOT NULL,
-                    package_id TEXT
+                    package_id TEXT,
+                    deleted_at_ms INTEGER
                 );
                 CREATE TABLE IF NOT EXISTS books (
                     id TEXT PRIMARY KEY,
@@ -150,7 +173,9 @@ class Workspace:
                     ocr_provenance_json TEXT,
                     ocr_orientation_override TEXT NOT NULL DEFAULT 'AUTO' CHECK(ocr_orientation_override IN ('AUTO','VERTICAL','HORIZONTAL')),
                     error_summary TEXT,
-                    updated_at TEXT NOT NULL
+                    updated_at TEXT NOT NULL,
+                    deleted_at_ms INTEGER,
+                    original_image_path TEXT
                 );
                 CREATE TABLE IF NOT EXISTS annotations (
                     id TEXT PRIMARY KEY,
@@ -173,7 +198,8 @@ class Workspace:
                     reviewed_at_ms INTEGER,
                     merged_into_id TEXT,
                     combined_from_json TEXT,
-                    updated_at TEXT NOT NULL
+                    updated_at TEXT NOT NULL,
+                    deleted_at_ms INTEGER
                 );
                 CREATE INDEX IF NOT EXISTS idx_pages_status ON pages(status, updated_at);
                 CREATE INDEX IF NOT EXISTS idx_annotations_page ON annotations(page_id);
@@ -182,6 +208,9 @@ class Workspace:
             import_columns = {row[1] for row in db.execute("PRAGMA table_info(imports)")}
             if "package_id" not in import_columns:
                 db.execute("ALTER TABLE imports ADD COLUMN package_id TEXT")
+            if "deleted_at_ms" not in import_columns:
+                # Soft delete ("trash"): NULL = live. See trash.py for the visibility rules.
+                db.execute("ALTER TABLE imports ADD COLUMN deleted_at_ms INTEGER")
             # Index valid package identities from already-imported manifests.
             # If historical duplicate imports exist, keep their rows intact and
             # index the first one; every future retry will still be blocked.
@@ -214,6 +243,7 @@ class Workspace:
                 # row lists its ordered source ids. Both are NULL for ordinary annotations.
                 ("merged_into_id", "TEXT"),
                 ("combined_from_json", "TEXT"),
+                ("deleted_at_ms", "INTEGER"),
             ):
                 if column not in columns:
                     db.execute(f"ALTER TABLE annotations ADD COLUMN {column} {definition}")
@@ -224,8 +254,18 @@ class Workspace:
                 db.execute("ALTER TABLE pages ADD COLUMN image_media_type TEXT NOT NULL DEFAULT 'image/jpeg'")
             if "ocr_orientation_override" not in page_columns:
                 db.execute("ALTER TABLE pages ADD COLUMN ocr_orientation_override TEXT NOT NULL DEFAULT 'AUTO'")
+            if "deleted_at_ms" not in page_columns:
+                db.execute("ALTER TABLE pages ADD COLUMN deleted_at_ms INTEGER")
+            if "original_image_path" not in page_columns:
+                # Set on the first rotation so purging the page can also remove the untouched original.
+                db.execute("ALTER TABLE pages ADD COLUMN original_image_path TEXT")
             db.execute("CREATE INDEX IF NOT EXISTS idx_books_isbn13 ON books(isbn13)")
             db.execute("CREATE INDEX IF NOT EXISTS idx_annotations_merged_into ON annotations(merged_into_id)")
+            for table in ("imports", "pages", "annotations"):
+                db.execute(
+                    f"CREATE INDEX IF NOT EXISTS idx_{table}_deleted ON {table}(deleted_at_ms) "
+                    "WHERE deleted_at_ms IS NOT NULL"
+                )
             db.execute(
                 "CREATE UNIQUE INDEX IF NOT EXISTS idx_imports_package_id_unique "
                 "ON imports(package_id) WHERE package_id IS NOT NULL"
@@ -258,13 +298,17 @@ class Workspace:
                           annotations.page_label, annotations.chapter_label, books.isbn13, books.title
                    FROM pages JOIN books ON books.id=pages.book_id
                    LEFT JOIN annotations ON annotations.id=(
-                       SELECT id FROM annotations WHERE page_id=pages.id AND merged_into_id IS NULL ORDER BY id LIMIT 1
+                       SELECT id FROM annotations
+                       WHERE page_id=pages.id AND merged_into_id IS NULL AND deleted_at_ms IS NULL ORDER BY id LIMIT 1
                    )
-                   WHERE NOT (
-                       EXISTS (SELECT 1 FROM annotations WHERE page_id=pages.id AND merged_into_id IS NOT NULL)
-                       AND NOT EXISTS (SELECT 1 FROM annotations WHERE page_id=pages.id AND merged_into_id IS NULL)
+                   WHERE {live_page}
+                   AND NOT (
+                       EXISTS (SELECT 1 FROM annotations
+                               WHERE page_id=pages.id AND (merged_into_id IS NOT NULL OR deleted_at_ms IS NOT NULL))
+                       AND NOT EXISTS (SELECT 1 FROM annotations
+                                       WHERE page_id=pages.id AND merged_into_id IS NULL AND deleted_at_ms IS NULL)
                    )
-                   ORDER BY pages.updated_at DESC, pages.id"""
+                   ORDER BY pages.updated_at DESC, pages.id""".format(live_page=live_page_sql("pages"))
             ).fetchall()
         return [dict(row) for row in rows]
 
@@ -272,17 +316,27 @@ class Workspace:
         with self.connect() as db:
             page = db.execute(
                 """SELECT pages.*, books.isbn13, books.title, books.authors_json, books.orientation,
-                          imports.package_id, imports.manifest_json
+                          imports.package_id, imports.manifest_json, imports.id AS import_id
                    FROM pages JOIN books ON books.id=pages.book_id
-                   JOIN imports ON imports.id=books.import_id WHERE pages.id=?""",
+                   JOIN imports ON imports.id=books.import_id WHERE pages.id=? AND """ + live_page_sql("pages"),
                 (page_id,),
             ).fetchone()
             if page is None:
                 return None
             annotations = db.execute(
-                "SELECT * FROM annotations WHERE page_id=? AND merged_into_id IS NULL ORDER BY id", (page_id,)
+                "SELECT * FROM annotations WHERE page_id=? AND merged_into_id IS NULL AND deleted_at_ms IS NULL "
+                "ORDER BY id",
+                (page_id,),
             ).fetchall()
+            import_counts = self._scope_counts(db, "import", page["import_id"])
         result = dict(page)
+        result.pop("deleted_at_ms", None)
+        result.pop("original_image_path", None)  # absolute machine path: never exposed
+        result["import_counts"] = {
+            "pages": import_counts["pages"],
+            "annotations": import_counts["annotations"],
+            "approvedAnnotations": import_counts["approvedAnnotations"],
+        }
         result["mobile_ocr_regions"] = json.loads(result.pop("mobile_ocr_regions_json"))
         result["ocr_regions"] = json.loads(result.pop("ocr_regions_json"))
         result["ocr_provenance"] = (
@@ -336,7 +390,8 @@ class Workspace:
         placeholders = ",".join("?" for _ in expected)
         with self.connect() as db:
             result = db.execute(
-                f"UPDATE pages SET status=?, error_summary=?, updated_at=? WHERE id=? AND status IN ({placeholders})",
+                f"UPDATE pages SET status=?, error_summary=?, updated_at=? WHERE id=? AND status IN ({placeholders}) "
+                f"AND {live_page_sql('pages')}",
                 (target, error, now_iso(), page_id, *sorted(expected)),
             )
             return result.rowcount == 1
@@ -360,12 +415,13 @@ class Workspace:
             )
             db.execute(
                 "UPDATE annotations SET capture_ocr_json='{}' "
-                "WHERE page_id=? AND selected_region_json IS NOT NULL AND merged_into_id IS NULL",
+                "WHERE page_id=? AND selected_region_json IS NOT NULL AND merged_into_id IS NULL "
+                "AND deleted_at_ms IS NULL",
                 (page_id,),
             )
             for annotation_id, evidence in (capture_ocr or {}).items():
                 db.execute(
-                    "UPDATE annotations SET capture_ocr_json=? WHERE id=? AND page_id=? AND selected_region_json IS NOT NULL AND merged_into_id IS NULL",
+                    "UPDATE annotations SET capture_ocr_json=? WHERE id=? AND page_id=? AND selected_region_json IS NOT NULL AND merged_into_id IS NULL AND deleted_at_ms IS NULL",
                     (json.dumps(evidence, ensure_ascii=False), annotation_id, page_id),
                 )
 
@@ -373,7 +429,7 @@ class Workspace:
         with self.connect() as db:
             result = db.execute(
                 """UPDATE pages SET ocr_regions_json=?, status='NEEDS_REVIEW', updated_at=?
-                   WHERE id=? AND status IN ('NEEDS_REVIEW','APPROVED','FAILED')""",
+                   WHERE id=? AND status IN ('NEEDS_REVIEW','APPROVED','FAILED') AND """ + live_page_sql("pages"),
                 (json.dumps(regions, ensure_ascii=False), now_iso(), page_id),
             )
             if result.rowcount:
@@ -386,7 +442,7 @@ class Workspace:
         with self.connect() as db:
             result = db.execute(
                 """UPDATE pages SET ocr_orientation_override=?, status='NEEDS_REVIEW', updated_at=?
-                   WHERE id=? AND status IN ('NEEDS_REVIEW','APPROVED','FAILED')""",
+                   WHERE id=? AND status IN ('NEEDS_REVIEW','APPROVED','FAILED') AND """ + live_page_sql("pages"),
                 (override, now_iso(), page_id),
             )
             if result.rowcount:
@@ -403,9 +459,12 @@ class Workspace:
         """
         degrees = normalize_degrees(degrees)
         with self.connect() as db:
-            page = db.execute("SELECT * FROM pages WHERE id=?", (page_id,)).fetchone()
+            page = db.execute(
+                "SELECT * FROM pages WHERE id=? AND " + live_page_sql("pages"), (page_id,)
+            ).fetchone()
             approved = db.execute(
-                "SELECT 1 FROM annotations WHERE page_id=? AND review_state='APPROVED' LIMIT 1", (page_id,)
+                "SELECT 1 FROM annotations WHERE page_id=? AND review_state='APPROVED' LIMIT 1",
+                (page_id,),
             ).fetchone()
         if page is None:
             return None
@@ -419,11 +478,14 @@ class Workspace:
         try:
             with self.connect() as db:
                 db.execute("BEGIN IMMEDIATE")
-                current = db.execute("SELECT status, image_path FROM pages WHERE id=?", (page_id,)).fetchone()
+                current = db.execute(
+                    "SELECT status, image_path FROM pages WHERE id=? AND " + live_page_sql("pages"), (page_id,)
+                ).fetchone()
                 if current is None or current["image_path"] != page["image_path"] or current["status"] != page["status"]:
                     raise PageRotationConflict("page changed while it was being rotated")
                 if db.execute(
-                    "SELECT 1 FROM annotations WHERE page_id=? AND review_state='APPROVED' LIMIT 1", (page_id,)
+                    "SELECT 1 FROM annotations WHERE page_id=? AND review_state='APPROVED' LIMIT 1",
+                    (page_id,),
                 ).fetchone():
                     raise PageRotationConflict(APPROVED_ANNOTATION_MESSAGE)
                 mobile = rotate_geometry(json.loads(page["mobile_ocr_regions_json"]), degrees)
@@ -431,10 +493,13 @@ class Workspace:
                 now = now_iso()
                 result = db.execute(
                     """UPDATE pages SET image_path=?, width=?, height=?, mobile_ocr_regions_json=?,
+                              original_image_path=COALESCE(original_image_path, ?),
                               ocr_regions_json='[]', ocr_provenance_json=NULL, ocr_orientation_override='AUTO',
                               status=?, error_summary=NULL, updated_at=?
-                       WHERE id=? AND image_path=? AND status NOT IN ('APPROVED','RUNNING')""",
-                    (str(new_path), width, height, json.dumps(mobile, ensure_ascii=False), status, now,
+                       WHERE id=? AND image_path=? AND status NOT IN ('APPROVED','RUNNING')
+                         AND """ + live_page_sql("pages"),
+                    (str(new_path), width, height, json.dumps(mobile, ensure_ascii=False),
+                     None if is_rotated_copy(old_path) else str(old_path), status, now,
                      page_id, page["image_path"]),
                 )
                 if result.rowcount != 1:
@@ -445,7 +510,8 @@ class Workspace:
                     selected = row["selected_region_json"]
                     db.execute(
                         """UPDATE annotations SET geometry_json=?, selected_region_json=?, capture_ocr_json='{}',
-                                  reviewed_at_ms=NULL, updated_at=? WHERE id=?""",
+                                  reviewed_at_ms=CASE WHEN deleted_at_ms IS NULL THEN NULL ELSE reviewed_at_ms END,
+                                  updated_at=? WHERE id=?""",
                         (
                             json.dumps(rotate_geometry(json.loads(row["geometry_json"]), degrees), ensure_ascii=False),
                             json.dumps(rotate_geometry(json.loads(selected), degrees)) if selected else None,
@@ -473,7 +539,8 @@ class Workspace:
         with self.connect() as db:
             result = db.execute(
                 """UPDATE annotations SET highlight_quote=?, sentence_before=?, sentence_after=?,
-                          page_label=?, chapter_label=?, comment=?, updated_at=? WHERE id=? AND merged_into_id IS NULL""",
+                          page_label=?, chapter_label=?, comment=?, updated_at=? WHERE id=? AND merged_into_id IS NULL
+                          AND """ + live_annotation_sql("annotations"),
                 (
                     fields["highlight_quote"], fields["sentence_before"], fields["sentence_after"],
                     fields["page_label"], fields["chapter_label"], fields["comment"], now_iso(), annotation_id,
@@ -492,24 +559,30 @@ class Workspace:
     def approve_capture(self, annotation_id: str, reviewed_at_ms: int) -> bool:
         """Approve one .magicap capture without inventing legacy chapter/context."""
         with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
             annotation = db.execute(
-                "SELECT page_id, highlight_quote, page_label, selected_region_json FROM annotations WHERE id=? AND merged_into_id IS NULL", (annotation_id,)
+                "SELECT page_id, highlight_quote, page_label, selected_region_json FROM annotations "
+                "WHERE id=? AND merged_into_id IS NULL AND " + live_annotation_sql("annotations"),
+                (annotation_id,),
             ).fetchone()
             if annotation is None or annotation["selected_region_json"] is None:
                 return False
             if not str(annotation["highlight_quote"]).strip() or not str(annotation["page_label"]).strip():
                 raise ValueError("quote and page label are required")
             result = db.execute(
-                "UPDATE annotations SET review_state='APPROVED', reviewed_at_ms=?, updated_at=? WHERE id=?",
+                "UPDATE annotations SET review_state='APPROVED', reviewed_at_ms=?, updated_at=? WHERE id=? AND "
+                + live_annotation_sql("annotations"),
                 (reviewed_at_ms, now_iso(), annotation_id),
             )
             if result.rowcount:
                 remaining = db.execute(
-                    "SELECT COUNT(*) FROM annotations WHERE page_id=? AND selected_region_json IS NOT NULL AND review_state!='APPROVED' AND merged_into_id IS NULL",
+                    "SELECT COUNT(*) FROM annotations WHERE page_id=? AND selected_region_json IS NOT NULL AND review_state!='APPROVED' AND merged_into_id IS NULL "
+                    "AND deleted_at_ms IS NULL",
                     (annotation["page_id"],),
                 ).fetchone()[0]
                 db.execute(
-                    "UPDATE pages SET status=?, error_summary=NULL, updated_at=? WHERE id=?",
+                    "UPDATE pages SET status=?, error_summary=NULL, updated_at=? WHERE id=? AND "
+                    + live_page_sql("pages"),
                     ("APPROVED" if remaining == 0 else "NEEDS_REVIEW", now_iso(), annotation["page_id"]),
                 )
             return result.rowcount == 1
@@ -517,7 +590,8 @@ class Workspace:
     def approve_page(self, page_id: str, reviewed_at_ms: int) -> bool:
         with self.connect() as db:
             annotations = db.execute(
-                "SELECT highlight_quote, page_label, chapter_label, selected_region_json FROM annotations WHERE page_id=? AND merged_into_id IS NULL",
+                "SELECT highlight_quote, page_label, chapter_label, selected_region_json FROM annotations "
+                "WHERE page_id=? AND merged_into_id IS NULL AND deleted_at_ms IS NULL",
                 (page_id,),
             ).fetchall()
             for annotation in annotations:
@@ -528,12 +602,12 @@ class Workspace:
                     raise ValueError("quote and page label are required; legacy annotations also require chapter label")
             result = db.execute(
                 "UPDATE pages SET status='APPROVED', error_summary=NULL, updated_at=? "
-                "WHERE id=? AND status IN ('NEEDS_REVIEW','APPROVED')",
+                "WHERE id=? AND status IN ('NEEDS_REVIEW','APPROVED') AND " + live_page_sql("pages"),
                 (now_iso(), page_id),
             )
             if result.rowcount:
                 db.execute(
-                    "UPDATE annotations SET reviewed_at_ms=?, updated_at=? WHERE page_id=?",
+                    "UPDATE annotations SET reviewed_at_ms=?, updated_at=? WHERE page_id=? AND deleted_at_ms IS NULL",
                     (reviewed_at_ms, now_iso(), page_id),
                 )
             return result.rowcount == 1
@@ -577,7 +651,11 @@ class Workspace:
         title = "COALESCE(books.title, '')"
         authors = "COALESCE(books.authors_json, '')"
         page_label = "COALESCE(annotations.page_label, '')"
-        conditions = [f"TRIM({quote}) <> ''", "annotations.merged_into_id IS NULL"]
+        conditions = [
+            f"TRIM({quote}) <> ''",
+            "annotations.merged_into_id IS NULL",
+            live_annotation_sql("annotations"),
+        ]
         parameters: dict[str, object] = {"limit": limit, "offset": offset}
         if requested_status != "ALL":
             conditions.append(f"({review_state}) = :status")
@@ -694,7 +772,7 @@ class Workspace:
             "SELECT annotations.*, pages.ocr_orientation_override AS ocr_override, pages.status AS page_status, "
             "books.isbn13 AS isbn13, books.title AS book_title, books.orientation AS book_orientation "
             "FROM annotations JOIN pages ON pages.id=annotations.page_id JOIN books ON books.id=pages.book_id "
-            "WHERE annotations.selected_region_json IS NOT NULL"
+            "WHERE annotations.selected_region_json IS NOT NULL AND " + live_annotation_sql("annotations")
         )
         parameters: list[Any] = []
         if ids is not None:
@@ -779,7 +857,9 @@ class Workspace:
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
-                "SELECT page_id, review_state, combined_from_json FROM annotations WHERE id=?", (merged_id,)
+                "SELECT page_id, review_state, combined_from_json FROM annotations WHERE id=? AND "
+                + live_annotation_sql("annotations"),
+                (merged_id,),
             ).fetchone()
             if row is None:
                 return None
@@ -800,7 +880,9 @@ class Workspace:
     def publication_rows(self, isbn13: str) -> tuple[dict[str, Any], list[dict[str, Any]]] | None:
         with self.connect() as db:
             book = db.execute(
-                "SELECT * FROM books WHERE isbn13=? ORDER BY rowid DESC LIMIT 1", (isbn13,)
+                "SELECT books.* FROM books JOIN imports ON imports.id=books.import_id "
+                "WHERE books.isbn13=? AND imports.deleted_at_ms IS NULL ORDER BY books.rowid DESC LIMIT 1",
+                (isbn13,),
             ).fetchone()
             if book is None:
                 return None
@@ -808,7 +890,485 @@ class Workspace:
                 """SELECT annotations.*, pages.source_page_id
                    FROM annotations JOIN pages ON pages.id=annotations.page_id
                    WHERE pages.book_id=? AND pages.status='APPROVED' AND annotations.merged_into_id IS NULL
+                     AND """ + live_annotation_sql("annotations") + """
                    ORDER BY annotations.reviewed_at_ms, annotations.id""",
                 (book["id"],),
             ).fetchall()
         return dict(book), [dict(row) for row in rows]
+
+    # ------------------------------------------------------------------
+    # Trash (soft delete). Visibility rules live in trash.py; every query above applies them.
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _approved(row: sqlite3.Row | dict[str, Any]) -> bool:
+        """Same notion of "approved" as search_quotes: capture rows use their own state, legacy rows the page's."""
+        if row["selected_region_json"] is not None:
+            return row["review_state"] == "APPROVED"
+        return row["page_status"] == "APPROVED"
+
+    @staticmethod
+    def _page_scope(kind: str, item_id: str, *, include_trashed_pages: bool) -> tuple[str, tuple[str, ...]]:
+        """SQL (over alias ``a`` = annotations) selecting the annotations that belong to a page/import."""
+        if kind == "page":
+            return "a.page_id=?", (item_id,)
+        trashed = "" if include_trashed_pages else " AND pages.deleted_at_ms IS NULL"
+        return (
+            "a.page_id IN (SELECT pages.id FROM pages JOIN books ON books.id=pages.book_id "
+            f"WHERE books.import_id=?{trashed})",
+            (item_id,),
+        )
+
+    def _scope_counts(self, db: sqlite3.Connection, kind: str, item_id: str) -> dict[str, int]:
+        """Children that would be (or were) hidden together with the item, not counting ones trashed earlier."""
+        if kind == "annotation":
+            rows = db.execute(
+                "SELECT a.review_state, a.selected_region_json, p.status AS page_status "
+                "FROM annotations a JOIN pages p ON p.id=a.page_id WHERE a.id=?",
+                (item_id,),
+            ).fetchall()
+            pages = 0
+        else:
+            scope, parameters = self._page_scope(kind, item_id, include_trashed_pages=False)
+            rows = db.execute(
+                "SELECT a.review_state, a.selected_region_json, p.status AS page_status "
+                "FROM annotations a JOIN pages p ON p.id=a.page_id "
+                f"WHERE {scope} AND a.deleted_at_ms IS NULL AND a.merged_into_id IS NULL",
+                parameters,
+            ).fetchall()
+            if kind == "page":
+                pages = 1
+            else:
+                pages = int(
+                    db.execute(
+                        "SELECT COUNT(*) FROM pages JOIN books ON books.id=pages.book_id "
+                        "WHERE books.import_id=? AND pages.deleted_at_ms IS NULL",
+                        (item_id,),
+                    ).fetchone()[0]
+                )
+        return {
+            "pages": pages,
+            "annotations": len(rows),
+            "approvedAnnotations": sum(1 for row in rows if self._approved(row)),
+        }
+
+    @staticmethod
+    def _merge_involved(db: sqlite3.Connection, kind: str, item_id: str) -> bool:
+        """True when a page/import holds a merged row or a merge source (trashed rows included)."""
+        scope, parameters = Workspace._page_scope(kind, item_id, include_trashed_pages=True)
+        return db.execute(
+            f"SELECT 1 FROM annotations a WHERE {scope} AND (a.merged_into_id IS NOT NULL OR a.combined_from_json IS NOT NULL) LIMIT 1",
+            parameters,
+        ).fetchone() is not None
+
+    @staticmethod
+    def _resync_page_status(db: sqlite3.Connection, page_id: str) -> None:
+        """Keep a reviewed capture page's status in line with its live captures after a delete/restore."""
+        page = db.execute("SELECT status FROM pages WHERE id=?", (page_id,)).fetchone()
+        if page is None or page["status"] not in {"NEEDS_REVIEW", "APPROVED"}:
+            return
+        states = [
+            row["review_state"]
+            for row in db.execute(
+                "SELECT review_state FROM annotations WHERE page_id=? AND selected_region_json IS NOT NULL "
+                "AND merged_into_id IS NULL AND deleted_at_ms IS NULL",
+                (page_id,),
+            ).fetchall()
+        ]
+        # A page edit (regions/orientation) clears reviewed_at_ms; such a quote must be re-approved,
+        # so restoring it never promotes the page back to APPROVED on its own.
+        unreviewed = db.execute(
+            "SELECT 1 FROM annotations WHERE page_id=? AND selected_region_json IS NOT NULL "
+            "AND merged_into_id IS NULL AND deleted_at_ms IS NULL AND reviewed_at_ms IS NULL LIMIT 1",
+            (page_id,),
+        ).fetchone()
+        if not states:
+            return
+        target = "APPROVED" if all(state == "APPROVED" for state in states) and not unreviewed else "NEEDS_REVIEW"
+        if target != page["status"]:
+            db.execute("UPDATE pages SET status=?, updated_at=? WHERE id=?", (target, now_iso(), page_id))
+
+    def _require_kind(self, kind: str) -> None:
+        if kind not in TRASH_KINDS:
+            raise TrashError(404, MSG_TRASH_NOT_FOUND)
+
+    def soft_delete(self, kind: str, item_id: str, now_ms: int, confirm_approved: bool = False) -> dict[str, Any]:
+        """Move a quote, page or import to the trash. Nothing is removed; ``restore_trash`` undoes it.
+
+        Raises TrashError: 404 (missing or already trashed), 409 (running OCR, merge involvement,
+        approved content without ``confirm_approved``).
+        """
+        self._require_kind(kind)
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if kind == "annotation":
+                row = db.execute(
+                    "SELECT annotations.*, pages.status AS page_status FROM annotations "
+                    "JOIN pages ON pages.id=annotations.page_id WHERE annotations.id=? AND "
+                    + live_annotation_sql("annotations"),
+                    (item_id,),
+                ).fetchone()
+                if row is None:
+                    raise TrashError(404, MSG_TRASH_NOT_FOUND)
+                if row["merged_into_id"]:
+                    raise TrashError(409, MSG_MERGE_SOURCE)
+                if row["page_status"] == "RUNNING":
+                    raise TrashError(409, MSG_RUNNING)
+                page_id = row["page_id"]
+                table = "annotations"
+            elif kind == "page":
+                row = db.execute(
+                    "SELECT pages.* FROM pages WHERE pages.id=? AND " + live_page_sql("pages"), (item_id,)
+                ).fetchone()
+                if row is None:
+                    raise TrashError(404, MSG_TRASH_NOT_FOUND)
+                if row["status"] == "RUNNING":
+                    raise TrashError(409, MSG_RUNNING)
+                page_id = None
+                table = "pages"
+            else:
+                row = db.execute(
+                    "SELECT id FROM imports WHERE id=? AND deleted_at_ms IS NULL", (item_id,)
+                ).fetchone()
+                if row is None:
+                    raise TrashError(404, MSG_TRASH_NOT_FOUND)
+                if db.execute(
+                    "SELECT 1 FROM pages JOIN books ON books.id=pages.book_id "
+                    "WHERE books.import_id=? AND pages.status='RUNNING' LIMIT 1",
+                    (item_id,),
+                ).fetchone():
+                    raise TrashError(409, MSG_RUNNING)
+                page_id = None
+                table = "imports"
+            if kind != "annotation" and self._merge_involved(db, kind, item_id):
+                raise TrashError(409, MSG_MERGE_INVOLVED)
+            counts = self._scope_counts(db, kind, item_id)
+            if counts["approvedAnnotations"] and not confirm_approved:
+                raise TrashError(409, MSG_APPROVED_CONFIRM)
+            db.execute(f"UPDATE {table} SET deleted_at_ms=? WHERE id=?", (now_ms, item_id))
+            if page_id is not None:
+                self._resync_page_status(db, page_id)
+        return {"type": kind, "id": item_id, "deletedAtMs": now_ms, "counts": counts}
+
+    def _trashed_row(self, db: sqlite3.Connection, kind: str, item_id: str) -> sqlite3.Row:
+        """The row of an item that carries its own trash mark; 404 if absent, 409 if not trashed or its parent is."""
+        table = {"annotation": "annotations", "page": "pages", "import": "imports"}[kind]
+        row = db.execute(f"SELECT * FROM {table} WHERE id=?", (item_id,)).fetchone()
+        if row is None:
+            raise TrashError(404, MSG_TRASH_NOT_FOUND)
+        if row["deleted_at_ms"] is None:
+            raise TrashError(409, MSG_NOT_TRASHED)
+        return row
+
+    def _require_live_parent(self, db: sqlite3.Connection, kind: str, row: sqlite3.Row) -> None:
+        if kind == "annotation":
+            parent = db.execute(
+                "SELECT 1 FROM pages WHERE id=? AND " + live_page_sql("pages"), (row["page_id"],)
+            ).fetchone()
+        elif kind == "page":
+            parent = db.execute(
+                "SELECT 1 FROM books JOIN imports ON imports.id=books.import_id "
+                "WHERE books.id=? AND imports.deleted_at_ms IS NULL",
+                (row["book_id"],),
+            ).fetchone()
+        else:
+            return
+        if parent is None:
+            raise TrashError(409, MSG_PARENT_TRASHED)
+
+    def restore_trash(self, kind: str, item_id: str) -> dict[str, Any]:
+        """Clear the item's own trash mark. Children trashed on their own earlier keep their marks."""
+        self._require_kind(kind)
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = self._trashed_row(db, kind, item_id)
+            self._require_live_parent(db, kind, row)
+            table = {"annotation": "annotations", "page": "pages", "import": "imports"}[kind]
+            db.execute(f"UPDATE {table} SET deleted_at_ms=NULL WHERE id=?", (item_id,))
+            if kind == "annotation":
+                self._resync_page_status(db, row["page_id"])
+            counts = self._scope_counts(db, kind, item_id)
+        return {"type": kind, "id": item_id, "counts": counts}
+
+    def list_trash(self) -> list[dict[str, Any]]:
+        """Items carrying their own trash mark whose parent is not itself trashed (newest first).
+
+        Children hidden only because a parent is trashed are not listed; they are counted in the parent.
+        """
+        items: list[dict[str, Any]] = []
+        with self.connect() as db:
+            for row in db.execute(
+                """SELECT imports.id, imports.source_name, imports.deleted_at_ms, books.title, books.isbn13
+                   FROM imports LEFT JOIN books ON books.import_id=imports.id
+                   WHERE imports.deleted_at_ms IS NOT NULL
+                   GROUP BY imports.id"""
+            ).fetchall():
+                items.append(
+                    {
+                        "type": "import",
+                        "id": row["id"],
+                        "title": row["title"] or (f"ISBN {row['isbn13']}" if row["isbn13"] else ""),
+                        "sourceName": row["source_name"],
+                        "pageLabel": "",
+                        "quote": "",
+                        "deletedAtMs": row["deleted_at_ms"],
+                        "counts": self._scope_counts(db, "import", row["id"]),
+                    }
+                )
+            for row in db.execute(
+                """SELECT pages.id, pages.source_page_id, pages.deleted_at_ms, books.title, books.isbn13,
+                          (SELECT page_label FROM annotations WHERE page_id=pages.id AND merged_into_id IS NULL
+                           AND deleted_at_ms IS NULL ORDER BY id LIMIT 1) AS page_label
+                   FROM pages JOIN books ON books.id=pages.book_id JOIN imports ON imports.id=books.import_id
+                   WHERE pages.deleted_at_ms IS NOT NULL AND imports.deleted_at_ms IS NULL"""
+            ).fetchall():
+                items.append(
+                    {
+                        "type": "page",
+                        "id": row["id"],
+                        "title": row["title"] or (f"ISBN {row['isbn13']}" if row["isbn13"] else ""),
+                        "sourcePageId": row["source_page_id"],
+                        "pageLabel": row["page_label"] or "",
+                        "quote": "",
+                        "deletedAtMs": row["deleted_at_ms"],
+                        "counts": self._scope_counts(db, "page", row["id"]),
+                    }
+                )
+            for row in db.execute(
+                """SELECT annotations.id, annotations.highlight_quote, annotations.page_label,
+                          annotations.deleted_at_ms, annotations.combined_from_json, books.title, books.isbn13
+                   FROM annotations JOIN pages ON pages.id=annotations.page_id
+                   JOIN books ON books.id=pages.book_id
+                   WHERE annotations.deleted_at_ms IS NOT NULL AND """ + live_page_sql("pages")
+            ).fetchall():
+                items.append(
+                    {
+                        "type": "annotation",
+                        "id": row["id"],
+                        "title": row["title"] or (f"ISBN {row['isbn13']}" if row["isbn13"] else ""),
+                        "pageLabel": row["page_label"] or "",
+                        "quote": (row["highlight_quote"] or "")[:200],
+                        "merged": bool(row["combined_from_json"]),
+                        "deletedAtMs": row["deleted_at_ms"],
+                        "counts": self._scope_counts(db, "annotation", row["id"]),
+                    }
+                )
+        items.sort(key=lambda item: (-int(item["deletedAtMs"] or 0), item["type"], item["id"]))
+        return items
+
+    @staticmethod
+    def _resolve(path_text: object) -> Path | None:
+        try:
+            return Path(str(path_text)).resolve()
+        except (OSError, RuntimeError, ValueError):
+            return None
+
+    @staticmethod
+    def _valid_import_root(root_text: object, import_id: str, imports_root: Path) -> Path | None:
+        """The import directory if it is exactly ``<imports_root>/<import_id>`` (resolved, not a link)."""
+        try:
+            if Path(str(root_text)).is_symlink():
+                return None
+            root = Path(str(root_text)).resolve()
+            base = imports_root.resolve()
+        except (OSError, RuntimeError, ValueError):
+            return None
+        if root.parent != base or root.name != import_id:
+            return None
+        return root
+
+    @staticmethod
+    def _declared_source_paths(manifest_json: object, root: Path) -> set[Path]:
+        """Files the manifest declares as canonical source files (``source.files[].path``)."""
+        try:
+            manifest = json.loads(manifest_json) if isinstance(manifest_json, str) else {}
+        except (TypeError, json.JSONDecodeError):
+            return set()
+        source = manifest.get("source") if isinstance(manifest, dict) else None
+        files = source.get("files") if isinstance(source, dict) else None
+        declared: set[Path] = set()
+        for item in files if isinstance(files, list) else []:
+            if isinstance(item, dict) and isinstance(item.get("path"), str):
+                resolved = Workspace._resolve(root.joinpath(*item["path"].split("/")))
+                if resolved is not None:
+                    declared.add(resolved)
+        return declared
+
+    @staticmethod
+    def _remove_page_files(
+        candidates: list[str], root: Path | None, keep: set[Path]
+    ) -> tuple[int, int]:
+        """Unlink page files that lie strictly inside the owning import and are referenced nowhere else.
+
+        Returns (removed, failed). Refused/skipped files (outside the import, links, still referenced)
+        are logged and counted as neither.
+        """
+        removed = failed = 0
+        if root is None:
+            return removed, failed
+        for text in dict.fromkeys(text for text in candidates if text):
+            path = Path(str(text))
+            try:
+                if path.is_symlink():
+                    LOGGER.warning("refusing to delete a symbolic link: %s", path.name)
+                    continue
+            except OSError:
+                continue
+            resolved = Workspace._resolve(text)
+            if resolved is None or root not in resolved.parents:
+                LOGGER.warning("refusing to delete a file outside its import directory: %s", path.name)
+                continue
+            if resolved in keep:
+                LOGGER.info("keeping %s: it is still referenced", resolved.name)
+                continue
+            try:
+                if resolved.is_file():
+                    resolved.unlink()
+                    removed += 1
+            except OSError:
+                failed += 1
+                LOGGER.warning("could not remove %s", resolved.name, exc_info=True)
+        return removed, failed
+
+    @staticmethod
+    def _remove_import_dir(root: Path | None) -> tuple[int, int]:
+        """Remove a validated import directory; returns (removed, failed) file counts."""
+        if root is None or not root.is_dir():
+            if root is None:
+                LOGGER.warning("refusing to delete an import directory that is not <imports>/<import id>")
+            return 0, 0
+        total = sum(len(names) for _, _, names in os.walk(root))
+        shutil.rmtree(root, ignore_errors=True)
+        remaining = sum(len(names) for _, _, names in os.walk(root)) if root.exists() else 0
+        if remaining:
+            LOGGER.warning("could not fully remove import directory %s", root.name)
+        return total - remaining, remaining
+
+    def sweep_orphan_imports(self, imports_root: Path, *, min_age_seconds: float = ORPHAN_MIN_AGE_SECONDS) -> int:
+        """Non-destructive startup tidy-up: move old orphan import directories into ``.orphaned``.
+
+        A directory counts as an orphan when it is a direct child named like an import id and no
+        ``imports`` row has that id. Nothing is ever deleted here: orphans are renamed to
+        ``<imports_root>/.orphaned/<name>`` (numeric suffix on a clash) and logged. A human or a later
+        feature decides whether ``.orphaned`` is ever emptied; this code never does.
+
+        Skipped on purpose: directories (or their direct children) modified within ``min_age_seconds``
+        (another process may be mid-import, before its row exists), symlinks/junctions, files, names that
+        are not import ids, and everything when the table has no rows at all while import-like
+        directories exist (an empty, replaced or restored database; only a warning is logged).
+        Returns the number of directories moved.
+        """
+        try:
+            base = imports_root.resolve()
+            entries = [entry for entry in base.iterdir() if IMPORT_DIR_NAME.fullmatch(entry.name)] if base.is_dir() else []
+        except OSError:
+            return 0
+        if not entries:
+            return 0
+        with self.connect() as db:
+            known = {row[0] for row in db.execute("SELECT id FROM imports")}
+        if not known:
+            LOGGER.warning(
+                "imports table is empty but %d import-like directories exist; leaving them untouched", len(entries)
+            )
+            return 0
+        cutoff = time.time() - min_age_seconds
+        moved = 0
+        for entry in entries:
+            if entry.name in known:
+                continue
+            try:
+                if entry.is_symlink() or not entry.is_dir():
+                    continue
+                resolved = entry.resolve()
+                if resolved.parent != base or resolved.name != entry.name:
+                    continue  # junction or other redirect
+                newest = max([resolved.stat().st_mtime, *(child.stat().st_mtime for child in resolved.iterdir())])
+                if newest > cutoff:
+                    continue
+                orphaned = base / ORPHAN_DIRNAME
+                orphaned.mkdir(exist_ok=True)
+                target = orphaned / entry.name
+                suffix = 1
+                while target.exists():
+                    target = orphaned / f"{entry.name}.{suffix}"
+                    suffix += 1
+                resolved.rename(target)
+            except OSError:
+                LOGGER.warning("could not move orphan import directory %s", entry.name, exc_info=True)
+                continue
+            LOGGER.info("moved orphan import directory %s to %s/%s", entry.name, ORPHAN_DIRNAME, target.name)
+            moved += 1
+        return moved
+
+    def purge_trash(self, kind: str, item_id: str, allowed_root: Path) -> dict[str, Any]:
+        """Permanently delete an item that is in the trash (rows, then files strictly inside ``allowed_root``).
+
+        Files are removed after the commit and never outside ``allowed_root`` (the workspace import
+        directory); OSErrors are logged, not raised. Purging a merged row releases its hidden sources.
+        """
+        self._require_kind(kind)
+        removed = failed = 0
+        page_files: tuple[list[str], Path | None, set[Path]] | None = None
+        import_root: Path | None = None
+        imports_root = allowed_root
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = self._trashed_row(db, kind, item_id)
+            if kind != "import":
+                try:
+                    self._require_live_parent(db, kind, row)
+                except TrashError as exc:
+                    raise TrashError(409, MSG_NOT_IN_TRASH) from exc
+            counts = self._scope_counts(db, kind, item_id)
+            if kind == "annotation":
+                if row["merged_into_id"] or db.execute(
+                    "SELECT 1 FROM annotations WHERE id<>? AND combined_from_json LIKE ? LIMIT 1",
+                    (item_id, f'%"{item_id}"%'),
+                ).fetchone():
+                    raise TrashError(409, MSG_MERGE_SOURCE_PURGE)
+                if row["combined_from_json"]:
+                    db.execute(
+                        "UPDATE annotations SET merged_into_id=NULL, updated_at=? WHERE merged_into_id=?",
+                        (now_iso(), item_id),
+                    )
+                db.execute("DELETE FROM annotations WHERE id=?", (item_id,))
+                self._resync_page_status(db, row["page_id"])
+            elif kind == "page":
+                if self._merge_involved(db, "page", item_id):
+                    raise TrashError(409, MSG_MERGE_INVOLVED)
+                owner = db.execute(
+                    "SELECT imports.id, imports.root_path, imports.manifest_json FROM pages "
+                    "JOIN books ON books.id=pages.book_id JOIN imports ON imports.id=books.import_id "
+                    "WHERE pages.id=?",
+                    (item_id,),
+                ).fetchone()
+                root = self._valid_import_root(owner["root_path"], owner["id"], imports_root) if owner else None
+                keep: set[Path] = set()
+                if root is not None:
+                    keep |= self._declared_source_paths(owner["manifest_json"], root)
+                    for other in db.execute(
+                        "SELECT image_path, original_image_path FROM pages WHERE id<>?", (item_id,)
+                    ).fetchall():
+                        for text in (other["image_path"], other["original_image_path"]):
+                            resolved = self._resolve(text) if text else None
+                            if resolved is not None:
+                                keep.add(resolved)
+                page_files = ([row["image_path"], row["original_image_path"]], root, keep)
+                db.execute("DELETE FROM pages WHERE id=?", (item_id,))
+            else:
+                if self._merge_involved(db, "import", item_id):
+                    raise TrashError(409, MSG_MERGE_INVOLVED)
+                import_root = self._valid_import_root(row["root_path"], item_id, imports_root)
+                db.execute("DELETE FROM imports WHERE id=?", (item_id,))
+        if page_files is not None:
+            removed, failed = self._remove_page_files(*page_files)
+        elif kind == "import":
+            removed, failed = self._remove_import_dir(import_root)
+        return {
+            "type": kind,
+            "id": item_id,
+            "counts": counts,
+            "filesRemoved": removed,
+            "filesFailed": failed,
+        }
