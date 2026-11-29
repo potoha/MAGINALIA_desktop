@@ -128,7 +128,7 @@ reviewer は U2、U3、U5、U7、U9 の後に入れる。
 - 備考：現行の登録設定（文字方向、用紙サイズ、ページの向き、段落の字下げ、ヘッダー左／中央／右、ページ番号）の ID と値を変えない。
 
 ### SET-04 行・カテゴリ単位の既定値への復元
-- 受け入れ条件：行の「既定値に戻す」で、その設定が既定値に戻り、変更済み表示が消える。カテゴリの「カテゴリをリセット」で、そのカテゴリの全設定が既定値に戻る。どちらもコマンドパレットから実行できる。
+- 受け入れ条件：行の「既定値に戻す」で、その設定が既定値に戻り、変更済み表示が消える。カテゴリの「カテゴリをリセット」で、そのカテゴリの全設定が既定値に戻る。どちらもコマンドパレットから実行できる。カテゴリのリセットは確認ダイアログつき（Product Owner 決定）で、確認すると実行され、キャンセルすると何も変わらない。
 - 関連コード：apps/desktop/src/features/settings-panel/renderer/commands/settings-commands.ts（`resetSetting` / `resetCategory` / `resetCurrentSetting` / `resetCurrentCategory`）、apps/desktop/src/features/settings-panel/renderer/panel/panel-view.ts（行・カテゴリのボタン）、apps/desktop/src/features/settings-panel/renderer/register.ts
 - テスト：apps/desktop/src/features/settings-panel/renderer/commands/settings-commands.test.ts、apps/desktop/src/features/settings-panel/renderer/panel/panel-view.test.ts、apps/desktop/src/features/settings-panel/renderer/register.test.ts
 - 状態：実装済み
@@ -157,16 +157,16 @@ reviewer は U2、U3、U5、U7、U9 の後に入れる。
 
 ### SET-08 設定の永続化
 - 受け入れ条件：ユーザー設定を変更してアプリを再起動しても、変更が保持されている。0.2.0 までの localStorage の値（`maginalia.renderer.preferences.v1`）は、初回起動時に新しい保存先へ移行され、失われない。
-- 関連コード：apps/desktop/src/features/settings-panel/shared/settings-schema.ts、apps/desktop/src/features/settings-panel/main/settings-file-store.ts、apps/desktop/src/features/settings-panel/main/settings-ipc-handlers.ts、apps/desktop/src/features/settings-panel/main/register-main.ts、apps/desktop/src/features/settings-panel/shared/preload-api.ts、apps/desktop/src/features/settings-panel/renderer/user-settings-sync.ts、apps/desktop/src/features/settings-panel/renderer/value-sync.ts、apps/desktop/src/features/settings-panel/renderer/register.ts；apps/desktop/src/main.ts（`registerSettingsPanelMain` 1 行）、apps/desktop/src/preload-api.ts（`settingsPanel` 公開）
+- 関連コード：apps/desktop/src/features/settings-panel/shared/settings-schema.ts、apps/desktop/src/features/settings-panel/main/settings-file-store.ts、apps/desktop/src/features/settings-panel/main/settings-ipc-handlers.ts、apps/desktop/src/features/settings-panel/main/register-main.ts、apps/desktop/src/features/settings-panel/shared/preload-api.ts、apps/desktop/src/features/settings-panel/renderer/user-settings-sync.ts、apps/desktop/src/features/settings-panel/renderer/value-sync.ts、apps/desktop/src/features/settings-panel/renderer/register.ts；apps/desktop/src/renderer/main.ts:1700-1731（localStorage adapter）、apps/desktop/src/renderer/renderer-preferences.ts；apps/desktop/src/main.ts（`registerSettingsPanelMain` 1 行）、apps/desktop/src/preload-api.ts（`settingsPanel` 公開）
 - テスト：apps/desktop/src/features/settings-panel/shared/settings-schema.test.ts、apps/desktop/src/features/settings-panel/main/settings-main.test.ts、apps/desktop/src/features/settings-panel/renderer/settings-sync.test.ts、apps/desktop/src/features/settings-panel/renderer/register.test.ts、apps/desktop/src/preload-api.test.ts；apps/desktop/src/settings-smoke.ts（ファイルの往復と再起動後の保持。更新済み・実機未実行）
 - 状態：実装済み
-- 備考：実機での再起動確認が必要（モックでは検証済みにしない）。
+- 備考：実機での再起動確認が必要（モックでは検証済みにしない）。登録設定でない `optimizeDroppedImages` と `version` は移行対象外で、localStorage（`maginalia.renderer.preferences.v1`）に残る。
 - 例外（AGENTS.md の不変条件による）：機械固有の絶対パス風の値（ドライブレター、UNC、`file://` など）は、移行・保存の対象にしない。拒否された値はそのセッション中だけ有効で、再起動後は既定値に戻り、通知される。
 - 決定（Product Owner、2026-11-29）：ファイルの契約は文字列のみで、既定のバインドがあるコマンドの「解除」は保存しない。0.2.0 で解除していたキーは初回移行・再起動で既定値に戻る（初期化する仕様）。代わりに SET-15・16 を設ける。破損・新しい版のファイルのときは、設定を既定値で動かす（localStorage の保存値も既定値で上書きする）。
 
 ### SET-09 ショートカットの登録と機能検索
 - 受け入れ条件：「ショートカット」カテゴリで、(a) コマンドの一覧が表示され、(b) 検索ボックスにコマンド名、コマンド ID、または現在のキー（表示形式・正規化形式）の一部を入力すると、一致するコマンドだけが表示され、(c) コマンドの入力欄にフォーカスして実際にキーを押すと、そのキーの組み合わせが登録され、(d) ほかのコマンドと衝突するときは衝突先が表示され、(e) 記録中に Esc を押すとキャンセルされ、(f) 登録した組み合わせは再起動後も有効で、(g) コマンドごとに既定値へ戻せる。
-- 関連コード：apps/desktop/src/features/settings-panel/renderer/shortcuts/shortcuts-category.ts、apps/desktop/src/features/settings-panel/renderer/shortcuts/shortcuts-model.ts、apps/desktop/src/features/settings-panel/renderer/shortcuts/cheatsheet-category.ts、apps/desktop/src/features/settings-panel/renderer/register.ts（記録中のキーを `preventDefault` で確保する window capture リスナー、ネイティブメニューの `isModalOpen`）
+- 関連コード：apps/desktop/src/features/settings-panel/renderer/shortcuts/shortcuts-category.ts（:465-495）、apps/desktop/src/features/settings-panel/renderer/shortcuts/shortcuts-model.ts、apps/desktop/src/features/settings-panel/renderer/shortcuts/cheatsheet-category.ts、apps/desktop/src/features/settings-panel/renderer/register.ts（記録中のキーを `preventDefault` で確保する window capture リスナー、ネイティブメニューの `isModalOpen`）、apps/desktop/src/renderer/main.ts:4949（`event.defaultPrevented` の早期 return）
 - テスト：apps/desktop/src/features/settings-panel/renderer/shortcuts/shortcuts-category.test.ts、apps/desktop/src/features/settings-panel/renderer/shortcuts/shortcuts-model.test.ts、apps/desktop/src/features/settings-panel/renderer/shortcuts/cheatsheet-category.test.ts、apps/desktop/src/features/settings-panel/renderer/shortcuts/shortcuts-toolbar.test.ts、apps/desktop/src/features/settings-panel/renderer/register.test.ts；apps/desktop/src/settings-smoke.ts（OS のキー入力。更新済み・実機未実行）
 - 状態：実装済み
 - 備考：完成の関門。現行の SettingsCenter の Shortcuts タブ（`shortcut-recorder`、衝突通知）の挙動を引き継ぐ。「ショートカット一覧」（cheatsheet）は、別カテゴリとして残す。
@@ -200,7 +200,7 @@ reviewer は U2、U3、U5、U7、U9 の後に入れる。
 - 備考：
 
 ### SET-12 機能モジュールの独立
-- 受け入れ条件：設定パネルのコードは専用ディレクトリにまとまり、既存ファイルへの変更は、各ファイルとも登録呼び出し 1 行の追加のみ（旧ブロックの削除と、ビルド設定の include 追記は除く。例外として、`renderer/main.ts` の次の 2 点を認める。(1) Ctrl+W フック 1 行〔`closeView` 内の `settingsPanel.closeIfSelected()`〕。(2) Reviewer の native view を確認ダイアログの間だけ退避・復帰する関数 2 つ（`suspendReviewerServiceView` / `resumeReviewerServiceView`）、退避中を示すフラグ 1 つ（`reviewerServiceViewSuspended`）とそれを見る既存関数 2 つ（`sendReviewerServiceBounds` の早期 return 条件、`setReviewerServiceViewOpen` のリセット）、登録呼び出しへの 2 行。新しい IPC・preload・main プロセスのコードは足さない。`git diff` で確認できる）。
+- 受け入れ条件：設定パネルのコードは専用ディレクトリにまとまり、既存ファイルへの変更は、各ファイルとも登録呼び出し 1 行の追加のみ（旧ブロックの削除と、ビルド設定の include 追記は除く。例外として、`renderer/main.ts` の次の 2 点を認める。(1) Ctrl+W フック 1 行〔`closeView` 内の `settingsPanel.closeIfSelected()`〕。(2) Reviewer の native view を確認ダイアログの間だけ退避・復帰する関数 2 つ（`suspendReviewerServiceView` / `resumeReviewerServiceView`）、退避中を示すフラグ 1 つ（`reviewerServiceViewSuspended`）とそれを見る既存関数 2 つ（`sendReviewerServiceBounds` の早期 return 条件、`setReviewerServiceViewOpen` のリセット）、登録呼び出しへの 2 行。(3) Ctrl+W の整理（Product Owner 決定、下の備考 (b)）のための、`renderer/keybinding-service.ts`（`closeView` の既定 `Mod+W` と macOS の予約）、`application-menu-contract.ts` / `application-menu.ts`（ウィンドウ > 閉じる の扱い）の変更と、`renderer/main.ts` の「文書が 0 件のときの Ctrl+W を止める条件」1 つ。例外の範囲は備考の記述を正とする。新しい IPC・preload・main プロセスのコードは足さない。`git diff` で確認できる）。
 - 関連コード：apps/desktop/src/features/settings-panel/（モジュール全体）。既存ファイル：apps/desktop/src/renderer/main.ts、apps/desktop/src/main.ts、apps/desktop/src/preload-api.ts（下の備考）
 - テスト：apps/desktop/src/features/settings-panel/boundary.test.ts（取り込み元は 3 ファイルだけ・登録の順序・CSS をモジュールが読み込む）
 - 状態：実装済み
