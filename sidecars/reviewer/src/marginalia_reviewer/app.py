@@ -21,6 +21,7 @@ from .db import (
     MAX_SEARCH_LIMIT,
     MAX_SEARCH_OFFSET,
     MAX_SEARCH_QUERY_LENGTH,
+    PageRotationConflict,
     Workspace,
 )
 from .importer import (
@@ -44,6 +45,7 @@ from .publisher import (
     publication_diff_summary,
     publication_digest,
 )
+from .rotate import normalize_degrees, rotate_image_file
 from .schema import validate_contract
 from .ui import INDEX_HTML
 
@@ -114,6 +116,12 @@ class RegionSetUpdate(BaseModel):
 
 class OcrOrientationOverrideUpdate(BaseModel):
     orientation: Literal["AUTO", "VERTICAL", "HORIZONTAL"]
+
+
+class RotateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    degrees: Literal[90, 180, 270, -90]
 
 
 class PublishRequest(BaseModel):
@@ -299,8 +307,10 @@ def create_app(
     @app.get("/api/pages/{page_id}")
     def page(page_id: str) -> dict[str, object]:
         result = page_or_404(page_id)
-        result.pop("image_path", None)
-        result["imageUrl"] = f"/api/pages/{page_id}/image"
+        image_path = result.pop("image_path", None)
+        # The revision changes whenever the stored image file changes (e.g. after rotation).
+        revision = Path(str(image_path)).stem if image_path else "0"
+        result["imageUrl"] = f"/api/pages/{page_id}/image?v={revision}"
         return result
 
     @app.get("/api/pages/{page_id}/image")
@@ -309,7 +319,7 @@ def create_app(
         image = Path(str(result["image_path"]))
         if not image.is_file():
             raise HTTPException(404, "page image is unavailable")
-        return FileResponse(image, media_type=str(result.get("image_media_type") or "image/jpeg"), filename=image.name)
+        return FileResponse(image, media_type=str(result.get("image_media_type") or "image/jpeg"), filename=image.name, headers={"Cache-Control": "no-cache"})
 
     @app.post("/api/pages/{page_id}/ocr")
     def run_ocr(page_id: str) -> dict[str, str]:
@@ -350,6 +360,27 @@ def create_app(
                 workspace.fail_ocr(page_id, str(exc))
                 raise HTTPException(502, str(exc)) from exc
         return {"status": "NEEDS_REVIEW"}
+
+    @app.post("/api/pages/{page_id}/rotate")
+    def rotate_page(page_id: str, request: RotateRequest) -> dict[str, object]:
+        """Rotate the stored page image clockwise and transform its geometry; clears OCR results."""
+        if not ocr_lock.acquire(blocking=False):
+            raise HTTPException(409, "OCR 実行中のため回転できません")
+        try:
+            result = workspace.rotate_page(
+                page_id,
+                normalize_degrees(request.degrees),
+                lambda path: rotate_image_file(path, request.degrees),
+            )
+        except PageRotationConflict as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except (OSError, ValueError) as exc:
+            raise HTTPException(422, f"page image could not be rotated: {exc}") from exc
+        finally:
+            ocr_lock.release()
+        if result is None:
+            raise HTTPException(404, "page not found")
+        return {"rotated": True, "ocrInvalidated": True, **result}
 
     @app.put("/api/pages/{page_id}/regions")
     def update_regions(page_id: str, update: RegionSetUpdate) -> dict[str, bool]:

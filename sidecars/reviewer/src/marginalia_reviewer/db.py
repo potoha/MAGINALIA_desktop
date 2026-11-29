@@ -1,14 +1,16 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 import sqlite3
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any, Callable, Iterator
 
 from .candidates import annotation_candidates, capture_ocr_candidates, ocr_transcription, resolve_ocr_orientation
+from .rotate import is_rotated_copy, normalize_degrees, rotate_geometry
 
 REVIEW_STATES = frozenset({"PENDING", "RUNNING", "NEEDS_REVIEW", "APPROVED", "FAILED"})
 MAX_SEARCH_QUERY_LENGTH = 500
@@ -17,6 +19,13 @@ MAX_SEARCH_ISBN_LENGTH = 32
 MAX_SEARCH_LIMIT = 100
 MAX_SEARCH_OFFSET = 100_000
 PACKAGE_ID = re.compile(r"^capkg:[0-7][0-9A-HJKMNP-TV-Z]{25}$")
+
+LOGGER = logging.getLogger(__name__)
+APPROVED_ANNOTATION_MESSAGE = "承認済みの引用を含むページは回転できません"
+
+
+class PageRotationConflict(Exception):
+    """The page is in a state (APPROVED/RUNNING) that cannot be rotated."""
 
 
 def _manifest_provenance(value: object) -> dict[str, Any]:
@@ -349,6 +358,77 @@ class Workspace:
             if result.rowcount:
                 db.execute("UPDATE annotations SET reviewed_at_ms=NULL WHERE page_id=?", (page_id,))
             return result.rowcount == 1
+
+    def rotate_page(self, page_id: str, degrees: int, rotate_image: Callable[[Path], tuple[Path, int, int]]) -> dict[str, Any] | None:
+        """Rotate a page image clockwise and transform all normalized geometry with it.
+
+        Returns None if the page does not exist; raises PageRotationConflict when the page is
+        APPROVED/RUNNING, has an approved annotation, or changed while the image was rotated.
+        Page OCR results (and per-capture OCR evidence) are cleared because they describe the
+        old orientation; the Reviewer must re-run Page OCR.
+        """
+        degrees = normalize_degrees(degrees)
+        with self.connect() as db:
+            page = db.execute("SELECT * FROM pages WHERE id=?", (page_id,)).fetchone()
+            approved = db.execute(
+                "SELECT 1 FROM annotations WHERE page_id=? AND review_state='APPROVED' LIMIT 1", (page_id,)
+            ).fetchone()
+        if page is None:
+            return None
+        if page["status"] in {"APPROVED", "RUNNING"}:
+            raise PageRotationConflict("page is approved or running and cannot be rotated")
+        if approved is not None:
+            raise PageRotationConflict(APPROVED_ANNOTATION_MESSAGE)
+        old_path = Path(str(page["image_path"]))
+        # The (slow) image transform runs outside any database transaction.
+        new_path, width, height = rotate_image(old_path)
+        try:
+            with self.connect() as db:
+                db.execute("BEGIN IMMEDIATE")
+                current = db.execute("SELECT status, image_path FROM pages WHERE id=?", (page_id,)).fetchone()
+                if current is None or current["image_path"] != page["image_path"] or current["status"] != page["status"]:
+                    raise PageRotationConflict("page changed while it was being rotated")
+                if db.execute(
+                    "SELECT 1 FROM annotations WHERE page_id=? AND review_state='APPROVED' LIMIT 1", (page_id,)
+                ).fetchone():
+                    raise PageRotationConflict(APPROVED_ANNOTATION_MESSAGE)
+                mobile = rotate_geometry(json.loads(page["mobile_ocr_regions_json"]), degrees)
+                status = "PENDING" if page["status"] == "FAILED" else page["status"]
+                now = now_iso()
+                result = db.execute(
+                    """UPDATE pages SET image_path=?, width=?, height=?, mobile_ocr_regions_json=?,
+                              ocr_regions_json='[]', ocr_provenance_json=NULL, ocr_orientation_override='AUTO',
+                              status=?, error_summary=NULL, updated_at=?
+                       WHERE id=? AND image_path=? AND status NOT IN ('APPROVED','RUNNING')""",
+                    (str(new_path), width, height, json.dumps(mobile, ensure_ascii=False), status, now,
+                     page_id, page["image_path"]),
+                )
+                if result.rowcount != 1:
+                    raise PageRotationConflict("page changed while it was being rotated")
+                for row in db.execute(
+                    "SELECT id, geometry_json, selected_region_json FROM annotations WHERE page_id=?", (page_id,)
+                ).fetchall():
+                    selected = row["selected_region_json"]
+                    db.execute(
+                        """UPDATE annotations SET geometry_json=?, selected_region_json=?, capture_ocr_json='{}',
+                                  reviewed_at_ms=NULL, updated_at=? WHERE id=?""",
+                        (
+                            json.dumps(rotate_geometry(json.loads(row["geometry_json"]), degrees), ensure_ascii=False),
+                            json.dumps(rotate_geometry(json.loads(selected), degrees)) if selected else None,
+                            now,
+                            row["id"],
+                        ),
+                    )
+        except BaseException:
+            # Covers conflicts, SQL errors and a failing commit: the new file is never referenced.
+            new_path.unlink(missing_ok=True)
+            raise
+        if old_path != new_path and is_rotated_copy(old_path):
+            try:
+                old_path.unlink(missing_ok=True)  # only copies in the dedicated subdirectory are removed
+            except OSError:
+                LOGGER.warning("could not remove superseded rotated image %s", old_path, exc_info=True)
+        return {"width": width, "height": height, "status": status}
 
     def update_annotation(self, annotation_id: str, fields: dict[str, str]) -> bool:
         allowed = {
