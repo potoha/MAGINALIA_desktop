@@ -15,7 +15,8 @@
  *   no project is open or no project-scope setting is registered, using the U3
  *   adapter state.
  * - The template never overwrites; an existing file is reported as such.
- * - Row and category resets do not ask for confirmation (SET-04 requires none).
+ * - The category reset asks for confirmation (Product Owner decision, 2026-11-29); the row reset does not.
+ *   The panel button, resetCurrentCategory and the palette all go through `resetCategory`, so none can skip it.
  */
 import type { SettingMetadata, SettingResetEntry, SettingWriteResult } from "../../../../renderer/settings-registry";
 import type { SettingsRegistry } from "../../../../renderer/settings-registry";
@@ -39,7 +40,7 @@ export const SETTINGS_COMMAND_IDS = Object.freeze({
 
 export type SettingsCommandId = (typeof SETTINGS_COMMAND_IDS)[keyof typeof SETTINGS_COMMAND_IDS];
 
-export type SettingsCommandsRegistry = Pick<SettingsRegistry, "get" | "reset" | "resetCategory" | "resetAllUserSettings">;
+export type SettingsCommandsRegistry = Pick<SettingsRegistry, "get" | "list" | "reset" | "resetCategory" | "resetAllUserSettings">;
 export type SettingsCommandsUserSync = Pick<UserSettingsSync, "flush" | "getState">;
 export type SettingsCommandsProject = Pick<ProjectSettingsAdapter, "getState" | "flush" | "resetProject" | "createTemplate">;
 
@@ -194,18 +195,29 @@ export function createSettingsCommands(deps: SettingsCommandsDeps): SettingsComm
   }
 
   async function resetCategory(category: string): Promise<SettingsCommandResult> {
-    const entries = deps.registry.resetCategory(category);
-    if (entries.length === 0) return unavailable("no-selected-category", `カテゴリ「${category}」に設定がありません。`);
-    const failed = failureCount(entries);
-    await settle(["user", "project"]);
-    const ids = entries.filter((entry) => entry.result.kind === "updated").map((entry) => entry.id);
-    if (failed > 0) {
-      const message = `カテゴリ「${category}」の ${failed} 件の設定を既定値に戻せませんでした。`;
-      deps.notify({ level: "error", message });
-      return { kind: "failed", message };
-    }
-    deps.notify({ level: "info", message: `カテゴリ「${category}」を既定値に戻しました。` });
-    return { kind: "done", ids };
+    const members = deps.registry.list().filter((setting) => setting.category === category);
+    if (members.length === 0) return unavailable("no-selected-category", `カテゴリ「${category}」に設定がありません。`);
+    return exclusive(async () => {
+      const answer = await deps.confirmDialog.confirm({
+        title: `カテゴリ「${category}」をリセットしますか？`,
+        message: `カテゴリ「${category}」の設定（${members.length} 件）を、すべて既定値に戻します。この操作は取り消せません。`,
+        confirmLabel: `カテゴリ「${category}」をリセット`,
+        destructive: true
+      });
+      if (answer !== "confirmed") return { kind: "cancelled" };
+      const entries = deps.registry.resetCategory(category);
+      if (entries.length === 0) return unavailable("no-selected-category", `カテゴリ「${category}」に設定がありません。`);
+      const failed = failureCount(entries);
+      await settle(["user", "project"]);
+      const ids = entries.filter((entry) => entry.result.kind === "updated").map((entry) => entry.id);
+      if (failed > 0) {
+        const message = `カテゴリ「${category}」の ${failed} 件の設定を既定値に戻せませんでした。`;
+        deps.notify({ level: "error", message });
+        return { kind: "failed", message };
+      }
+      deps.notify({ level: "info", message: `カテゴリ「${category}」を既定値に戻しました。` });
+      return { kind: "done", ids };
+    });
   }
 
   async function resetCurrentSetting(): Promise<SettingsCommandResult> {

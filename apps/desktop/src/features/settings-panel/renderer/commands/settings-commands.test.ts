@@ -359,7 +359,47 @@ describe("row and category reset (SET-04)", () => {
     expect(rig.stores.direction.get()).toBe("horizontal");
     expect(rig.stores.optimize.get()).toBe(true);
     expect(rig.stores.header.get()).toBe("H");
+    expect(rig.confirms).toHaveLength(1);
+  });
+
+  it("resetCategory asks first with an explicit destructive label naming the category", async () => {
+    const rig = setup();
+    await rig.commands.resetCategory("表示");
+    expect(rig.confirms).toHaveLength(1);
+    expect(rig.confirms[0]).toMatchObject({ destructive: true, confirmLabel: "カテゴリ「表示」をリセット" });
+    expect(rig.confirms[0]!.title).toContain("表示");
+  });
+
+  it("resetCategory cancel or dismiss changes nothing", async () => {
+    for (const answer of ["cancelled", "dismissed"] as const) {
+      const rig = setup({ answer });
+      await expect(rig.commands.resetCategory("表示")).resolves.toEqual({ kind: "cancelled" });
+      expect(rig.stores.direction.get()).toBe("vertical");
+      expect(rig.stores.optimize.get()).toBe(false);
+    }
+  });
+
+  it("resetCurrentCategory (command / palette) cannot bypass the confirmation", async () => {
+    const rig = setup({ answer: "cancelled" });
+    await expect(rig.commands.handlers[h.resetCurrentCategory]()).resolves.toEqual({ kind: "cancelled" });
+    expect(rig.confirms).toHaveLength(1);
+    expect(rig.stores.direction.get()).toBe("vertical");
+  });
+
+  it("a category with no settings does not open a dialog", async () => {
+    const rig = setup();
+    await expect(rig.commands.resetCategory("無い")).resolves.toMatchObject({ kind: "unavailable" });
     expect(rig.confirms).toHaveLength(0);
+  });
+
+  it("a second category reset while the dialog is pending is busy", async () => {
+    const rig = setup();
+    let release!: (value: ConfirmDialogResult) => void;
+    rig.deps.confirmDialog.confirm = () => new Promise<ConfirmDialogResult>((resolve) => { release = resolve; });
+    const first = rig.commands.resetCategory("表示");
+    await expect(rig.commands.resetCategory("表示")).resolves.toEqual({ kind: "busy" });
+    release("cancelled");
+    await expect(first).resolves.toEqual({ kind: "cancelled" });
   });
 
   it("resetCurrentCategory follows the panel's selected category", async () => {
