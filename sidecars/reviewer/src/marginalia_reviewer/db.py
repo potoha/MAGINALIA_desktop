@@ -10,7 +10,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
-from .candidates import annotation_candidates, capture_ocr_candidates, ocr_transcription, resolve_ocr_orientation
+from .candidates import (
+    annotation_candidates,
+    capture_ocr_candidates,
+    ocr_columns,
+    ocr_transcription,
+    resolve_ocr_orientation,
+)
 from .combine import (
     CombineError,
     MSG_NOT_COMBINED,
@@ -287,6 +293,7 @@ class Workspace:
         page_orientation = resolve_ocr_orientation(override, book_orientation, result["ocr_regions"])
         result["page_ocr_orientation"] = page_orientation
         result["page_ocr_transcription"] = ocr_transcription(result["ocr_regions"], page_orientation)
+        result["page_ocr_columns"] = ocr_columns(result["ocr_regions"], page_orientation)
         result["authors"] = json.loads(result.pop("authors_json"))
         result["source_provenance"] = _manifest_provenance(result.pop("manifest_json", None))
         result["annotations"] = []
@@ -310,15 +317,16 @@ class Workspace:
                     capture_ocr.get("regions", []) if isinstance(capture_ocr, dict) else [],
                 )
                 annotation["capture_ocr_orientation"] = capture_orientation
-                annotation["candidates"] = capture_ocr_candidates(
-                    capture_ocr.get("regions", []) if isinstance(capture_ocr, dict) else [],
-                    capture_orientation,
-                )
+                capture_regions = capture_ocr.get("regions", []) if isinstance(capture_ocr, dict) else []
+                annotation["candidates"] = capture_ocr_candidates(capture_regions, capture_orientation)
+                annotation["candidates"]["columns"] = ocr_columns(capture_regions, capture_orientation)
             else:
                 annotation.pop("capture_ocr_json", None)
+                candidate_orientation = str(result.get("orientation") or "HORIZONTAL")
                 annotation["candidates"] = annotation_candidates(
-                    annotation["geometry"], candidate_regions, str(result.get("orientation") or "HORIZONTAL")
+                    annotation["geometry"], candidate_regions, candidate_orientation
                 )
+                annotation["candidates"]["columns"] = ocr_columns(candidate_regions, candidate_orientation)
             result["annotations"].append(annotation)
         return result
 
