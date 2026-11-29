@@ -1535,7 +1535,9 @@ commandRegistry.register({
   const view = requestedViewId === null
     ? controller.getDocumentViews().find((candidate) => candidate.documentId === current?.documentId && candidate.region === "main")
     : controller.getDocumentViews().find((candidate) => candidate.instanceId === requestedViewId);
-  if (!view || !(await closeDocumentTabView(view.instanceId))) throw new Error("The document tab remains open.");
+  if (!view) throw new Error("The document tab remains open.");
+  // A cancelled unsaved-changes confirmation leaves the tab open on purpose; that is not a command failure.
+  await closeDocumentTabView(view.instanceId);
 });
 for (const action of [
   { id: "maginalia.editor.findInDocument", title: "本文内を検索", action: "find" as const, keywords: ["find", "search", "本文", "検索"] },

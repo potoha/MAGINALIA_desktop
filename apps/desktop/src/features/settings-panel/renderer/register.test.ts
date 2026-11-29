@@ -64,6 +64,7 @@ function setup(options: RigOptions = {}) {
   const serviceViewLog: string[] = [];
   for (const [id, title] of [
     ["maginalia.document.save", "保存"],
+    ["maginalia.document.closeView", "アクティブなタブを閉じる"],
     ["maginalia.editor.toggleBold", "太字"],
     ["maginalia.workbench.showCommandPalette", "パレット"],
     [ALPHA, "テスト用コマンド"]
@@ -423,7 +424,7 @@ describe("registerSettingsPanel: shortcut recording and the native menu (SET-09,
 
 describe("registerSettingsPanel: Ctrl+W with the settings tab in front (SET-01)", () => {
   /** Dispatches a keydown through the window's capture listeners in registration order, like the platform does. */
-  function press(rig: ReturnType<typeof setup>, init: { key?: string; ctrlKey?: boolean; target?: unknown; isComposing?: boolean; repeat?: boolean } = {}) {
+  function press(rig: ReturnType<typeof setup>, init: { key?: string; ctrlKey?: boolean; altKey?: boolean; target?: unknown; isComposing?: boolean; repeat?: boolean } = {}) {
     const state = { defaultPrevented: false, stopped: false };
     const event = {
       key: "w", ctrlKey: true, altKey: false, metaKey: false, shiftKey: false, isComposing: false, repeat: false, target: rig.doc.body, ...init,
@@ -513,6 +514,23 @@ describe("registerSettingsPanel: Ctrl+W with the settings tab in front (SET-01)"
     await rig.run("maginalia.settings.open");
     press(rig);
     await flush();
+    expect(rig.panelHost()).toBeNull();
+  });
+
+  it("on Windows/Linux claims only closeView's current assignment: a rebound closeView frees Ctrl+W and claims the new chord", async () => {
+    const rig = setup();
+    await rig.registration.ready;
+    await rig.run("maginalia.settings.open");
+    const service = rig.registration.keybindingService;
+    expect(service.getBinding("maginalia.document.closeView")).toBe("Mod+W");
+    expect(service.setBinding("maginalia.document.closeView", "Mod+Alt+K").kind).toBe("updated");
+    // The fixed Mod+W is no longer ours to take.
+    expect(press(rig)).toEqual({ defaultPrevented: false, stopped: false });
+    expect(rig.panelHost()).not.toBeNull();
+    // The new assignment closes the settings tab.
+    const state = press(rig, { key: "k", altKey: true });
+    await flush();
+    expect(state.stopped).toBe(true);
     expect(rig.panelHost()).toBeNull();
   });
 

@@ -455,7 +455,10 @@ export function registerSettingsPanel(deps: RegisterSettingsPanelDeps): Settings
       if (event.repeat !== true) closeChordHeld = false;
       const chord = parseKeyboardEvent(event, platform);
       if (chord === null) return;
-      const closeChords = [APPLICATION_MENU_ROLE_KEYBINDINGS.close, keybindingService.getBinding(CLOSE_VIEW_COMMAND_ID)];
+      // macOS keeps Cmd+W on the native Window > Close role; elsewhere only closeView's current assignment counts.
+      const closeChords = platform === "mac"
+        ? [APPLICATION_MENU_ROLE_KEYBINDINGS.close, keybindingService.getBinding(CLOSE_VIEW_COMMAND_ID)]
+        : [keybindingService.getBinding(CLOSE_VIEW_COMMAND_ID)];
       if (!closeChords.includes(chord)) return;
       if (closeChordHeld) {
         event.preventDefault();
