@@ -106,6 +106,32 @@ describe("native application menu contract", () => {
     expect(dispatch).toHaveBeenCalledWith("maginalia.editor.undo");
   });
 
+  it("keeps Ctrl+W off Window > Close on Windows/Linux (it closes the tab) and leaves the native role on macOS", () => {
+    const closeItem = (platform: string, snapshot: Parameters<typeof createApplicationMenuTemplate>[0] = []) => {
+      const template = createApplicationMenuTemplate(snapshot, vi.fn(), platform);
+      const windowMenu = template.find((item) => item.label === "ウィンドウ");
+      if (!Array.isArray(windowMenu?.submenu)) throw new Error("Expected Window submenu.");
+      return windowMenu.submenu.find((item) => item.label === "閉じる");
+    };
+    for (const platform of ["win32", "linux"]) {
+      const close = closeItem(platform);
+      // A plain item (no role, so no native Ctrl+W), showing Alt+F4 without registering it, that closes its window.
+      expect(close).toMatchObject({ label: "閉じる", accelerator: "Alt+F4", registerAccelerator: false });
+      expect(close).not.toHaveProperty("role");
+      const closeWindow = vi.fn();
+      (close?.click as (item: unknown, window: { close(): void }) => void)({}, { close: closeWindow });
+      expect(closeWindow).toHaveBeenCalledTimes(1);
+      expect(() => (close?.click as (item: unknown, window: undefined) => void)({}, undefined)).not.toThrow();
+    }
+    expect(closeItem("darwin")).toMatchObject({ label: "閉じる", role: "close" });
+    // File > タブを閉じる is the command that shows (and reacts to) Ctrl+W.
+    const template = createApplicationMenuTemplate([{ id: "maginalia.document.closeView", enabled: true, shortcut: "Ctrl+W" }], vi.fn(), "win32");
+    const fileMenu = template.find((item) => item.label === "ファイル");
+    if (!Array.isArray(fileMenu?.submenu)) throw new Error("Expected File submenu.");
+    expect(fileMenu.submenu.find((item) => item.id === "maginalia.document.closeView"))
+      .toMatchObject({ enabled: true, accelerator: "Control+W", registerAccelerator: false });
+  });
+
   it("keeps a Unicode-shortcut command enabled and dispatchable when Electron cannot display its accelerator", () => {
     const dispatch = vi.fn<(id: ApplicationMenuCommandId) => void>();
     const template = createApplicationMenuTemplate([

@@ -423,10 +423,10 @@ describe("registerSettingsPanel: shortcut recording and the native menu (SET-09,
 
 describe("registerSettingsPanel: Ctrl+W with the settings tab in front (SET-01)", () => {
   /** Dispatches a keydown through the window's capture listeners in registration order, like the platform does. */
-  function press(rig: ReturnType<typeof setup>, init: { key?: string; ctrlKey?: boolean; target?: unknown; isComposing?: boolean } = {}) {
+  function press(rig: ReturnType<typeof setup>, init: { key?: string; ctrlKey?: boolean; target?: unknown; isComposing?: boolean; repeat?: boolean } = {}) {
     const state = { defaultPrevented: false, stopped: false };
     const event = {
-      key: "w", ctrlKey: true, altKey: false, metaKey: false, shiftKey: false, isComposing: false, target: rig.doc.body, ...init,
+      key: "w", ctrlKey: true, altKey: false, metaKey: false, shiftKey: false, isComposing: false, repeat: false, target: rig.doc.body, ...init,
       get defaultPrevented() { return state.defaultPrevented; },
       preventDefault: () => { state.defaultPrevented = true; },
       stopImmediatePropagation: () => { state.stopped = true; },
@@ -440,11 +440,55 @@ describe("registerSettingsPanel: Ctrl+W with the settings tab in front (SET-01)"
     return state;
   }
 
-  it("pins the cause: Ctrl+W is the native Window > Close role, and closeView has no chord of its own", () => {
+  it("pins the setup: Window > Close is still a role in the manifest (Mod+W natively), and closeView now owns Mod+W by default", () => {
     const windowMenu = APPLICATION_MENU_MANIFEST.find((menu) => menu.label === "ウィンドウ");
     expect(windowMenu?.items).toContainEqual(expect.objectContaining({ kind: "role", role: "close" }));
     expect(APPLICATION_MENU_ROLE_KEYBINDINGS.close).toBe("Mod+W");
-    expect(DEFAULT_KEYBINDINGS["maginalia.document.closeView"]).toBeUndefined();
+    expect(DEFAULT_KEYBINDINGS["maginalia.document.closeView"]).toBe("Mod+W");
+  });
+
+  /** A target inside another overlay (the command palette or an unrelated dialog). */
+  const insideOverlay = { closest: (selector: string) => selector.includes("dialog") ? {} : null };
+
+  it("leaves the key alone inside the command palette or another dialog, like the entry's global handler (SET-01)", async () => {
+    const rig = setup();
+    await rig.registration.ready;
+    await rig.run("maginalia.settings.open");
+    const state = press(rig, { target: insideOverlay });
+    await flush();
+    expect(state).toEqual({ defaultPrevented: false, stopped: false });
+    expect(rig.executed).not.toContain("maginalia.settings.close");
+    expect(rig.panelHost()).not.toBeNull();
+    // Outside the overlay it closes as usual.
+    press(rig, { target: { closest: () => null } });
+    await flush();
+    expect(rig.panelHost()).toBeNull();
+  });
+
+  it("swallows the auto-repeats of a held Ctrl+W after the settings tab closed, so they never reach the document behind it", async () => {
+    const rig = setup();
+    await rig.registration.ready;
+    await rig.run("maginalia.settings.open");
+    expect(press(rig).stopped).toBe(true);
+    await flush();
+    expect(rig.panelHost()).toBeNull();
+    // The tab is gone, but the held key keeps repeating: still claimed (not left to closeView or the native role).
+    for (let index = 0; index < 3; index += 1) expect(press(rig, { repeat: true })).toEqual({ defaultPrevented: true, stopped: true });
+    expect(rig.executed.filter((id) => id === "maginalia.settings.close")).toHaveLength(1);
+    // A fresh press ends the hold; with nothing of ours in front it is no longer claimed.
+    expect(press(rig)).toEqual({ defaultPrevented: false, stopped: false });
+    expect(press(rig, { repeat: true })).toEqual({ defaultPrevented: false, stopped: false });
+  });
+
+  it("does not swallow a repeat of other keys, nor a repeat that began before the settings tab was in front", async () => {
+    const rig = setup();
+    await rig.registration.ready;
+    await rig.run("maginalia.settings.open");
+    expect(press(rig, { key: "q", repeat: true }).defaultPrevented).toBe(false);
+    // Not a hold that started with a claimed close: an initial repeat while the tab is in front still closes it once.
+    press(rig, { repeat: true });
+    await flush();
+    expect(rig.panelHost()).toBeNull();
   });
 
   it("closes the settings tab and marks the key handled, so the native Window > Close accelerator does not quit the app", async () => {

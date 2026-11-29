@@ -104,7 +104,7 @@ export interface SettingsPanelRegistration {
   dispose(): void;
 }
 
-/** The command whose Ctrl+W hook lives in the entry (`closeIfSelected`); only its current chord is read here. */
+/** The command whose Ctrl+W hook lives in the entry (`closeIfSelected`); its current chord (default Mod+W) is read here. */
 const CLOSE_VIEW_COMMAND_ID = "maginalia.document.closeView";
 
 type CommandDetails = { readonly description: string; readonly keywords: readonly string[] };
@@ -442,20 +442,36 @@ export function registerSettingsPanel(deps: RegisterSettingsPanelDeps): Settings
     targetWindow.addEventListener("keydown", claimRecorderKey, { capture: true });
     disposers.push(() => targetWindow.removeEventListener("keydown", claimRecorderKey, { capture: true }));
 
-    // The close-tab chord while the settings tab is in front closes the settings tab (SET-01). Ctrl+W is the native
-    // Window > Close role's accelerator and `maginalia.document.closeView` has no default chord, so without this
-    // the key falls through to the role and closes the window, which quits the application. Marking the keydown
-    // handled keeps the native accelerator from running. While a settings dialog is open the key is swallowed
+    // The close-tab chord while the settings tab is in front closes the settings tab (SET-01), not the document behind
+    // it. Marking the keydown handled also keeps a native accelerator (macOS keeps Cmd+W on Window > Close) from
+    // closing the window, which would quit the application. While a settings dialog is open the key is swallowed
     // (nothing closes under the dialog); an armed recorder has already claimed it above (`defaultPrevented`).
+    // Like the entry's global handler, it leaves the key alone inside another dialog or the command palette.
+    // A held key: once the tab is closed, the auto-repeats of that same press are swallowed too, so they do not go on
+    // to close the document that is now in front. A new (non-repeat) keydown ends the hold.
+    let closeChordHeld = false;
     const claimCloseChord = (event: KeyboardEvent): void => {
-      if (event.defaultPrevented || event.isComposing || !host.isSelected()) return;
+      if (event.defaultPrevented || event.isComposing) return;
+      if (event.repeat !== true) closeChordHeld = false;
       const chord = parseKeyboardEvent(event, platform);
       if (chord === null) return;
       const closeChords = [APPLICATION_MENU_ROLE_KEYBINDINGS.close, keybindingService.getBinding(CLOSE_VIEW_COMMAND_ID)];
       if (!closeChords.includes(chord)) return;
+      if (closeChordHeld) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
+      }
+      if (!host.isSelected()) return;
+      const target = event.target as { closest?: (selector: string) => unknown } | null;
+      const inOverlay = typeof target?.closest === "function" && Boolean(target.closest("dialog, .command-palette"));
+      if (inOverlay && !isModalOpen()) return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      if (!isModalOpen()) void deps.executeCommand("maginalia.settings.close");
+      if (!isModalOpen()) {
+        closeChordHeld = true;
+        void deps.executeCommand("maginalia.settings.close");
+      }
     };
     targetWindow.addEventListener("keydown", claimCloseChord, { capture: true });
     disposers.push(() => targetWindow.removeEventListener("keydown", claimCloseChord, { capture: true }));

@@ -210,7 +210,7 @@ describe("keybind import (SET-15)", () => {
   });
 
   it("a chord the service refuses is reported per item and does not affect the others", async () => {
-    const t = setup({ picked: { name: "k.json", text: file({ [ALPHA]: "Ctrl+W", [PALETTE]: "Ctrl+Alt+P" }) } });
+    const t = setup({ picked: { name: "k.json", text: file({ [ALPHA]: "Ctrl+M", [PALETTE]: "Ctrl+Alt+P" }) } });
     const result = await t.io.importKeybindings();
     expect(result).toEqual({ kind: "done", applied: 1, rejected: 1 });
     expect(t.bindings()[ALPHA]).toBeNull();
@@ -287,7 +287,7 @@ describe("persistence confirmation after apply (R1)", () => {
 
   it("nothing applied: the check is not called", async () => {
     let calls = 0;
-    const t = setup({ picked: { name: "k.json", text: file({ [ALPHA]: "Ctrl+W" }) }, confirmPersisted: async () => { calls += 1; return { ok: true }; } });
+    const t = setup({ picked: { name: "k.json", text: file({ [ALPHA]: "Ctrl+M" }) }, confirmPersisted: async () => { calls += 1; return { ok: true }; } });
     await t.io.importKeybindings();
     expect(calls).toBe(0);
   });

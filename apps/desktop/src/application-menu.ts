@@ -2,6 +2,8 @@ import type { MenuItemConstructorOptions } from "electron";
 import {
   APPLICATION_MENU_COMMAND_CHANNEL,
   APPLICATION_MENU_MANIFEST,
+  APPLICATION_MENU_ROLES_WITHOUT_NATIVE_ACCELERATOR,
+  APPLICATION_MENU_WINDOW_CLOSE_DISPLAY_ACCELERATOR,
   isApplicationMenuCommandId,
   isApplicationMenuSnapshot,
   normalizeApplicationMenuAccelerator,
@@ -42,7 +44,19 @@ export function createApplicationMenuTemplate(
     label: menu.label,
     submenu: menu.items.map((item): MenuItemConstructorOptions => {
       if (item.kind === "separator") return { type: "separator" };
-      if (item.kind === "role") return { label: item.label, role: item.role };
+      if (item.kind === "role") {
+        // Ctrl+W closes the tab (`maginalia.document.closeView`), so Window > Close must not own it: on Windows/Linux
+        // it is a plain item that closes the window and only shows Alt+F4. macOS keeps the native role.
+        if (platform !== "darwin" && APPLICATION_MENU_ROLES_WITHOUT_NATIVE_ACCELERATOR.has(item.role)) {
+          return {
+            label: item.label,
+            accelerator: APPLICATION_MENU_WINDOW_CLOSE_DISPLAY_ACCELERATOR,
+            registerAccelerator: false,
+            click: (_menuItem, browserWindow) => { browserWindow?.close(); }
+          };
+        }
+        return { label: item.label, role: item.role };
+      }
 
       const state = states.get(item.id);
       const accelerator = state?.shortcut === undefined

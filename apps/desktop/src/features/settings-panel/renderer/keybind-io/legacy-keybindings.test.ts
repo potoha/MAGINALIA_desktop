@@ -181,7 +181,7 @@ describe("legacy keybinding hand-over prompt (SET-16)", () => {
   });
 
   it("nothing applied at the review (every chord refused) is deferred, no marker (R2)", async () => {
-    const t = setup({ legacy: { [ALPHA]: "Ctrl+W" } });
+    const t = setup({ legacy: { [ALPHA]: "Ctrl+M" } });
     await expect(t.run()).resolves.toEqual({ kind: "deferred", reason: "nothing-applied" });
     expect(t.markerStorage!.values.has(LEGACY_PROMPT_MARKER_KEY)).toBe(false);
   });

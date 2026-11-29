@@ -146,9 +146,18 @@ export const APPLICATION_MENU_ROLE_KEYBINDINGS: Readonly<Record<ApplicationMenuR
   close: "Mod+W"
 });
 
-/** Role chords for the roles that the manifest actually installs. */
+/**
+ * Roles whose native accelerator is not installed on Windows/Linux (see `createApplicationMenuTemplate`): Ctrl+W
+ * belongs to `maginalia.document.closeView` (close the tab, never the window), and the menu item only displays the
+ * accelerator the OS already provides. macOS keeps the native role (and Cmd+W).
+ */
+export const APPLICATION_MENU_ROLES_WITHOUT_NATIVE_ACCELERATOR: ReadonlySet<ApplicationMenuRole> = new Set<ApplicationMenuRole>(["close"]);
+export const APPLICATION_MENU_WINDOW_CLOSE_DISPLAY_ACCELERATOR = "Alt+F4";
+
+/** Role chords for the roles that the manifest actually installs (on every platform). */
 export const APPLICATION_MENU_ROLE_RESERVED_KEYBINDINGS: readonly string[] = Object.freeze([
   ...new Set(APPLICATION_MENU_MANIFEST.flatMap((menu) => menu.items.flatMap((item) => item.kind === "role"
+    && !APPLICATION_MENU_ROLES_WITHOUT_NATIVE_ACCELERATOR.has(item.role)
     ? [APPLICATION_MENU_ROLE_KEYBINDINGS[item.role]]
     : [])))
 ]);

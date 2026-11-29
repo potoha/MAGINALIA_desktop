@@ -823,8 +823,15 @@ let reviewerServiceViewOpen = false;
 // True while the native Reviewer view is parked outside the window so a DOM dialog can be seen (settings warning).
 let reviewerServiceViewSuspended = false;
 
+const parkedReviewerServiceBounds = () => ({ x: Math.ceil(window.innerWidth) + 16, y: 0, width: 160, height: 120 });
+
 function sendReviewerServiceBounds(): void {
-  if (!reviewerServiceViewOpen || reviewerServiceViewSuspended || typeof window.maginalia.setReviewerViewBounds !== "function") return;
+  if (!reviewerServiceViewOpen || typeof window.maginalia.setReviewerViewBounds !== "function") return;
+  // Parked: keep it just past the (possibly wider) right edge instead of following the slot.
+  if (reviewerServiceViewSuspended) {
+    void window.maginalia.setReviewerViewBounds(parkedReviewerServiceBounds());
+    return;
+  }
   const bounds = reviewerServiceSlot.getBoundingClientRect();
   if (bounds.width < 160 || bounds.height < 120) return;
   void window.maginalia.setReviewerViewBounds({
@@ -840,7 +847,7 @@ function sendReviewerServiceBounds(): void {
 async function suspendReviewerServiceView(): Promise<void> {
   if (!reviewerServiceViewOpen || typeof window.maginalia.setReviewerViewBounds !== "function") return;
   reviewerServiceViewSuspended = true;
-  await window.maginalia.setReviewerViewBounds({ x: Math.ceil(window.innerWidth) + 16, y: 0, width: 160, height: 120 });
+  await window.maginalia.setReviewerViewBounds(parkedReviewerServiceBounds());
 }
 
 function resumeReviewerServiceView(): void {
@@ -851,7 +858,8 @@ function resumeReviewerServiceView(): void {
 
 function setReviewerServiceViewOpen(open: boolean): void {
   reviewerServiceViewOpen = open;
-  reviewerServiceViewSuspended = false;
+  // Opening never un-parks a view that a confirmation dialog is hiding it for; only closing clears the flag.
+  if (!open) reviewerServiceViewSuspended = false;
   centralServiceView.hidden = !open;
   if (open) requestAnimationFrame(sendReviewerServiceBounds);
 }
@@ -1907,6 +1915,8 @@ commandRegistry.register({
   category: "Shelf",
   keywords: ["reviewer", "import", "OCR", "quotation", "取り込む", "確認する"]
 }, async () => {
+  // A confirmation dialog is waiting with the view parked: do not touch the view until it is answered.
+  if (reviewerServiceViewSuspended) return;
   const openReviewerView = window.maginalia.openReviewerView;
   if (typeof openReviewerView !== "function") {
     libraryStatus.dataset.state = "error";
@@ -4981,7 +4991,9 @@ window.addEventListener("keydown", (event) => {
   }
   if (entry !== undefined) {
     if (!entry.enabled) {
-      if (inEditorSurface || entry.commandId === "maginalia.workbench.showQuickOpen" || shadowedQuickOpenDefault) {
+      // Ctrl+W with no tab to close does nothing; it must not fall through to the native window close (macOS).
+      if (inEditorSurface || entry.commandId === "maginalia.workbench.showQuickOpen" || shadowedQuickOpenDefault
+        || entry.commandId === "maginalia.document.closeView") {
         event.preventDefault();
         event.stopImmediatePropagation();
       }

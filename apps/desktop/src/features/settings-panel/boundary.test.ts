@@ -100,6 +100,8 @@ describe("settings-panel module boundary: integration points (SET-12)", () => {
     expect(main).not.toMatch(/SettingsCenter|settings-center/u);
     // Ctrl+W: the settings tab in front is closed instead of the document behind it.
     expect(main).toMatch(/requestedViewId === null && settingsPanel\.closeIfSelected\(\)/u);
+    // Ctrl+W (closeView's default chord) with no tab to close is swallowed, never left to a native window close.
+    expect(main).toMatch(/\|\| entry\.commandId === "maginalia\.document\.closeView"\) \{\s+event\.preventDefault\(\);/u);
     // The native menu and the application-command handler follow the module's modal state.
     expect(main).toContain("modalOpen: settingsPanel.isModalOpen()");
     expect(main).toContain("settingsPanel.isModalOpen() && !settingsPanel.commandsAllowedWhileModal.has(commandId)");
@@ -110,9 +112,15 @@ describe("settings-panel module boundary: integration points (SET-12)", () => {
     // The two functions are handed to the single registration; no new IPC channel or preload member exists for them.
     expect(main).toContain("suspendServiceView: suspendReviewerServiceView,");
     expect(main).toContain("resumeServiceView: resumeReviewerServiceView,");
-    expect(count(main, "setReviewerViewBounds(")).toBe(2);
-    // The window-resize sync must not pull a parked view back while the dialog is up.
-    expect(main).toMatch(/if \(!reviewerServiceViewOpen \|\| reviewerServiceViewSuspended \|\|/u);
+    // Slot follow, parked re-send on resize, and the suspend call itself.
+    expect(count(main, "setReviewerViewBounds(")).toBe(3);
+    expect(count(main, "parkedReviewerServiceBounds()")).toBe(2);
+    // The window-resize sync must not pull a parked view back while the dialog is up: it re-sends the parked
+    // position for the current window width and returns before the slot's bounds are read.
+    expect(main).toMatch(/if \(reviewerServiceViewSuspended\) \{\s+void window\.maginalia\.setReviewerViewBounds\(parkedReviewerServiceBounds\(\)\);\s+return;\s+\}\s+const bounds = reviewerServiceSlot\.getBoundingClientRect\(\);/u);
+    // Opening never clears the parked flag (only closing does), and openReviewer is refused while a dialog is up.
+    expect(main).toContain("if (!open) reviewerServiceViewSuspended = false;");
+    expect(main).toMatch(/if \(reviewerServiceViewSuspended\) return;\s+const openReviewerView = /u);
     expect(read("preload-api.ts")).not.toMatch(/suspendReviewer|resumeReviewer|setReviewerViewVisible/u);
   });
 

@@ -64,18 +64,32 @@ describe("Keybinding collisions on load", () => {
   });
 
   it("drops persisted overrides on reserved native-menu role chords and reports them", () => {
-    const commands = registry("maginalia.test.close");
-    const service = new KeybindingService(commands, { platform: "windows", storage: storageWith({ "maginalia.test.close": "Ctrl+W" }) });
-    expect(service.getBinding("maginalia.test.close")).toBeNull();
-    expect(service.getCollisionNotices()).toEqual([{ kind: "reserved-override", commandId: "maginalia.test.close", keybinding: "Mod+W" }]);
+    const commands = registry("maginalia.test.minimize");
+    const service = new KeybindingService(commands, { platform: "windows", storage: storageWith({ "maginalia.test.minimize": "Ctrl+M" }) });
+    expect(service.getBinding("maginalia.test.minimize")).toBeNull();
+    expect(service.getCollisionNotices()).toEqual([{ kind: "reserved-override", commandId: "maginalia.test.minimize", keybinding: "Mod+M" }]);
+  });
+
+  it("Mod+W belongs to closeView by default and is still reserved on macOS only, where the native Window > Close keeps Cmd+W", () => {
+    const close = "maginalia.document.closeView";
+    for (const platform of ["windows", "linux", "mac"] as const) {
+      const service = new KeybindingService(registry(close, "maginalia.test.other"), { platform, storage: null });
+      expect(service.getBinding(close)).toBe("Mod+W");
+      expect(service.getCommandForKeybinding("Mod+W", {})?.id).toBe(close);
+      // The default itself is always allowed; another command taking the chord is only possible off macOS.
+      const other = service.setBinding("maginalia.test.other", "Mod+W", "replace");
+      expect(other.kind).toBe(platform === "mac" ? "rejected" : "updated");
+      expect(service.setBinding(close, "Mod+W")).not.toEqual({ kind: "rejected", reason: "reserved-keybinding" });
+    }
   });
 });
 
 describe("Native role accelerators", () => {
-  it("maps every role in the native menu manifest and reserves Window > Close and Minimize", () => {
+  it("maps every role in the native menu manifest and reserves Minimize and the edit roles (Window > Close has released Mod+W off macOS)", () => {
     const roles = APPLICATION_MENU_MANIFEST.flatMap((menu) => menu.items.flatMap((item) => item.kind === "role" ? [item.role] : []));
     for (const role of roles) expect(APPLICATION_MENU_ROLE_KEYBINDINGS[role]).toMatch(/^Mod\+/u);
-    expect(APPLICATION_MENU_ROLE_RESERVED_KEYBINDINGS).toEqual(expect.arrayContaining(["Mod+W", "Mod+M", "Mod+X", "Mod+C", "Mod+V", "Mod+A"]));
+    expect(APPLICATION_MENU_ROLE_RESERVED_KEYBINDINGS).toEqual(expect.arrayContaining(["Mod+M", "Mod+X", "Mod+C", "Mod+V", "Mod+A"]));
+    expect(APPLICATION_MENU_ROLE_RESERVED_KEYBINDINGS).not.toContain("Mod+W");
   });
 
   it.each<KeybindingPlatform>(["windows", "linux", "mac"])("rejects user bindings on native role chords (%s)", (platform) => {
