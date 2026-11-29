@@ -37,8 +37,19 @@ describe("matchesCommandQuery / filterCommandEntries (SET-09 b)", () => {
   it("finds a katakana title from hiragana input", () => {
     expect(filterCommandEntries([SAVE, OPEN], "ふぁいる")).toEqual([OPEN]);
   });
-  it("does not match on the description, category or chord (name and id only)", () => {
+  it("does not match on the description or category", () => {
     expect(matchesCommandQuery({ ...SAVE, category: "ファイル" } as never, "ファイル")).toBe(false);
+  });
+  it("matches the current chord in the stored and the displayed form, not the default", () => {
+    const bound = { ...SAVE, keybinding: "Mod+Shift+F9", defaultKeybinding: "Mod+K" };
+    const display = (binding: string) => binding.replace("Mod", "Ctrl");
+    expect(matchesCommandQuery(bound, "Mod+Shift+F9")).toBe(true);
+    expect(matchesCommandQuery(bound, "mod+shift+f9", display)).toBe(true);
+    expect(matchesCommandQuery(bound, "Ctrl+Shift+F9", display)).toBe(true);
+    expect(matchesCommandQuery(bound, "Ctrl+Shift+F9")).toBe(false);
+    expect(matchesCommandQuery(bound, "Ctrl+K", display)).toBe(false);
+    expect(matchesCommandQuery({ ...SAVE, keybinding: null }, "Ctrl", display)).toBe(false);
+    expect(filterCommandEntries([bound, OPEN], "Ctrl+Shift+F9", display)).toEqual([bound]);
   });
 });
 

@@ -374,15 +374,18 @@ describe("registerSettingsPanel: shortcut recording and the native menu (SET-09,
     const rig = setup();
     const input = await armRecorder(rig);
     const listener = keydown(rig);
-    const press = (key: string, target: unknown): boolean => {
+    const press = (key: string, target: unknown, mods: { ctrlKey?: boolean; shiftKey?: boolean } = {}): boolean => {
       let prevented = false;
-      listener.handler({ key, target, preventDefault: () => { prevented = true; } });
+      listener.handler({ key, ctrlKey: false, altKey: false, metaKey: false, ...mods, target, preventDefault: () => { prevented = true; } });
       return prevented;
     };
     expect(press("s", input)).toBe(true);
     expect(press("Escape", input)).toBe(true);
     expect(press("Tab", input)).toBe(false);
     expect(press("Enter", input)).toBe(false);
+    expect(press("Tab", input, { shiftKey: true })).toBe(false);
+    expect(press("Tab", input, { ctrlKey: true })).toBe(true);
+    expect(press("Enter", input, { ctrlKey: true })).toBe(true);
     expect(press("s", rig.doc.body)).toBe(false);
     // Not armed any more: the same input no longer claims keys.
     input.listeners.get("blur")!.forEach((handler) => handler({ type: "blur" }));

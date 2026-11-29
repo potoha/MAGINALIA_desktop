@@ -47,6 +47,16 @@ describe("cheat sheet category", () => {
     expect(rig.container.textContent).toContain(NO_MATCH_TEXT);
   });
 
+  it("filters by the current chord (displayed and stored forms)", () => {
+    const rig = mount();
+    rig.keybindings.setBinding("maginalia.editor.toggleBold", "Mod+Shift+F9");
+    for (const text of ["Ctrl+Shift+F9", "ctrl+shift+f9", "Mod+Shift+F9"]) {
+      rig.search().value = text;
+      fire(rig.search(), "input", { isComposing: false });
+      expect(rig.rowIds(), text).toEqual(["maginalia.editor.toggleBold"]);
+    }
+  });
+
   it("shows a changed chord", () => {
     const rig = mount();
     rig.keybindings.setBinding("maginalia.editor.toggleBold", "Mod+Alt+B");

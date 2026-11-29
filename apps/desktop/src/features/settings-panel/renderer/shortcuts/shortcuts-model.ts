@@ -27,15 +27,25 @@ export function normalizeSearchText(text: string): string {
     .trim();
 }
 
-/** SET-09 (b): the command title or the command id contains the query (partial match; empty matches all). */
-export function matchesCommandQuery(entry: Pick<KeybindingEntry, "title" | "commandId">, query: string): boolean {
+type SearchableEntry = Pick<KeybindingEntry, "title" | "commandId"> & { readonly keybinding?: string | null };
+
+/**
+ * SET-09 (b): the command title, the command id or the current chord contains the query (partial
+ * match; empty matches all). The chord matches in both its stored form (`Mod+Shift+F9`) and, when
+ * `format` is given, the displayed form (`Ctrl+Shift+F9`), as in 0.2.0.
+ */
+export function matchesCommandQuery(entry: SearchableEntry, query: string, format?: (binding: string) => string): boolean {
   const needle = normalizeSearchText(query);
   if (needle.length === 0) return true;
-  return normalizeSearchText(entry.title).includes(needle) || normalizeSearchText(entry.commandId).includes(needle);
+  if (normalizeSearchText(entry.title).includes(needle) || normalizeSearchText(entry.commandId).includes(needle)) return true;
+  const binding = entry.keybinding ?? null;
+  if (binding === null) return false;
+  if (normalizeSearchText(binding).includes(needle)) return true;
+  return format !== undefined && normalizeSearchText(format(binding)).includes(needle);
 }
 
-export function filterCommandEntries<T extends Pick<KeybindingEntry, "title" | "commandId">>(entries: readonly T[], query: string): T[] {
-  return entries.filter((entry) => matchesCommandQuery(entry, query));
+export function filterCommandEntries<T extends SearchableEntry>(entries: readonly T[], query: string, format?: (binding: string) => string): T[] {
+  return entries.filter((entry) => matchesCommandQuery(entry, query, format));
 }
 
 export type BindingRejectionReason = Extract<KeybindingChangeResult, { kind: "rejected" }>["reason"];

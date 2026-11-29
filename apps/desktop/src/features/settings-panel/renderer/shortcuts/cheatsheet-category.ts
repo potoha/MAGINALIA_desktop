@@ -39,7 +39,7 @@ export function createCheatsheetCategory(deps: CheatsheetCategoryDeps): PanelCat
       const search = createSearchBox(doc, {
         id: "cheatsheet-search",
         label: "ショートカット一覧を検索",
-        placeholder: "コマンド名・コマンド ID で検索",
+        placeholder: "コマンド名・コマンド ID・キーで検索",
         controls: listId,
         onQuery: (next) => {
           query = next;
@@ -53,7 +53,7 @@ export function createCheatsheetCategory(deps: CheatsheetCategoryDeps): PanelCat
       function render(): void {
         if (disposed) return;
         list.replaceChildren();
-        const rows = filterCommandEntries(deps.keybindings.listBindings(deps.getContext(), false), query);
+        const rows = filterCommandEntries(deps.keybindings.listBindings(deps.getContext(), false), query, format);
         for (const entry of rows) {
           const row = makeElement(doc, "article", "cheatsheet-row");
           row.dataset.commandId = entry.commandId;

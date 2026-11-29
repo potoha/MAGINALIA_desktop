@@ -75,7 +75,7 @@ reviewer は U2、U3、U5、U7、U9 の後に入れる。
 5. 再起動保持とキー記録はモックで検証済みにしない（U10）。`settings-smoke` のモーダル前提セレクタは新契約に合わせて更新し、検証する挙動は減らさない。
 6. `settings-center.ts` は未参照のまま残る。
 7. number 設定は 0.2.1 では登録 0 件で、実利用の検証は後続版。
-8. （U7a レビュー、U9 の受け入れ条件）ショートカット記録中は、renderer の window keydown capture ハンドラ（main.ts の dialog / .command-palette の早期 return）とネイティブメニューのアクセラレータが、コマンドを実行してはならない。U9 で、U7a が export する述語（記録中の recorder かどうか）を、メニュー snapshot の modalOpen 相当に結線した（`isModalOpen()`。記録中と確認ダイアログ表示中は、メニューのコマンドを無効にし、`onApplicationCommand` も無視する）。window の keydown では、モジュールが先に登録した capture リスナーが、記録中の recorder のキー（Tab / Enter を除く）に `preventDefault` で印をつけ、既存のハンドラは `event.defaultPrevented` で早期 return する。実機（OS 予約キー、IME、ネイティブメニュー）での確認は U10。
+8. （U7a レビュー、U9 の受け入れ条件）ショートカット記録中は、renderer の window keydown capture ハンドラ（main.ts の dialog / .command-palette の早期 return）とネイティブメニューのアクセラレータが、コマンドを実行してはならない。U9 で、U7a が export する述語（記録中の recorder かどうか）を、メニュー snapshot の modalOpen 相当に結線した（`isModalOpen()`。記録中と確認ダイアログ表示中は、メニューのコマンドを無効にし、`onApplicationCommand` も無視する）。window の keydown では、モジュールが先に登録した capture リスナーが、記録中の recorder のキー（修飾キー〔Ctrl / Alt / Meta〕の付かない Tab / Enter を除く。Shift 単独は素通しのままなので、Tab / Shift+Tab のフォーカス移動は壊れない。Ctrl+Tab や Ctrl+Enter などは記録される）に `preventDefault` で印をつけ、既存のハンドラは `event.defaultPrevented` で早期 return する。実機（OS 予約キー、IME、ネイティブメニュー）での確認は U10。
 9. （U10 の確認項目）実機の Electron で、Ctrl+S と Ctrl+Shift+P の記録、衝突表示、記録中の Esc で設定タブが閉じないこと、IME オンでの記録、パネルを隠したときの記録状態の解除（blur）、再起動後のキーバインド復元（置き換えで奪った既定のキーを含む）。
 10. 既定のキーを置き換えで奪われたコマンドについて、再起動後に「既定のキーが隠れている」通知（default-shadowed）は出ない（奪われた側が null の override として扱われるため）。0.2.1 では許容し、必要なら KeybindingService 側の拡張を後続で検討する。
 
@@ -102,7 +102,7 @@ reviewer は U2、U3、U5、U7、U9 の後に入れる。
 - 備考：既存のコマンド ID を維持する。`maginalia.settings.shortcuts` と `maginalia.help.cheatSheet` も、同じタブの該当カテゴリを開く。
 - 既知の制限（0.2.1、U5 レビュー R2）：設定タブが前面のとき、すでにアクティブな文書をエクスプローラから開き直しても、設定が前面のまま切り替わらない（アクティブな viewId が変わらず、案 A では検知できない）。文書タブのクリック、別文書の選択、Ctrl+Tab では切り替わる。解消は 0.3.0 のシェル再構築で扱う。
 - 決定（U9、2026-11-29。推奨案を実装。Product Owner の確認は未）：設定が前面のとき、`maginalia.document.closeView`（Ctrl+W、メニュー「タブを閉じる」、パレット）は、見えていない裏の文書ではなく設定タブを閉じる。文書タブの「×」ボタンは、そのタブの文書を閉じる（設定が前面でも）。実装は `closeView` ハンドラの 1 行（`settingsPanel.closeIfSelected()`）。
-- 既知の制限（U9）：文書が 1 つも開かれていないとき、`closeView` は `when`（`editor.hasDocument && document.hasMainView`）で無効なので、設定タブだけを Ctrl+W では閉じられない（タブの「×」と `maginalia.settings.close` で閉じる）。要確認：これで足りるか。
+- 既知の挙動（U9。Product Owner 決定、2026-11-29）：文書が 1 つも開かれていないとき、`closeView` は `when`（`editor.hasDocument && document.hasMainView`）で無効なので、設定タブだけを Ctrl+W では閉じられない。これで確定とする（タブの「×」と `maginalia.settings.close` で閉じられる）。コード変更なし。
 - 決定（Product Owner、2026-11-29）：Reviewer のタブ対応（タブ選択に合わせた native view の bounds・表示の切り替え）と、設定と Reviewer の並置は 0.3.0 のシェル再構築（自由なパネルレイアウト）で扱う。0.2.1 は下の方針で進める。
 - 決定（Product Owner、2026-11-29、改訂）：Reviewer（native の WebContentsView）が開いているときに設定タブを開こうとすると、警告ダイアログ（「Reviewer を閉じます。作業中の状態は失われます」）を出し、承認したときだけ Reviewer を閉じて設定を開く（取り消しなら開かない）。Reviewer が開いていなければ確認なしで開く。閉じる処理は既存コマンド `maginalia.shelf.closeReviewer`（native view は破棄され、再度開くと新規に作り直される。「隠す」だけの既存手段は無い）を U9 で確認つきの `dismissServiceView` として渡す。これ以上の対応は 0.3.0 のシェル再構築で扱う。CSS で DOM だけを隠しても native view が重なって残るため。Reviewer 内の未保存の作業状態は失われうる。
 
@@ -158,7 +158,7 @@ reviewer は U2、U3、U5、U7、U9 の後に入れる。
 - 決定（Product Owner、2026-11-29）：ファイルの契約は文字列のみで、既定のバインドがあるコマンドの「解除」は保存しない。0.2.0 で解除していたキーは初回移行・再起動で既定値に戻る（初期化する仕様）。代わりに SET-15・16 を設ける。破損・新しい版のファイルのときは、設定を既定値で動かす（localStorage の保存値も既定値で上書きする）。
 
 ### SET-09 ショートカットの登録と機能検索
-- 受け入れ条件：「ショートカット」カテゴリで、(a) コマンドの一覧が表示され、(b) 検索ボックスにコマンド名またはコマンド ID の一部を入力すると、一致するコマンドだけが表示され、(c) コマンドの入力欄にフォーカスして実際にキーを押すと、そのキーの組み合わせが登録され、(d) ほかのコマンドと衝突するときは衝突先が表示され、(e) 記録中に Esc を押すとキャンセルされ、(f) 登録した組み合わせは再起動後も有効で、(g) コマンドごとに既定値へ戻せる。
+- 受け入れ条件：「ショートカット」カテゴリで、(a) コマンドの一覧が表示され、(b) 検索ボックスにコマンド名、コマンド ID、または現在のキー（表示形式・正規化形式）の一部を入力すると、一致するコマンドだけが表示され、(c) コマンドの入力欄にフォーカスして実際にキーを押すと、そのキーの組み合わせが登録され、(d) ほかのコマンドと衝突するときは衝突先が表示され、(e) 記録中に Esc を押すとキャンセルされ、(f) 登録した組み合わせは再起動後も有効で、(g) コマンドごとに既定値へ戻せる。
 - 関連コード：apps/desktop/src/features/settings-panel/renderer/shortcuts/shortcuts-category.ts、apps/desktop/src/features/settings-panel/renderer/shortcuts/shortcuts-model.ts、apps/desktop/src/features/settings-panel/renderer/shortcuts/cheatsheet-category.ts、apps/desktop/src/features/settings-panel/renderer/register.ts（記録中のキーを `preventDefault` で確保する window capture リスナー、ネイティブメニューの `isModalOpen`）
 - テスト：apps/desktop/src/features/settings-panel/renderer/shortcuts/shortcuts-category.test.ts、apps/desktop/src/features/settings-panel/renderer/shortcuts/shortcuts-model.test.ts、apps/desktop/src/features/settings-panel/renderer/shortcuts/cheatsheet-category.test.ts、apps/desktop/src/features/settings-panel/renderer/shortcuts/shortcuts-toolbar.test.ts、apps/desktop/src/features/settings-panel/renderer/register.test.ts；apps/desktop/src/settings-smoke.ts（OS のキー入力。更新済み・実機未実行）
 - 状態：実装済み
@@ -193,7 +193,7 @@ reviewer は U2、U3、U5、U7、U9 の後に入れる。
 - 備考：
 
 ### SET-12 機能モジュールの独立
-- 受け入れ条件：設定パネルのコードは専用ディレクトリにまとまり、既存ファイルへの変更は、各ファイルとも登録呼び出し 1 行の追加のみ（旧ブロックの削除と、ビルド設定の include 追記は除く。`git diff` で確認できる）。
+- 受け入れ条件：設定パネルのコードは専用ディレクトリにまとまり、既存ファイルへの変更は、各ファイルとも登録呼び出し 1 行の追加のみ（旧ブロックの削除と、ビルド設定の include 追記は除く。例外として、`renderer/main.ts` の Ctrl+W フック 1 行〔`closeView` 内の `settingsPanel.closeIfSelected()`〕を認める。`git diff` で確認できる）。
 - 関連コード：apps/desktop/src/features/settings-panel/（モジュール全体）。既存ファイル：apps/desktop/src/renderer/main.ts、apps/desktop/src/main.ts、apps/desktop/src/preload-api.ts（下の備考）
 - テスト：apps/desktop/src/features/settings-panel/boundary.test.ts（取り込み元は 3 ファイルだけ・登録の順序・CSS をモジュールが読み込む）
 - 状態：実装済み
@@ -203,7 +203,7 @@ reviewer は U2、U3、U5、U7、U9 の後に入れる。
   - `apps/desktop/src/preload-api.ts`：import 1 行、型 1 行（`settingsPanel`）、公開 1 行。
   - `apps/desktop/src/renderer/main.ts`：旧ブロック（コマンド 3 件、SettingsCenter 生成、modal 許可リスト）の削除と、`registerSettingsPanel({...})` の 1 回の呼び出しへの置換。旧ブロックを参照していた 5 行の置換（メニュー snapshot の `modalOpen` / `allowedDuringModal`、`onApplicationCommand` の判定、`settingsCenter?.refresh()` の削除、import）。**登録以外に加えた行は、Ctrl+W のフック 1 行（`closeView` ハンドラ内、SET-01）だけ。**記録中のキーの確保（risk 8）は、モジュールが登録時に window の capture リスナーを足し、`preventDefault` で印をつける方式にして、`main.ts` の既存のキー処理（`event.defaultPrevented` で早期 return）は変えていない。順序（モジュールのリスナーが先）は `boundary.test.ts` が固定する。
   - ビルド設定：`tsconfig.main.json` は U1 で追記済みで、U9 では変更なし。CSS は `register.ts` が import するので `renderer/style.css` は変更なし。
-  - 要確認：Ctrl+W のフック 1 行を「登録呼び出し 1 行」の例外として認めるか（認めない場合は、`closeView` を差し替える拡張点をコマンド登録に足す必要がある）。
+  - 決定（Product Owner、2026-11-29）：Ctrl+W のフック 1 行（`closeView` 内の `settingsPanel.closeIfSelected()`）を「登録呼び出し 1 行」の例外として認める。`boundary.test.ts` の期待（`requestedViewId === null && settingsPanel.closeIfSelected()`）は現状のまま整合している。
 
 ### SET-13 テーマカテゴリのプレースホルダ
 - 受け入れ条件：左のカテゴリに「テーマ（0.2.2予定）」が無効状態で表示され、選択もフォーカスによる起動もできない。
@@ -218,4 +218,4 @@ reviewer は U2、U3、U5、U7、U9 の後に入れる。
 - テスト：apps/desktop/src/renderer/*（keybinding・command-coverage・command-surface-dispatch など既存の単体テスト）と上の各テスト。smoke は更新済みだが実機では未実行（U10）
 - 状態：実装済み
 - 備考：単体テストは通る（U9）。`settings-smoke` と `workbench-ui-smoke` は新しい契約（タブ、`#settings-panel-host`、`input[data-shortcut-recorder]`）に更新したが、実機の Electron では実行していない（NOT VERIFIED。U10）。
-- 要確認（smoke で検証できなくなった 0.2.0 の挙動。新しい仕様では起こらない、または別の手段が要る）：(1) 既定のあるコマンドを「解除」した状態のグローバルキー処理（SET-08 で解除を保存しない決定のため、UI から解除できない。`native-input-keybinding.test.ts` の単体テストだけが残る）。(2) ショートカットの保存失敗の表示（保存先が localStorage からファイルに変わり、ページからは失敗させられない。`register.test.ts` / `keybind-io.test.ts` の `confirmPersisted` の単体テストで代える）。(3) ショートカット一覧（cheatsheet）をキーの組み合わせ（`Ctrl+Shift+F9`）で検索する挙動。新しいカテゴリの検索はコマンド名と ID だけ（SET-09 の (b)）なので、smoke は ID で検索して現在のキーを確認する形にした。キーでの検索を引き継ぐか、Product Owner の判断が要る。(4) `workbench-ui-smoke` の Quick Open 退避検証（`checkQuickOpenNativeFallback`）：0.2.0 の localStorage への書き込みでは成立しなくなったため、`<userData>/settings/user-settings.json` を書いて再読み込みする形に変えた（smoke の子プロセスで `registerSettingsPanelMain` を登録し、反映はコマンドパレットの help 行に出る実効ショートカットで待つ）。「解除」はファイルに保存できないため、既定のキー（Mod+P）を別コマンド（`maginalia.editor.toggleBold` に Mod+P）へ渡して Quick Open を押し出す形（「他のコマンドに奪われた」状態）で代えた。純粋な解除（誰も持たない状態）の smoke 検証は (1) と同じく残らない。実機では未実行（NOT VERIFIED。U10）。
+- 要確認（smoke で検証できなくなった 0.2.0 の挙動。新しい仕様では起こらない、または別の手段が要る）：(1) 既定のあるコマンドを「解除」した状態のグローバルキー処理（SET-08 で解除を保存しない決定のため、UI から解除できない。`native-input-keybinding.test.ts` の単体テストだけが残る）。(2) ショートカットの保存失敗の表示（保存先が localStorage からファイルに変わり、ページからは失敗させられない。`register.test.ts` / `keybind-io.test.ts` の `confirmPersisted` の単体テストで代える）。(3) ショートカット一覧（cheatsheet）をキーの組み合わせ（`Ctrl+Shift+F9`）で検索する挙動。決定済み（Product Owner、2026-11-29）：0.2.0 の挙動を引き継ぎ、検索対象に現在のキー文字列を加えた（表示形式 `Ctrl+Shift+F9` と正規化形式 `Mod+Shift+F9` の両方で一致。既定のキーは対象外）。「ショートカット」カテゴリの検索にも同じ規則を適用した（一貫させるため）。smoke はキー文字列での検索に戻した（実機は未実行）。(4) `workbench-ui-smoke` の Quick Open 退避検証（`checkQuickOpenNativeFallback`）：0.2.0 の localStorage への書き込みでは成立しなくなったため、`<userData>/settings/user-settings.json` を書いて再読み込みする形に変えた（smoke の子プロセスで `registerSettingsPanelMain` を登録し、反映はコマンドパレットの help 行に出る実効ショートカットで待つ）。「解除」はファイルに保存できないため、既定のキー（Mod+P）を別コマンド（`maginalia.editor.toggleBold` に Mod+P）へ渡して Quick Open を押し出す形（「他のコマンドに奪われた」状態）で代えた。純粋な解除（誰も持たない状態）の smoke 検証は (1) と同じく残らない。実機では未実行（NOT VERIFIED。U10）。

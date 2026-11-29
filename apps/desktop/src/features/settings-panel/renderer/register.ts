@@ -419,7 +419,7 @@ export function registerSettingsPanel(deps: RegisterSettingsPanelDeps): Settings
   // 9. A recorded chord is the recorder's, not a command's: mark the event handled before the entry's global handler sees it.
   if (targetWindow !== null) {
     const claimRecorderKey = (event: KeyboardEvent): void => {
-      if (isRecorderPassThroughKey(event.key)) return;
+      if (isRecorderPassThroughKey(event)) return;
       if (shortcuts.isRecordingTarget(event.target)) event.preventDefault();
     };
     targetWindow.addEventListener("keydown", claimRecorderKey, { capture: true });

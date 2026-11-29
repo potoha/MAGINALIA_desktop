@@ -4,7 +4,7 @@ import { KeybindingService } from "../../../../renderer/keybinding-service";
 import { createFakeSettingsPort } from "../fake-settings-port";
 import type { PanelCategoryHandle } from "../panel/category-provider";
 import { createUserSettingsSync } from "../user-settings-sync";
-import { RECORDING_PLACEHOLDER, createShortcutsCategory } from "./shortcuts-category";
+import { RECORDING_PLACEHOLDER, createShortcutsCategory, isRecorderPassThroughKey } from "./shortcuts-category";
 import { NO_MATCH_TEXT } from "./shortcuts-model";
 import { MemoryStorage, STORAGE_KEY, createShortcutsDocument, fire, press } from "./test-support";
 
@@ -102,6 +102,15 @@ describe("shortcuts category: search (SET-09 b)", () => {
     expect(rig.rowIds()).toEqual([SAVE]);
   });
 
+  it("filters by the current chord as displayed or stored", () => {
+    const rig = mount();
+    rig.keybindings.setBinding(ALPHA, "Mod+Shift+F9");
+    setSearch(rig, "Ctrl+Shift+F9");
+    expect(rig.rowIds()).toEqual([ALPHA]);
+    setSearch(rig, "mod+shift+f9");
+    expect(rig.rowIds()).toEqual([ALPHA]);
+  });
+
   it("does not filter on a half-typed IME composition and applies the text on compositionend", () => {
     const rig = mount();
     rig.search().value = "ほ";
@@ -195,6 +204,18 @@ describe("shortcuts category: recording a chord (SET-09 c)", () => {
     expect(press(recorder, "Tab", { shiftKey: true }).prevented).toBe(false);
     expect(press(recorder, "Enter").prevented).toBe(false);
     expect(rig.keybindings.getBinding(ALPHA)).toBeNull();
+  });
+
+  it("records Ctrl/Alt/Meta + Tab or Enter instead of letting them through", () => {
+    const rig = mount();
+    for (const [key, init] of [["Tab", { ctrlKey: true }], ["Enter", { altKey: true }], ["Tab", { metaKey: true }]] as const) {
+      expect(isRecorderPassThroughKey({ key, ctrlKey: false, altKey: false, metaKey: false, ...init }), `${key}${JSON.stringify(init)}`).toBe(false);
+    }
+    expect(isRecorderPassThroughKey({ key: "Tab", ctrlKey: false, altKey: false, metaKey: false })).toBe(true);
+    const recorder = rig.recorder(ALPHA);
+    rig.focus(recorder);
+    expect(press(recorder, "Enter", { ctrlKey: true, shiftKey: true }).prevented).toBe(true);
+    expect(rig.keybindings.getBinding(ALPHA)).not.toBeNull();
   });
 
   it("refuses a chord reserved by the system or the app, says why and stays armed for another try", () => {

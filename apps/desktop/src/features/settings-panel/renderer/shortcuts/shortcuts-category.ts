@@ -71,8 +71,10 @@ export function isShortcutRecordingTarget(target: EventTarget | null): boolean {
  * Keys an armed recorder leaves to the page (moving focus, activating a control). Every other key
  * belongs to the recorder: it records the chord, or ends the recording on Esc.
  */
-export function isRecorderPassThroughKey(key: string): boolean {
-  return key === "Tab" || key === "Enter";
+export function isRecorderPassThroughKey(event: Pick<KeyboardEvent, "key" | "ctrlKey" | "altKey" | "metaKey">): boolean {
+  if (event.key !== "Tab" && event.key !== "Enter") return false;
+  // Ctrl/Alt/Meta+Tab and +Enter are chords to record. Shift alone stays pass-through (Shift+Tab moves focus back).
+  return !(event.ctrlKey || event.altKey || event.metaKey);
 }
 
 export const RECORDING_PLACEHOLDER ="キーの組み合わせを押してください（Esc で取り消し）";
@@ -179,7 +181,7 @@ function mountShortcuts(
   const search = createSearchBox(doc, {
     id: "shortcuts-search",
     label: "ショートカットを検索",
-    placeholder: "コマンド名・コマンド ID で検索",
+    placeholder: "コマンド名・コマンド ID・キーで検索",
     controls: listId,
     onQuery: (next) => {
       query = next;
@@ -187,7 +189,7 @@ function mountShortcuts(
       rowMessage = null;
       setArmed(null);
       render();
-      const shown = filterCommandEntries([...entries.values()], query).length;
+      const shown = filterCommandEntries([...entries.values()], query, format).length;
       setStatus(shown === 0 ? NO_MATCH_TEXT : `${shown} 件のコマンドを表示しています。`);
     }
   });
@@ -445,7 +447,7 @@ function mountShortcuts(
       list.replaceChildren();
       inputs.clear();
       focusTargets.clear();
-      const visible = filterCommandEntries([...entries.values()], query);
+      const visible = filterCommandEntries([...entries.values()], query, format);
       const order = new Map([...entries.keys()].map((id, index) => [id, index] as const));
       for (const entry of visible) list.append(buildRow(entry, order.get(entry.commandId) ?? 0));
       if (visible.length === 0) list.append(makeElement(doc, "p", "shortcuts-empty", NO_MATCH_TEXT));
@@ -483,7 +485,7 @@ function mountShortcuts(
       render();
       return;
     }
-    if (isRecorderPassThroughKey(event.key)) return;
+    if (isRecorderPassThroughKey(event)) return;
     const binding = parseKeyboardEvent(event, deps.platform);
     if (binding === null) return;
     event.preventDefault();

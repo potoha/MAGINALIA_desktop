@@ -305,8 +305,8 @@ export async function runSettingsSmoke(window: BrowserWindow, restore: boolean):
     await key(window, "ENTER");
     await waitFor(window, direction("vertical"), "palette shares orientation handler");
     await openSettings(window, "maginalia.help.cheatSheet", "cheatsheet");
-    // 0.2.0 searched chords in the cheat sheet; the panel's search matches command names and ids (SET-09), so search by id.
-    await setInput(window, "#cheatsheet-search", boundCommand);
+    // Like 0.2.0, search the cheat sheet by the chord (SET-14 3(c)).
+    await setInput(window, "#cheatsheet-search", "Ctrl+Shift+F9");
     await waitFor(window, `document.querySelector(${JSON.stringify(`${PANEL} .cheatsheet-row[data-command-id="${boundCommand}"]`)})?.textContent.includes('Ctrl+Shift+F9')`, "Cheat Sheet effective assignment");
     await closeSettings(window);
 
