@@ -46,6 +46,8 @@ function setup(options: { answer?: ConfirmDialogResult; project?: Partial<Projec
   let keybindIoResult: KeybindIoResult = { kind: "done" };
   let template: ProjectTemplateOutcome | Error = { kind: "created", relativePath: ".maginalia/settings.template.json", ids: [HEADER.id] };
   let dismiss: () => void | Promise<void> = () => { calls.push("dismiss"); };
+  let suspend: () => void | Promise<void> = () => { calls.push("suspend"); };
+  let resume: () => void | Promise<void> = () => { calls.push("resume"); };
 
   const project = {
     getState: () => state,
@@ -71,7 +73,9 @@ function setup(options: { answer?: ConfirmDialogResult; project?: Partial<Projec
     keybindIo: { exportKeybindings: async () => keybindIoResult, importKeybindings: async () => keybindIoResult },
     openSettingsTab: vi.fn(() => { calls.push("open"); }),
     isServiceViewOpen: () => serviceViewOpen,
-    dismissServiceView: () => dismiss()
+    dismissServiceView: () => dismiss(),
+    suspendServiceView: () => suspend(),
+    resumeServiceView: () => resume()
   };
   const commands = createSettingsCommands(deps);
   return {
@@ -85,6 +89,8 @@ function setup(options: { answer?: ConfirmDialogResult; project?: Partial<Projec
     setUserWrites: (next: UserSyncState["writes"]) => { userWrites = next; },
     setTemplate: (next: ProjectTemplateOutcome | Error) => { template = next; },
     setDismiss: (next: () => void | Promise<void>) => { dismiss = next; },
+    setSuspend: (next: () => void | Promise<void>) => { suspend = next; },
+    setResume: (next: () => void | Promise<void>) => { resume = next; },
     setKeybindIoResult: (next: KeybindIoResult) => { keybindIoResult = next; }
   };
 }
@@ -444,20 +450,60 @@ describe("open with the Reviewer warning (SET-01)", () => {
     await expect(rig.commands.openSettings()).resolves.toEqual({ kind: "done" });
     expect(rig.confirms[0]?.message).toBe(REVIEWER_WARNING_MESSAGE);
     expect(REVIEWER_WARNING_MESSAGE).toContain("Reviewer を閉じます。作業中の状態は失われます");
-    expect(rig.calls).toEqual(["confirm", "dismiss", "open"]);
+    // The native Reviewer view is moved away BEFORE the dialog is asked (it would cover the dialog), and it is not
+    // resumed after an approval: the close that follows destroys it.
+    expect(rig.calls).toEqual(["suspend", "confirm", "dismiss", "open"]);
   });
 
   it("waits for an asynchronous dismissal before opening", async () => {
     const rig = setup({ serviceViewOpen: true });
     rig.setDismiss(async () => { await Promise.resolve(); rig.calls.push("dismissed"); });
     await rig.commands.openSettings();
-    expect(rig.calls).toEqual(["confirm", "dismissed", "open"]);
+    expect(rig.calls).toEqual(["suspend", "confirm", "dismissed", "open"]);
   });
 
   it("cancel neither closes the Reviewer nor opens settings", async () => {
     const rig = setup({ serviceViewOpen: true, answer: "cancelled" });
     await expect(rig.commands.openSettings()).resolves.toEqual({ kind: "cancelled" });
-    expect(rig.calls).toEqual(["confirm"]);
+    // The Reviewer stays open, so it is brought back after the dialog closes.
+    expect(rig.calls).toEqual(["suspend", "confirm", "resume"]);
+  });
+
+  it("dismissing the dialog (Esc) also brings the Reviewer back and does not open settings", async () => {
+    const rig = setup({ serviceViewOpen: true, answer: "dismissed" });
+    await expect(rig.commands.openSettings()).resolves.toEqual({ kind: "cancelled" });
+    expect(rig.calls).toEqual(["suspend", "confirm", "resume"]);
+    expect(rig.deps.openSettingsTab).not.toHaveBeenCalled();
+  });
+
+  it("brings the Reviewer back when the dialog itself throws", async () => {
+    const rig = setup({ serviceViewOpen: true });
+    rig.deps.confirmDialog.confirm = async () => { rig.calls.push("confirm"); throw new Error("dialog failed"); };
+    const rebuilt = createSettingsCommands(rig.deps);
+    await expect(rebuilt.openSettings()).rejects.toThrow("dialog failed");
+    expect(rig.calls).toEqual(["suspend", "confirm", "resume"]);
+  });
+
+  it("never shows the dialog when the Reviewer could not be moved away (it would be hidden behind the native view)", async () => {
+    const rig = setup({ serviceViewOpen: true });
+    rig.setSuspend(() => { rig.calls.push("suspend"); throw new Error("ipc down"); });
+    await expect(rig.commands.openSettings()).resolves.toMatchObject({ kind: "failed" });
+    expect(rig.confirms).toHaveLength(0);
+    expect(rig.calls).toEqual(["suspend", "resume"]);
+    expect(rig.deps.openSettingsTab).not.toHaveBeenCalled();
+    expect(rig.notices.at(-1)?.level).toBe("error");
+  });
+
+  it("a failing resume after a cancel does not turn the cancel into an error", async () => {
+    const rig = setup({ serviceViewOpen: true, answer: "cancelled" });
+    rig.setResume(() => { throw new Error("resume failed"); });
+    await expect(rig.commands.openSettings()).resolves.toEqual({ kind: "cancelled" });
+  });
+
+  it("does not suspend or ask when the Reviewer is not open", async () => {
+    const rig = setup();
+    await rig.commands.openSettings();
+    expect(rig.calls).toEqual(["open"]);
   });
 
   it("does not open over a Reviewer that failed to close", async () => {
@@ -466,12 +512,14 @@ describe("open with the Reviewer warning (SET-01)", () => {
     await expect(rig.commands.openSettings()).resolves.toMatchObject({ kind: "failed" });
     expect(rig.deps.openSettingsTab).not.toHaveBeenCalled();
     expect(rig.notices.at(-1)?.level).toBe("error");
+    // The Reviewer is still open, so it must be visible again.
+    expect(rig.calls).toEqual(["suspend", "confirm", "resume"]);
   });
 
   it("the guard applies on every open, including category opens used by U7", async () => {
     const rig = setup({ serviceViewOpen: true });
     await rig.commands.openSettings({ category: "ショートカット" });
-    expect(rig.calls[0]).toBe("confirm");
+    expect(rig.calls.slice(0, 2)).toEqual(["suspend", "confirm"]);
     expect(rig.deps.openSettingsTab).toHaveBeenCalledWith({ category: "ショートカット" });
   });
 });

@@ -105,6 +105,17 @@ describe("settings-panel module boundary: integration points (SET-12)", () => {
     expect(main).toContain("settingsPanel.isModalOpen() && !settingsPanel.commandsAllowedWhileModal.has(commandId)");
   });
 
+  it("renderer/main.ts: the Reviewer's native view is parked and restored through the existing bounds channel only", () => {
+    const main = read("renderer", "main.ts");
+    // The two functions are handed to the single registration; no new IPC channel or preload member exists for them.
+    expect(main).toContain("suspendServiceView: suspendReviewerServiceView,");
+    expect(main).toContain("resumeServiceView: resumeReviewerServiceView,");
+    expect(count(main, "setReviewerViewBounds(")).toBe(2);
+    // The window-resize sync must not pull a parked view back while the dialog is up.
+    expect(main).toMatch(/if \(!reviewerServiceViewOpen \|\| reviewerServiceViewSuspended \|\|/u);
+    expect(read("preload-api.ts")).not.toMatch(/suspendReviewer|resumeReviewer|setReviewerViewVisible/u);
+  });
+
   it("the module's capture keydown listener is registered before the entry's own (it runs first)", () => {
     const main = read("renderer", "main.ts");
     const registration = main.indexOf("registerSettingsPanel({");

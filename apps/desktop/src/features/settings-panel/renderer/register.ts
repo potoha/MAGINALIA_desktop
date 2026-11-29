@@ -15,7 +15,11 @@
  * - hydrate runs after the synchronous command registration of the entry (its first step is an IPC round
  *   trip, which completes in a later task); commands registered later (Mods) are adopted by the sync layer;
  * - `dismissServiceView` goes to `createSettingsCommands` only, never to the tab host: the Reviewer is
- *   closed after a confirmation, by the existing `maginalia.shelf.closeReviewer` command;
+ *   closed after a confirmation, by the existing `maginalia.shelf.closeReviewer` command. The confirmation is a
+ *   DOM dialog, which the Reviewer's native view would cover, so `suspendServiceView` / `resumeServiceView`
+ *   park and restore that view around it;
+ * - Ctrl+W with the settings tab in front is claimed here (`claimCloseChord`), not left to the native
+ *   Window > Close role, which would quit the application;
  * - while a shortcut recorder is armed (or a settings dialog is open) the native menu and the global key
  *   handler must not run commands: `isModalOpen()` feeds the menu snapshot, and a window capture keydown
  *   listener registered HERE (before the entry's own, so it runs first) marks the recorder's key events as
@@ -24,7 +28,8 @@
  */
 import type { CommandContext } from "../../../renderer/command-context";
 import type { CommandRegistry } from "../../../renderer/command-registry";
-import type { KeybindingPlatform, KeybindingService, KeybindingStorage } from "../../../renderer/keybinding-service";
+import { APPLICATION_MENU_ROLE_KEYBINDINGS } from "../../../application-menu-contract";
+import { parseKeyboardEvent, type KeybindingPlatform, type KeybindingService, type KeybindingStorage } from "../../../renderer/keybinding-service";
 import type { SettingsRegistry } from "../../../renderer/settings-registry";
 import { SETTINGS_PANEL_COMMAND_CATEGORY, SETTINGS_PANEL_COMMANDS } from "../manifest";
 import type { SettingsPanelPreloadApi } from "../shared/preload-api";
@@ -63,6 +68,13 @@ export interface RegisterSettingsPanelDeps {
   readonly executeCommand: (commandId: string) => Promise<boolean>;
   /** True while the Reviewer service view (a native view over the editor area) is open. */
   readonly isServiceViewOpen: () => boolean;
+  /**
+   * Moves the Reviewer's native view out of sight (without closing it) so the Reviewer warning dialog, a DOM element
+   * that a native view always covers, can be seen and answered. Resolves when the view is out of the way.
+   */
+  readonly suspendServiceView: () => void | Promise<void>;
+  /** Undoes `suspendServiceView` (the warning was cancelled, or closing the Reviewer failed). */
+  readonly resumeServiceView: () => void | Promise<void>;
   /** Surfaces a notice outside the panel (the application's status line). */
   readonly reportStatus: (notice: SettingsNotice) => void;
   /** The modal state (`isModalOpen()`) changed: the native menu snapshot must be rebuilt. */
@@ -91,6 +103,9 @@ export interface SettingsPanelRegistration {
   readonly ready: Promise<void>;
   dispose(): void;
 }
+
+/** The command whose Ctrl+W hook lives in the entry (`closeIfSelected`); only its current chord is read here. */
+const CLOSE_VIEW_COMMAND_ID = "maginalia.document.closeView";
 
 type CommandDetails = { readonly description: string; readonly keywords: readonly string[] };
 
@@ -365,6 +380,8 @@ export function registerSettingsPanel(deps: RegisterSettingsPanelDeps): Settings
     notify,
     openSettingsTab: (options) => host.openSettingsTab(options),
     isServiceViewOpen: deps.isServiceViewOpen,
+    suspendServiceView: deps.suspendServiceView,
+    resumeServiceView: deps.resumeServiceView,
     dismissServiceView: async () => {
       if (!(await deps.executeCommand("maginalia.shelf.closeReviewer"))) throw new Error("Reviewer を閉じる操作が失敗しました。");
     }
@@ -424,6 +441,24 @@ export function registerSettingsPanel(deps: RegisterSettingsPanelDeps): Settings
     };
     targetWindow.addEventListener("keydown", claimRecorderKey, { capture: true });
     disposers.push(() => targetWindow.removeEventListener("keydown", claimRecorderKey, { capture: true }));
+
+    // The close-tab chord while the settings tab is in front closes the settings tab (SET-01). Ctrl+W is the native
+    // Window > Close role's accelerator and `maginalia.document.closeView` has no default chord, so without this
+    // the key falls through to the role and closes the window, which quits the application. Marking the keydown
+    // handled keeps the native accelerator from running. While a settings dialog is open the key is swallowed
+    // (nothing closes under the dialog); an armed recorder has already claimed it above (`defaultPrevented`).
+    const claimCloseChord = (event: KeyboardEvent): void => {
+      if (event.defaultPrevented || event.isComposing || !host.isSelected()) return;
+      const chord = parseKeyboardEvent(event, platform);
+      if (chord === null) return;
+      const closeChords = [APPLICATION_MENU_ROLE_KEYBINDINGS.close, keybindingService.getBinding(CLOSE_VIEW_COMMAND_ID)];
+      if (!closeChords.includes(chord)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (!isModalOpen()) void deps.executeCommand("maginalia.settings.close");
+    };
+    targetWindow.addEventListener("keydown", claimCloseChord, { capture: true });
+    disposers.push(() => targetWindow.removeEventListener("keydown", claimCloseChord, { capture: true }));
   }
 
   // 10. Startup: hydrate from the file, say what went wrong, then ask about the 0.2.0 shortcuts.

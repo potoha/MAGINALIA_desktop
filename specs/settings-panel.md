@@ -96,15 +96,19 @@ reviewer は U2、U3、U5、U7、U9 の後に入れる。
 
 ### SET-01 中央ペインのタブとして開く
 - 受け入れ条件：コマンド `maginalia.settings.open` を実行すると、中央ペインに「設定」タブが開く（モーダルではない）。すでに開いているときは新しいタブを作らず、既存のタブを選択する。閉じる操作でタブが閉じ、開く前にフォーカスしていた場所（無ければ現在の文書タブ）にフォーカスが戻る。
-- 関連コード：apps/desktop/src/features/settings-panel/renderer/host/settings-tab-host.ts、apps/desktop/src/features/settings-panel/renderer/host/central-tab-host.ts（タブの差し込み・単一インスタンス・フォーカス復帰）、apps/desktop/src/features/settings-panel/renderer/register.ts（`maginalia.settings.open` / `close` / `focusSearch` / `shortcuts` / `maginalia.help.cheatSheet` の登録、`closeIfSelected`）、apps/desktop/src/features/settings-panel/renderer/commands/settings-commands.ts（`openSettings`、Reviewer 警告）；apps/desktop/src/renderer/main.ts（登録 1 箇所と Ctrl+W のフック 1 行）
+- 関連コード：apps/desktop/src/features/settings-panel/renderer/host/settings-tab-host.ts、apps/desktop/src/features/settings-panel/renderer/host/central-tab-host.ts（タブの差し込み・単一インスタンス・フォーカス復帰）、apps/desktop/src/features/settings-panel/renderer/register.ts（`maginalia.settings.open` / `close` / `focusSearch` / `shortcuts` / `maginalia.help.cheatSheet` の登録、`closeIfSelected`、`claimCloseChord`）、apps/desktop/src/features/settings-panel/renderer/commands/settings-commands.ts（`openSettings`、Reviewer 警告、`suspendServiceView` / `resumeServiceView`）；apps/desktop/src/renderer/main.ts（登録 1 箇所、Ctrl+W のフック 1 行、Reviewer view の退避・復帰の関数）
 - テスト：apps/desktop/src/features/settings-panel/renderer/host/settings-tab-host.test.ts、apps/desktop/src/features/settings-panel/renderer/register.test.ts、apps/desktop/src/features/settings-panel/renderer/commands/settings-commands.test.ts、apps/desktop/src/features/settings-panel/boundary.test.ts；apps/desktop/src/settings-smoke.ts、apps/desktop/test/workbench-ui-smoke.mjs（更新済み・実機未実行）
 - 状態：実装済み
 - 備考：既存のコマンド ID を維持する。`maginalia.settings.shortcuts` と `maginalia.help.cheatSheet` も、同じタブの該当カテゴリを開く。
 - 既知の制限（0.2.1、U5 レビュー R2）：設定タブが前面のとき、すでにアクティブな文書をエクスプローラから開き直しても、設定が前面のまま切り替わらない（アクティブな viewId が変わらず、案 A では検知できない）。文書タブのクリック、別文書の選択、Ctrl+Tab では切り替わる。解消は 0.3.0 のシェル再構築で扱う。
-- 決定（U9、2026-11-29。推奨案を実装。Product Owner の確認は未）：設定が前面のとき、`maginalia.document.closeView`（Ctrl+W、メニュー「タブを閉じる」、パレット）は、見えていない裏の文書ではなく設定タブを閉じる。文書タブの「×」ボタンは、そのタブの文書を閉じる（設定が前面でも）。実装は `closeView` ハンドラの 1 行（`settingsPanel.closeIfSelected()`）。
-- 既知の挙動（U9。Product Owner 決定、2026-11-29）：文書が 1 つも開かれていないとき、`closeView` は `when`（`editor.hasDocument && document.hasMainView`）で無効なので、設定タブだけを Ctrl+W では閉じられない。これで確定とする（タブの「×」と `maginalia.settings.close` で閉じられる）。コード変更なし。
+- 決定（U9、2026-11-29。推奨案を実装。Product Owner の確認は未）：設定が前面のとき、`maginalia.document.closeView`（メニュー「タブを閉じる」、パレット）は、見えていない裏の文書ではなく設定タブを閉じる。文書タブの「×」ボタンは、そのタブの文書を閉じる（設定が前面でも）。実装は `closeView` ハンドラの 1 行（`settingsPanel.closeIfSelected()`）。
+- 訂正（実機 FAIL、項目 11。Product Owner 判定、2026-11-29）：上の U9 の前提は誤りだった。Ctrl+W はネイティブメニュー「ウィンドウ > 閉じる」（`role: "close"`、`application-menu-contract.ts`）のアクセラレータで、`maginalia.document.closeView` には既定のショートカットが無い（`DEFAULT_KEYBINDINGS` に無く、Ctrl+W は予約済みで再割り当てもできない）。このため、設定タブが前面でも Ctrl+W は renderer に処理されずネイティブの role に落ち、ウィンドウが閉じてアプリが終了した。直前の「文書が 0 件のとき Ctrl+W で設定を閉じられない」を既知の挙動とした判断は取り消す。
+- 決定（Product Owner の FAIL 判定を受けた修正、2026-11-29）：設定タブが前面のとき（文書の有無にかかわらず）、閉じるショートカット（既定の Ctrl+W。macOS は Cmd+W。`closeView` に別のショートカットを割り当てていればそれも）は設定タブを閉じ、アプリは終了しない。実装は設定モジュール内の window capture keydown リスナー（`register.ts` の `claimCloseChord`）で、`maginalia.settings.close` を実行し、`preventDefault` でネイティブのアクセラレータを止める。設定のダイアログ表示中は、キーを止めるだけで何も閉じない（記録中のショートカット記録欄が先に押下を取るのと同様）。設定が前面でないとき（文書だけを開いているとき、何も開いていないとき）の Ctrl+W は従来どおりネイティブの role に任せる。既存ファイルへの変更は増やしていない（`main.ts` の Ctrl+W フック 1 行は、メニュー・パレット経由の `closeView` 用に残す）。
+- 既知の制限（上の修正後）：文書が 1 つも開かれていないとき、メニュー「タブを閉じる」とパレットの `closeView` は `when`（`editor.hasDocument && document.hasMainView`）で無効なので、これらでは設定タブを閉じられない（Ctrl+W、タブの「×」、`maginalia.settings.close` で閉じられる）。
 - 決定（Product Owner、2026-11-29）：Reviewer のタブ対応（タブ選択に合わせた native view の bounds・表示の切り替え）と、設定と Reviewer の並置は 0.3.0 のシェル再構築（自由なパネルレイアウト）で扱う。0.2.1 は下の方針で進める。
-- 決定（Product Owner、2026-11-29、改訂）：Reviewer（native の WebContentsView）が開いているときに設定タブを開こうとすると、警告ダイアログ（「Reviewer を閉じます。作業中の状態は失われます」）を出し、承認したときだけ Reviewer を閉じて設定を開く（取り消しなら開かない）。Reviewer が開いていなければ確認なしで開く。閉じる処理は既存コマンド `maginalia.shelf.closeReviewer`（native view は破棄され、再度開くと新規に作り直される。「隠す」だけの既存手段は無い）を U9 で確認つきの `dismissServiceView` として渡す。これ以上の対応は 0.3.0 のシェル再構築で扱う。CSS で DOM だけを隠しても native view が重なって残るため。Reviewer 内の未保存の作業状態は失われうる。
+- 決定（Product Owner、2026-11-29、改訂）：Reviewer（native の WebContentsView）が開いているときに設定タブを開こうとすると、警告ダイアログ（「Reviewer を閉じます。作業中の状態は失われます」）を出し、承認したときだけ Reviewer を閉じて設定を開く（取り消しなら開かない）。Reviewer が開いていなければ確認なしで開く。閉じる処理は既存コマンド `maginalia.shelf.closeReviewer`（native view は破棄され、再度開くと新規に作り直される）を U9 で確認つきの `dismissServiceView` として渡す。これ以上の対応は 0.3.0 のシェル再構築で扱う。CSS で DOM だけを隠しても native view が重なって残るため。Reviewer 内の未保存の作業状態は失われうる。
+- 訂正（実機 FAIL、項目 3。Product Owner 判定、2026-11-29）：警告ダイアログは renderer の DOM（`<dialog>`）なので、Reviewer の native view（`contentView.addChildView`、ページより常に前面）の後ろに隠れ、見えず操作もできなかった。ダイアログが開いたまま残るため、以後の設定を開く操作も「別の確認が出ている」扱いで何も起きなかった。修正：確認を出す前に Reviewer の native view を、既存の bounds 経路（`maginalia.setReviewerViewBounds`。新しい IPC は作らない）でウィンドウの右外へ退避し（`suspendServiceView`）、取り消し・Esc・閉じる失敗のときは元の位置へ戻す（`resumeServiceView`）。承認のときは戻さずに、そのまま `maginalia.shelf.closeReviewer` で閉じる。退避できなかったときは、ダイアログを出さずに設定を開かない（失敗として通知する）。退避中のウィンドウのリサイズでも view は戻らない。キーボードのフォーカスが Reviewer の webContents に残る場合があり得る（マウス操作は可能）。実機は未確認。
+- 既知の制限（上の修正後）：Reviewer が前面のまま他の設定の確認ダイアログ（ユーザー設定のリセット等、設定タブを開いたあとに Reviewer を開いた状態）を出すと、同じ理由で隠れる。0.3.0 のシェル再構築で扱う。
 
 ### SET-02 カテゴリ移動と検索
 - 受け入れ条件：左のカテゴリをクリックすると、右の一覧が該当セクションの先頭までスクロールし、そのカテゴリが選択状態になる。検索ボックスに入力すると、タイトル・説明文・ID が一致する設定行だけが表示される。一致が 0 件のときは空状態の文言が表示される。
@@ -193,7 +197,7 @@ reviewer は U2、U3、U5、U7、U9 の後に入れる。
 - 備考：
 
 ### SET-12 機能モジュールの独立
-- 受け入れ条件：設定パネルのコードは専用ディレクトリにまとまり、既存ファイルへの変更は、各ファイルとも登録呼び出し 1 行の追加のみ（旧ブロックの削除と、ビルド設定の include 追記は除く。例外として、`renderer/main.ts` の Ctrl+W フック 1 行〔`closeView` 内の `settingsPanel.closeIfSelected()`〕を認める。`git diff` で確認できる）。
+- 受け入れ条件：設定パネルのコードは専用ディレクトリにまとまり、既存ファイルへの変更は、各ファイルとも登録呼び出し 1 行の追加のみ（旧ブロックの削除と、ビルド設定の include 追記は除く。例外として、`renderer/main.ts` の次の 2 点を認める。(1) Ctrl+W フック 1 行〔`closeView` 内の `settingsPanel.closeIfSelected()`〕。(2) Reviewer の native view を確認ダイアログの間だけ退避・復帰する関数 2 つ（`suspendReviewerServiceView` / `resumeReviewerServiceView`）、退避中を示すフラグ 1 つ（`reviewerServiceViewSuspended`）とそれを見る既存関数 2 つ（`sendReviewerServiceBounds` の早期 return 条件、`setReviewerServiceViewOpen` のリセット）、登録呼び出しへの 2 行。新しい IPC・preload・main プロセスのコードは足さない。`git diff` で確認できる）。
 - 関連コード：apps/desktop/src/features/settings-panel/（モジュール全体）。既存ファイル：apps/desktop/src/renderer/main.ts、apps/desktop/src/main.ts、apps/desktop/src/preload-api.ts（下の備考）
 - テスト：apps/desktop/src/features/settings-panel/boundary.test.ts（取り込み元は 3 ファイルだけ・登録の順序・CSS をモジュールが読み込む）
 - 状態：実装済み
@@ -201,9 +205,11 @@ reviewer は U2、U3、U5、U7、U9 の後に入れる。
 - 実際の既存ファイルの変更（U9。`git diff --stat` で確認）：
   - `apps/desktop/src/main.ts`：import 1 行と `registerSettingsPanelMain({...})` 1 行（`registerMarkdownIpc` の末尾）。解除（`unregisterMarkdownIpc`）には加えていない（アプリの終了時に失効する）。
   - `apps/desktop/src/preload-api.ts`：import 1 行、型 1 行（`settingsPanel`）、公開 1 行。
-  - `apps/desktop/src/renderer/main.ts`：旧ブロック（コマンド 3 件、SettingsCenter 生成、modal 許可リスト）の削除と、`registerSettingsPanel({...})` の 1 回の呼び出しへの置換。旧ブロックを参照していた 5 行の置換（メニュー snapshot の `modalOpen` / `allowedDuringModal`、`onApplicationCommand` の判定、`settingsCenter?.refresh()` の削除、import）。**登録以外に加えた行は、Ctrl+W のフック 1 行（`closeView` ハンドラ内、SET-01）だけ。**記録中のキーの確保（risk 8）は、モジュールが登録時に window の capture リスナーを足し、`preventDefault` で印をつける方式にして、`main.ts` の既存のキー処理（`event.defaultPrevented` で早期 return）は変えていない。順序（モジュールのリスナーが先）は `boundary.test.ts` が固定する。
+  - `apps/desktop/src/renderer/main.ts`：旧ブロック（コマンド 3 件、SettingsCenter 生成、modal 許可リスト）の削除と、`registerSettingsPanel({...})` の 1 回の呼び出しへの置換。旧ブロックを参照していた 5 行の置換（メニュー snapshot の `modalOpen` / `allowedDuringModal`、`onApplicationCommand` の判定、`settingsCenter?.refresh()` の削除、import）。**登録以外に加えた行は、Ctrl+W のフック 1 行（`closeView` ハンドラ内、SET-01）と、Reviewer view の退避・復帰（上の例外 (2)、SET-01 の訂正）だけ。**記録中のキーの確保（risk 8）は、モジュールが登録時に window の capture リスナーを足し、`preventDefault` で印をつける方式にして、`main.ts` の既存のキー処理（`event.defaultPrevented` で早期 return）は変えていない。順序（モジュールのリスナーが先）は `boundary.test.ts` が固定する。
   - ビルド設定：`tsconfig.main.json` は U1 で追記済みで、U9 では変更なし。CSS は `register.ts` が import するので `renderer/style.css` は変更なし。
   - 決定（Product Owner、2026-11-29）：Ctrl+W のフック 1 行（`closeView` 内の `settingsPanel.closeIfSelected()`）を「登録呼び出し 1 行」の例外として認める。`boundary.test.ts` の期待（`requestedViewId === null && settingsPanel.closeIfSelected()`）は現状のまま整合している。
+  - 追加の例外（実機 FAIL 項目 3 の修正、2026-11-29。**Product Owner の確認は未**）：Reviewer の native view を確認ダイアログの間だけ退避・復帰する関数 2 つ・フラグ 1 つ・既存関数 2 つへの数行・登録呼び出しへの 2 行。モジュール側だけでは実現できない理由は、native view の bounds（`reviewerServiceSlot`）を持つのが `renderer/main.ts` だけだから。`boundary.test.ts` が、新しい IPC・preload 追加が無いことと、退避中にリサイズ同期が view を戻さないことを固定している。
+  - Ctrl+W の修正（実機 FAIL 項目 11）は、モジュール内（`register.ts`）だけで完結し、既存ファイルへの追加は無い。
 
 ### SET-13 テーマカテゴリのプレースホルダ
 - 受け入れ条件：左のカテゴリに「テーマ（0.2.2予定）」が無効状態で表示され、選択もフォーカスによる起動もできない。

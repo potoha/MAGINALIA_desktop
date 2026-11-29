@@ -820,9 +820,11 @@ if (reviewerServiceDescriptor === undefined
   throw new Error("Reviewer central service View is not registered correctly.");
 }
 let reviewerServiceViewOpen = false;
+// True while the native Reviewer view is parked outside the window so a DOM dialog can be seen (settings warning).
+let reviewerServiceViewSuspended = false;
 
 function sendReviewerServiceBounds(): void {
-  if (!reviewerServiceViewOpen || typeof window.maginalia.setReviewerViewBounds !== "function") return;
+  if (!reviewerServiceViewOpen || reviewerServiceViewSuspended || typeof window.maginalia.setReviewerViewBounds !== "function") return;
   const bounds = reviewerServiceSlot.getBoundingClientRect();
   if (bounds.width < 160 || bounds.height < 120) return;
   void window.maginalia.setReviewerViewBounds({
@@ -833,8 +835,23 @@ function sendReviewerServiceBounds(): void {
   });
 }
 
+// A native WebContentsView is always painted above the page, so a DOM dialog opened while the Reviewer is shown is
+// invisible. Park the view just past the right edge (the existing bounds channel; no new IPC) and bring it back after.
+async function suspendReviewerServiceView(): Promise<void> {
+  if (!reviewerServiceViewOpen || typeof window.maginalia.setReviewerViewBounds !== "function") return;
+  reviewerServiceViewSuspended = true;
+  await window.maginalia.setReviewerViewBounds({ x: Math.ceil(window.innerWidth) + 16, y: 0, width: 160, height: 120 });
+}
+
+function resumeReviewerServiceView(): void {
+  if (!reviewerServiceViewSuspended) return;
+  reviewerServiceViewSuspended = false;
+  sendReviewerServiceBounds();
+}
+
 function setReviewerServiceViewOpen(open: boolean): void {
   reviewerServiceViewOpen = open;
+  reviewerServiceViewSuspended = false;
   centralServiceView.hidden = !open;
   if (open) requestAnimationFrame(sendReviewerServiceBounds);
 }
@@ -2345,6 +2362,8 @@ const settingsPanel = registerSettingsPanel({
   getProjectId: () => projectController?.getState().project?.projectId ?? null,
   executeCommand,
   isServiceViewOpen: () => reviewerServiceViewOpen,
+  suspendServiceView: suspendReviewerServiceView,
+  resumeServiceView: resumeReviewerServiceView,
   reportStatus: ({ level, message }) => {
     if (level !== "info") documentStatus.dataset.state = "error";
     documentStatus.textContent = message;

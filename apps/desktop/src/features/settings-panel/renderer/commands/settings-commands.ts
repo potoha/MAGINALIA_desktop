@@ -23,7 +23,7 @@ import type { SettingsRegistry } from "../../../../renderer/settings-registry";
 import type { ProjectActionDisabledReason, ProjectSettingsAdapter } from "../project-settings-adapter";
 import type { UserSettingsSync } from "../user-settings-sync";
 import type { OpenSettingsTabOptions } from "../host/settings-tab-host";
-import type { ConfirmDialog } from "./confirm-dialog";
+import type { ConfirmDialog, ConfirmDialogResult } from "./confirm-dialog";
 import { KEYBIND_IO_COMMAND_IDS } from "../keybind-io/keybind-file";
 import type { KeybindIo, KeybindIoResult } from "../keybind-io/keybind-io";
 
@@ -68,6 +68,14 @@ export interface SettingsCommandsDeps {
   readonly isServiceViewOpen: () => boolean;
   /** Closes the Reviewer (U9: `maginalia.shelf.closeReviewer`). Called only after the user approved. */
   readonly dismissServiceView: () => void | Promise<void>;
+  /**
+   * Moves the Reviewer's native view out of sight (it stays alive). The confirmation dialog is a DOM element and a
+   * native WebContentsView is always painted above the page, so without this the dialog is hidden behind the
+   * Reviewer and the user can neither answer it nor see why nothing happens. Resolves once the view is out of the way.
+   */
+  readonly suspendServiceView: () => void | Promise<void>;
+  /** Puts the Reviewer back after a cancelled / failed confirmation. Not needed (and not called) after an approved close. */
+  readonly resumeServiceView: () => void | Promise<void>;
 }
 
 export type SettingsCommandUnavailableReason =
@@ -337,18 +345,37 @@ export function createSettingsCommands(deps: SettingsCommandsDeps): SettingsComm
 
   async function openSettings(options?: OpenSettingsTabOptions): Promise<SettingsCommandResult> {
     if (deps.isServiceViewOpen()) {
+      const resumeQuietly = async (): Promise<void> => {
+        try { await deps.resumeServiceView(); } catch { /* best effort: the Reviewer's own bounds sync repairs it on the next resize */ }
+      };
       const decision = await exclusive(async () => {
-        const answer = await deps.confirmDialog.confirm({
-          title: "設定を開きますか？",
-          message: REVIEWER_WARNING_MESSAGE,
-          confirmLabel: "Reviewer を閉じて設定を開く",
-          destructive: true
-        });
+        // The dialog must be visible before it is asked: hide the native Reviewer view first (see suspendServiceView).
+        try {
+          await deps.suspendServiceView();
+        } catch (error: unknown) {
+          await resumeQuietly();
+          const message = `Reviewer を一時的に退避できず、確認を表示できないため、設定を開きませんでした。${errorText(error)}`;
+          deps.notify({ level: "error", message });
+          return { kind: "failed", message } as const;
+        }
+        let answer: ConfirmDialogResult = "dismissed";
+        try {
+          answer = await deps.confirmDialog.confirm({
+            title: "設定を開きますか？",
+            message: REVIEWER_WARNING_MESSAGE,
+            confirmLabel: "Reviewer を閉じて設定を開く",
+            destructive: true
+          });
+        } finally {
+          // Anything but approval leaves the Reviewer open, so it must come back (also when the dialog threw).
+          if (answer !== "confirmed") await resumeQuietly();
+        }
         if (answer !== "confirmed") return { kind: "cancelled" } as const;
         try {
           await deps.dismissServiceView();
         } catch (error: unknown) {
           // Opening over a Reviewer that failed to close would leave its native view on top of the panel.
+          await resumeQuietly();
           const message = `Reviewer を閉じられなかったため、設定を開きませんでした。${errorText(error)}`;
           deps.notify({ level: "error", message });
           return { kind: "failed", message } as const;

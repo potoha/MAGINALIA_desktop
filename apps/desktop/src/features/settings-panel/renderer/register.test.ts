@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { APPLICATION_MENU_MANIFEST, APPLICATION_MENU_ROLE_KEYBINDINGS } from "../../../application-menu-contract";
 import { CommandRegistry } from "../../../renderer/command-registry";
+import { DEFAULT_KEYBINDINGS } from "../../../renderer/keybinding-service";
 import { SettingsRegistry } from "../../../renderer/settings-registry";
 import { SETTINGS_PANEL_COMMANDS } from "../manifest";
 import type { SettingsPanelPreloadApi } from "../shared/preload-api";
@@ -58,6 +60,8 @@ function setup(options: RigOptions = {}) {
 
   const commandRegistry = new CommandRegistry();
   const closedReviewer: string[] = [];
+  /** `suspend` / `resume` of the Reviewer's native view, in order (what the entry parks and restores). */
+  const serviceViewLog: string[] = [];
   for (const [id, title] of [
     ["maginalia.document.save", "保存"],
     ["maginalia.editor.toggleBold", "太字"],
@@ -117,6 +121,8 @@ function setup(options: RigOptions = {}) {
       return result.kind === "executed";
     },
     isServiceViewOpen: options.serviceViewOpen ?? (() => false),
+    suspendServiceView: () => { serviceViewLog.push("suspend"); },
+    resumeServiceView: () => { serviceViewLog.push("resume"); },
     reportStatus: (notice) => { statuses.push(notice); },
     onModalStateChange: () => { modalChanges += 1; },
     storage,
@@ -142,7 +148,7 @@ function setup(options: RigOptions = {}) {
     throw new Error(`Timed out waiting for ${label}`);
   }
   return {
-    doc, commandRegistry, settingsRegistry, port, registration, storage, statuses, executed, closedReviewer, windowListeners,
+    doc, commandRegistry, settingsRegistry, port, registration, storage, statuses, executed, closedReviewer, serviceViewLog, windowListeners,
     modalChanges: () => modalChanges,
     setProject(next: string | null) {
       projectId = next;
@@ -228,8 +234,11 @@ describe("registerSettingsPanel: Reviewer warning (SET-01)", () => {
     expect(rig.dialog()?.textContent).toContain("Reviewer を閉じます");
     expect(rig.panelHost()).toBeNull();
     expect(rig.closedReviewer).toHaveLength(0);
+    // The native Reviewer view was moved away before the dialog appeared, and is not brought back after an approval.
+    expect(rig.serviceViewLog).toEqual(["suspend"]);
     rig.button("confirm")!.click();
     await pending;
+    expect(rig.serviceViewLog).toEqual(["suspend"]);
     expect(rig.executed).toContain("maginalia.shelf.closeReviewer");
     expect(rig.closedReviewer).toHaveLength(1);
     expect(rig.panelHost()).not.toBeNull();
@@ -244,6 +253,15 @@ describe("registerSettingsPanel: Reviewer warning (SET-01)", () => {
     await pending;
     expect(rig.closedReviewer).toHaveLength(0);
     expect(rig.panelHost()).toBeNull();
+    // The Reviewer stays open, so its native view is brought back.
+    expect(rig.serviceViewLog).toEqual(["suspend", "resume"]);
+  });
+
+  it("does not touch the Reviewer's view when it is not open", async () => {
+    const rig = setup();
+    await rig.registration.ready;
+    await rig.run("maginalia.settings.open");
+    expect(rig.serviceViewLog).toEqual([]);
   });
 });
 
@@ -395,10 +413,119 @@ describe("registerSettingsPanel: shortcut recording and the native menu (SET-09,
   it("listens in the capture phase and removes the listener on dispose", async () => {
     const rig = setup();
     await rig.registration.ready;
-    expect(rig.windowListeners.filter((entry) => entry.type === "keydown")).toHaveLength(1);
+    // The recorder claim and the close-chord claim.
+    expect(rig.windowListeners.filter((entry) => entry.type === "keydown")).toHaveLength(2);
     rig.registration.dispose();
     expect(rig.windowListeners).toHaveLength(0);
     expect(rig.commandRegistry.get("maginalia.settings.open")).toBeNull();
+  });
+});
+
+describe("registerSettingsPanel: Ctrl+W with the settings tab in front (SET-01)", () => {
+  /** Dispatches a keydown through the window's capture listeners in registration order, like the platform does. */
+  function press(rig: ReturnType<typeof setup>, init: { key?: string; ctrlKey?: boolean; target?: unknown; isComposing?: boolean } = {}) {
+    const state = { defaultPrevented: false, stopped: false };
+    const event = {
+      key: "w", ctrlKey: true, altKey: false, metaKey: false, shiftKey: false, isComposing: false, target: rig.doc.body, ...init,
+      get defaultPrevented() { return state.defaultPrevented; },
+      preventDefault: () => { state.defaultPrevented = true; },
+      stopImmediatePropagation: () => { state.stopped = true; },
+      stopPropagation: () => undefined,
+      getModifierState: () => false
+    };
+    for (const listener of rig.windowListeners.filter((entry) => entry.type === "keydown")) {
+      listener.handler(event);
+      if (state.stopped) break;
+    }
+    return state;
+  }
+
+  it("pins the cause: Ctrl+W is the native Window > Close role, and closeView has no chord of its own", () => {
+    const windowMenu = APPLICATION_MENU_MANIFEST.find((menu) => menu.label === "ウィンドウ");
+    expect(windowMenu?.items).toContainEqual(expect.objectContaining({ kind: "role", role: "close" }));
+    expect(APPLICATION_MENU_ROLE_KEYBINDINGS.close).toBe("Mod+W");
+    expect(DEFAULT_KEYBINDINGS["maginalia.document.closeView"]).toBeUndefined();
+  });
+
+  it("closes the settings tab and marks the key handled, so the native Window > Close accelerator does not quit the app", async () => {
+    const rig = setup();
+    await rig.registration.ready;
+    await rig.run("maginalia.settings.open");
+    expect(rig.panelHost()).not.toBeNull();
+    const state = press(rig);
+    await flush();
+    expect(state.defaultPrevented).toBe(true);
+    // Stopped, so the entry's own global handler (registered later) never sees it.
+    expect(state.stopped).toBe(true);
+    expect(rig.executed).toContain("maginalia.settings.close");
+    expect(rig.panelHost()).toBeNull();
+  });
+
+  it("works without any document: the settings tab is the only thing open", async () => {
+    // `maginalia.document.closeView` is disabled here (no document), which is exactly the case where the key used to
+    // fall through to the native role. This module needs nothing from the document commands.
+    const rig = setup();
+    await rig.registration.ready;
+    await rig.run("maginalia.settings.open");
+    press(rig);
+    await flush();
+    expect(rig.panelHost()).toBeNull();
+  });
+
+  it("does nothing when the settings tab is not open or not in front", async () => {
+    const rig = setup();
+    await rig.registration.ready;
+    expect(press(rig)).toEqual({ defaultPrevented: false, stopped: false });
+    expect(rig.executed).not.toContain("maginalia.settings.close");
+  });
+
+  it("ignores other keys and a Ctrl+W in the middle of IME composition", async () => {
+    const rig = setup();
+    await rig.registration.ready;
+    await rig.run("maginalia.settings.open");
+    expect(press(rig, { key: "q" }).defaultPrevented).toBe(false);
+    expect(press(rig, { ctrlKey: false }).defaultPrevented).toBe(false);
+    expect(press(rig, { isComposing: true }).defaultPrevented).toBe(false);
+    expect(rig.panelHost()).not.toBeNull();
+  });
+
+  it("swallows the key but closes nothing while a shortcut recorder is armed", async () => {
+    const rig = setup();
+    await rig.registration.ready;
+    await rig.run("maginalia.settings.shortcuts");
+    const input = rig.find((e) => e.tagName === "input" && e.dataset.commandId === ALPHA && e.getAttribute("data-shortcut-recorder") !== null)!;
+    input.focus();
+    expect(rig.registration.isModalOpen()).toBe(true);
+    const state = press(rig, { target: input });
+    await flush();
+    // The recorder claimed it (defaultPrevented), so the native accelerator is blocked and the tab stays.
+    expect(state.defaultPrevented).toBe(true);
+    expect(rig.executed).not.toContain("maginalia.settings.close");
+    expect(rig.panelHost()).not.toBeNull();
+  });
+
+  it("swallows the key but closes nothing while a settings dialog is open", async () => {
+    const rig = setup();
+    await rig.registration.ready;
+    await rig.run("maginalia.settings.open");
+    const pending = rig.run("maginalia.settings.resetUser");
+    await rig.until(() => rig.dialog() !== undefined, "the reset confirmation");
+    expect(rig.registration.isModalOpen()).toBe(true);
+    const state = press(rig, { target: rig.dialog() });
+    await flush();
+    expect(state.defaultPrevented).toBe(true);
+    expect(rig.executed).not.toContain("maginalia.settings.close");
+    expect(rig.panelHost()).not.toBeNull();
+    rig.button("cancel")!.click();
+    await pending;
+  });
+
+  it("stops listening on dispose", async () => {
+    const rig = setup();
+    await rig.registration.ready;
+    await rig.run("maginalia.settings.open");
+    rig.registration.dispose();
+    expect(press(rig).defaultPrevented).toBe(false);
   });
 });
 
