@@ -1,0 +1,209 @@
+# 中央ペイン設定パネル
+
+- 機能の略称：SET（要件 ID の接頭辞）
+- 追加バージョン：v0.2.1
+- デザイン：Figma `UAsUl5Yj1TuXJTPr4H1PwZ`（Page "Settings Panel"）。決定事項は 2026-11-24 の Product Owner 回答。
+- Issue：potoha/MAGINALIA_desktop#125（親 #113）
+
+## 実装方針
+
+設計済み（2026-11-24、Opus）。確認した基準は dev0.2 HEAD `f2c390d`。参照 worktree（`1e423c0`、別ブランチ）との差は export 設定のファイル分割程度。根拠の plan は plan/19（Settings foundation、Settings Registry）と plan/23（Phase B、Phase E）。plan/19:1412「設定は Project に入れない」は renderer の app 設定の話とし、project 範囲は plan/23:290（project-local presentation の拡張）に沿う。Product Owner 回答で確定済み: タブ差し込みは案 A、IPC 追記を許可、旧ブロックは削除して置換、project 範囲は `.maginalia/settings.json`。
+
+### 1. 永続化（user 範囲）
+- 保存先は `userData/settings/user-settings.json`。形式は `{version:1, values:{<settingId>:value}, keybindings:{overrides:{}}}`、UTF-8、絶対パスを含まない。
+- 書き込みは tmp → rename（`first-run-setup.ts:65-130` と同じ方式）。破損時は `.corrupt-<ts>` へ退避して既定値で起動する。未知の設定 ID は保持する。書き込み失敗は UI に表示し、メモリ上の値は維持する。
+- 既存の `SettingsRegistry` と adapter（localStorage）は変更しない。ファイルを正本、localStorage を adapter が書くキャッシュとして扱う。起動時にファイル → registry の一方向で値を流し込み、パネルでの変更後にファイルへ書く。キーバインドも `KeybindingService.setBinding` / `resetBinding` を通して同様に扱う。
+- 移行: ファイルが無い初回だけ、現在の registry 値とキーバインド上書き（localStorage 由来）をスナップショットし、`wx` で作成する。localStorage のキーは消さない。再移行はしない。
+
+### 2. project 範囲
+- `<project>/.maginalia/settings.json`（`{version:1, values:{...}}`）。テンプレートは `.maginalia/settings.template.json`（登録済み project 範囲の全設定と既定値。`wx` で作成し、存在すれば上書きせず通知する）。
+- renderer は project のパスを持たない（`ProjectSummary` は `{projectId, displayName}`）。main 側のハンドラが現在の project root を依存注入で解決する。解決手段は U2 で `project-service` を確認する。
+- project 範囲が 0 件の間は、「プロジェクト設定をすべてリセット」とテンプレート作成を無効にし、「プロジェクト範囲の設定はまだ登録されていません」と表示する。project 未オープンのときは「プロジェクトが開かれていません」と表示する。テストでは project 範囲の設定をテスト用レジストリで注入する。
+
+### 3. 中央ペインのタブ（案 A、既存コード変更なし）
+- モジュールが `section#settings-panel-host`（初期 hidden）を `.editor-area` の子に追加する。開くと `.editor-area[data-settings-open]` を立て、注入 CSS で `#editor`・`#markdown-preview`・`#central-service-view` を隠す（reviewer の開閉状態には触れない）。
+- `#document-tabs` に `div.document-tab[data-settings-panel-tab]`（`role=tab`、閉じるボタン付き）を挿入する。`renderDocumentTabs` が作り直すため、`MutationObserver` で欠けたら再挿入する（挿入中は disconnect してループを防ぐ）。文書タブを選ぶとパネルを隠し、設定タブは残す。
+- 単一インスタンスはモジュール内の状態で守る。開いていれば既存タブを選択する。閉じるときは、開く前にフォーカスしていた場所（無ければ現在の文書タブ）へフォーカスを戻す（現行コードに復帰処理は無いため、モジュールが記憶する）。
+- タブ操作は `CentralTabHost` インターフェースの裏に隠し、0.3.0 で拡張点へ載せ替えられるようにする（境界テストで固定）。
+
+### 4. モジュール境界とコマンド
+```
+apps/desktop/src/features/settings-panel/
+  manifest.ts             id、コマンド、カテゴリ、依存
+  shared/ipc-contract.ts  チャネル名と型
+  main/                   settings-file-store.ts, project-settings-store.ts, register-main.ts
+  renderer/               register.ts, panel/, shortcuts/, dialog/, tab-host.ts, sync.ts
+  *.test.ts
+```
+- ビルド対象に含まれるかは U1 で確認する。
+- 既存ファイルへの変更: `renderer/main.ts` は旧ブロック（コマンド 3 件、SettingsCenter 生成、ボタン、modal 許可リスト。2300-2349 付近）の削除と `registerSettingsPanel(...)` の 1 行。`src/main.ts` は `registerSettingsPanelMain(...)` の 1 行。`src/preload-api.ts` は公開 1 行。`settings-center.ts` 本体は未参照のまま残す（削除は別途許可）。
+- コマンド ID は SET-10 の備考に一覧する。ボタン・メニュー・ショートカットは同じコマンドを dispatch する。確認ダイアログはコマンド側で開くため、パレットからも確認を回避できない。
+- 確認ダイアログはモジュール内の `<dialog role="alertdialog">`（フォーカストラップ、Esc でキャンセル、初期フォーカスはキャンセル）。`window.confirm` は使わない。
+- 設定行の入力: boolean は `role="switch"`、enum はセレクト、string はテキスト、number は `<input type="number">`（min / max は options から）。0.2.1 では number の登録設定は 0 件で、テスト用レジストリで検証する。検証失敗は保存せず、`aria-describedby` でエラー行に関連づける。
+
+### 5. ショートカット
+- 一覧は `commandRegistry` の public コマンドと `KeybindingService` の実効バインドから作る。検索はコマンド名・ID の部分一致。
+- 記録は `parseKeyboardEvent` / `formatKeybinding` を再利用し、`settings-center.ts:620-652` の挙動を新しい入力欄へ移植する。Esc は記録だけをキャンセルし、タブやダイアログを閉じない。
+- `setBinding` が `kind:"conflict"` を返したら衝突先を表示し、置換・キャンセルを選ばせる（`makeConflictPanel` 相当を新実装）。予約キーは `isSafeUserBinding` に従う。リセットはコマンド単位で `resetBinding` を呼ぶ。
+- 「ショートカット一覧」は別カテゴリ。`maginalia.settings.shortcuts` と `maginalia.help.cheatSheet` が、それぞれのカテゴリを開く。
+
+### 6. 実装単位（約 10。U1〜U8 は新規ファイルのみ。U9 から既存ファイルに触れるため、実装許可後）
+| 単位 | 内容 | 担当 | 要件 |
+| --- | --- | --- | --- |
+| U1 | スキーマ（version、破損、未知 ID）、テンプレート生成、manifest、境界テスト枠 | implementer | SET-07, 08, 12 |
+| U2 | main 側ファイルストア（user / project、atomic、`wx`）、IPC ハンドラ、project root 解決の確認 | implementer | SET-07, 08 |
+| U3 | renderer 同期（hydrate、mirror、移行）、project adapter | implementer | SET-08 |
+| U4 | パネルのビューモデルと DOM（カテゴリ移動、検索、行、トグル、エラー、変更済み、テーマのプレースホルダ） | implementer | SET-02, 03, 13 |
+| U5 | タブ host（差し込み、単一、フォーカス復帰、open / close） | deep-implementer | SET-01 |
+| U6 | 確認ダイアログ、リセット系コマンド、0 件時の無効表示 | implementer | SET-04, 05, 06, 07, 10 |
+| U7 | ショートカット（一覧、検索、記録、衝突、リセット）、cheatsheet カテゴリ | deep-implementer | SET-09 |
+| U8 | アクセシビリティ仕上げ（switch、3px outline、24px、コントラスト）、Figma 照合 | implementer | SET-11 |
+| U9 | 統合（旧ブロック削除と 3 つの 1 行、smoke セレクタ更新、境界テスト確定） | implementer + reviewer | SET-12, 14 |
+| U10 | 実機確認（再起動保持、移行、キー記録の Electron smoke）、plan 書き戻し、状態更新 | runner + 人間 | SET-08, 09 |
+
+reviewer は U2、U3、U5、U7、U9 の後に入れる。
+
+### 7. リスク
+1. U5 の `MutationObserver` はタブの再描画への追従に依存する。ちらつきやフォーカス欠落が出たら、既存コードへ拡張点を足す案 B を Product Owner に上げる。
+2. localStorage とファイルの二重書き込みのずれ。ファイルを正本とし、起動時は必ずファイル → registry の一方向にする。
+3. localStorage を消した状態では、hydrate が初回描画より遅れて文字方向などが一瞬既定値になる。
+4. project root の解決手段が未確認。U2 で確認し、無ければ blocker として報告する。
+5. 再起動保持とキー記録はモックで検証済みにしない（U10）。`settings-smoke` のモーダル前提セレクタは新契約に合わせて更新し、検証する挙動は減らさない。
+6. `settings-center.ts` は未参照のまま残る。
+7. number 設定は 0.2.1 では登録 0 件で、実利用の検証は後続版。
+8. （U7a レビュー、U9 の受け入れ条件）ショートカット記録中は、renderer の window keydown capture ハンドラ（main.ts の dialog / .command-palette の早期 return）とネイティブメニューのアクセラレータが、コマンドを実行してはならない。U9 で、U7a が export する述語（記録中の recorder かどうか）を早期 return とメニュー snapshot の modalOpen 相当に結線する。
+9. （U10 の確認項目）実機の Electron で、Ctrl+S と Ctrl+Shift+P の記録、衝突表示、記録中の Esc で設定タブが閉じないこと、IME オンでの記録、パネルを隠したときの記録状態の解除（blur）、再起動後のキーバインド復元（置き換えで奪った既定のキーを含む）。
+10. 既定のキーを置き換えで奪われたコマンドについて、再起動後に「既定のキーが隠れている」通知（default-shadowed）は出ない（奪われた側が null の override として扱われるため）。0.2.1 では許容し、必要なら KeybindingService 側の拡張を後続で検討する。
+
+### Product Owner への確認待ち（受け入れ条件は変更していない）
+- SET-12 の文言「`main.ts` の変更は登録呼び出しの 1 箇所だけ」は、実際には renderer/main.ts（旧ブロック削除 + 1 行）、src/main.ts 1 行、preload-api.ts 1 行になる。「各既存ファイルへの追加は登録呼び出し 1 行（旧ブロックの削除を除く）」へ改める案の可否。
+- SET-05 の「ユーザー設定をすべてリセット」にキーバインド上書きを含めるか。推奨は含めない（ショートカットはコマンド単位で戻す）。（2026-11-29 時点では推奨どおり進行中。改めて確認する）
+
+## 決定済みの UI 方針（Product Owner）
+
+- boolean はトグル（`role="switch"`）。
+- 左のカテゴリはクリックで該当セクションへ移動する方式（全カテゴリを縦に並べる）。絞り込み方式ではない。
+- 設定を開く手段は、コマンドパレットを含むコマンド経由。
+- 「プロジェクト設定の初期化」「プロジェクト設定テンプレートの作成」「ユーザー設定の初期化」のボタンを用意する。
+- ショートカットはパネル内の入力欄から登録できる。機能（コマンド）を検索できる。これが完成の関門。
+- テーマカテゴリは 0.2.2 で作る。0.2.1 では無効表示のプレースホルダのみ。
+
+## 要件
+
+### SET-01 中央ペインのタブとして開く
+- 受け入れ条件：コマンド `maginalia.settings.open` を実行すると、中央ペインに「設定」タブが開く（モーダルではない）。すでに開いているときは新しいタブを作らず、既存のタブを選択する。閉じる操作でタブが閉じ、開く前にフォーカスしていた場所（無ければ現在の文書タブ）にフォーカスが戻る。
+- 関連コード：
+- テスト：
+- 状態：未着手
+- 備考：既存のコマンド ID を維持する。`maginalia.settings.shortcuts` と `maginalia.help.cheatSheet` も、同じタブの該当カテゴリを開く。
+- 既知の制限（0.2.1、U5 レビュー R2）：設定タブが前面のとき、すでにアクティブな文書をエクスプローラから開き直しても、設定が前面のまま切り替わらない（アクティブな viewId が変わらず、案 A では検知できない）。文書タブのクリック、別文書の選択、Ctrl+Tab では切り替わる。解消は 0.3.0 のシェル再構築で扱う。
+- 未決（U9 で決める）：設定が前面のとき、`maginalia.document.closeView`（Ctrl+W）が、見えていない裏の文書を閉じる。設定を閉じる、または設定が前面のときの挙動を U9 の結線で決める。
+- 決定（Product Owner、2026-11-29）：Reviewer のタブ対応（タブ選択に合わせた native view の bounds・表示の切り替え）と、設定と Reviewer の並置は 0.3.0 のシェル再構築（自由なパネルレイアウト）で扱う。0.2.1 は下の方針で進める。
+- 決定（Product Owner、2026-11-29、改訂）：Reviewer（native の WebContentsView）が開いているときに設定タブを開こうとすると、警告ダイアログ（「Reviewer を閉じます。作業中の状態は失われます」）を出し、承認したときだけ Reviewer を閉じて設定を開く（取り消しなら開かない）。Reviewer が開いていなければ確認なしで開く。閉じる処理は既存コマンド `maginalia.shelf.closeReviewer`（native view は破棄され、再度開くと新規に作り直される。「隠す」だけの既存手段は無い）を U9 で確認つきの `dismissServiceView` として渡す。これ以上の対応は 0.3.0 のシェル再構築で扱う。CSS で DOM だけを隠しても native view が重なって残るため。Reviewer 内の未保存の作業状態は失われうる。
+
+### SET-02 カテゴリ移動と検索
+- 受け入れ条件：左のカテゴリをクリックすると、右の一覧が該当セクションの先頭までスクロールし、そのカテゴリが選択状態になる。検索ボックスに入力すると、タイトル・説明文・ID が一致する設定行だけが表示される。一致が 0 件のときは空状態の文言が表示される。
+- 関連コード：
+- テスト：
+- 状態：未着手
+- 備考：
+
+### SET-03 設定行の入力と状態表示
+- 受け入れ条件：boolean はトグル、enum はセレクト、number は数値入力、string はテキスト入力で編集できる。各行に、範囲（ユーザー／プロジェクト）、説明文、既定値と異なるときの「変更済み」表示がある。検証に失敗した値は保存されず、行内にエラー文言が表示され、入力欄がエラーに関連づけられる。
+- 関連コード：
+- テスト：
+- 状態：未着手
+- 備考：現行の登録設定（文字方向、用紙サイズ、ページの向き、段落の字下げ、ヘッダー左／中央／右、ページ番号）の ID と値を変えない。
+
+### SET-04 行・カテゴリ単位の既定値への復元
+- 受け入れ条件：行の「既定値に戻す」で、その設定が既定値に戻り、変更済み表示が消える。カテゴリの「カテゴリをリセット」で、そのカテゴリの全設定が既定値に戻る。どちらもコマンドパレットから実行できる。
+- 関連コード：
+- テスト：
+- 状態：未着手
+- 備考：
+
+### SET-05 ユーザー設定の初期化
+- 受け入れ条件：「ユーザー設定をすべてリセット」を押すと、アプリ内の確認ダイアログ（`window.confirm` ではない）が開く。確認すると、ユーザー範囲のすべての設定が既定値に戻る。キャンセルすると何も変わらない。プロジェクト範囲の設定には影響しない。
+- 関連コード：
+- テスト：
+- 状態：未着手
+- 備考：
+
+### SET-06 プロジェクト設定の初期化
+- 受け入れ条件：「プロジェクト設定をすべてリセット」を押すと確認ダイアログが開く。確認すると、現在のプロジェクトのプロジェクト範囲の設定だけが既定値に戻る。ユーザー範囲の設定とほかのプロジェクトには影響しない。プロジェクトが開かれていないときは、操作が無効になり、理由が表示される。
+- 関連コード：
+- テスト：
+- 状態：未着手
+- 備考：現在、プロジェクト範囲の登録設定は 0 件。0 件のときの挙動（ボタンの有効・無効）は設計で決める。
+
+### SET-07 プロジェクト設定テンプレートの作成
+- 受け入れ条件：コマンドを実行すると、現在のプロジェクトに、登録済みのプロジェクト範囲の全設定とその既定値を含む設定テンプレートのファイルが作られる。同名のファイルがすでにある場合は上書きせず、その旨を通知する。ファイルは UTF-8 で、機械固有の絶対パスを含まない。
+- 関連コード：
+- テスト：
+- 状態：未着手
+- 備考：ファイル名・場所・形式は設計で決める。
+
+### SET-08 設定の永続化
+- 受け入れ条件：ユーザー設定を変更してアプリを再起動しても、変更が保持されている。0.2.0 までの localStorage の値（`maginalia.renderer.preferences.v1`）は、初回起動時に新しい保存先へ移行され、失われない。
+- 関連コード：
+- テスト：
+- 状態：未着手
+- 備考：実機での再起動確認が必要（モックでは検証済みにしない）。
+- 例外（AGENTS.md の不変条件による）：機械固有の絶対パス風の値（ドライブレター、UNC、`file://` など）は、移行・保存の対象にしない。拒否された値はそのセッション中だけ有効で、再起動後は既定値に戻り、通知される。
+- 決定（Product Owner、2026-11-29）：ファイルの契約は文字列のみで、既定のバインドがあるコマンドの「解除」は保存しない。0.2.0 で解除していたキーは初回移行・再起動で既定値に戻る（初期化する仕様）。代わりに SET-15・16 を設ける。破損・新しい版のファイルのときは、設定を既定値で動かす（localStorage の保存値も既定値で上書きする）。
+
+### SET-09 ショートカットの登録と機能検索
+- 受け入れ条件：「ショートカット」カテゴリで、(a) コマンドの一覧が表示され、(b) 検索ボックスにコマンド名またはコマンド ID の一部を入力すると、一致するコマンドだけが表示され、(c) コマンドの入力欄にフォーカスして実際にキーを押すと、そのキーの組み合わせが登録され、(d) ほかのコマンドと衝突するときは衝突先が表示され、(e) 記録中に Esc を押すとキャンセルされ、(f) 登録した組み合わせは再起動後も有効で、(g) コマンドごとに既定値へ戻せる。
+- 関連コード：
+- テスト：
+- 状態：未着手
+- 備考：完成の関門。現行の SettingsCenter の Shortcuts タブ（`shortcut-recorder`、衝突通知）の挙動を引き継ぐ。「ショートカット一覧」（cheatsheet）は、別カテゴリとして残す。
+
+### SET-15 キーバインドのファイル書き出しと読み込み
+- 受け入れ条件：「ショートカット」カテゴリから、現在のキーバインド上書きを `keybind.json` として書き出せ、同じ形式のファイルを読み込める。読み込み前に、適用される差分（コマンド、現在のキー、読み込むキー、衝突）を確認でき、承認したものだけが適用される。壊れたファイルや未知のコマンド ID は、既存の設定を変えずに理由を表示して拒否・無視される。
+- 関連コード：
+- テスト：
+- 状態：未着手
+- 備考：Product Owner 決定（2026-11-29）。解除状態（unbound）の保存はこの機能の範囲外（SET-08 の決定どおり、保存しない）。形式（version 付き、コマンド ID → キー文字列）と、書き出し・読み込みのコマンド ID は設計時に決める。コマンドは SET-10 の方針に従い、パレットから実行できる。U7 の範囲。
+
+### SET-16 更新時の旧キーバインドの引き継ぎ確認
+- 受け入れ条件：新しい版への更新後の初回起動で、旧版が保存していたキーバインド上書きが残っている（0.2.0 の localStorage にある）場合、自動では適用せず、読み込むかどうかをユーザーに尋ねる。「読み込む」を選ぶと SET-15 と同じ差分確認を経て適用され、「読み込まない」を選ぶと既定値のまま、再度は尋ねない。
+- 関連コード：
+- テスト：
+- 状態：未着手
+- 備考：Product Owner 決定（2026-11-29）。「関連レジストリ内」は、旧版の保存領域（0.2.0 の localStorage にあるキーバインド上書き。実コードのキーは `maginalia.keybindings.v1`、`maginalia.renderer.preferences.v1` ではない）と解釈した。「読み込まない」の決定は、同じ localStorage の小さなマーカー `maginalia.settings.legacyKeybindingsPrompt.v1` に保存する（設定の正本ではない）。U9 は KeybindingService を作る前に旧データを検出し、service は `storage: null` で作る（旧上書きの自動適用と、U3 の初回移行へのコピーを防ぐ）。**要確認**：Windows のレジストリや別の保存先を指していた場合は訂正が必要。初回移行（SET-08）が通常の値を移すのとは別に、キーバインドは確認つきで引き継ぐ。U7 の範囲。
+
+### SET-10 すべての操作がコマンドパレットから実行できる
+- 受け入れ条件：SET-01、04、05、06、07 の操作は、それぞれ安定した名前空間つきコマンド ID を持ち、コマンドパレットから実行できる。ボタン・メニュー・ショートカットは同じコマンドを呼び出し、機能ロジックを重複して持たない。
+- 関連コード：
+- テスト：
+- 状態：未着手
+- 備考：コマンド ID（設計で確定）：`maginalia.settings.open`（維持）、`maginalia.settings.close`、`maginalia.settings.shortcuts`（維持）、`maginalia.help.cheatSheet`（維持）、`maginalia.settings.focusSearch`、`maginalia.settings.resetCurrentSetting`（フォーカス中の行）、`maginalia.settings.resetCurrentCategory`（選択中のカテゴリ）、`maginalia.settings.resetUser`、`maginalia.settings.resetProject`、`maginalia.settings.createProjectTemplate`。
+
+### SET-11 アクセシビリティ
+- 受け入れ条件：キーボードだけで、タブの開閉、カテゴリ移動、検索、全設定の編集、リセット、確認ダイアログの操作ができる。トグルは `role="switch"` で、状態が支援技術に伝わる。フォーカスは常に可視（3px の outline）。通常文字のコントラストは 4.5:1 以上、UI 部品は 3:1 以上。24px 未満のクリック領域とアイコンのみのボタンがない。
+- 関連コード：
+- テスト：
+- 状態：未着手
+- 備考：
+
+### SET-12 機能モジュールの独立
+- 受け入れ条件：設定パネルのコードは専用ディレクトリにまとまり、既存ファイルへの変更は、各ファイルとも登録呼び出し 1 行の追加のみ（旧ブロックの削除と、ビルド設定の include 追記は除く。`git diff` で確認できる）。
+- 関連コード：
+- テスト：
+- 状態：未着手
+- 備考：0.3.0 のリファクタリングで中身を動かさずに載せ替えられるよう、モジュールの境界をテストで固定する。
+
+### SET-13 テーマカテゴリのプレースホルダ
+- 受け入れ条件：左のカテゴリに「テーマ（0.2.2予定）」が無効状態で表示され、選択もフォーカスによる起動もできない。
+- 関連コード：
+- テスト：
+- 状態：未着手
+- 備考：
+
+### SET-14 既存の挙動の維持
+- 受け入れ条件：既存の `settings-smoke` と設定まわりの単体テストが、0.2.1 の変更後も通る（モーダル前提のセレクタは、新しい契約に合わせて更新してよいが、検証する挙動は減らさない）。
+- 関連コード：
+- テスト：
+- 状態：未着手
+- 備考：
