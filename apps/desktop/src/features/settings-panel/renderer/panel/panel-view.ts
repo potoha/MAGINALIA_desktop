@@ -41,6 +41,8 @@ export interface SettingsPanelViewOptions {
   readonly valueLabel?: (setting: SettingMetadata, value: SettingValue) => string | undefined;
   /** Provider categories (U7a), in nav order. Ids must be unique. */
   readonly categoryProviders?: readonly PanelCategoryProvider[];
+  /** Actions and notices area (actions-bar.ts, U9), shown between the title and the body. Owned by the caller. */
+  readonly toolbar?: HTMLElement;
 }
 
 export interface SettingsPanelView {
@@ -104,7 +106,9 @@ export function createSettingsPanelView(options: SettingsPanelViewOptions): Sett
   const providerList = make("div", "settings-panel-providers");
   main.append(searchLabel, status, list, providerList);
   body.append(nav, main);
-  root.append(heading, body);
+  root.append(heading);
+  if (options.toolbar !== undefined) root.append(options.toolbar);
+  root.append(body);
 
   // Provider sections are built once and never re-rendered by the panel (focus and state live inside them).
   if (new Set(providers.map((provider) => provider.id)).size !== providers.length) {

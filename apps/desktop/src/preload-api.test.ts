@@ -139,7 +139,8 @@ describe("preload boundary", () => {
       "openRepository",
       "openRepositoryDocument",
       "useRepositoryShelf",
-      "onAutosaveFlushRequest"
+      "onAutosaveFlushRequest",
+      "settingsPanel"
     ]);
     await api.getFirstRunStatus();
     await api.runFirstRunSetup({ workdeskMode: "new", privateShelfMode: "existing", registerPublicShelf: false });
@@ -535,5 +536,28 @@ describe("Collector integration preload boundary", () => {
     events[0]?.listener([{ ...notice, id: "collector.notice.injected" }]);
     events[0]?.listener("junk");
     expect(received).toEqual([[notice]]);
+  });
+});
+
+describe("Settings panel preload boundary", () => {
+  it("exposes only the six settings-panel methods and sends only the contract's fields", async () => {
+    const calls: Array<{ channel: string; args: unknown[] }> = [];
+    const api = createMarkdownPreloadApi(async (channel, ...args) => {
+      calls.push({ channel, args: [...args] });
+      return { kind: "cancelled" };
+    });
+    expect(Object.keys(api.settingsPanel)).toEqual([
+      "load", "update", "createProjectTemplate", "migrateUser", "pickKeybindFile", "saveKeybindFile"
+    ]);
+    await api.settingsPanel.load({ scope: "user" });
+    await api.settingsPanel.pickKeybindFile();
+    await api.settingsPanel.saveKeybindFile({ suggestedName: "keybind.json", text: "{}", extra: "ignored" } as never);
+    expect(calls.map((call) => call.channel)).toEqual([
+      "maginalia:settings-panel:load",
+      "maginalia:settings-panel:pick-keybind-file",
+      "maginalia:settings-panel:save-keybind-file"
+    ]);
+    expect(calls[1]?.args).toEqual([]);
+    expect(calls[2]?.args).toEqual([{ suggestedName: "keybind.json", text: "{}" }]);
   });
 });

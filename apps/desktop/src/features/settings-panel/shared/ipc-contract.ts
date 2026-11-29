@@ -14,12 +14,12 @@ export const SETTINGS_PANEL_CREATE_PROJECT_TEMPLATE_CHANNEL = "maginalia:setting
 export const SETTINGS_PANEL_MIGRATE_USER_CHANNEL = "maginalia:settings-panel:migrate-user";
 
 /**
- * Channel names for the keybind.json file dialogs (U7b, SET-15). Only the names
- * live here: the renderer port is `KeybindFilePort` (renderer/keybind-io/keybind-io.ts);
- * the main handlers and the preload exposure are added by a later unit (U9+).
+ * Channel names and result shapes for the keybind.json file dialogs (U7b, SET-15). The
+ * renderer port is `KeybindFilePort` (renderer/keybind-io/keybind-io.ts); main/keybind-file-handlers.ts
+ * implements the channels and shared/preload-api.ts exposes them (U9).
  * The renderer never receives a filesystem path, only `{ name, text }` / an outcome.
  *
- * KeybindFile port contract for the main handlers (U9+):
+ * KeybindFile contract for the main handlers:
  * - pick: main `stat`s the chosen file BEFORE reading it and refuses (returns an
  *   error outcome, never the text) a file larger than `KEYBIND_FILE_MAX_CHARS`
  *   (renderer/keybind-io/keybind-file.ts, 256 KiB); the same number is used as the
@@ -34,6 +34,27 @@ export const SETTINGS_PANEL_MIGRATE_USER_CHANNEL = "maginalia:settings-panel:mig
  */
 export const SETTINGS_PANEL_PICK_KEYBIND_FILE_CHANNEL = "maginalia:settings-panel:pick-keybind-file";
 export const SETTINGS_PANEL_SAVE_KEYBIND_FILE_CHANNEL = "maginalia:settings-panel:save-keybind-file";
+
+/** Same values as KEYBIND_FILE_NAME / KEYBIND_FILE_MAX_CHARS in renderer/keybind-io/keybind-file.ts (pinned equal by a test). */
+export const SETTINGS_PANEL_KEYBIND_FILE_NAME = "keybind.json";
+export const SETTINGS_PANEL_KEYBIND_FILE_MAX_BYTES = 256 * 1024;
+
+export type SettingsPanelPickKeybindFileResult =
+  | { readonly kind: "picked"; readonly name: string; readonly text: string }
+  | { readonly kind: "cancelled" }
+  /** `message` is user-readable (Japanese) and never contains a filesystem path. */
+  | { readonly kind: "error"; readonly message: string };
+
+export interface SettingsPanelSaveKeybindFileRequest {
+  /** Must be `keybind.json`; the save path comes only from the save dialog. */
+  readonly suggestedName: string;
+  readonly text: string;
+}
+
+export type SettingsPanelSaveKeybindFileResult =
+  | { readonly kind: "saved" }
+  | { readonly kind: "cancelled" }
+  | { readonly kind: "error"; readonly message: string };
 
 export type SettingsPanelLoadRequest =
   | { readonly scope: "user" }

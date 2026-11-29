@@ -1,7 +1,7 @@
 /*
  * Settings panel styles (U8, SET-11).
  *
- * Not wired yet: U9 imports this file from the renderer entry. Until then nothing loads it.
+ * Loaded by renderer/register.ts (`import "./settings-panel.css"`), so renderer/style.css is not touched.
  * No external fonts, images or CDNs. Colours come from the app tokens defined on :root in
  * renderer/style.css (the app has no dark theme yet); the fallbacks below are the same values,
  * so the file also renders correctly on its own.
@@ -355,6 +355,8 @@
 /* ---- buttons -------------------------------------------------------------------------------- */
 
 .settings-panel-reset,
+.settings-panel-action,
+.settings-panel-notices-clear,
 .shortcuts-reset,
 .shortcuts-toolbar-button,
 .shortcuts-conflict-replace,
@@ -377,6 +379,8 @@
 }
 
 .settings-panel-reset:hover:not(:disabled),
+.settings-panel-action:hover:not([aria-disabled="true"]),
+.settings-panel-notices-clear:hover,
 .shortcuts-reset:hover:not(:disabled),
 .shortcuts-toolbar-button:hover:not([aria-disabled="true"]),
 .shortcuts-conflict-replace:hover,
@@ -398,7 +402,9 @@
   cursor: not-allowed;
 }
 
-/* aria-disabled keeps the button focusable (focus must not fall to <body> while a command runs). */
+/* aria-disabled keeps the button focusable (focus must not fall to <body> while a command runs, and a
+   disabled project action stays reachable so its reason can be read). */
+.settings-panel-action[aria-disabled="true"],
 .shortcuts-toolbar-button[aria-disabled="true"] {
   border-style: dashed;
   color: var(--sp-muted);
@@ -710,6 +716,78 @@
   padding-left: 1.25rem;
   color: var(--sp-muted);
   font-size: 0.9rem;
+}
+
+/* ---- actions and notices (U9) --------------------------------------------------------------- */
+
+.settings-panel-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+}
+
+.settings-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* A destructive trigger (not the confirmation itself): danger text and border, white surface. Danger on surface >= 8:1. */
+.settings-panel-action[data-destructive="true"] {
+  border-color: var(--sp-danger);
+  color: var(--sp-danger);
+}
+
+.settings-panel-action[aria-busy="true"] {
+  cursor: progress;
+}
+
+.settings-panel-actions-reason {
+  margin: 0;
+  color: var(--sp-muted);
+}
+
+.settings-panel-actions-reason[hidden],
+.settings-panel-notices[hidden],
+.settings-panel-notices-clear[hidden] {
+  display: none;
+}
+
+.settings-panel-notices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.6rem 0.85rem;
+  border-left: 4px solid var(--sp-border-strong);
+  background: var(--sp-warning);
+}
+
+.settings-panel-notices-list {
+  flex: 1 1 18rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-panel-notice + .settings-panel-notice {
+  margin-top: 0.35rem;
+}
+
+/* The level is carried by text colour AND the prefix label, never by colour alone. */
+.settings-panel-notice[data-level="error"] {
+  color: var(--sp-danger);
+  font-weight: 700;
+}
+
+.settings-panel-notice[data-level="error"]::before {
+  content: "エラー: ";
+}
+
+.settings-panel-notice[data-level="warning"]::before {
+  content: "注意: ";
 }
 
 /* ---- narrow widths, motion, forced colors --------------------------------------------------- */

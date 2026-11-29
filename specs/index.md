@@ -49,8 +49,24 @@
 | LIC-02 | 貢献者同意（CLA 相当）を置く | specs/license.md | 検証済み |
 | LIC-03 | TRADEMARKS（名称・ロゴの扱い） | specs/license.md | 検証済み |
 | LIC-04 | Collector（別リポジトリ）の MIT の扱い | specs/license.md | 未着手 |
+| SET-01 | 中央ペインのタブとして開く | specs/settings-panel.md | 実装済み |
+| SET-02 | カテゴリ移動と検索 | specs/settings-panel.md | 実装済み |
+| SET-03 | 設定行の入力と状態表示 | specs/settings-panel.md | 実装済み |
+| SET-04 | 行・カテゴリ単位の既定値への復元 | specs/settings-panel.md | 実装済み |
+| SET-05 | ユーザー設定の初期化 | specs/settings-panel.md | 実装済み |
+| SET-06 | プロジェクト設定の初期化 | specs/settings-panel.md | 実装済み |
+| SET-07 | プロジェクト設定テンプレートの作成 | specs/settings-panel.md | 実装済み |
+| SET-08 | 設定の永続化 | specs/settings-panel.md | 実装済み |
+| SET-09 | ショートカットの登録と機能検索 | specs/settings-panel.md | 実装済み |
+| SET-10 | すべての操作がコマンドパレットから実行できる | specs/settings-panel.md | 実装済み |
+| SET-11 | アクセシビリティ | specs/settings-panel.md | 実装済み |
+| SET-12 | 機能モジュールの独立 | specs/settings-panel.md | 実装済み |
+| SET-13 | テーマカテゴリのプレースホルダ | specs/settings-panel.md | 実装済み |
+| SET-14 | 既存の挙動の維持 | specs/settings-panel.md | 実装済み |
+| SET-15 | キーバインドのファイル書き出しと読み込み | specs/settings-panel.md | 実装済み |
+| SET-16 | 更新時の旧キーバインドの引き継ぎ確認 | specs/settings-panel.md | 実装済み |
 
-合計 40 要件（COL 17、WIZ 13、INS 6、LIC 4）。実装済み 30、未着手 1、検証済み 9、廃止 0。
+合計 56 要件（COL 17、WIZ 13、INS 6、LIC 4、SET 16）。実装済み 46、未着手 1、検証済み 9、廃止 0。SET（v0.2.1 設定パネル）は U9 の統合まで実装済み。実機（Electron）での確認は未実施で、「検証済み」にはしていない（最終チェックの後だけ）。
 
 ## テストが無い要件
 - INS-02（未署名）、LIC-01〜LIC-04：テストなし。
@@ -62,3 +78,4 @@
 4. 解決：PO 判断（2026-11-25、D075）で CLA 相当を採用（license.md #2）。
 5. D074「進めない」と、ウィザードの Vivaldi の抜け道コードの関係（wizard.md #3）。
 6. 未署名・SmartScreen の注意書きは README.md:43 にある。導入ガイドに実行手順まで書くかは未決定（installer.md #3）。
+7. SET（設定パネル）：Ctrl+W のフック 1 行を SET-12 の例外として認めるか、文書が無いときの Ctrl+W、smoke で検証できなくなった 3 件、実機未確認の項目（settings-panel.md の SET-01・SET-12・SET-14 の備考）。

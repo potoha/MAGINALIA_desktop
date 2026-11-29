@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const scriptPath = fileURLToPath(import.meta.url);
 const desktopRoot = path.resolve(path.dirname(scriptPath), "..");
@@ -159,7 +159,53 @@ async function sendRealPrimaryShortcut(window, selector, key) {
   return await window.webContents.executeJavaScript("window.__maginaliaSmokeKeyEvents ?? []", true);
 }
 
-async function checkQuickOpenNativeFallback(window) {
+// 0.2.1 (SET-08/SET-16): shortcut overrides live in <userData>/settings/user-settings.json, read through the
+// settings IPC (registered in runChild). The 0.2.0 localStorage key is no longer applied (it goes to the SET-16 dialog).
+async function writeUserKeybindingOverrides(userDataPath, overrides) {
+  const directory = path.join(userDataPath, "settings");
+  await mkdir(directory, { recursive: true });
+  await writeFile(path.join(directory, "user-settings.json"),
+    `${JSON.stringify({ version: 1, values: {}, keybindings: { overrides } }, null, 2)}\n`, "utf8");
+}
+
+// The file is applied asynchronously after load (unlike the old synchronous localStorage), so wait for a visible
+// effect: the Command Palette's help line shows the effective Quick Open shortcut ("file: ... (Ctrl+P)").
+async function readQuickOpenShortcutHint(window) {
+  const evaluate = (source) => window.webContents.executeJavaScript(source, true);
+  const wasOpen = await evaluate("document.querySelector('.command-palette')?.hidden === false");
+  if (!wasOpen) {
+    await evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'p', bubbles: true, cancelable: true,
+      ctrlKey: ${process.platform !== "darwin"}, metaKey: ${process.platform === "darwin"}, shiftKey: true
+    }))`);
+    await waitFor(window, "document.querySelector('.command-palette')?.hidden === false", "the Command Palette for the shortcut hint");
+  }
+  await waitFor(window, "document.querySelector('.command-palette > input') === document.activeElement", "Command Palette input focus for the shortcut hint");
+  const text = await evaluate(`(() => {
+    const input = document.querySelector('.command-palette > input');
+    input.value = '?';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    const message = document.querySelector('.command-palette-message')?.textContent ?? '';
+    input.value = '';
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    return message;
+  })()`);
+  await waitFor(window, "document.querySelector('.command-palette')?.hidden === true", "the Command Palette closing after the shortcut hint");
+  return /file:[^(]*\(([^)]+)\)/u.exec(text)?.[1] ?? null;
+}
+
+async function waitForQuickOpenShortcutHint(window, accept, description) {
+  const deadline = Date.now() + 15_000;
+  let last;
+  while (Date.now() < deadline) {
+    last = await readQuickOpenShortcutHint(window);
+    if (accept(last)) return last;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  throw new Error(`Workbench UI smoke timed out while waiting for ${description}; last Quick Open shortcut hint: ${JSON.stringify(last)}.`);
+}
+
+async function checkQuickOpenNativeFallback(window, userDataPath) {
   const disabledQuickOpen = await sendRealPrimaryShortcut(window, "#library-query", "p");
   assertTrue(disabledQuickOpen.some((event) => event.targetId === "library-query" && event.defaultPrevented),
     `No-Project Quick Open from the Shelf search input must consume Ctrl/Cmd+P: ${JSON.stringify(disabledQuickOpen)}.`);
@@ -167,35 +213,39 @@ async function checkQuickOpenNativeFallback(window) {
   assertTrue(textEditing.some((event) => event.targetId === "library-query" && !event.defaultPrevented),
     `Ctrl/Cmd+A must remain native in the Shelf search input: ${JSON.stringify(textEditing)}.`);
 
-  await window.webContents.executeJavaScript(`localStorage.setItem('maginalia.keybindings.v1', JSON.stringify({
-    version: 1,
-    overrides: { 'maginalia.workbench.showQuickOpen': 'Mod+Alt+P' }
-  }))`, true);
-  await reload(window);
-  await waitFor(window, "Boolean(document.querySelector('#library-query'))", "the remapped Quick Open search field");
-  const remappedDefault = await sendRealPrimaryShortcut(window, "#secondary-view-tabs [data-secondary-view-tab='menu']", "p");
-  assertTrue(remappedDefault.some((event) => event.targetId === "secondary-tab-menu" && event.defaultPrevented),
-    `Remapped Quick Open must consume its old Ctrl/Cmd+P default on a non-editor surface: ${JSON.stringify(remappedDefault)}.`);
-  const remappedUnavailable = await sendRealPrimaryShortcut(window, "#library-query", "p");
-  assertTrue(remappedUnavailable.some((event) => event.targetId === "library-query" && event.defaultPrevented),
-    `Unavailable remapped Quick Open must not leak its active shortcut from a search field: ${JSON.stringify(remappedUnavailable)}.`);
+  const defaultHint = await waitForQuickOpenShortcutHint(window, (hint) => hint !== null, "the default Quick Open shortcut hint");
+  try {
+    await writeUserKeybindingOverrides(userDataPath, { "maginalia.workbench.showQuickOpen": "Mod+Alt+P" });
+    await reload(window);
+    await waitFor(window, "Boolean(document.querySelector('#library-query'))", "the remapped Quick Open search field");
+    await waitForQuickOpenShortcutHint(window, (hint) => hint !== null && hint !== defaultHint,
+      "the remapped Quick Open shortcut to be applied from user-settings.json");
+    const remappedDefault = await sendRealPrimaryShortcut(window, "#secondary-view-tabs [data-secondary-view-tab='menu']", "p");
+    assertTrue(remappedDefault.some((event) => event.targetId === "secondary-tab-menu" && event.defaultPrevented),
+      `Remapped Quick Open must consume its old Ctrl/Cmd+P default on a non-editor surface: ${JSON.stringify(remappedDefault)}.`);
+    const remappedUnavailable = await sendRealPrimaryShortcut(window, "#library-query", "p");
+    assertTrue(remappedUnavailable.some((event) => event.targetId === "library-query" && event.defaultPrevented),
+      `Unavailable remapped Quick Open must not leak its active shortcut from a search field: ${JSON.stringify(remappedUnavailable)}.`);
 
-  await window.webContents.executeJavaScript(`localStorage.setItem('maginalia.keybindings.v1', JSON.stringify({
-    version: 1,
-    overrides: { 'maginalia.workbench.showQuickOpen': null }
-  }))`, true);
-  await reload(window);
-  await waitFor(window, "Boolean(document.querySelector('#library-query'))", "the unbound Quick Open search field");
-  const unboundDefault = await sendRealPrimaryShortcut(window, "#library-query", "p");
-  assertTrue(unboundDefault.some((event) => event.targetId === "library-query" && event.defaultPrevented),
-    `Unbound Quick Open must consume its old Ctrl/Cmd+P default from a search field: ${JSON.stringify(unboundDefault)}.`);
-  const paletteStayedClosed = await window.webContents.executeJavaScript(
-    "document.querySelector('.command-palette')?.hidden === true", true);
-  assertTrue(paletteStayedClosed, "Quick Open's disabled or shadowed shortcut must not open the Command Palette.");
-
-  await window.webContents.executeJavaScript("localStorage.removeItem('maginalia.keybindings.v1')", true);
+    // user-settings.json stores chords only (no "unbound" entry): Quick Open is unbound by giving its default chord to
+    // another command (the file's "replace" semantics displace the previous holder), here a disabled editor command.
+    await writeUserKeybindingOverrides(userDataPath, { "maginalia.editor.toggleBold": "Mod+P" });
+    await reload(window);
+    await waitFor(window, "Boolean(document.querySelector('#library-query'))", "the unbound Quick Open search field");
+    await waitForQuickOpenShortcutHint(window, (hint) => hint === null, "the unbound Quick Open shortcut to be applied from user-settings.json");
+    const unboundDefault = await sendRealPrimaryShortcut(window, "#library-query", "p");
+    assertTrue(unboundDefault.some((event) => event.targetId === "library-query" && event.defaultPrevented),
+      `Unbound Quick Open must consume its old Ctrl/Cmd+P default from a search field: ${JSON.stringify(unboundDefault)}.`);
+    const paletteStayedClosed = await window.webContents.executeJavaScript(
+      "document.querySelector('.command-palette')?.hidden === true", true);
+    assertTrue(paletteStayedClosed, "Quick Open's disabled or shadowed shortcut must not open the Command Palette.");
+  } finally {
+    // Back to the default bindings, whatever happened above (the temporary userData is removed by the parent too).
+    await rm(path.join(userDataPath, "settings", "user-settings.json"), { force: true }).catch(() => undefined);
+  }
   await reload(window);
   await waitFor(window, "Boolean(document.querySelector('#library-query'))", "default Quick Open bindings after the regression test");
+  await waitForQuickOpenShortcutHint(window, (hint) => hint === defaultHint, "the default Quick Open shortcut after the regression test");
 }
 
 async function readState(window) {
@@ -521,9 +571,10 @@ async function checkCommandPalette(window) {
     }
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
   })()`, true);
-  await waitFor(window, `document.querySelector('#settings-center')?.open === true`, 'Enter executing a registered Settings command');
-  await window.webContents.executeJavaScript(`document.querySelector('#settings-center')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`, true);
-  await waitFor(window, `document.querySelector('#settings-center')?.open === false`, 'Settings Escape cancellation');
+  await waitFor(window, `document.querySelector('#settings-panel-host')?.hidden === false && !!document.querySelector('[data-settings-panel-tab]')`, 'Enter executing a registered Settings command');
+  // Settings is a tab of the central pane, not a modal: Escape does not close it, its close button does.
+  await window.webContents.executeJavaScript(`document.querySelector('[data-settings-panel-tab] .document-tab-close')?.click()`, true);
+  await waitFor(window, `!document.querySelector('#settings-panel-host') && !document.querySelector('[data-settings-panel-tab]')`, 'Settings tab closing');
 }
 
 async function resize(window, region, startX, endX) {
@@ -546,10 +597,20 @@ async function press(window, key, options = {}) {
 }
 
 async function runChild(userDataPath) {
-  const { app, BrowserWindow, ipcMain } = await import("electron");
+  const { app, BrowserWindow, dialog, ipcMain } = await import("electron");
   app.setPath("userData", userDataPath);
   await app.whenReady();
   ipcMain.handle("maginalia:update-application-menu", () => undefined);
+  // The real settings IPC (user-settings.json read/write) for this smoke window; the sender check follows the live window.
+  const { registerSettingsPanelMain } = await import(pathToFileURL(
+    path.join(desktopRoot, "dist", "main", "features", "settings-panel", "main", "register-main.js")).href);
+  registerSettingsPanelMain({
+    ipcMain,
+    getUserDataPath: () => userDataPath,
+    resolveProjectRoot: async () => ({ kind: "unavailable" }),
+    electron: { dialog, BrowserWindow },
+    isTrustedSender: (sender) => !window.isDestroyed() && sender === window.webContents
+  });
 
   const createWindow = () => new BrowserWindow({
     show: false,
@@ -569,7 +630,7 @@ async function runChild(userDataPath) {
     await waitFor(window, "Boolean(document.querySelector('#workbench'))", "the workbench");
     await waitFor(window, "Boolean(document.querySelector('.command-palette'))", "Workbench command registration");
     await checkCommandPalette(window);
-    await checkQuickOpenNativeFallback(window);
+    await checkQuickOpenNativeFallback(window, userDataPath);
 
     let state = await readState(window);
     assertTrue(state?.preloadBridge, "Workbench did not receive the existing preload bridge.");

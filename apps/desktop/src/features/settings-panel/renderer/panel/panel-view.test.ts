@@ -294,3 +294,21 @@ describe("panel DOM: focus and lifecycle", () => {
     expect(control(rig, "test.optimize")).toBe(before);
   });
 });
+
+describe("settings panel: toolbar slot (U9)", () => {
+  it("places the caller's toolbar between the title and the body, once, and leaves it to the caller to dispose", () => {
+    const doc = new FakeDocument();
+    const toolbar = doc.createElement("div");
+    toolbar.className = "settings-panel-tools";
+    const { root, panel } = setup({ toolbar: toolbar as unknown as HTMLElement });
+    expect(root.children.map((child) => child.className)).toEqual(["settings-panel-title", "settings-panel-tools", "settings-panel-body"]);
+    expect(root.children[1]).toBe(toolbar);
+    panel.dispose();
+    expect(toolbar.parent).toBe(root);
+  });
+
+  it("without a toolbar the structure is unchanged", () => {
+    const { root } = setup();
+    expect(root.children.map((child) => child.className)).toEqual(["settings-panel-title", "settings-panel-body"]);
+  });
+});

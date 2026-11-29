@@ -67,7 +67,15 @@ export function isShortcutRecordingTarget(target: EventTarget | null): boolean {
   return element.getAttribute(SHORTCUT_RECORDER_ATTRIBUTE) !== null && element.dataset?.recording === "true";
 }
 
-export const RECORDING_PLACEHOLDER = "キーの組み合わせを押してください（Esc で取り消し）";
+/**
+ * Keys an armed recorder leaves to the page (moving focus, activating a control). Every other key
+ * belongs to the recorder: it records the chord, or ends the recording on Esc.
+ */
+export function isRecorderPassThroughKey(key: string): boolean {
+  return key === "Tab" || key === "Enter";
+}
+
+export const RECORDING_PLACEHOLDER ="キーの組み合わせを押してください（Esc で取り消し）";
 
 export type ShortcutsKeybindings = Pick<KeybindingService, "listBindings" | "setBinding" | "resetBinding" | "getCollisionNotices" | "onDidChange">;
 
@@ -475,7 +483,7 @@ function mountShortcuts(
       render();
       return;
     }
-    if (event.key === "Tab" || event.key === "Enter") return;
+    if (isRecorderPassThroughKey(event.key)) return;
     const binding = parseKeyboardEvent(event, deps.platform);
     if (binding === null) return;
     event.preventDefault();

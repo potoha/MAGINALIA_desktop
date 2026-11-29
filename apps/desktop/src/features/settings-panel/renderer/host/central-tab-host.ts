@@ -79,7 +79,7 @@ const TAB_ID_PATTERN = /^[a-z][a-z0-9-]*$/u;
 export function buildCentralTabCss(id: string): string {
   const open = `.editor-area[data-${id}-open]`;
   return [
-    `#${id}-panel-host { flex: 1 1 auto; min-width: 0; min-height: 0; overflow: auto; background: #fff; }`,
+    `#${id}-panel-host { flex: 1 1 auto; min-width: 0; min-height: 0; overflow: auto; background: var(--color-surface, #fffdf8); }`,
     `#${id}-panel-host[hidden] { display: none; }`,
     // Reviewer's #central-service-view is intentionally absent: hiding its DOM would leave its native view on screen.
     `${open} > #editor, ${open} > #markdown-preview, ${open} > #editor-utility-bar, ${open} > #document-presentation-controls { display: none !important; }`,

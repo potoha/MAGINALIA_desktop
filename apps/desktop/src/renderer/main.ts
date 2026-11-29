@@ -77,9 +77,9 @@ import {
 import { buildApplicationMenuSnapshot } from "./application-menu-snapshot";
 import { CommandPalette } from "./command-palette";
 import { searchCurrentProjectDocuments, searchRegisteredWorkdeskProjects } from "./quick-open-search";
-import { SettingsCenter } from "./settings-center";
+import { registerSettingsPanel } from "../features/settings-panel/renderer/register";
 import { SettingsRegistry } from "./settings-registry";
-import { formatKeybinding, KeybindingService, parseKeyboardEvent, toPlatformKeybinding } from "./keybinding-service";
+import { formatKeybinding, parseKeyboardEvent, toPlatformKeybinding } from "./keybinding-service";
 import { decideNativeInputKeybinding } from "./native-input-keybinding";
 import { APPLICATION_MENU_COMMAND_IDS } from "../application-menu-contract";
 import { registerCoreCommands } from "./core-commands";
@@ -1505,6 +1505,8 @@ commandRegistry.register({
   const current = controller.getDocumentState();
   const requestedViewId = pendingDocumentCloseViewId;
   pendingDocumentCloseViewId = null;
+  // Settings in front (no explicit tab target): Ctrl+W closes the settings tab, not the document behind it.
+  if (requestedViewId === null && settingsPanel.closeIfSelected()) return;
   const view = requestedViewId === null
     ? controller.getDocumentViews().find((candidate) => candidate.documentId === current?.documentId && candidate.region === "main")
     : controller.getDocumentViews().find((candidate) => candidate.instanceId === requestedViewId);
@@ -2330,49 +2332,26 @@ for (const action of [
     else await mods.reload();
   });
 }
-let settingsCenter: SettingsCenter | null = null;
-for (const { id, title, description, keywords, tab } of [
-  {
-    id: "maginalia.settings.open",
-    title: "設定",
-    description: "表示と書き出しの設定を開きます。",
-    keywords: ["settings", "preferences", "configuration", "設定"],
-    tab: "settings" as const
-  },
-  {
-    id: "maginalia.settings.shortcuts",
-    title: "ショートカット設定",
-    description: "登録済みコマンドのショートカットを編集します。",
-    keywords: ["keyboard", "shortcut", "keybinding", "settings", "キーボード", "ショートカット"],
-    tab: "shortcuts" as const
-  },
-  {
-    id: "maginalia.help.cheatSheet",
-    title: "ショートカット一覧",
-    description: "現在利用できるコマンドとショートカットを表示します。",
-    keywords: ["help", "cheat sheet", "shortcut", "keyboard", "一覧", "ショートカット"],
-    tab: "cheatsheet" as const
-  }
-] as const) {
-  commandRegistry.register({ id, title, description, category: "設定", keywords }, () => settingsCenter?.open(tab));
-}
-const keybindingService = new KeybindingService(commandRegistry);
-const settingsCommandsAllowedWhileModal = new Set([
-  "maginalia.settings.open",
-  "maginalia.settings.shortcuts",
-  "maginalia.help.cheatSheet"
-]);
-settingsCenter = new SettingsCenter({
-  settings: settingsRegistry,
-  commands: commandRegistry,
-  keybindings: keybindingService,
+// Settings panel module (SET-12): one registration replaces the 0.2.0 settings dialog block. It registers the
+// settings commands, builds the KeybindingService (storage: null; the user settings file is the store) and starts
+// the startup hydrate. The buttons below dispatch the same command ids as the palette.
+const settingsPanel = registerSettingsPanel({
+  document,
+  commandRegistry,
+  settingsRegistry,
+  api: window.maginalia.settingsPanel,
   getContext: () => commandContext.snapshot(),
-  onOpenStateChanged: () => refreshNativeApplicationMenu(),
-  onError: (message) => {
-    documentStatus.dataset.state = "error";
-    documentStatus.textContent = `ショートカットを更新できませんでした: ${message}`;
-  }
+  subscribeContext: (listener) => commandContext.onDidChange(listener),
+  getProjectId: () => projectController?.getState().project?.projectId ?? null,
+  executeCommand,
+  isServiceViewOpen: () => reviewerServiceViewOpen,
+  reportStatus: ({ level, message }) => {
+    if (level !== "info") documentStatus.dataset.state = "error";
+    documentStatus.textContent = message;
+  },
+  onModalStateChange: () => refreshNativeApplicationMenu()
 });
+const keybindingService = settingsPanel.keybindingService;
 for (const [selector, commandId] of [
   ["#open-settings", "maginalia.settings.open"],
   ["#open-shortcut-settings", "maginalia.settings.shortcuts"],
@@ -2392,8 +2371,8 @@ const refreshNativeMenuSoon = (): void => {
     const snapshot = buildApplicationMenuSnapshot({
       commandIds: APPLICATION_MENU_COMMAND_IDS,
       enabledCommandIds: new Set(commandRegistry.list(context).map((command) => command.id)),
-      modalOpen: settingsCenter?.isOpen() ?? false,
-      allowedDuringModal: settingsCommandsAllowedWhileModal,
+      modalOpen: settingsPanel.isModalOpen(),
+      allowedDuringModal: settingsPanel.commandsAllowedWhileModal,
       getShortcut: (id) => {
         const keybinding = keybindingService.getBinding(id);
         return keybinding === null ? null : toPlatformKeybinding(keybinding);
@@ -2409,7 +2388,7 @@ refreshNativeApplicationMenu = refreshNativeMenuSoon;
 commandRegistry.onDidChange(refreshNativeMenuSoon);
 keybindingService.onDidChange(refreshNativeMenuSoon);
 window.maginalia.onApplicationCommand((commandId) => {
-  if (settingsCenter?.isOpen() && !settingsCommandsAllowedWhileModal.has(commandId)) return;
+  if (settingsPanel.isModalOpen() && !settingsPanel.commandsAllowedWhileModal.has(commandId)) return;
   void executeCommand(commandId);
 });
 refreshNativeMenuSoon();
@@ -2538,7 +2517,6 @@ bindWorkbenchContextMenu(previewContainer);
 commandContext.onDidChange(() => {
   utilityBar.refresh();
   contextMenuSurface.refresh();
-  settingsCenter?.refresh();
   refreshNativeApplicationMenu();
 });
 updateCommandContext();

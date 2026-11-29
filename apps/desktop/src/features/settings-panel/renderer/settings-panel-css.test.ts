@@ -35,7 +35,9 @@ describe("settings-panel.css", () => {
   it("styles the classes the DOM builders create for the panel, dialogs and toolbar", () => {
     const required = [
       "settings-panel", "settings-panel-switch", "settings-panel-reset", "settings-confirm-dialog", "settings-confirm-accept",
-      "keybind-review-dialog", "keybind-review-apply", "shortcuts-toolbar", "shortcuts-toolbar-button"
+      "keybind-review-dialog", "keybind-review-apply", "shortcuts-toolbar", "shortcuts-toolbar-button",
+      "settings-panel-tools", "settings-panel-actions", "settings-panel-action", "settings-panel-actions-reason",
+      "settings-panel-notices", "settings-panel-notice", "settings-panel-notices-clear"
     ];
     const classes = stylesheetClasses();
     for (const name of required) expect(classes).toContain(name);
@@ -47,5 +49,18 @@ describe("settings-panel.css", () => {
   it("uses a 3px focus outline and no external resources", () => {
     expect(css).toMatch(/:focus-visible\s*\{[^}]*outline:\s*3px solid/u);
     expect(css).not.toMatch(/url\(|@import|https?:\/\//u);
+  });
+});
+
+describe("settings panel host and panel share one surface (U9)", () => {
+  it("the injected host CSS paints the same surface token as the panel, not a second colour", () => {
+    const host = readFileSync(path.join(rendererRoot, "host", "central-tab-host.ts"), "utf8");
+    expect(host).toContain("background: var(--color-surface, #fffdf8)");
+    expect(host).not.toMatch(/panel-host \{[^}]*background: #fff;/u);
+    expect(css).toContain("--sp-surface: var(--color-surface, #fffdf8)");
+  });
+
+  it("the stylesheet is imported by the module's registration, so no entry file has to load it", () => {
+    expect(readFileSync(path.join(rendererRoot, "register.ts"), "utf8")).toContain('import "./settings-panel.css";');
   });
 });
