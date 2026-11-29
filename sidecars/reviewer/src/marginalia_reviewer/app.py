@@ -32,6 +32,7 @@ from .importer import (
     UnsupportedCapturePackageVersion,
     is_magicap_filename,
 )
+from .importer_bundle import BundleV31Importer, BundleV31ValidationError, peek_is_bundle_v31
 from .ocr import NdlocrLiteAdapter, OcrConfigurationError
 from .publisher import (
     GitHubContentsClient,
@@ -162,6 +163,7 @@ def create_app(
             settings.max_compression_ratio,
         ),
     )
+    bundle_importer = BundleV31Importer(workspace, settings.imports_path, magicap_importer.limits, magicap_importer)
     ocr_lock = threading.Lock()
     app = FastAPI(title="Digital Marginalia Reviewer", docs_url=None, redoc_url=None)
     app.add_middleware(
@@ -221,7 +223,7 @@ def create_app(
         return response
 
     @app.post("/api/import", status_code=201)
-    async def import_bundle(bundle: UploadFile) -> dict[str, str]:
+    async def import_bundle(bundle: UploadFile) -> dict[str, object]:
         settings.uploads_path.mkdir(parents=True, exist_ok=True)
         temporary = settings.uploads_path / f"{uuid.uuid4()}.zip"
         size = 0
@@ -234,6 +236,10 @@ def create_app(
                     output.write(chunk)
             source_name = Path(bundle.filename or "upload").name
             try:
+                if is_magicap_filename(source_name) and peek_is_bundle_v31(temporary):
+                    # Provisional MAGICAP v3.1 Bundle: all-or-nothing, one book per child.
+                    import_ids = bundle_importer.import_bundle(temporary, source_name)
+                    return {"importId": import_ids[0], "importIds": import_ids, "bookCount": len(import_ids)}
                 if is_magicap_filename(source_name):
                     import_id = magicap_importer.import_magicap(temporary, source_name)
                 elif source_name.casefold().endswith(".zip"):
@@ -246,6 +252,10 @@ def create_app(
                 raise HTTPException(409, str(exc)) from exc
             except UnsupportedCapturePackageVersion as exc:
                 raise HTTPException(415, str(exc)) from exc
+            except BundleV31ValidationError as exc:
+                raise HTTPException(
+                    400, f"複数の本をまとめたファイル（Bundle）を取り込めませんでした。何も取り込まれていません。詳細: {exc}"
+                ) from exc
             except (BundleValidationError, OSError, json.JSONDecodeError) as exc:
                 raise HTTPException(400, str(exc)) from exc
             return {"importId": import_id}

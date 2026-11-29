@@ -9,6 +9,7 @@ import sqlite3
 import stat
 import uuid
 import zipfile
+from contextlib import nullcontext
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -705,7 +706,7 @@ class MagicapImporter:
             return None
         return resolved, media_type
 
-    def _persist(self, import_id: str, source_name: str, root: Path, manifest: dict[str, Any], captures: list[dict[str, Any]]) -> None:
+    def _persist(self, import_id: str, source_name: str, root: Path, manifest: dict[str, Any], captures: list[dict[str, Any]], db: sqlite3.Connection | None = None) -> None:
         version = manifest["version"]
         source = manifest["source"] if version >= 2 else manifest["book"]
         isbn = source.get("isbn13")
@@ -713,7 +714,8 @@ class MagicapImporter:
         authors = source.get("authors", [])
         book_id = str(uuid.uuid4())
         page_ids: dict[str, str] = {}
-        with self.workspace.connect() as db:
+        # A caller-supplied connection joins that caller's transaction (Bundle v3.1 import).
+        with (nullcontext(db) if db is not None else self.workspace.connect()) as db:
             db.execute(
                 "INSERT INTO imports(id,source_name,root_path,manifest_json,imported_at,package_id) VALUES(?,?,?,?,?,?)",
                 (import_id, source_name, str(root.resolve()), json.dumps(manifest, ensure_ascii=False), now_iso(), manifest["packageId"]),
