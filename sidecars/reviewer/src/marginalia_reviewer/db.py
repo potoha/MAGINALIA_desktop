@@ -4,12 +4,24 @@ import json
 import logging
 import re
 import sqlite3
+import uuid
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
 from .candidates import annotation_candidates, capture_ocr_candidates, ocr_transcription, resolve_ocr_orientation
+from .combine import (
+    CombineError,
+    MSG_NOT_COMBINED,
+    MSG_NOT_FOUND,
+    MSG_DUPLICATE,
+    MSG_UNCOMBINE_APPROVED,
+    book_key,
+    find_combine_candidates,
+    parse_page_range,
+    plan_combination,
+)
 from .rotate import is_rotated_copy, normalize_degrees, rotate_geometry
 
 REVIEW_STATES = frozenset({"PENDING", "RUNNING", "NEEDS_REVIEW", "APPROVED", "FAILED"})
@@ -153,6 +165,8 @@ class Workspace:
                     phone_comment TEXT NOT NULL DEFAULT '',
                     review_state TEXT NOT NULL DEFAULT 'PENDING',
                     reviewed_at_ms INTEGER,
+                    merged_into_id TEXT,
+                    combined_from_json TEXT,
                     updated_at TEXT NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS idx_pages_status ON pages(status, updated_at);
@@ -190,6 +204,10 @@ class Workspace:
                 ("capture_ocr_json", "TEXT NOT NULL DEFAULT '{}'"),
                 ("phone_comment", "TEXT NOT NULL DEFAULT ''"),
                 ("review_state", "TEXT NOT NULL DEFAULT 'PENDING'"),
+                # Page-spanning combination: sources point at the merged row; the merged
+                # row lists its ordered source ids. Both are NULL for ordinary annotations.
+                ("merged_into_id", "TEXT"),
+                ("combined_from_json", "TEXT"),
             ):
                 if column not in columns:
                     db.execute(f"ALTER TABLE annotations ADD COLUMN {column} {definition}")
@@ -201,6 +219,7 @@ class Workspace:
             if "ocr_orientation_override" not in page_columns:
                 db.execute("ALTER TABLE pages ADD COLUMN ocr_orientation_override TEXT NOT NULL DEFAULT 'AUTO'")
             db.execute("CREATE INDEX IF NOT EXISTS idx_books_isbn13 ON books(isbn13)")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_annotations_merged_into ON annotations(merged_into_id)")
             db.execute(
                 "CREATE UNIQUE INDEX IF NOT EXISTS idx_imports_package_id_unique "
                 "ON imports(package_id) WHERE package_id IS NOT NULL"
@@ -233,7 +252,11 @@ class Workspace:
                           annotations.page_label, annotations.chapter_label, books.isbn13, books.title
                    FROM pages JOIN books ON books.id=pages.book_id
                    LEFT JOIN annotations ON annotations.id=(
-                       SELECT id FROM annotations WHERE page_id=pages.id ORDER BY id LIMIT 1
+                       SELECT id FROM annotations WHERE page_id=pages.id AND merged_into_id IS NULL ORDER BY id LIMIT 1
+                   )
+                   WHERE NOT (
+                       EXISTS (SELECT 1 FROM annotations WHERE page_id=pages.id AND merged_into_id IS NOT NULL)
+                       AND NOT EXISTS (SELECT 1 FROM annotations WHERE page_id=pages.id AND merged_into_id IS NULL)
                    )
                    ORDER BY pages.updated_at DESC, pages.id"""
             ).fetchall()
@@ -251,7 +274,7 @@ class Workspace:
             if page is None:
                 return None
             annotations = db.execute(
-                "SELECT * FROM annotations WHERE page_id=? ORDER BY id", (page_id,)
+                "SELECT * FROM annotations WHERE page_id=? AND merged_into_id IS NULL ORDER BY id", (page_id,)
             ).fetchall()
         result = dict(page)
         result["mobile_ocr_regions"] = json.loads(result.pop("mobile_ocr_regions_json"))
@@ -271,6 +294,8 @@ class Workspace:
         for row in annotations:
             annotation = dict(row)
             annotation["geometry"] = json.loads(annotation.pop("geometry_json"))
+            combined_raw = annotation.pop("combined_from_json", None)
+            annotation["combined_from"] = json.loads(combined_raw) if combined_raw else None
             selected_raw = annotation.pop("selected_region_json", None)
             annotation["selected_region"] = json.loads(selected_raw) if selected_raw else None
             if annotation["selected_region"] is not None:
@@ -326,12 +351,13 @@ class Workspace:
                 (json.dumps(regions, ensure_ascii=False), json.dumps(provenance), now_iso(), page_id),
             )
             db.execute(
-                "UPDATE annotations SET capture_ocr_json='{}' WHERE page_id=? AND selected_region_json IS NOT NULL",
+                "UPDATE annotations SET capture_ocr_json='{}' "
+                "WHERE page_id=? AND selected_region_json IS NOT NULL AND merged_into_id IS NULL",
                 (page_id,),
             )
             for annotation_id, evidence in (capture_ocr or {}).items():
                 db.execute(
-                    "UPDATE annotations SET capture_ocr_json=? WHERE id=? AND page_id=? AND selected_region_json IS NOT NULL",
+                    "UPDATE annotations SET capture_ocr_json=? WHERE id=? AND page_id=? AND selected_region_json IS NOT NULL AND merged_into_id IS NULL",
                     (json.dumps(evidence, ensure_ascii=False), annotation_id, page_id),
                 )
 
@@ -439,7 +465,7 @@ class Workspace:
         with self.connect() as db:
             result = db.execute(
                 """UPDATE annotations SET highlight_quote=?, sentence_before=?, sentence_after=?,
-                          page_label=?, chapter_label=?, comment=?, updated_at=? WHERE id=?""",
+                          page_label=?, chapter_label=?, comment=?, updated_at=? WHERE id=? AND merged_into_id IS NULL""",
                 (
                     fields["highlight_quote"], fields["sentence_before"], fields["sentence_after"],
                     fields["page_label"], fields["chapter_label"], fields["comment"], now_iso(), annotation_id,
@@ -459,7 +485,7 @@ class Workspace:
         """Approve one .magicap capture without inventing legacy chapter/context."""
         with self.connect() as db:
             annotation = db.execute(
-                "SELECT page_id, highlight_quote, page_label, selected_region_json FROM annotations WHERE id=?", (annotation_id,)
+                "SELECT page_id, highlight_quote, page_label, selected_region_json FROM annotations WHERE id=? AND merged_into_id IS NULL", (annotation_id,)
             ).fetchone()
             if annotation is None or annotation["selected_region_json"] is None:
                 return False
@@ -471,7 +497,7 @@ class Workspace:
             )
             if result.rowcount:
                 remaining = db.execute(
-                    "SELECT COUNT(*) FROM annotations WHERE page_id=? AND selected_region_json IS NOT NULL AND review_state!='APPROVED'",
+                    "SELECT COUNT(*) FROM annotations WHERE page_id=? AND selected_region_json IS NOT NULL AND review_state!='APPROVED' AND merged_into_id IS NULL",
                     (annotation["page_id"],),
                 ).fetchone()[0]
                 db.execute(
@@ -483,7 +509,7 @@ class Workspace:
     def approve_page(self, page_id: str, reviewed_at_ms: int) -> bool:
         with self.connect() as db:
             annotations = db.execute(
-                "SELECT highlight_quote, page_label, chapter_label, selected_region_json FROM annotations WHERE page_id=?",
+                "SELECT highlight_quote, page_label, chapter_label, selected_region_json FROM annotations WHERE page_id=? AND merged_into_id IS NULL",
                 (page_id,),
             ).fetchall()
             for annotation in annotations:
@@ -543,7 +569,7 @@ class Workspace:
         title = "COALESCE(books.title, '')"
         authors = "COALESCE(books.authors_json, '')"
         page_label = "COALESCE(annotations.page_label, '')"
-        conditions = [f"TRIM({quote}) <> ''"]
+        conditions = [f"TRIM({quote}) <> ''", "annotations.merged_into_id IS NULL"]
         parameters: dict[str, object] = {"limit": limit, "offset": offset}
         if requested_status != "ALL":
             conditions.append(f"({review_state}) = :status")
@@ -597,7 +623,8 @@ class Workspace:
                               annotations.page_label AS page_label,
                               annotations.comment AS comment,
                               {review_state} AS review_state,
-                              annotations.reviewed_at_ms AS reviewed_at_ms
+                              annotations.reviewed_at_ms AS reviewed_at_ms,
+                              annotations.combined_from_json AS combined_from_json
                        {from_sql}
                        ORDER BY {order_sql}
                        LIMIT :limit OFFSET :offset""",
@@ -612,6 +639,7 @@ class Workspace:
                 parsed_authors = []
             authors_list = [item for item in parsed_authors if isinstance(item, str)] if isinstance(parsed_authors, list) else []
             provenance = _manifest_provenance(row["manifest_json"])
+            page_fields = self._shelf_page_fields(row["page_label"], row["combined_from_json"])
             results.append(
                 {
                     "annotationId": row["annotation_id"],
@@ -626,10 +654,140 @@ class Workspace:
                     "comment": row["comment"],
                     "reviewState": row["review_state"],
                     "reviewedAtMs": row["reviewed_at_ms"],
+                    **page_fields,
                     **provenance,
                 }
             )
         return results, total
+
+    @staticmethod
+    def _shelf_page_fields(page_label: object, combined_from_json: object) -> dict[str, Any]:
+        """Shelf-facing page fields for a combined quote.
+
+        The Desktop Shelf bridge only accepts a plain positive integer ``pageLabel`` (anything else
+        stays ``pending-location``), so a combined ``12–13`` is exposed to it as its start page
+        ``12``. The full label and the numeric range are kept in additional fields.
+        """
+        if not combined_from_json:
+            return {}
+        page_range = parse_page_range(page_label)
+        if page_range is None:
+            return {}
+        return {
+            "pageLabel": str(page_range[0]),
+            "pageLabelDisplay": page_label,
+            "pageStart": page_range[0],
+            "pageEnd": page_range[1],
+        }
+
+    def _capture_rows(self, db: sqlite3.Connection, ids: list[str] | None = None) -> list[dict[str, Any]]:
+        """Capture annotations with book identity and the quote the review screen would show."""
+        sql = (
+            "SELECT annotations.*, pages.ocr_orientation_override AS ocr_override, pages.status AS page_status, "
+            "books.isbn13 AS isbn13, books.title AS book_title, books.orientation AS book_orientation "
+            "FROM annotations JOIN pages ON pages.id=annotations.page_id JOIN books ON books.id=pages.book_id "
+            "WHERE annotations.selected_region_json IS NOT NULL"
+        )
+        parameters: list[Any] = []
+        if ids is not None:
+            sql += f" AND annotations.id IN ({','.join('?' for _ in ids)})"
+            parameters = list(ids)
+        sql += " ORDER BY annotations.created_at, annotations.rowid"
+        rows: list[dict[str, Any]] = []
+        for raw in db.execute(sql, parameters).fetchall():
+            row = dict(raw)
+            quote = str(row["highlight_quote"] or "")
+            if not quote.strip():
+                try:
+                    capture_ocr = json.loads(row.get("capture_ocr_json") or "{}")
+                except (TypeError, json.JSONDecodeError):
+                    capture_ocr = {}
+                regions = capture_ocr.get("regions", []) if isinstance(capture_ocr, dict) else []
+                book_orientation = row["book_orientation"] if row["book_orientation"] in {"VERTICAL", "HORIZONTAL"} else None
+                orientation = resolve_ocr_orientation(str(row["ocr_override"] or "AUTO"), book_orientation, regions)
+                quote = capture_ocr_candidates(regions, orientation)["quote"]
+            row["quote"] = quote
+            row["book_key"] = book_key(row["isbn13"], row["source_book_id"])
+            rows.append(row)
+        return rows
+
+    def combine_candidates(self) -> list[dict[str, Any]]:
+        """Suggested groups of captures spanning consecutive pages of one book (read-only)."""
+        with self.connect() as db:
+            rows = self._capture_rows(db)
+        return find_combine_candidates(rows)
+
+    def combine_captures(self, ids: list[str]) -> dict[str, Any]:
+        """Create one merged capture from ordered, page-consecutive captures; sources are hidden.
+
+        The merged row lives on the first source's page (same image, rectangle and import) so the
+        review, approval and Shelf flows treat it like any other capture. Raises CombineError.
+        """
+        if not isinstance(ids, list) or not all(isinstance(item, str) and item for item in ids):
+            raise CombineError(422, MSG_NOT_FOUND)
+        if len(set(ids)) != len(ids):
+            raise CombineError(422, MSG_DUPLICATE)
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            by_id = {row["id"]: row for row in self._capture_rows(db, ids)}
+            if any(item not in by_id for item in ids):
+                raise CombineError(404, MSG_NOT_FOUND)
+            ordered = [by_id[item] for item in ids]
+            plan = plan_combination(ordered)
+            first = ordered[0]
+            merged_id = str(uuid.uuid4())
+            now = now_iso()
+            db.execute(
+                """INSERT INTO annotations(
+                       id, page_id, source_annotation_id, geometry_json, highlight_quote, sentence_before,
+                       sentence_after, page_label, chapter_label, comment, created_at, source_capture_id,
+                       source_book_id, selected_region_json, capture_ocr_json, phone_comment, review_state,
+                       reviewed_at_ms, merged_into_id, combined_from_json, updated_at)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    merged_id, first["page_id"], first["source_annotation_id"], first["geometry_json"],
+                    plan["highlight_quote"], plan["sentence_before"], plan["sentence_after"], plan["page_label"],
+                    plan["chapter_label"], plan["comment"], first["created_at"], first["source_capture_id"],
+                    first["source_book_id"], first["selected_region_json"], "{}", plan["phone_comment"],
+                    "NEEDS_REVIEW", None, None, json.dumps(ids), now,
+                ),
+            )
+            db.execute(
+                f"UPDATE annotations SET merged_into_id=?, updated_at=? WHERE id IN ({','.join('?' for _ in ids)})",
+                (merged_id, now, *ids),
+            )
+        return {
+            "id": merged_id,
+            "pageId": first["page_id"],
+            "pageLabel": plan["page_label"],
+            "pageStart": plan["pageStart"],
+            "pageEnd": plan["pageEnd"],
+            "quote": plan["highlight_quote"],
+            "combinedFrom": list(ids),
+        }
+
+    def uncombine_capture(self, merged_id: str) -> dict[str, Any] | None:
+        """Restore the sources of a merged capture and delete it. None if it does not exist."""
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT page_id, review_state, combined_from_json FROM annotations WHERE id=?", (merged_id,)
+            ).fetchone()
+            if row is None:
+                return None
+            if not row["combined_from_json"]:
+                raise CombineError(409, MSG_NOT_COMBINED)
+            if row["review_state"] == "APPROVED":
+                raise CombineError(409, MSG_UNCOMBINE_APPROVED)
+            restored = [
+                item["id"]
+                for item in db.execute(
+                    "SELECT id FROM annotations WHERE merged_into_id=? ORDER BY created_at, rowid", (merged_id,)
+                ).fetchall()
+            ]
+            db.execute("UPDATE annotations SET merged_into_id=NULL, updated_at=? WHERE merged_into_id=?", (now_iso(), merged_id))
+            db.execute("DELETE FROM annotations WHERE id=?", (merged_id,))
+        return {"restored": restored, "pageId": row["page_id"]}
 
     def publication_rows(self, isbn13: str) -> tuple[dict[str, Any], list[dict[str, Any]]] | None:
         with self.connect() as db:
@@ -641,7 +799,7 @@ class Workspace:
             rows = db.execute(
                 """SELECT annotations.*, pages.source_page_id
                    FROM annotations JOIN pages ON pages.id=annotations.page_id
-                   WHERE pages.book_id=? AND pages.status='APPROVED'
+                   WHERE pages.book_id=? AND pages.status='APPROVED' AND annotations.merged_into_id IS NULL
                    ORDER BY annotations.reviewed_at_ms, annotations.id""",
                 (book["id"],),
             ).fetchall()

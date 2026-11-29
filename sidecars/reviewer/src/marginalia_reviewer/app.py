@@ -14,6 +14,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.base import BaseHTTPMiddleware
 
+from .combine import CombineError
 from .config import Settings
 from .db import (
     MAX_SEARCH_BOOK_LENGTH,
@@ -122,6 +123,14 @@ class RotateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     degrees: Literal[90, 180, 270, -90]
+
+
+class CombineRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # Ordered source annotation ids. Count/page/book rules are validated in combine.plan_combination
+    # so that every rejection carries a Japanese message.
+    ids: list[str] = Field(max_length=200)
 
 
 class PublishRequest(BaseModel):
@@ -436,6 +445,27 @@ def create_app(
         if not approved:
             raise HTTPException(404, "capture not found")
         return {"approved": True}
+
+    @app.get("/api/combine-candidates")
+    def combine_candidates() -> dict[str, object]:
+        return {"groups": workspace.combine_candidates()}
+
+    @app.post("/api/captures/combine", status_code=201)
+    def combine_captures(request: CombineRequest) -> dict[str, object]:
+        try:
+            return workspace.combine_captures(request.ids)
+        except CombineError as exc:
+            raise HTTPException(exc.status, exc.message) from exc
+
+    @app.post("/api/captures/{annotation_id}/uncombine")
+    def uncombine_capture(annotation_id: str) -> dict[str, object]:
+        try:
+            result = workspace.uncombine_capture(annotation_id)
+        except CombineError as exc:
+            raise HTTPException(exc.status, exc.message) from exc
+        if result is None:
+            raise HTTPException(404, "引用が見つかりません")
+        return result
 
     @app.get("/api/books/{isbn13}/publication")
     def publication(isbn13: str) -> dict[str, object]:
