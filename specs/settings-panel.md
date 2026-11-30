@@ -1,7 +1,7 @@
 # 中央ペイン設定パネル
 
 - 機能の略称：SET（要件 ID の接頭辞）
-- 追加バージョン：v0.2.1
+- 追加バージョン：v0.2.2（2026-11-30 の Product Owner 決定で Shelf / Reviewer hotfix が 0.2.1 になり、旧 0.2.1 から 1 つ後ろにずれた。実装ブランチ名 `feat/settings-panel-0.2.1` と過去の handoff は旧表記のまま）
 - デザイン：Figma `UAsUl5Yj1TuXJTPr4H1PwZ`（Page "Settings Panel"）。決定事項は 2026-11-24 の Product Owner 回答。
 - Issue：potoha/MAGINALIA_desktop#125（親 #113）
 
@@ -43,7 +43,7 @@ apps/desktop/src/features/settings-panel/
 - 既存ファイルへの変更: `renderer/main.ts` は旧ブロック（コマンド 3 件、SettingsCenter 生成、modal 許可リスト）の削除と `registerSettingsPanel({...})` の 1 回の呼び出し（ボタンの配線は変更なし）。`src/main.ts` は `registerSettingsPanelMain(...)` の 1 行。`src/preload-api.ts` は公開 1 行（と型 1 行）。`settings-center.ts` 本体は未参照のまま残す（削除は別途許可）。実際の変更は SET-12 の備考に記録した（U9）。
 - コマンド ID は SET-10 の備考に一覧する。ボタン・メニュー・ショートカットは同じコマンドを dispatch する。確認ダイアログはコマンド側で開くため、パレットからも確認を回避できない。
 - 確認ダイアログはモジュール内の `<dialog role="alertdialog">`（フォーカストラップ、Esc でキャンセル、初期フォーカスはキャンセル）。`window.confirm` は使わない。
-- 設定行の入力: boolean は `role="switch"`、enum はセレクト、string はテキスト、number は `<input type="number">`（min / max は options から）。0.2.1 では number の登録設定は 0 件で、テスト用レジストリで検証する。検証失敗は保存せず、`aria-describedby` でエラー行に関連づける。
+- 設定行の入力: boolean は `role="switch"`、enum はセレクト、string はテキスト、number は `<input type="number">`（min / max は options から）。0.2.2 では number の登録設定は 0 件で、テスト用レジストリで検証する。検証失敗は保存せず、`aria-describedby` でエラー行に関連づける。
 
 ### 5. ショートカット
 - 一覧は `commandRegistry` の public コマンドと `KeybindingService` の実効バインドから作る。検索はコマンド名・ID の部分一致。
@@ -74,10 +74,10 @@ reviewer は U2、U3、U5、U7、U9 の後に入れる。
 4. project root の解決手段が未確認。U2 で確認し、無ければ blocker として報告する。
 5. 再起動保持とキー記録はモックで検証済みにしない（U10）。`settings-smoke` のモーダル前提セレクタは新契約に合わせて更新し、検証する挙動は減らさない。
 6. `settings-center.ts` は未参照のまま残る。
-7. number 設定は 0.2.1 では登録 0 件で、実利用の検証は後続版。
+7. number 設定は 0.2.2 では登録 0 件で、実利用の検証は後続版。
 8. （U7a レビュー、U9 の受け入れ条件）ショートカット記録中は、renderer の window keydown capture ハンドラ（main.ts の dialog / .command-palette の早期 return）とネイティブメニューのアクセラレータが、コマンドを実行してはならない。U9 で、U7a が export する述語（記録中の recorder かどうか）を、メニュー snapshot の modalOpen 相当に結線した（`isModalOpen()`。記録中と確認ダイアログ表示中は、メニューのコマンドを無効にし、`onApplicationCommand` も無視する）。window の keydown では、モジュールが先に登録した capture リスナーが、記録中の recorder のキー（修飾キー〔Ctrl / Alt / Meta〕の付かない Tab / Enter を除く。Shift 単独は素通しのままなので、Tab / Shift+Tab のフォーカス移動は壊れない。Ctrl+Tab や Ctrl+Enter などは記録される）に `preventDefault` で印をつけ、既存のハンドラは `event.defaultPrevented` で早期 return する。実機（OS 予約キー、IME、ネイティブメニュー）での確認は U10。
 9. （U10 の確認項目）実機の Electron で、Ctrl+S と Ctrl+Shift+P の記録、衝突表示、記録中の Esc で設定タブが閉じないこと、IME オンでの記録、パネルを隠したときの記録状態の解除（blur）、再起動後のキーバインド復元（置き換えで奪った既定のキーを含む）。
-10. 既定のキーを置き換えで奪われたコマンドについて、再起動後に「既定のキーが隠れている」通知（default-shadowed）は出ない（奪われた側が null の override として扱われるため）。0.2.1 では許容し、必要なら KeybindingService 側の拡張を後続で検討する。
+10. 既定のキーを置き換えで奪われたコマンドについて、再起動後に「既定のキーが隠れている」通知（default-shadowed）は出ない（奪われた側が null の override として扱われるため）。0.2.2 では許容し、必要なら KeybindingService 側の拡張を後続で検討する。
 
 ### Product Owner の決定（2026-11-29、Jupyter note で確定。受け入れ条件に反映済み）
 - SET-12 の文言は「各既存ファイルへの追加は登録呼び出し 1 行（旧ブロックの削除とビルド設定の include は除く）」とする（SET-12 に反映済み）。
@@ -90,7 +90,7 @@ reviewer は U2、U3、U5、U7、U9 の後に入れる。
 - 設定を開く手段は、コマンドパレットを含むコマンド経由。
 - 「プロジェクト設定の初期化」「プロジェクト設定テンプレートの作成」「ユーザー設定の初期化」のボタンを用意する。
 - ショートカットはパネル内の入力欄から登録できる。機能（コマンド）を検索できる。これが完成の関門。
-- テーマカテゴリは 0.2.2 で作る。0.2.1 では無効表示のプレースホルダのみ。
+- テーマカテゴリは 0.2.3 で作る。0.2.2 では無効表示のプレースホルダのみ。
 
 ## 要件
 
@@ -100,7 +100,7 @@ reviewer は U2、U3、U5、U7、U9 の後に入れる。
 - テスト：apps/desktop/src/features/settings-panel/renderer/host/settings-tab-host.test.ts、apps/desktop/src/features/settings-panel/renderer/register.test.ts、apps/desktop/src/features/settings-panel/renderer/commands/settings-commands.test.ts、apps/desktop/src/features/settings-panel/boundary.test.ts；apps/desktop/src/settings-smoke.ts、apps/desktop/test/workbench-ui-smoke.mjs（更新済み・実機未実行）
 - 状態：実装済み
 - 備考：既存のコマンド ID を維持する。`maginalia.settings.shortcuts` と `maginalia.help.cheatSheet` も、同じタブの該当カテゴリを開く。
-- 既知の制限（0.2.1、U5 レビュー R2）：設定タブが前面のとき、すでにアクティブな文書をエクスプローラから開き直しても、設定が前面のまま切り替わらない（アクティブな viewId が変わらず、案 A では検知できない）。文書タブのクリック、別文書の選択、Ctrl+Tab では切り替わる。解消は 0.3.0 のシェル再構築で扱う。
+- 既知の制限（0.2.2、U5 レビュー R2）：設定タブが前面のとき、すでにアクティブな文書をエクスプローラから開き直しても、設定が前面のまま切り替わらない（アクティブな viewId が変わらず、案 A では検知できない）。文書タブのクリック、別文書の選択、Ctrl+Tab では切り替わる。解消は 0.3.0 のシェル再構築で扱う。
 - 決定（U9、2026-11-29。推奨案を実装。Product Owner の確認は未）：設定が前面のとき、`maginalia.document.closeView`（メニュー「タブを閉じる」、パレット）は、見えていない裏の文書ではなく設定タブを閉じる。文書タブの「×」ボタンは、そのタブの文書を閉じる（設定が前面でも）。実装は `closeView` ハンドラの 1 行（`settingsPanel.closeIfSelected()`）。
 - 訂正（実機 FAIL、項目 11。Product Owner 判定、2026-11-29）：上の U9 の前提は誤りだった。Ctrl+W はネイティブメニュー「ウィンドウ > 閉じる」（`role: "close"`、`application-menu-contract.ts`）のアクセラレータで、`maginalia.document.closeView` には既定のショートカットが無い（`DEFAULT_KEYBINDINGS` に無く、Ctrl+W は予約済みで再割り当てもできない）。このため、設定タブが前面でも Ctrl+W は renderer に処理されずネイティブの role に落ち、ウィンドウが閉じてアプリが終了した。直前の「文書が 0 件のとき Ctrl+W で設定を閉じられない」を既知の挙動とした判断は取り消す。
 - 決定（Product Owner の FAIL 判定を受けた修正、2026-11-29）：設定タブが前面のとき（文書の有無にかかわらず）、閉じるショートカット（既定の Ctrl+W。macOS は Cmd+W。`closeView` に別のショートカットを割り当てていればそれも）は設定タブを閉じ、アプリは終了しない。実装は設定モジュール内の window capture keydown リスナー（`register.ts` の `claimCloseChord`）で、`maginalia.settings.close` を実行し、`preventDefault` でネイティブのアクセラレータを止める。設定のダイアログ表示中は、キーを止めるだけで何も閉じない（記録中のショートカット記録欄が先に押下を取るのと同様）。設定が前面でないとき（文書だけを開いているとき、何も開いていないとき）の Ctrl+W は従来どおりネイティブの role に任せる。既存ファイルへの変更は増やしていない（`main.ts` の Ctrl+W フック 1 行は、メニュー・パレット経由の `closeView` 用に残す）。
@@ -108,7 +108,7 @@ reviewer は U2、U3、U5、U7、U9 の後に入れる。
 - 決定（Product Owner、2026-11-29。既存の Ctrl+W 割当を整理した）：(1) `maginalia.document.closeView` の既定ショートカットを `Mod+W`（Windows/Linux は Ctrl+W、macOS は Cmd+W）にした（`keybinding-service.ts` の `DEFAULT_KEYBINDINGS`）。文書が前面なら、その文書タブだけを閉じる。(2) 文書が 0 件のとき Ctrl+W は何もしない（`closeView` は無効だが、グローバルのキー処理がキーを止める。ウィンドウは閉じない）。(3) Windows/Linux では、ネイティブメニュー「ウィンドウ > 閉じる」から Ctrl+W のアクセラレータを外した（`application-menu.ts`。role をやめ、`Alt+F4` を表示だけして `registerAccelerator: false` にした通常の項目にし、クリックで自分のウィンドウを閉じる）。ウィンドウを閉じる手段は、メニュー項目、Alt+F4、ウィンドウの「×」として残る。macOS はネイティブの role のまま（Cmd+W も role が持つ）で、renderer が先にキーを処理して止める前提（要確認）。(4) 予約キー：`Mod+W` を、manifest の role 由来の予約（`APPLICATION_MENU_ROLE_RESERVED_KEYBINDINGS`）から外し、macOS だけの予約（`MAC_RESERVED_KEYBINDINGS`）にした。既定値の `closeView` 自身は常に許可される。(5) 設定が前面のとき、`claimCloseChord` が先に設定タブを閉じる（上の決定と矛盾しない）。上の「設定が前面でないとき … ネイティブの role に任せる」は、この決定で置き換わった（文書だけが前面のときは、文書タブを閉じる）。
 - 修正（reviewer 指摘 軽微 3 件、2026-11-29）：`claimCloseChord` は、(a) 閉じた直後は、押しっぱなしの自動リピート（`event.repeat`）を、次の新しい押下まで止める（閉じたあとに裏の文書まで閉じない）。(b) グローバルのキー処理と同様に、`dialog` / `.command-palette` の中のキーは奪わない（設定自身のダイアログ表示中は、従来どおりキーを止めて何も閉じない）。
 - 既知の制限：Cmd+W と、コマンドパレットなどの上でのキー（macOS）は、ネイティブの role に落ちてウィンドウが閉じる可能性がある。実機未確認（要確認）。
-- 決定（Product Owner、2026-11-29）：Reviewer のタブ対応（タブ選択に合わせた native view の bounds・表示の切り替え）と、設定と Reviewer の並置は 0.3.0 のシェル再構築（自由なパネルレイアウト）で扱う。0.2.1 は下の方針で進める。
+- 決定（Product Owner、2026-11-29）：Reviewer のタブ対応（タブ選択に合わせた native view の bounds・表示の切り替え）と、設定と Reviewer の並置は 0.3.0 のシェル再構築（自由なパネルレイアウト）で扱う。0.2.2 は下の方針で進める。
 - 決定（Product Owner、2026-11-29、改訂）：Reviewer（native の WebContentsView）が開いているときに設定タブを開こうとすると、警告ダイアログ（「Reviewer を閉じます。作業中の状態は失われます」）を出し、承認したときだけ Reviewer を閉じて設定を開く（取り消しなら開かない）。Reviewer が開いていなければ確認なしで開く。閉じる処理は既存コマンド `maginalia.shelf.closeReviewer`（native view は破棄され、再度開くと新規に作り直される）を U9 で確認つきの `dismissServiceView` として渡す。これ以上の対応は 0.3.0 のシェル再構築で扱う。CSS で DOM だけを隠しても native view が重なって残るため。Reviewer 内の未保存の作業状態は失われうる。
 - 訂正（実機 FAIL、項目 3。Product Owner 判定、2026-11-29）：警告ダイアログは renderer の DOM（`<dialog>`）なので、Reviewer の native view（`contentView.addChildView`、ページより常に前面）の後ろに隠れ、見えず操作もできなかった。ダイアログが開いたまま残るため、以後の設定を開く操作も「別の確認が出ている」扱いで何も起きなかった。修正：確認を出す前に Reviewer の native view を、既存の bounds 経路（`maginalia.setReviewerViewBounds`。新しい IPC は作らない）でウィンドウの右外へ退避し（`suspendServiceView`）、取り消し・Esc・閉じる失敗のときは元の位置へ戻す（`resumeServiceView`）。承認のときは戻さずに、そのまま `maginalia.shelf.closeReviewer` で閉じる。退避できなかったときは、ダイアログを出さずに設定を開かない（失敗として通知する）。退避中のウィンドウのリサイズでも view は戻らない。キーボードのフォーカスが Reviewer の webContents に残る場合があり得る（マウス操作は可能）。実機は未確認。
 - 既知の制限（上の修正後）：Reviewer が前面のまま他の設定の確認ダイアログ（ユーザー設定のリセット等、設定タブを開いたあとに Reviewer を開いた状態）を出すと、同じ理由で隠れる。0.3.0 のシェル再構築で扱う。
@@ -183,7 +183,7 @@ reviewer は U2、U3、U5、U7、U9 の後に入れる。
 - 関連コード：apps/desktop/src/features/settings-panel/renderer/keybind-io/legacy-keybindings.ts、apps/desktop/src/features/settings-panel/renderer/register.ts（旧データを KeybindingService の作成前に控え、hydrate 後に 1 回だけ尋ねる。サービスは `storage: null`）、apps/desktop/src/features/settings-panel/renderer/keybinding-service-factory.ts
 - テスト：apps/desktop/src/features/settings-panel/renderer/keybind-io/legacy-keybindings.test.ts、apps/desktop/src/features/settings-panel/renderer/register.test.ts
 - 状態：実装済み
-- 備考：Product Owner 決定（2026-11-29）。「関連レジストリ内」は、旧版の保存領域（0.2.0 の localStorage にあるキーバインド上書き。実コードのキーは `maginalia.keybindings.v1`、`maginalia.renderer.preferences.v1` ではない）と解釈した。「読み込まない」の決定は、同じ localStorage の小さなマーカー `maginalia.settings.legacyKeybindingsPrompt.v1` に保存する（設定の正本ではない）。U9 は KeybindingService を作る前に旧データを検出し、service は `storage: null` で作る（旧上書きの自動適用と、U3 の初回移行へのコピーを防ぐ）。**要確認**：Windows のレジストリや別の保存先を指していた場合は訂正が必要。初回移行（SET-08）が通常の値を移すのとは別に、キーバインドは確認つきで引き継ぐ。U7 の範囲。**既知の制限（0.2.1）**：Mod など、起動後に遅れて登録されるコマンド向けの旧上書きは、検出の時点で未登録のため「未知のコマンド」として扱われ、引き継ぎの対象にならない。
+- 備考：Product Owner 決定（2026-11-29）。「関連レジストリ内」は、旧版の保存領域（0.2.0 の localStorage にあるキーバインド上書き。実コードのキーは `maginalia.keybindings.v1`、`maginalia.renderer.preferences.v1` ではない）と解釈した。「読み込まない」の決定は、同じ localStorage の小さなマーカー `maginalia.settings.legacyKeybindingsPrompt.v1` に保存する（設定の正本ではない）。U9 は KeybindingService を作る前に旧データを検出し、service は `storage: null` で作る（旧上書きの自動適用と、U3 の初回移行へのコピーを防ぐ）。**要確認**：Windows のレジストリや別の保存先を指していた場合は訂正が必要。初回移行（SET-08）が通常の値を移すのとは別に、キーバインドは確認つきで引き継ぐ。U7 の範囲。**既知の制限（0.2.2）**：Mod など、起動後に遅れて登録されるコマンド向けの旧上書きは、検出の時点で未登録のため「未知のコマンド」として扱われ、引き継ぎの対象にならない。
 
 ### SET-10 すべての操作がコマンドパレットから実行できる
 - 受け入れ条件：SET-01、04、05、06、07 の操作は、それぞれ安定した名前空間つきコマンド ID を持ち、コマンドパレットから実行できる。ボタン・メニュー・ショートカットは同じコマンドを呼び出し、機能ロジックを重複して持たない。
@@ -216,14 +216,14 @@ reviewer は U2、U3、U5、U7、U9 の後に入れる。
   - 決定（Product Owner、2026-11-29）：(a) Reviewer の退避のための `renderer/main.ts` への追加（約 20 行）を、上の例外 (2) として認める。内容：退避中の `sendReviewerServiceBounds` が、現在の `innerWidth` で退避位置を送り直す（`parkedReviewerServiceBounds`）。`setReviewerServiceViewOpen` は、閉じるときだけ退避フラグを下ろす。`maginalia.shelf.openReviewer` は、退避中（確認ダイアログの表示中）は何もしない。(b) 文書だけが前面のときの Ctrl+W でアプリが終了する問題も、この作業で直す。そのための既存ファイルの変更（Product Owner 決定により既存の Ctrl+W 割当を整理した）：`renderer/keybinding-service.ts`（`closeView` の既定 `Mod+W` と、macOS の予約）、`application-menu-contract.ts` / `application-menu.ts`（ウィンドウ > 閉じる の扱い）、`renderer/main.ts`（文書が 0 件のときの Ctrl+W を止める条件 1 つ）。経緯は SET-01 を参照。テストは `boundary.test.ts`、`application-menu.test.ts`、`keybinding-collisions.test.ts`、`keybinding-service.test.ts` を更新した。
 
 ### SET-13 テーマカテゴリのプレースホルダ
-- 受け入れ条件：左のカテゴリに「テーマ（0.2.2予定）」が無効状態で表示され、選択もフォーカスによる起動もできない。
+- 受け入れ条件：左のカテゴリに「テーマ（0.2.3予定）」が無効状態で表示され、選択もフォーカスによる起動もできない。
 - 関連コード：apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts（`THEME_PLACEHOLDER_ID`）、apps/desktop/src/features/settings-panel/renderer/panel/panel-view.ts
 - テスト：apps/desktop/src/features/settings-panel/renderer/panel/view-model.test.ts、apps/desktop/src/features/settings-panel/renderer/panel/panel-view.test.ts
 - 状態：実装済み
 - 備考：
 
 ### SET-14 既存の挙動の維持
-- 受け入れ条件：既存の `settings-smoke` と設定まわりの単体テストが、0.2.1 の変更後も通る（モーダル前提のセレクタは、新しい契約に合わせて更新してよいが、検証する挙動は減らさない）。
+- 受け入れ条件：既存の `settings-smoke` と設定まわりの単体テストが、0.2.2 の変更後も通る（モーダル前提のセレクタは、新しい契約に合わせて更新してよいが、検証する挙動は減らさない）。
 - 関連コード：apps/desktop/src/settings-smoke.ts（新しい契約に更新）、apps/desktop/test/workbench-ui-smoke.mjs、apps/desktop/src/h-smoke.ts（タブ数のセレクタ）
 - テスト：apps/desktop/src/renderer/*（keybinding・command-coverage・command-surface-dispatch など既存の単体テスト）と上の各テスト。smoke は更新済みだが実機では未実行（U10）
 - 状態：実装済み
