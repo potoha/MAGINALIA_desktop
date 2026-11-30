@@ -1,0 +1,121 @@
+# Reviewer：古い契約（schema 1）の出所情報の暫定書き込みと、あとからの補足
+
+- 機能の略称：REV（要件 ID の接頭辞。`specs/reviewer.md` の続き番号）
+- 追加バージョン：v0.2.1
+- 状態：**下書き**。ユーザー確認前。設計は 2026-11-30（Opus、読み取りのみ）。実装は未着手。
+- 注意：`MAGINALIA_IDE/plan` と突き合わせていない（NOT VERIFIED）。実装の前に、関連する plan / ADR / Decision Log を確認する。
+
+## 背景
+- 古い形式（`schema: 1`）の `.magicap` は、`sourceKind` と取得日（`get.date`）を持たない。0.2.0 の Desktop は、そのような引用を `source-provenance-missing` で保留にし、Shelf に書かなかった（`apps/desktop/src/reviewer-shelf-reconciliation.ts:224-228`）。
+- 実機調査（2026-11-29）では、承認済み 8 件のうち 7 件がこれで止まっていた。
+- schema 1 の取り込みにも、`packageId`、`createdAt`、`book.isbn13` は入っている（`sidecars/contracts/magicap-v1-manifest.schema.json`）。足りないのは種別と取得日だけ。
+- schema 2・3 は `source` と `get` を必ず持つので、この件の対象外（変更しない）。
+
+## 決定（Product Owner、2026-11-30）
+- いったん暫定の値で Shelf に書く（種別は「本」、取得日はパッケージの作成日時から導く）。
+- そのうえで、あとから本当の情報を補足する手続きを用意する。
+- 暫定の導出は `specs/reviewer.md` の REV-40・REV-41 で扱う（実装は別途進行中）。この文書は、その後の目印付けと補足の手続きを扱う。
+
+## 実装方針（Opus の設計の要約）
+- **真実の置き場：** sidecar の DB。補足は取り込み（パッケージ）単位で 1 件。Shelf のファイルは、その投影であり、真実の元にはしない。
+- **補足の適用：** 既存の同期の経路を使う。Reviewer の画面から Desktop へ、新しい引数は渡さない（補足データは sidecar が保持し、Desktop が同期のときに読む）。
+- **暫定の目印：** Shelf の注釈の `deviceMetadata.maginaliaReviewer` に、追加のキー（`provenance`: `"derived"` または `"supplemented"`、`derivedFields`、`stableDigest`）を足す。`version` は 2 のまま。引用の識別（`annotationId`）は変えない。Book のスキーマには `deviceMetadata` が無いので、Book には目印を付けられない。
+- **digest：** 式は変えない（導出した `getDate` も含めて計算する）。別に `stableDigest`（`sourceKind` と `getDate` を除いた同じ入力のハッシュ）を持たせ、これが一致するときだけ更新を許す。それ以外の食い違いは、これまでどおり `conflict`。
+- **更新：** 注釈は、`get.date`・`source.kind`・`digest`・`provenance` だけを書き換える（`ann:` ID と、ユーザーが直した他の項目はそのまま）。Book は、その Book を参照する注釈がすべて同じパッケージの暫定のものである場合に限って更新する。書き込みは、読んだときの sha256 と比べる条件付きの置き換え（一時ファイルから rename）。`shelf-write-core.ts` に、`publishShelfFileNoReplace` の隣へ新しい処理が要る。
+- **コマンド：** 今回は Desktop 側のコマンドや IPC を増やさない。Reviewer 画面の既存の慣例（承認・回転にコマンド ID がない）に合わせる。将来の ID 案は `maginalia.reviewer.supplementLegacyProvenance`。
+- **フォームの値：** 種類は「書籍」または「自費出版」（ISBN があるため）。入手日は暦の上で実在する、未来でない日付。
+
+## リスク
+- 目印は、暫定の導出と**同じリリース**に入れる。目印なしで暫定の記録を書くと、あとから自動で補足できない。
+- 時刻の扱い：導出した取得日を UTC で整形すると、日本時間では最大 9 時間ずれて、日付が変わりうる。ローカル時刻にするか、実装で決める（決定 2 を参照）。
+- Shelf が 2 つあるとき（登録先を変えたとき）：補足は sidecar にあり、有効な Shelf に適用される。もう一方は、有効になったときに追いつく。
+- ユーザーが注釈を消した・壊した場合は、その注釈を飛ばす。有効な編集は、書き換えの対象外の項目なので残る。
+- ログには、件数とコードだけを出す（ISBN・本文・パスは出さない）。
+
+## 要件
+
+### REV-42 暫定の導出を目印付きで Shelf に書く
+- 受け入れ条件：Desktop が `provenanceDerived: true` の承認済み引用を同期したとき、書かれた注釈の `deviceMetadata.maginaliaReviewer.provenance` は `"derived"`、`derivedFields` は `["sourceKind","getDate"]`、`stableDigest` を持つ。
+- 関連コード：（実装後に記入）`reviewer-ipc.ts`、`reviewer-shelf-sync.ts`、`reviewer-shelf-reconciliation.ts`、`reviewer-shelf-materializer.ts`
+- テスト：（実装後に記入）
+- 状態：未着手
+- 備考：Book には目印を付けられない（Book のスキーマに `deviceMetadata` が無い）。
+
+### REV-43 schema 2・3 の記録は変わらない
+- 受け入れ条件：入力が schema 2 または 3 の引用のとき、書かれた注釈に `provenance` キーはなく、`digest` の値は 0.2.0 と同じである。
+- 関連コード：（実装後に記入）
+- テスト：（実装後に記入）
+- 状態：未着手
+- 備考：
+
+### REV-44 同じ入力を 2 回同期しても変わらない
+- 受け入れ条件：同じ入力で 2 回同期したとき、2 回目の結果は `unchanged` で、Shelf のファイルは更新されない。
+- 関連コード：（実装後に記入）
+- テスト：（実装後に記入）
+- 状態：未着手
+- 備考：
+
+### REV-45 補足を保存できる
+- 受け入れ条件：パッケージに補足（種類と入手日）を保存したとき、そのパッケージの全引用が `provenanceSupplemented: true` と補足の値を検索の応答に含める。
+- 関連コード：（実装後に記入）`sidecars/reviewer/src/marginalia_reviewer/db.py`（新しいテーブル `import_provenance_supplements`、`_manifest_provenance`）、`app.py`
+- テスト：（実装後に記入）
+- 状態：未着手
+- 備考：`PUT /api/imports/{id}/provenance-supplement`。既存の PUT と同じ CSRF の保護を受ける。
+
+### REV-46 不正な補足を保存しない
+- 受け入れ条件：実在しない日付、未来の日付、許可されていない種類のとき、422 と日本語のメッセージを返し、何も保存しない。
+- 関連コード：（実装後に記入）
+- テスト：（実装後に記入）
+- 状態：未着手
+- 備考：
+
+### REV-47 補足が必要な引用を画面に表示する
+- 受け入れ条件：暫定の記録を持つ承認済み引用があるとき、Reviewer の画面に「入手情報の補足が必要 (N)」と件数が表示され、パッケージごとの一覧とフォーム（種類・入手日）が開ける。補足を保存すると、その件数から外れる。
+- 関連コード：（実装後に記入）`ui.py`、`GET /api/provenance/supplements-needed`
+- テスト：（実装後に記入）
+- 状態：未着手
+- 備考：保存後は、既存の `captureApproved(annotationId)` を使って同期を起こす。手動の代わりは、既存の `maginalia.shelf.refresh`。
+
+### REV-48 暫定の注釈に補足を適用する
+- 受け入れ条件：暫定の注釈に補足が届いたとき、同じ `ann:` ID のまま `get.date` と `source.kind` を補足の値に置き換え、`provenance` を `"supplemented"` にする。ユーザーが直した他の項目は変えない。
+- 関連コード：（実装後に記入）`reviewer-shelf-materializer.ts`、`shelf-write-core.ts`
+- テスト：（実装後に記入）
+- 状態：未着手
+- 備考：条件付きの置き換え（読んだ sha256 と一致するときだけ rename）。
+
+### REV-49 共有されている Book は変えない
+- 受け入れ条件：その Book を、同じパッケージの暫定の注釈だけが参照しているとき、Book も補足の値に更新する。他の注釈が参照している Book は変更しない。補足の種類が、再利用された Book の種類と違うときは、適用せず `supplement-conflict` として数える。
+- 関連コード：（実装後に記入）
+- テスト：（実装後に記入）
+- 状態：未着手
+- 備考：
+
+### REV-50 本文が変わっていれば書き換えない
+- 受け入れ条件：`stableDigest` が一致しない（本文やコメントが変わっている）とき、結果は `conflict` で、ファイルを書き換えない。
+- 関連コード：（実装後に記入）
+- テスト：（実装後に記入）
+- 状態：未着手
+- 備考：
+
+### REV-51 途中で失敗しても、再実行で収束する
+- 受け入れ条件：補足の適用が途中で失敗したあとにもう一度同期したとき、重複も欠落もなく、すべての注釈が補足済みになる。
+- 関連コード：（実装後に記入）
+- テスト：（実装後に記入）
+- 状態：未着手
+- 備考：
+
+## 実装の順序（スライス）
+1. **S1 目印付け**（REV-42〜44）：Desktop の `reviewer-ipc.ts`、`reviewer-shelf-sync.ts`、`reviewer-shelf-reconciliation.ts`、`reviewer-shelf-materializer.ts`。暫定の導出と同じリリースに入れる。
+2. **S2 sidecar の補足**（REV-45〜47）：`db.py`、`app.py`、`ui.py`。
+3. **S3 適用**（REV-48〜51）：`reviewer-shelf-materializer.ts`、`shelf-write-core.ts`。
+
+## 実機で確認すること（すべて NOT VERIFIED）
+- 実際の schema 1 の `.magicap` を、取り込み → 承認 → 暫定の書き込み → 補足 → 書き換え後のファイルの確認まで通す。
+- Reviewer の画面から Desktop の同期を起こす経路（Electron）。
+- OneDrive の配下や、日本語のパスでの rename。
+- 日本時間での日付。
+
+## 未解決の判断（Product Owner に確認する。推奨を添える）
+1. **補足を適用したあとに、もう一度直せるか。** 推奨：直せる。目印は `"supplemented"` のままで、あとの補足が前の値を上書きする。
+2. **フォームの精度。** 推奨：日付だけ。ローカル時刻の `YYYYMMDD0000` で保存する。
+3. **共有・再利用された Book の扱い。** 推奨：変更しない。注釈だけ更新し、種類の食い違いは `supplement-conflict` として知らせる。
