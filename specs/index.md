@@ -49,11 +49,46 @@
 | LIC-02 | 貢献者同意（CLA 相当）を置く | specs/license.md | 検証済み |
 | LIC-03 | TRADEMARKS（名称・ロゴの扱い） | specs/license.md | 検証済み |
 | LIC-04 | Collector（別リポジトリ）の MIT の扱い | specs/license.md | 未着手 |
+| REV-01 | 取り込み画面の文言は「スマホ」と書く | specs/reviewer.md | 実装済み |
+| REV-02 | ページ画像の回転 API | specs/reviewer.md | 実装済み |
+| REV-03 | 回転に合わせた座標の変換 | specs/reviewer.md | 実装済み |
+| REV-04 | 画像ファイルの扱い（元画像を残し .rotated/ に複製） | specs/reviewer.md | 実装済み |
+| REV-05 | 回転すると文字認識の結果を無効にする | specs/reviewer.md | 実装済み |
+| REV-06 | 回転できないときは変更せずに断る | specs/reviewer.md | 実装済み |
+| REV-07 | 回転の画面（ボタン・通知） | specs/reviewer.md | 実装済み |
+| REV-08 | 結合候補の規則 | specs/reviewer.md | 実装済み |
+| REV-09 | 結合 API の入力の検証 | specs/reviewer.md | 実装済み |
+| REV-10 | 結合した行の内容 | specs/reviewer.md | 実装済み |
+| REV-11 | 結合の解除 | specs/reviewer.md | 実装済み |
+| REV-12 | 検索結果の結合引用（Shelf 互換のページ項目） | specs/reviewer.md | 実装済み |
+| REV-13 | 結合の画面（候補の帯・確認ダイアログ・結合した引用の表示） | specs/reviewer.md | 実装済み |
+| REV-14 | 段組みの検出（1〜3 段） | specs/reviewer.md | 実装済み |
+| REV-15 | ページ幅の 70% 以上の領域は段をつくらない | specs/reviewer.md | 実装済み |
+| REV-16 | 1 段のときは従来と同じ読み順 | specs/reviewer.md | 実装済み |
+| REV-17 | 段組みの表示 | specs/reviewer.md | 実装済み |
+| REV-18 | 向きの手動指定は段組みの自動判定より優先する | specs/reviewer.md | 実装済み |
+| REV-19 | ソフト削除（引用・ページ・取り込みの単位） | specs/reviewer.md | 実装済み |
+| REV-20 | ごみ箱の一覧と元に戻す | specs/reviewer.md | 実装済み |
+| REV-21 | 完全削除はゴミ箱の中の項目だけ | specs/reviewer.md | 実装済み |
+| REV-22 | 承認済みの引用を含む削除は確認が要る | specs/reviewer.md | 実装済み |
+| REV-23 | 結合した引用と削除・完全削除の関係 | specs/reviewer.md | 実装済み |
+| REV-24 | 完全削除は自分の取り込みフォルダの中のファイルだけを消す | specs/reviewer.md | 実装済み |
+| REV-25 | 他から参照されているファイルは残す | specs/reviewer.md | 実装済み |
+| REV-26 | 起動時の孤児フォルダの整理は移動だけで、削除しない | specs/reviewer.md | 実装済み |
+| REV-27 | ごみ箱の画面 | specs/reviewer.md | 実装済み |
+| REV-28 | 書名の自動取得は、ボタンを押したときだけ行う | specs/reviewer.md | 実装済み |
+| REV-29 | 通信先は国立国会図書館サーチに固定し、送るのは検証済みの ISBN-13 だけ | specs/reviewer.md | 実装済み |
+| REV-30 | 応答の XML は安全に読み、書名は整形して 200 文字までにする | specs/reviewer.md | 実装済み |
+| REV-31 | 手入力の書名は、自動取得で上書きしない | specs/reviewer.md | 実装済み |
+| REV-32 | 書名の自動取得の失敗は、内部情報を出さない日本語の応答にする | specs/reviewer.md | 実装済み |
+| REV-33 | Reviewer の Shelf 書き込み調整は、Shelf 表示と同じルート比較を使う | specs/reviewer.md | 実装済み |
+| REV-34 | 承認後の Shelf 同期結果をログに残す（本文・パス・ISBN を含めない） | specs/reviewer.md | 実装済み |
 
-合計 40 要件（COL 17、WIZ 13、INS 6、LIC 4）。実装済み 30、未着手 1、検証済み 9、廃止 0。
+合計 74 要件（COL 17、WIZ 13、INS 6、LIC 4、REV 34）。実装済み 64、未着手 1、検証済み 9、廃止 0。REV（Reviewer、v0.2.1）は specs/reviewer.md、すべて実装済み止まりで、実機確認はすべて NOT VERIFIED。
 
 ## テストが無い要件
 - INS-02（未署名）、LIC-01〜LIC-04：テストなし。
+- REV-01（スマホ表記）：専用テストなし。
 
 ## 要確認の重点（詳細は各ファイル末尾）
 1. 解決：PO 判断（2026-11-25）で、対応ブラウザーは Chrome・Edge・Vivaldi の 3 つ（登録先キーは Chrome と Edge の 2 つ。Vivaldi は Chrome のキーを借りる。Vivaldi は実機でも確認済み）、コードを正とする（collector.md 冒頭、#1）。
@@ -62,3 +97,4 @@
 4. 解決：PO 判断（2026-11-25、D075）で CLA 相当を採用（license.md #2）。
 5. D074「進めない」と、ウィザードの Vivaldi の抜け道コードの関係（wizard.md #3）。
 6. 未署名・SmartScreen の注意書きは README.md:43 にある。導入ガイドに実行手順まで書くかは未決定（installer.md #3）。
+7. REV：結合引用は開始ページだけが Shelf に届く、Shelf 同期済みの結合引用の解除が Shelf に及ばない、画面操作に Command Registry の ID が無い、MAGINALIA_IDE/plan への書き戻しが未了（reviewer.md「未解決の判断」）。
