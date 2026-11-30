@@ -106,11 +106,16 @@ import { LibraryService } from "./library-service";
 import { inspectFolderMarkers } from "./folder-identity";
 import { createLibraryHandlers } from "./library-ipc";
 import { createShelfHandlers, REFRESH_SHELF_CHANNEL, SEARCH_SHELF_CHANNEL } from "./shelf-ipc";
-import { ConfiguredPrivateShelf } from "./configured-private-shelf";
+import { ConfiguredPrivateShelf, sameShelfRootPath } from "./configured-private-shelf";
 import { ShelfLocationRegistry } from "./shelf-location-registry";
 import { resolveDesktopConfigurationPaths, type DesktopConfigurationPaths } from "./desktop-configuration";
 import { createReviewerShelfSyncAdapter } from "./reviewer-shelf-sync";
-import { materializeApprovedReviewerRecords } from "./reviewer-approval-materializer";
+import {
+  describeReviewerApprovalMaterialization,
+  describeReviewerApprovalMaterializationFailure,
+  materializeApprovedReviewerRecords,
+  type ReviewerApprovalMaterializationLog,
+} from "./reviewer-approval-materializer";
 import { createShelfBindingFileStore, removeShelfBindingFile, resolveShelfBindingStoragePaths, type ShelfBindingStoragePaths } from "./shelf-binding-store";
 import { resolveReviewerShelfWriteCoordination } from "./reviewer-shelf-write-binding";
 import { createNativePrivateDirectory, getNativeLocalAppDataPath, inspectNativePathSecurity } from "./shelf-native-mutex";
@@ -568,8 +573,9 @@ async function getReviewerShelfWriteCoordination(shelfRoot: string) {
   } catch {
     throw new Error("The configured Private Shelf is unavailable.");
   }
-  if (path.resolve(canonicalConfiguredRoot) !== path.resolve(active.canonicalRoot)
-    || path.resolve(canonicalRequestedRoot) !== path.resolve(active.canonicalRoot)) {
+  // Same comparator as ConfiguredPrivateShelf.getActive (case-insensitive on Windows).
+  if (!sameShelfRootPath(canonicalConfiguredRoot, active.canonicalRoot)
+    || !sameShelfRootPath(canonicalRequestedRoot, active.canonicalRoot)) {
     throw new Error("The configured Private Shelf changed before Reviewer materialization.");
   }
   const markerInspection = await inspectFolderMarkers(active.canonicalRoot);
@@ -1007,11 +1013,31 @@ function handleReviewerCaptureApproved(event: Electron.IpcMainEvent, annotationI
     || !getReviewerViewController().ownsWebContents(event.sender)) return;
   reviewerApprovalMaterialization = reviewerApprovalMaterialization.then(async () => {
     const owner = mainWindow?.webContents;
-    if (owner === undefined || owner.isDestroyed()) return;
-    await materializeApprovedReviewerRecords(owner, getConfiguredPrivateShelf(), reviewerShelfSync);
-  }).catch(() => {
+    if (owner === undefined || owner.isDestroyed()) {
+      logReviewerApprovalMaterialization(() => ({
+        level: "warn",
+        code: "MAGINALIA_REVIEWER_APPROVAL_NO_WINDOW",
+        detail: { annotation: annotationId.slice(0, 8) },
+      }));
+      return;
+    }
+    const result = await materializeApprovedReviewerRecords(owner, getConfiguredPrivateShelf(), reviewerShelfSync);
+    logReviewerApprovalMaterialization(() => describeReviewerApprovalMaterialization(annotationId, result));
+  }).catch((error: unknown) => {
     // Approval is authoritative in Reviewer; Shelf can be retried from Refresh Shelf.
+    // The failure is only recorded (name/code, never the message) so it is no longer silent.
+    logReviewerApprovalMaterialization(() => describeReviewerApprovalMaterializationFailure(annotationId, error));
   });
+}
+function logReviewerApprovalMaterialization(build: () => ReviewerApprovalMaterializationLog): void {
+  try {
+    // Building the entry is inside the try: a logging failure must neither reject the
+    // approval chain nor turn a successful materialization into a logged failure.
+    const entry = build();
+    console[entry.level](`${entry.code} ${JSON.stringify(entry.detail)}`);
+  } catch {
+    // Logging must never affect approval.
+  }
 }
 const shelfHandlers = createShelfHandlers({
   getActivePrivateShelf: (owner) => getActivePrivateShelfForDesktop(owner),

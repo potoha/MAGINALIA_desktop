@@ -12,13 +12,28 @@ function configurationFailure(message: string): LibraryFailure {
   return Object.freeze({ kind: "error", code: "invalid-library-config", message });
 }
 
+/**
+ * The single "same Shelf root" comparator: resolved paths, compared
+ * case-insensitively on Windows. Every caller that decides whether two
+ * canonical Shelf roots are the same (active Shelf vs. registry, Reviewer
+ * write coordination) must use this rather than a second implementation.
+ * `platform` is injectable only so the Windows rule can be tested anywhere.
+ */
+export function sameShelfRootPath(
+  left: string,
+  right: string,
+  platform: NodeJS.Platform = process.platform,
+): boolean {
+  // The path flavor follows the injected platform so the rule behaves the same on any host OS.
+  const normalize = (value: string) => platform === "win32"
+    ? path.win32.resolve(value).toLowerCase()
+    : path.posix.resolve(value);
+  return normalize(left) === normalize(right);
+}
+
 async function samePath(left: string, right: string): Promise<boolean> {
-  const normalize = (value: string) => {
-    const resolved = path.resolve(value);
-    return process.platform === "win32" ? resolved.toLocaleLowerCase() : resolved;
-  };
   try {
-    return normalize(left) === normalize(await realpath(right));
+    return sameShelfRootPath(left, await realpath(right));
   } catch {
     return false;
   }
