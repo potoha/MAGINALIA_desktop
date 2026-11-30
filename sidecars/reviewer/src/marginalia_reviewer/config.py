@@ -4,6 +4,7 @@ import json
 import os
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Callable
 
 
 @dataclass(frozen=True)
@@ -21,6 +22,9 @@ class Settings:
     max_entry_bytes: int = 256 * 1024 * 1024
     max_compression_ratio: float = 200.0
     ocr_timeout_seconds: int = 600
+    # Injectable ISBN->title HTTP fetcher (url -> bytes). None selects bookinfo.default_fetcher;
+    # tests pass a fake so they never touch the network.
+    book_title_fetcher: Callable[[str], bytes] | None = None
 
     @property
     def database_path(self) -> Path:

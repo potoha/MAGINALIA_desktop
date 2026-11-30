@@ -276,9 +276,10 @@ class BundleImporter:
             if not isinstance(authors, list) or not all(isinstance(item, str) for item in authors):
                 authors = []
             db.execute(
-                "INSERT INTO books(id,import_id,isbn13,title,authors_json,orientation,source_json) VALUES(?,?,?,?,?,?,?)",
+                "INSERT INTO books(id,import_id,isbn13,title,title_source,authors_json,orientation,source_json) VALUES(?,?,?,?,?,?,?,?)",
                 (
                     book_id, import_id, isbn, metadata.get("title") if isinstance(metadata.get("title"), str) else None,
+                    "manifest" if isinstance(metadata.get("title"), str) and metadata["title"].strip() else None,
                     json.dumps(authors, ensure_ascii=False),
                     book.get("orientation") if isinstance(book.get("orientation"), str) else None,
                     json.dumps(book, ensure_ascii=False),
@@ -721,8 +722,8 @@ class MagicapImporter:
                 (import_id, source_name, str(root.resolve()), json.dumps(manifest, ensure_ascii=False), now_iso(), manifest["packageId"]),
             )
             db.execute(
-                "INSERT INTO books(id,import_id,isbn13,title,authors_json,orientation,source_json) VALUES(?,?,?,?,?,?,?)",
-                (book_id, import_id, isbn, title, json.dumps(authors, ensure_ascii=False), None, json.dumps(source, ensure_ascii=False)),
+                "INSERT INTO books(id,import_id,isbn13,title,title_source,authors_json,orientation,source_json) VALUES(?,?,?,?,?,?,?,?)",
+                (book_id, import_id, isbn, title, "manifest" if isinstance(title, str) and title.strip() else None, json.dumps(authors, ensure_ascii=False), None, json.dumps(source, ensure_ascii=False)),
             )
             for capture in captures:
                 page = capture["pageImage"]

@@ -14,6 +14,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.base import BaseHTTPMiddleware
 
+from .bookinfo import BookInfoFormatError, BookInfoNetworkError, clean_title, default_fetcher, lookup_title, valid_isbn13
 from .combine import CombineError
 from .config import Settings
 from .db import (
@@ -134,6 +135,12 @@ class CombineRequest(BaseModel):
     ids: list[str] = Field(max_length=200)
 
 
+class BookTitleUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(min_length=1, max_length=200)
+
+
 class DeleteRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -200,6 +207,7 @@ def create_app(
     app.state.recovered_pages = recovered
     app.state.ocr_lock = ocr_lock
     app.state.enable_legacy_github = settings.enable_legacy_github
+    app.state.book_title_fetcher = settings.book_title_fetcher or default_fetcher
 
     def require_legacy_github() -> None:
         if not settings.enable_legacy_github:
@@ -400,6 +408,46 @@ def create_app(
         if result is None:
             raise HTTPException(404, "page not found")
         return {"rotated": True, "ocrInvalidated": True, **result}
+
+    def book_title_state_or_404(isbn13: str) -> list[dict[str, object]]:
+        state = workspace.book_title_state(isbn13) if valid_isbn13(isbn13) else None
+        if state is None:
+            raise HTTPException(404, "本が見つかりません")
+        return state
+
+    @app.post("/api/books/{isbn13}/title/lookup")
+    def lookup_book_title(isbn13: str) -> dict[str, str]:
+        """Explicit, user-triggered lookup. The only caller of the title fetcher."""
+        state = book_title_state_or_404(isbn13)
+        if any(row["title_source"] == "manual" for row in state):
+            raise HTTPException(409, "書名は手入力済みです。変更するには書名を入力してください")
+        try:
+            title = lookup_title(isbn13, app.state.book_title_fetcher)
+        except BookInfoNetworkError as exc:
+            raise HTTPException(
+                503, "国立国会図書館サーチに接続できませんでした。書名を入力できます"
+            ) from exc
+        except BookInfoFormatError as exc:
+            raise HTTPException(
+                502, "国立国会図書館サーチから書名を読み取れませんでした。書名を入力できます"
+            ) from exc
+        if title is None:
+            raise HTTPException(404, "書名が見つかりませんでした。書名を入力できます")
+        if not workspace.set_book_title(isbn13, title, "lookup"):
+            raise HTTPException(409, "書名は手入力済みです。変更するには書名を入力してください")
+        return {"title": title, "source": "lookup"}
+
+    @app.put("/api/books/{isbn13}/title")
+    def put_book_title(isbn13: str, update: BookTitleUpdate) -> dict[str, str]:
+        book_title_state_or_404(isbn13)
+        try:
+            title = clean_title(update.title)
+        except BookInfoFormatError:
+            title = None
+        if not title:
+            raise HTTPException(422, "書名を入力してください（使えない文字が含まれています）")
+        workspace.set_book_title(isbn13, title, "manual")
+        return {"title": title, "source": "manual"}
 
     @app.put("/api/pages/{page_id}/regions")
     def update_regions(page_id: str, update: RegionSetUpdate) -> dict[str, bool]:

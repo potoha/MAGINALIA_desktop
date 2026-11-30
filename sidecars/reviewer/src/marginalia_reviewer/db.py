@@ -154,6 +154,7 @@ class Workspace:
                     import_id TEXT NOT NULL REFERENCES imports(id) ON DELETE CASCADE,
                     isbn13 TEXT,
                     title TEXT,
+                    title_source TEXT,
                     authors_json TEXT NOT NULL DEFAULT '[]',
                     orientation TEXT,
                     source_json TEXT NOT NULL
@@ -259,6 +260,11 @@ class Workspace:
             if "original_image_path" not in page_columns:
                 # Set on the first rotation so purging the page can also remove the untouched original.
                 db.execute("ALTER TABLE pages ADD COLUMN original_image_path TEXT")
+            book_columns = {row[1] for row in db.execute("PRAGMA table_info(books)")}
+            if "title_source" not in book_columns:
+                # NULL / 'manifest' / 'lookup' / 'manual' (see bookinfo.py and set_book_title).
+                db.execute("ALTER TABLE books ADD COLUMN title_source TEXT")
+                db.execute("UPDATE books SET title_source='manifest' WHERE title IS NOT NULL AND TRIM(title)<>''")
             db.execute("CREATE INDEX IF NOT EXISTS idx_books_isbn13 ON books(isbn13)")
             db.execute("CREATE INDEX IF NOT EXISTS idx_annotations_merged_into ON annotations(merged_into_id)")
             for table in ("imports", "pages", "annotations"):
@@ -295,7 +301,8 @@ class Workspace:
         with self.connect() as db:
             rows = db.execute(
                 """SELECT pages.id, pages.source_page_id, pages.status, pages.error_summary,
-                          annotations.page_label, annotations.chapter_label, books.isbn13, books.title
+                          annotations.page_label, annotations.chapter_label, books.isbn13, books.title,
+                          books.title_source
                    FROM pages JOIN books ON books.id=pages.book_id
                    LEFT JOIN annotations ON annotations.id=(
                        SELECT id FROM annotations
@@ -312,10 +319,33 @@ class Workspace:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def book_title_state(self, isbn13: str) -> list[dict[str, Any]] | None:
+        """Books with this ISBN (all imports); None when no book has a live page."""
+        with self.connect() as db:
+            live = db.execute(
+                "SELECT 1 FROM pages JOIN books ON books.id=pages.book_id WHERE books.isbn13=? AND "
+                + live_page_sql("pages")
+                + " LIMIT 1",
+                (isbn13,),
+            ).fetchone()
+            if live is None:
+                return None
+            rows = db.execute("SELECT id, title, title_source FROM books WHERE isbn13=?", (isbn13,)).fetchall()
+        return [dict(row) for row in rows]
+
+    def set_book_title(self, isbn13: str, title: str, source: str) -> bool:
+        """Set the title on every book row of this ISBN. A lookup never overwrites a manual title."""
+        guard = " AND COALESCE(title_source,'')<>'manual'" if source != "manual" else ""
+        with self.connect() as db:
+            result = db.execute(
+                "UPDATE books SET title=?, title_source=? WHERE isbn13=?" + guard, (title, source, isbn13)
+            )
+            return result.rowcount > 0
+
     def get_page(self, page_id: str) -> dict[str, Any] | None:
         with self.connect() as db:
             page = db.execute(
-                """SELECT pages.*, books.isbn13, books.title, books.authors_json, books.orientation,
+                """SELECT pages.*, books.isbn13, books.title, books.title_source, books.authors_json, books.orientation,
                           imports.package_id, imports.manifest_json, imports.id AS import_id
                    FROM pages JOIN books ON books.id=pages.book_id
                    JOIN imports ON imports.id=books.import_id WHERE pages.id=? AND """ + live_page_sql("pages"),
