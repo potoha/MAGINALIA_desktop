@@ -74,6 +74,7 @@ import {
   SHELF_SEARCH_COMMAND_ID,
   SHELF_SELECT_RESULT_COMMAND_ID
 } from "./search-commands";
+import { registerPrivateShelfCommands } from "./private-shelf-commands";
 import { buildApplicationMenuSnapshot } from "./application-menu-snapshot";
 import { CommandPalette } from "./command-palette";
 import { searchCurrentProjectDocuments, searchRegisteredWorkdeskProjects } from "./quick-open-search";
@@ -1952,6 +1953,20 @@ function clearShelfRefreshFeedback(): void {
 shelfRefreshDismissButton.addEventListener("click", () => {
   clearShelfRefreshFeedback();
   refreshShelfButton.focus();
+});
+// Private Shelf registry change: the main process owns the picker, confirmation and the write.
+// Whichever surface started it (this command or the Reviewer settings dialog), the main process
+// announces the change and this view reloads from the new registry.
+registerPrivateShelfCommands(commandRegistry, {
+  changePrivateShelf: typeof window.maginalia.changePrivateShelf === "function"
+    ? () => window.maginalia.changePrivateShelf!()
+    : undefined,
+  // Passed by reference: only the explicit Refresh Shelf handler may call the feedback path directly.
+  clearReport: clearShelfRefreshFeedback,
+  report: showShelfRefreshFeedback
+});
+window.maginalia.onPrivateShelfChanged?.(() => {
+  void shelfController?.search(libraryQuery.value);
 });
 registerLinkCommands(commandRegistry, {
   getCaret: () => {

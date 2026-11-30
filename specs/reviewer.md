@@ -10,7 +10,7 @@
 - 根拠：`AGENTS.md` の不変条件（ローカルファースト、QuoteRef は不透明な Reviewer `annotationId`、Shelf と Reviewer は別の権威、機械固有の絶対パスを正本にしない）。Reviewer sidecar（`sidecars/reviewer/src/marginalia_reviewer/`）の追加機能は、純粋関数（`rotate.py`・`combine.py`・`columns.py`・`trash.py`・`bookinfo.py`）と、DB・API 層（`db.py`・`app.py`）、単一ファイルの画面（`ui.py`）に分けて置いた。
 - 回転は元画像を残して `.rotated/` に複製を書く。結合は元の引用を消さず `merged_into_id` で隠し、結合行を 1 件追加する。削除は `deleted_at_ms` の印だけを付けるソフト削除で、完全削除はゴミ箱からだけ行う。
 - 書名の自動取得は、人が押したボタンからの 1 経路だけ。起動時や一覧表示では通信しない。
-- Desktop 側（`apps/desktop/src/`）は 2 点だけ変えた。Reviewer の書き込み調整で使う Shelf ルートの比較を、Shelf 表示と同じ 1 つの関数にした。承認後の Shelf 同期結果を、本文・パス・ISBN を含まない形でログに残すようにした。
+- Desktop 側（`apps/desktop/src/`）は 3 点を変えた。Reviewer の書き込み調整で使う Shelf ルートの比較を、Shelf 表示と同じ 1 つの関数にした。承認後の Shelf 同期結果を、本文・パス・ISBN を含まない形でログに残すようにした。Private Shelf の登録先を確認・変更する機能（REV-35〜REV-39）を足した。メインプロセスの 1 つの実装を、Command Registry のコマンドと Reviewer の設定ダイアログの両方から呼ぶ。
 - 「実機確認」欄：実 Electron と実 sidecar を通した確認の記録は、この文書の時点でない。各要件の「実機確認：NOT VERIFIED」は、pytest / vitest などの自動テストだけが根拠という意味。ui.py の画面要件のテストは、多くが文字列の存在確認（`INDEX_HTML` に文言があること）で、操作の挙動を確かめていない。
 - 既存の Reviewer 機能（取り込み・OCR・承認・公開）の要件は、この文書の対象外。必要なら別の機能ファイルに分ける。
 
@@ -427,6 +427,81 @@
 - 状態：実装済み
 - 備考：ログ出力そのもの（`console[entry.level]`）と、IPC から呼ぶ経路は、実機で確認していない。
 
+### REV-35 Private Shelf の登録状態を、読み取りだけで返す
+- 受け入れ条件：
+  - `ConfiguredPrivateShelf.getPrivateShelfStatus(owner)` は、`state`（`configured`／`unconfigured`／`unavailable`／`identity-problem`）、Shelf の名前（`library.json` の `name`）、登録されている場所（`private_shelf.registry` の値そのまま）、Desktop が実際に開いている場所、両者が同じフォルダーかどうか（`matches`）を返す。パスの比較は `sameShelfRootPath`（REV-33）を使う。
+  - `shelf_location.yml` の `private_shelf.registry` が null のとき `unconfigured`。設定ファイルを読めないとき、登録先のフォルダーが無いとき、`library.json` が正しくないときは `unavailable`。フォルダーに型が `shelf` の識別マーカー（`.magi`）が無い・競合するときは `identity-problem`。
+  - Desktop がまだ Shelf を開いていないとき、`matches` と `activeRoot` は含まれない（「一致しない」とは扱わない）。
+  - この読み取りは、Shelf を開かず、所有者の読み込み済みの内容を変えず、Shelf のフォルダー・`shelf_location.yml`・マーカーを作らず、書き換えない（実行の前後でフォルダーのファイルの内容と更新時刻が同じ）。
+  - 返す値は、状態・名前・登録されている場所・開いている場所・一致の有無だけ。秘密の値を含まない。場所は画面に見せるためだけの値で、保存しない。名前と場所を人に見せるときの整形は REV-36・REV-38 に従う。
+  - 実機確認：NOT VERIFIED
+- 関連コード：apps/desktop/src/configured-private-shelf.ts:46-109（`PrivateShelfStatusProbes`・`getPrivateShelfStatus`）；apps/desktop/src/private-shelf-status.ts:11-58（型・チャンネル・結果の種類）
+- テスト：apps/desktop/src/private-shelf-status.test.ts（未設定・設定ファイルなし・フォルダーなし・開く前・一致・不一致・マーカーなし・library.json なし・読み取りのみ・シンボリックリンク）
+- 状態：実装済み
+
+### REV-36 Shelf の登録先の変更は、フォルダー選択・検査・確認・書き込みの順で、メインプロセスだけが行う
+- 受け入れ条件：
+  - フォルダーのパスは、メインプロセスが開く OS のフォルダー選択ダイアログからだけ得る。IPC・Reviewer の画面・Desktop の画面からはパスを受け取らない。
+  - 選んだフォルダーを、書き込まずに検査する。実在するフォルダーで、型が `shelf` の識別マーカーが 1 つに決まり、`library.json` が正しいときだけ進む。そうでないとき、日本語のエラーを出し、登録先を変えない。マーカーや `library.json` の作成・修復はしない。
+  - 検査に通ったあと、現在の Shelf（名前・状態・場所）と変更後の Shelf（名前・フォルダー）を示す確認ダイアログを出す。ボタンは「変更する」「キャンセル」で、初期の選択は「キャンセル」。「キャンセル」を選ぶ・ダイアログを閉じる・フォルダー選択を取り消すと、何も変わらない。
+  - 確認ダイアログと完了の通知に出す名前・場所は、すべて 1 つの整形関数（`sanitizeDisplayName`・`sanitizeDisplayPath`）を通す。制御文字（Cc）・書式文字（Cf。U+202E などの双方向制御を含む）・U+2028/2029 を取り除き、改行や連続する空白は 1 つの空白にまとめる。名前は 80 文字、場所は 120 文字までで、超えたぶんは省略記号「…」にする（名前は先頭を、場所は末尾を残す）。整形のあと空になる名前は「（名前なし）」と示す。改行を含む名前でも、ダイアログの行は決まった 7 行のままで、「変更後:」などの偽の行は作れない。
+  - 登録されている Shelf をもう一度選び、Desktop が別の Shelf を開いていると分かっている（`matches` が false）とき以外は（まだ開いていないときも）、「すでにこの Shelf が登録されています。」と伝え、変更しない（`unchanged`）。`matches` が false のときは、不一致を直すため、通常の確認に進む。
+  - 確認で「変更する」を選んだあと、書き込みの直前に、選んだフォルダーをもう一度検査する。正規化したフォルダー・マーカー ID・Shelf の名前が確認したものと同じでなければ、何も書かず、「選んだフォルダーが、確認している間に変わりました。」を示す（`changed-during-confirm`）。
+  - 確認が済んだときだけ、`ConfiguredPrivateShelf.configureAndOpen` が Shelf を開いたうえで `private_shelf.registry` を書く。開いた Shelf の正規化したフォルダー（とマーカー ID）が確認したものと違うときは、変更前の登録先を書き戻し（できる範囲で）、読み込み済みの内容を登録先に合わせ直し、失敗として扱う（変更の通知は出さない）。`configureAndOpen` が失敗したときも、登録先を変えない旨を伝え、読み込み済みの内容を登録先に合わせ直す。
+  - メッセージボックスの表示が失敗（reject）しても、すでに決まった結果は変わらない。書き込みが成功したあとに完了の通知が失敗しても `{ changed: true, outcome: "changed" }` を返す。エラー・変更なしの通知とログの失敗も、結果に影響しない。
+  - 実行中にもう一度呼ぶと、何も開かずに `busy` を返す。例外のあとも実行中の印が残らない。
+  - 結果は `{ changed, outcome, status }`（`outcome`：`changed`／`unchanged`／`cancelled`／`declined`／`invalid-folder`／`failed`／`changed-during-confirm`／`busy`／`unavailable`）。ログは `MAGINALIA_SHELF_CHANGE {"outcome":…}` で、結果の種類だけを出し、パスを含まない。
+  - 変更に成功したとき、完了の通知「Shelf を「<名前>」に変更しました。」を出す。変更しただけでは、承認済みの引用は新しい Shelf へ書かれない（変更の直後に Shelf の更新を自動で実行しない）。Desktop の「Shelfを更新」（`maginalia.shelf.refresh`）は、Reviewer の承認済みの引用をすべて走査し、新しい Shelf に無いものを書く。旧い Shelf の内容は変わらない（コードを読んで確かめた。実行では確かめていない）。
+  - 登録先を変えたあと最初の Reviewer の書き込み（承認の同期）では、保存されている接続の場所が新しい登録先と違うため、書き込み先の確認（`reviewer-shelf-write-binding` の再確認）が出る（コードを読んで確かめた。実行では確かめていない）。この確認ダイアログの文面を日本語にした（文面だけの変更で、検証の意味は変えない。Shelf の名前は上の整形関数を通す）。
+  - 実機確認：NOT VERIFIED
+- 関連コード：apps/desktop/src/private-shelf-change.ts:86-98（`inspectPrivateShelfCandidate`）、:108-126（再確認の比較・名前の代替表示）、:128-167（確認の文面）、:169-301（`createPrivateShelfChanger`）；apps/desktop/src/private-shelf-status.ts:60-98（整形関数）；apps/desktop/src/main.ts:618-634（再確認ダイアログの日本語化）、:649-715（メインプロセスへの接続・ダイアログ・登録後の再読み込みの通知・書き戻し）
+- テスト：apps/desktop/src/private-shelf-change.test.ts（フォルダー選択の取り消し・Shelf ではないフォルダー・登録済み（開く前を含む）・確認の拒否・承認・失敗・実行中・例外後の解除・ログにパスを出さない・確認の文面・改行／U+202E／500KB の名前・確認の間にフォルダーが差し替わる場合・開いた Shelf が違う場合の書き戻し・通知の失敗で結果が変わらない・実ファイルでの検査と登録先の書き込み。日本語のフォルダー名を含む）；apps/desktop/src/private-shelf-status.test.ts::display sanitizer
+- 状態：実装済み
+- 備考：Shelf の更新（承認済みの引用の再同期）を変更の直後に自動で実行するかは決めていない。いまは、利用者が「Shelfを更新」を押す。型付きマーカーが無い古い Shelf は、この操作で選べない（Reviewer の書き込みにも型付きマーカーが要るため）。登録先がもともと未設定のときは、開いた Shelf が違っていても書き戻す前の値が無いため、登録先は書き戻せない（確認した Shelf と異なる場所が登録される可能性が、ごくまれに残る）。
+
+### REV-37 Desktop のコマンド `maginalia.shelf.changePrivateShelf`
+- 受け入れ条件：
+  - Command Registry に `maginalia.shelf.changePrivateShelf`（カテゴリ「Shelf」、題名「Shelf の登録先を変更…」）が公開コマンドとして登録され、コマンドパレットに出る。実行は、`window.maginalia.changePrivateShelf()` を引数なしで 1 回呼ぶ。
+  - preload の `changePrivateShelf` は引数を取らず、IPC チャンネル `maginalia:change-private-shelf` を引数なしで呼び、結果を許可リストで複製して返す（余計な項目・不正な値は捨て、不正な応答は `{ kind: "error", code: "unavailable" }`）。
+  - メインプロセスは、呼び出し元が生きている Desktop のメインウィンドウでないとき `forbidden`、引数があるとき `invalid-request` を返し、何も実行しない。実行するのは REV-36 と同じ関数。
+  - 変更に成功すると、メインプロセスが Desktop の画面へ `maginalia:private-shelf-changed` を送り、Desktop は Shelf の表示を再読み込みする（どの画面から変更しても同じ）。preload の `onPrivateShelfChanged` は、値が `"changed"` のときだけコールバックを呼ぶ。
+  - 変更に成功したとき、Shelf の通知欄に「Shelf の登録先を変更しました。」を示す（直前の通知を消してから出すので、同じ文面でも繰り返し読み上げられる）。取り消し・確認の拒否・変更なし・フォルダー不正では、Desktop の画面に何も出さない（ネイティブのダイアログが説明する）。失敗・実行中・IPC エラーのときは、短い日本語（「Shelf の登録先を変更できませんでした。」など）を出す。
+  - アプリケーションメニューには、この操作の項目を追加しない（Shelf に近い既存の項目が無いため）。
+  - 実機確認：NOT VERIFIED
+- 関連コード：apps/desktop/src/renderer/private-shelf-commands.ts:20-44；apps/desktop/src/renderer/main.ts:1957-1970；apps/desktop/src/preload-api.ts（`changePrivateShelf`・`onPrivateShelfChanged`）；apps/desktop/src/private-shelf-settings-ipc.ts:52-72；apps/desktop/src/main.ts:717-720、:1810
+- テスト：apps/desktop/src/renderer/private-shelf-commands.test.ts；apps/desktop/src/preload-api.test.ts（キー一覧・チャンネル・正規化・イベント）；apps/desktop/src/private-shelf-settings-ipc.test.ts（Desktop 画面の送信元の検証・引数の拒否）；apps/desktop/src/renderer/shelf-refresh-feedback.test.ts（フィードバック欄の呼び出しが増えていないこと、このコマンドの接続が 1 か所だけであること）
+- 状態：実装済み
+
+### REV-38 Reviewer の画面から Shelf の状態を読み、変更を依頼するための橋渡し
+- 受け入れ条件：
+  - Reviewer の preload は `window.maginaliaReviewer.getShelfStatus()` と `requestShelfChange()` を公開する。どちらも引数を取らず、呼び出し側が渡した引数を IPC に送らない。メインプロセスのチャンネルは `maginalia:reviewer-get-shelf-status`・`maginalia:reviewer-request-shelf-change`。
+  - `requestShelfChange()` は、ユーザー操作（クリックなど）の直後でないとき（`navigator.userActivation.isActive` が false）、メインプロセスを呼ばずに `{ kind: "error", code: "forbidden" }` を返す。User Activation API が無い環境では、この確認を行わない（ネイティブの確認ダイアログが残る）。状態の読み取りには、この制限を付けない。
+  - メインプロセスは、先に呼び出し元が所有する Reviewer ビューか（`ownsWebContents`）を確かめ、続けて、送信元のフレームがそのビューの最上位のフレーム（`webContents.mainFrame`）であることを確かめる（Electron の `senderFrame`。確認が例外になる・フレームが無いときは拒否）。どちらかが違うとき `forbidden` を返して何も実行しない。そのあと、引数があるとき `invalid-request`、頻度の上限（状態は 1 秒に 10 回、変更の依頼は 10 秒に 5 回）を超えたとき `rate-limited` を返す。変更の依頼は、REV-36 の実行中の印でも二重に実行されない。
+  - 画面へ返す応答は、許可リストで複製する（状態・名前・場所・一致・結果の種類だけ。メインプロセスの結果に余計な項目があっても渡らない）。名前と場所は、REV-36 と同じ整形（制御文字・双方向制御文字の除去、空白のまとめ）をしたうえで、名前は 80 文字（先頭を残す）、場所は 260 文字（末尾を残す）に切り詰める。長すぎても落とさず、省略記号「…」で切り詰める。失敗・不正な応答・例外は、パスやメッセージを含まない `{ kind: "error", code }` にする。
+  - preload のチャンネル名の文字列は、メインプロセスの定数（`reviewer-view-controller.ts`）と同じ値で、テストで照合する（サンドボックスの preload が共有ファイルを読めないため、文字列と整形の処理を複製している。整形の結果が共有の整形関数と一致することも、テストで照合する）。
+  - Reviewer の sidecar には、新しいエンドポイント・保存項目を追加しない。
+  - 実機確認：NOT VERIFIED
+- 関連コード：apps/desktop/src/reviewer-preload.ts:12-110；apps/desktop/src/reviewer-view-controller.ts:18-23；apps/desktop/src/private-shelf-settings-ipc.ts:74-123；apps/desktop/src/main.ts:721-733、:1811-1812
+- テスト：apps/desktop/src/private-shelf-settings-ipc.test.ts（他の送信元の拒否・所有する送信元の受け入れ・送信元フレームの検査・引数の拒否・余計な項目を出さない・例外・頻度の上限）；apps/desktop/src/reviewer-preload.test.ts（チャンネル名の一致・引数を送らない・ユーザー操作の検査・許可リストの複製・整形と切り詰め・不正な応答）
+- 状態：実装済み
+
+### REV-39 Reviewer の「Shelf 設定」ダイアログ
+- 受け入れ条件：
+  - 設定画面に「Shelf の登録先」の欄と、ボタン「Shelf 設定…」がある。押すと `<dialog>`（モーダル）が開き、次の行を読み取り専用で示す：「Shelf の名前」「状態」「登録されている場所」「実際に開いている場所」「一致／不一致」。一致のとき「一致しています」、不一致のとき「一致していません。変更してください」、確認できないとき「まだ確認できません」。
+  - 「状態」は、`configured` のとき「利用できます」、`unconfigured` のとき「まだ設定されていません」、`identity-problem` のとき「識別マーカーを確認できません」、`unavailable` のとき「Shelf の設定を確認できません」と示す（`unavailable` は、フォルダーが開けない場合も設定を読めない場合も含むため、理由を言い切らない）。
+  - ボタンは「Shelf を変更…」（`requestShelfChange` を呼び、フォルダー選択・確認はネイティブのダイアログで行う）と「閉じる」。「閉じる」が初期のフォーカスで、Esc で閉じ、閉じたあとは開いたボタンへフォーカスが戻る。変更の実行中は、閉じる操作と Esc を無効にする。
+  - 画面に出す値（名前・場所）は、すべて `esc()` を通してから HTML に入れる。
+  - 橋渡し（`window.maginaliaReviewer.getShelfStatus` と `requestShelfChange`）が無いとき（ふつうのブラウザー・テスト）は、「Desktop から開いたときだけ設定できます」を示し、「Shelf を変更…」を無効にする。
+  - 注記「Reviewer で承認済みの引用は、Desktop の「Shelfを更新」で新しい Shelf に反映されます（旧 Shelf の内容は変わりません）。」を示す（根拠：REV-36）。
+  - 変更が `failed`・`unavailable`・`changed-during-confirm`・`busy` のとき、ダイアログに短い日本語のエラーを示す。
+  - 場所（絶対パス）は、この画面に表示するだけで、`localStorage` などに保存せず、sidecar へも送らない。sidecar に新しい通信・保存項目はない。
+  - エラーの文言は `friendlyError('shelfSettings', …)` の 1 か所にあり、内部の情報を含まない。
+  - 実機確認：NOT VERIFIED
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/ui.py:80（設定欄）、:88（ダイアログ。ほかのダイアログと同じ行）、:106（`friendlyError` の `shelfSettings`）、:132-144（Shelf 設定の処理）、:64（見た目）
+- テスト：sidecars/reviewer/tests/test_shelf_settings_ui.py（文言・ダイアログの作法・引数なしの橋渡しだけを使う・保存や送信をしない・エスケープ・sidecar の新エンドポイントなし・`node --check`・敵対的な名前のエスケープを node で実行）
+- 状態：実装済み
+- 備考：画面の挙動（ダイアログの開閉・フォーカス）は、実 Electron でも実ブラウザーでも確かめていない。画面ソースの検査と、行を組み立てる関数の実行だけが根拠。
+
 ## 未解決の判断
 1. **結合した引用は、開始ページだけが Shelf に届く（終わりのページが失われる）。** Desktop の Shelf 橋渡しは正の整数の `pageLabel` だけを受け付けるため、REV-12 で `pageLabel` に開始ページを入れ、`pageLabelDisplay`・`pageStart`・`pageEnd` を追加の項目にした。これらの追加項目を Shelf が保存・表示するかは、Shelf の契約（ページ範囲を持てるか）の判断が要る。判断先：Product Owner と MAGINALIA_IDE の Shelf 契約。選択肢：(a) 現状維持（開始ページのみ。推奨は、契約を決めるまでこれ）、(b) Shelf にページ範囲を追加する。
 2. **Shelf に同期済みの結合引用を解除しても、Shelf に結合後の内容が残る。** REV-11 の解除は Reviewer 内で完結し、Shelf へ取り消しを伝える経路が無い（REV-22 の削除でも、Shelf からは消えない）。Shelf 側の取り下げの契約が要る。当面は、承認済みの結合引用の解除を拒否している（承認を取り消してから解除する）が、承認を取り消しても Shelf の記録は残る。要確認：承認の取り消しが Shelf に及ぶかどうか。
@@ -435,13 +510,14 @@
 
    ```markdown
    ### Reviewer 0.2.1: page rotation / combine / columns / trash / book title (implemented, NOT VERIFIED on real Electron)
-   - Result: branch `feat/reviewer-rotate-combine-0.2.1`, HEAD `9aa6f66`. Spec: `MAGINALIA_ALPHA/specs/reviewer.md` (REV-01..REV-34, all "implemented", none "verified").
+   - Result: branch `feat/reviewer-rotate-combine-0.2.1`, HEAD `9aa6f66`. Spec: `MAGINALIA_ALPHA/specs/reviewer.md` (REV-01..REV-34, all "implemented", none "verified"; REV-35..REV-39 were added after this HEAD).
    - Rotation: page image rotated clockwise into `.rotated/` (original kept); regions, selected_region and strokes are transformed; OCR results are cleared; refused (409) for approved / running / OCR-locked pages.
    - Combine: Reviewer suggests, a person confirms; consecutive numeric pages of one book; merged row `page_label` "12–13"; sources hidden; un-combine allowed while not approved.
    - Columns: 1-3 columns, spanning (>=70% width) regions excluded; single column is identical to the previous order.
    - Trash: soft delete for quote / page / import; purge only from the trash; approved content needs `confirmApproved`; files only inside the own import dir; orphan sweep moves to `.orphaned`.
    - Book title: explicit button only; fixed NDL host; validated ISBN-13 only; manual title is never overwritten.
    - Desktop: Reviewer write coordination and Shelf display share `sameShelfRootPath`; approval sync results are logged without quote text, paths or ISBNs.
+   - Shelf registry settings (REV-35..REV-39): read-only status + change via native picker/confirmation in the main process; command `maginalia.shelf.changePrivateShelf`; Reviewer "Shelf 設定" dialog through an argument-less preload bridge. Implemented, NOT VERIFIED on real Electron.
    - Open: Shelf receives only the start page of a combined quote (pageEnd lost); no Shelf withdraw path for un-combine; no Command Registry IDs for these actions yet.
    ```
 
@@ -451,5 +527,5 @@
    ```
 
 ## 実機確認の一覧（まとめ）
-- 実 Electron と実 sidecar を通した確認：REV-01〜REV-34 のすべて NOT VERIFIED。
-- 自動テストだけが根拠の要件：全 34 件。ただし画面（REV-01、REV-07、REV-13、REV-17、REV-27）は、画面ソースの文字列検査が主で、操作の挙動は確かめていない。
+- 実 Electron と実 sidecar を通した確認：REV-01〜REV-39 のすべて NOT VERIFIED。
+- 自動テストだけが根拠の要件：全 39 件。ただし画面（REV-01、REV-07、REV-13、REV-17、REV-27、REV-39）は、画面ソースの文字列検査が主で、操作の挙動は確かめていない。

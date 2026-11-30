@@ -83,8 +83,13 @@
 | REV-32 | 書名の自動取得の失敗は、内部情報を出さない日本語の応答にする | specs/reviewer.md | 実装済み |
 | REV-33 | Reviewer の Shelf 書き込み調整は、Shelf 表示と同じルート比較を使う | specs/reviewer.md | 実装済み |
 | REV-34 | 承認後の Shelf 同期結果をログに残す（本文・パス・ISBN を含めない） | specs/reviewer.md | 実装済み |
+| REV-35 | Private Shelf の登録状態を、読み取りだけで返す | specs/reviewer.md | 実装済み |
+| REV-36 | Shelf の登録先の変更は、フォルダー選択・検査・確認・書き込みの順で、メインプロセスだけが行う | specs/reviewer.md | 実装済み |
+| REV-37 | Desktop のコマンド `maginalia.shelf.changePrivateShelf` | specs/reviewer.md | 実装済み |
+| REV-38 | Reviewer の画面から Shelf の状態を読み、変更を依頼するための橋渡し | specs/reviewer.md | 実装済み |
+| REV-39 | Reviewer の「Shelf 設定」ダイアログ | specs/reviewer.md | 実装済み |
 
-合計 74 要件（COL 17、WIZ 13、INS 6、LIC 4、REV 34）。実装済み 64、未着手 1、検証済み 9、廃止 0。REV（Reviewer、v0.2.1）は specs/reviewer.md、すべて実装済み止まりで、実機確認はすべて NOT VERIFIED。
+合計 79 要件（COL 17、WIZ 13、INS 6、LIC 4、REV 39）。実装済み 69、未着手 1、検証済み 9、廃止 0。REV（Reviewer、v0.2.1）は specs/reviewer.md、すべて実装済み止まりで、実機確認はすべて NOT VERIFIED。
 
 ## テストが無い要件
 - INS-02（未署名）、LIC-01〜LIC-04：テストなし。
