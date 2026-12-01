@@ -100,6 +100,10 @@ async function armRecorder(window: BrowserWindow, id: string): Promise<void> {
   await searchShortcuts(window, id);
   await waitFor(window, `!!${q(recorder(id))}`, `recorder for ${id}`);
   await evaluate(window, `${q(recorder(id))}.focus()`);
+  // After Esc the input keeps focus without being armed (SET-09; shortcuts-category.ts onRecorderKeyDown), so focus() is a
+  // no-op there: a plain Enter (a real key event) starts the recording again.
+  const armedByFocus = await evaluate<boolean>(window, `${q(recorder(id))}?.dataset.recording === 'true'`);
+  if (!armedByFocus && await evaluate<boolean>(window, `document.activeElement === ${q(recorder(id))}`)) await key(window, "ENTER");
   await waitFor(window, `${q(recorder(id))}?.dataset.recording === 'true'`, `armed recorder for ${id}`);
 }
 
