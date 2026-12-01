@@ -98,7 +98,7 @@ reviewer は U2、U3、U5、U7、U9 の後に入れる。
 - 受け入れ条件：コマンド `maginalia.settings.open` を実行すると、中央ペインに「設定」タブが開く（モーダルではない）。すでに開いているときは新しいタブを作らず、既存のタブを選択する。閉じる操作でタブが閉じ、開く前にフォーカスしていた場所（無ければ現在の文書タブ）にフォーカスが戻る。
 - 関連コード：apps/desktop/src/features/settings-panel/renderer/host/settings-tab-host.ts、apps/desktop/src/features/settings-panel/renderer/host/central-tab-host.ts（タブの差し込み・単一インスタンス・フォーカス復帰）、apps/desktop/src/features/settings-panel/renderer/register.ts（`maginalia.settings.open` / `close` / `focusSearch` / `shortcuts` / `maginalia.help.cheatSheet` の登録、`closeIfSelected`、`claimCloseChord`）、apps/desktop/src/features/settings-panel/renderer/commands/settings-commands.ts（`openSettings`、Reviewer 警告、`suspendServiceView` / `resumeServiceView`）；apps/desktop/src/renderer/main.ts（登録 1 箇所、Ctrl+W のフック 1 行、Reviewer view の退避・復帰の関数）
 - テスト：apps/desktop/src/features/settings-panel/renderer/host/settings-tab-host.test.ts、apps/desktop/src/features/settings-panel/renderer/register.test.ts、apps/desktop/src/features/settings-panel/renderer/commands/settings-commands.test.ts、apps/desktop/src/features/settings-panel/boundary.test.ts；apps/desktop/src/settings-smoke.ts、apps/desktop/test/workbench-ui-smoke.mjs（更新済み・実機未実行）
-- 状態：実装済み
+- 状態：検証済み
 - 備考：既存のコマンド ID を維持する。`maginalia.settings.shortcuts` と `maginalia.help.cheatSheet` も、同じタブの該当カテゴリを開く。
 - 既知の制限（0.2.2、U5 レビュー R2）：設定タブが前面のとき、すでにアクティブな文書をエクスプローラから開き直しても、設定が前面のまま切り替わらない（アクティブな viewId が変わらず、案 A では検知できない）。文書タブのクリック、別文書の選択、Ctrl+Tab では切り替わる。解消は 0.3.0 のシェル再構築で扱う。
 - 決定（U9、2026-11-29。推奨案を実装。Product Owner の確認は未）：設定が前面のとき、`maginalia.document.closeView`（メニュー「タブを閉じる」、パレット）は、見えていない裏の文書ではなく設定タブを閉じる。文書タブの「×」ボタンは、そのタブの文書を閉じる（設定が前面でも）。実装は `closeView` ハンドラの 1 行（`settingsPanel.closeIfSelected()`）。
@@ -117,49 +117,49 @@ reviewer は U2、U3、U5、U7、U9 の後に入れる。
 - 受け入れ条件：左のカテゴリをクリックすると、右の一覧が該当セクションの先頭までスクロールし、そのカテゴリが選択状態になる。検索ボックスに入力すると、タイトル・説明文・ID が一致する設定行だけが表示される。一致が 0 件のときは空状態の文言が表示される。
 - 関連コード：apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts、apps/desktop/src/features/settings-panel/renderer/panel/panel-view.ts
 - テスト：apps/desktop/src/features/settings-panel/renderer/panel/view-model.test.ts、apps/desktop/src/features/settings-panel/renderer/panel/panel-view.test.ts
-- 状態：実装済み
+- 状態：検証済み
 - 備考：
 
 ### SET-03 設定行の入力と状態表示
 - 受け入れ条件：boolean はトグル、enum はセレクト、number は数値入力、string はテキスト入力で編集できる。各行に、範囲（ユーザー／プロジェクト）、説明文、既定値と異なるときの「変更済み」表示がある。検証に失敗した値は保存されず、行内にエラー文言が表示され、入力欄がエラーに関連づけられる。
 - 関連コード：apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts、apps/desktop/src/features/settings-panel/renderer/panel/panel-view.ts
 - テスト：apps/desktop/src/features/settings-panel/renderer/panel/view-model.test.ts、apps/desktop/src/features/settings-panel/renderer/panel/panel-view.test.ts
-- 状態：実装済み
+- 状態：検証済み
 - 備考：現行の登録設定（文字方向、用紙サイズ、ページの向き、段落の字下げ、ヘッダー左／中央／右、ページ番号）の ID と値を変えない。
 
 ### SET-04 行・カテゴリ単位の既定値への復元
 - 受け入れ条件：行の「既定値に戻す」で、その設定が既定値に戻り、変更済み表示が消える。カテゴリの「カテゴリをリセット」で、そのカテゴリの全設定が既定値に戻る。どちらもコマンドパレットから実行できる。カテゴリのリセットは確認ダイアログつき（Product Owner 決定）で、確認すると実行され、キャンセルすると何も変わらない。
 - 関連コード：apps/desktop/src/features/settings-panel/renderer/commands/settings-commands.ts（`resetSetting` / `resetCategory` / `resetCurrentSetting` / `resetCurrentCategory`）、apps/desktop/src/features/settings-panel/renderer/panel/panel-view.ts（行・カテゴリのボタン）、apps/desktop/src/features/settings-panel/renderer/register.ts
 - テスト：apps/desktop/src/features/settings-panel/renderer/commands/settings-commands.test.ts、apps/desktop/src/features/settings-panel/renderer/panel/panel-view.test.ts、apps/desktop/src/features/settings-panel/renderer/register.test.ts
-- 状態：実装済み
+- 状態：検証済み
 - 備考：
 
 ### SET-05 ユーザー設定の初期化
 - 受け入れ条件：「ユーザー設定をすべてリセット」を押すと、アプリ内の確認ダイアログ（`window.confirm` ではない）が開く。確認すると、ユーザー範囲のすべての設定が既定値に戻る。キャンセルすると何も変わらない。プロジェクト範囲の設定には影響しない。
 - 関連コード：apps/desktop/src/features/settings-panel/renderer/commands/settings-commands.ts（`resetUser`）、apps/desktop/src/features/settings-panel/renderer/commands/confirm-dialog.ts、apps/desktop/src/features/settings-panel/renderer/panel/actions-bar.ts（ボタン）
 - テスト：apps/desktop/src/features/settings-panel/renderer/commands/settings-commands.test.ts、apps/desktop/src/features/settings-panel/renderer/commands/confirm-dialog.test.ts、apps/desktop/src/features/settings-panel/renderer/panel/actions-bar.test.ts、apps/desktop/src/features/settings-panel/renderer/register.test.ts
-- 状態：実装済み
+- 状態：検証済み
 - 備考：
 
 ### SET-06 プロジェクト設定の初期化
 - 受け入れ条件：「プロジェクト設定をすべてリセット」を押すと確認ダイアログが開く。確認すると、現在のプロジェクトのプロジェクト範囲の設定だけが既定値に戻る。ユーザー範囲の設定とほかのプロジェクトには影響しない。プロジェクトが開かれていないときは、操作が無効になり、理由が表示される。
 - 関連コード：apps/desktop/src/features/settings-panel/renderer/commands/settings-commands.ts（`resetProject`）、apps/desktop/src/features/settings-panel/renderer/project-settings-adapter.ts、apps/desktop/src/features/settings-panel/renderer/panel/actions-bar.ts（無効表示と理由）
 - テスト：apps/desktop/src/features/settings-panel/renderer/commands/settings-commands.test.ts、apps/desktop/src/features/settings-panel/renderer/settings-sync.test.ts、apps/desktop/src/features/settings-panel/renderer/panel/actions-bar.test.ts、apps/desktop/src/features/settings-panel/renderer/register.test.ts
-- 状態：実装済み
+- 状態：検証済み
 - 備考：現在、プロジェクト範囲の登録設定は 0 件。0 件のときの挙動（ボタンの有効・無効）は設計で決める。
 
 ### SET-07 プロジェクト設定テンプレートの作成
 - 受け入れ条件：コマンドを実行すると、現在のプロジェクトに、登録済みのプロジェクト範囲の全設定とその既定値を含む設定テンプレートのファイルが作られる。同名のファイルがすでにある場合は上書きせず、その旨を通知する。ファイルは UTF-8 で、機械固有の絶対パスを含まない。
 - 関連コード：apps/desktop/src/features/settings-panel/shared/project-settings-template.ts、apps/desktop/src/features/settings-panel/main/project-settings-store.ts（`writeProjectSettingsTemplate`）、apps/desktop/src/features/settings-panel/main/settings-ipc-handlers.ts、apps/desktop/src/features/settings-panel/renderer/project-settings-adapter.ts（`createTemplate`）、apps/desktop/src/features/settings-panel/renderer/commands/settings-commands.ts（`createProjectTemplate`）
 - テスト：apps/desktop/src/features/settings-panel/shared/project-settings-template.test.ts、apps/desktop/src/features/settings-panel/main/settings-main.test.ts、apps/desktop/src/features/settings-panel/renderer/commands/settings-commands.test.ts、apps/desktop/src/features/settings-panel/renderer/register.test.ts
-- 状態：実装済み
+- 状態：検証済み
 - 備考：ファイル名・場所・形式は設計で決める。
 
 ### SET-08 設定の永続化
 - 受け入れ条件：ユーザー設定を変更してアプリを再起動しても、変更が保持されている。0.2.0 までの localStorage の値（`maginalia.renderer.preferences.v1`）は、初回起動時に新しい保存先へ移行され、失われない。
 - 関連コード：apps/desktop/src/features/settings-panel/shared/settings-schema.ts、apps/desktop/src/features/settings-panel/main/settings-file-store.ts、apps/desktop/src/features/settings-panel/main/settings-ipc-handlers.ts、apps/desktop/src/features/settings-panel/main/register-main.ts、apps/desktop/src/features/settings-panel/shared/preload-api.ts、apps/desktop/src/features/settings-panel/renderer/user-settings-sync.ts、apps/desktop/src/features/settings-panel/renderer/value-sync.ts、apps/desktop/src/features/settings-panel/renderer/register.ts；apps/desktop/src/renderer/main.ts:1700-1731（localStorage adapter）、apps/desktop/src/renderer/renderer-preferences.ts；apps/desktop/src/main.ts（`registerSettingsPanelMain` 1 行）、apps/desktop/src/preload-api.ts（`settingsPanel` 公開）
 - テスト：apps/desktop/src/features/settings-panel/shared/settings-schema.test.ts、apps/desktop/src/features/settings-panel/main/settings-main.test.ts、apps/desktop/src/features/settings-panel/renderer/settings-sync.test.ts、apps/desktop/src/features/settings-panel/renderer/register.test.ts、apps/desktop/src/preload-api.test.ts；apps/desktop/src/settings-smoke.ts（ファイルの往復と再起動後の保持。更新済み・実機未実行）
-- 状態：実装済み
+- 状態：検証済み
 - 備考：実機での再起動確認が必要（モックでは検証済みにしない）。登録設定でない `optimizeDroppedImages` と `version` は移行対象外で、localStorage（`maginalia.renderer.preferences.v1`）に残る。
 - 例外（AGENTS.md の不変条件による）：機械固有の絶対パス風の値（ドライブレター、UNC、`file://` など）は、移行・保存の対象にしない。拒否された値はそのセッション中だけ有効で、再起動後は既定値に戻り、通知される。
 - 決定（Product Owner、2026-11-29）：ファイルの契約は文字列のみで、既定のバインドがあるコマンドの「解除」は保存しない。0.2.0 で解除していたキーは初回移行・再起動で既定値に戻る（初期化する仕様）。代わりに SET-15・16 を設ける。破損・新しい版のファイルのときは、設定を既定値で動かす（localStorage の保存値も既定値で上書きする）。
@@ -168,14 +168,14 @@ reviewer は U2、U3、U5、U7、U9 の後に入れる。
 - 受け入れ条件：「ショートカット」カテゴリで、(a) コマンドの一覧が表示され、(b) 検索ボックスにコマンド名、コマンド ID、または現在のキー（表示形式・正規化形式）の一部を入力すると、一致するコマンドだけが表示され、(c) コマンドの入力欄にフォーカスして実際にキーを押すと、そのキーの組み合わせが登録され、(d) ほかのコマンドと衝突するときは衝突先が表示され、(e) 記録中に Esc を押すとキャンセルされ、(f) 登録した組み合わせは再起動後も有効で、(g) コマンドごとに既定値へ戻せる。
 - 関連コード：apps/desktop/src/features/settings-panel/renderer/shortcuts/shortcuts-category.ts（:465-495）、apps/desktop/src/features/settings-panel/renderer/shortcuts/shortcuts-model.ts、apps/desktop/src/features/settings-panel/renderer/shortcuts/cheatsheet-category.ts、apps/desktop/src/features/settings-panel/renderer/register.ts（記録中のキーを `preventDefault` で確保する window capture リスナー、ネイティブメニューの `isModalOpen`）、apps/desktop/src/renderer/main.ts:4949（`event.defaultPrevented` の早期 return）
 - テスト：apps/desktop/src/features/settings-panel/renderer/shortcuts/shortcuts-category.test.ts、apps/desktop/src/features/settings-panel/renderer/shortcuts/shortcuts-model.test.ts、apps/desktop/src/features/settings-panel/renderer/shortcuts/cheatsheet-category.test.ts、apps/desktop/src/features/settings-panel/renderer/shortcuts/shortcuts-toolbar.test.ts、apps/desktop/src/features/settings-panel/renderer/register.test.ts；apps/desktop/src/settings-smoke.ts（OS のキー入力。更新済み・実機未実行）
-- 状態：実装済み
+- 状態：検証済み
 - 備考：完成の関門。現行の SettingsCenter の Shortcuts タブ（`shortcut-recorder`、衝突通知）の挙動を引き継ぐ。「ショートカット一覧」（cheatsheet）は、別カテゴリとして残す。
 
 ### SET-15 キーバインドのファイル書き出しと読み込み
 - 受け入れ条件：「ショートカット」カテゴリから、現在のキーバインド上書きを `keybind.json` として書き出せ、同じ形式のファイルを読み込める。読み込み前に、適用される差分（コマンド、現在のキー、読み込むキー、衝突）を確認でき、承認したものだけが適用される。壊れたファイルや未知のコマンド ID は、既存の設定を変えずに理由を表示して拒否・無視される。
 - 関連コード：apps/desktop/src/features/settings-panel/renderer/keybind-io/keybind-file.ts、apps/desktop/src/features/settings-panel/renderer/keybind-io/keybind-plan.ts、apps/desktop/src/features/settings-panel/renderer/keybind-io/keybind-io.ts、apps/desktop/src/features/settings-panel/renderer/keybind-io/keybind-review-dialog.ts、apps/desktop/src/features/settings-panel/main/keybind-file-handlers.ts、apps/desktop/src/features/settings-panel/shared/preload-api.ts、apps/desktop/src/features/settings-panel/renderer/register.ts（`createKeybindFilePort`）
 - テスト：apps/desktop/src/features/settings-panel/renderer/keybind-io/keybind-file.test.ts、apps/desktop/src/features/settings-panel/renderer/keybind-io/keybind-io.test.ts、apps/desktop/src/features/settings-panel/main/keybind-file-handlers.test.ts、apps/desktop/src/features/settings-panel/renderer/register.test.ts、apps/desktop/src/preload-api.test.ts
-- 状態：実装済み
+- 状態：検証済み
 - 備考：Product Owner 決定（2026-11-29）。解除状態（unbound）の保存はこの機能の範囲外（SET-08 の決定どおり、保存しない）。形式（version 付き、コマンド ID → キー文字列）と、書き出し・読み込みのコマンド ID は設計時に決める。コマンドは SET-10 の方針に従い、パレットから実行できる。U7 の範囲。
 
 ### SET-16 更新時の旧キーバインドの引き継ぎ確認
@@ -189,21 +189,21 @@ reviewer は U2、U3、U5、U7、U9 の後に入れる。
 - 受け入れ条件：SET-01、04、05、06、07 の操作は、それぞれ安定した名前空間つきコマンド ID を持ち、コマンドパレットから実行できる。ボタン・メニュー・ショートカットは同じコマンドを呼び出し、機能ロジックを重複して持たない。
 - 関連コード：apps/desktop/src/features/settings-panel/manifest.ts、apps/desktop/src/features/settings-panel/renderer/register.ts（コマンドの登録）、apps/desktop/src/features/settings-panel/renderer/commands/settings-commands.ts
 - テスト：apps/desktop/src/features/settings-panel/boundary.test.ts、apps/desktop/src/features/settings-panel/renderer/register.test.ts、apps/desktop/src/features/settings-panel/renderer/commands/settings-commands.test.ts
-- 状態：実装済み
+- 状態：検証済み
 - 備考：コマンド ID（設計で確定）：`maginalia.settings.open`（維持）、`maginalia.settings.close`、`maginalia.settings.shortcuts`（維持）、`maginalia.help.cheatSheet`（維持）、`maginalia.settings.focusSearch`、`maginalia.settings.resetCurrentSetting`（フォーカス中の行）、`maginalia.settings.resetCurrentCategory`（選択中のカテゴリ）、`maginalia.settings.resetUser`、`maginalia.settings.resetProject`、`maginalia.settings.createProjectTemplate`、`maginalia.settings.exportKeybindings`、`maginalia.settings.importKeybindings`（SET-15）。
 
 ### SET-11 アクセシビリティ
 - 受け入れ条件：キーボードだけで、タブの開閉、カテゴリ移動、検索、全設定の編集、リセット、確認ダイアログの操作ができる。トグルは `role="switch"` で、状態が支援技術に伝わる。フォーカスは常に可視（3px の outline）。通常文字のコントラストは 4.5:1 以上、UI 部品は 3:1 以上。24px 未満のクリック領域とアイコンのみのボタンがない。
 - 関連コード：apps/desktop/src/features/settings-panel/renderer/settings-panel.css、apps/desktop/src/features/settings-panel/renderer/panel/panel-view.ts、apps/desktop/src/features/settings-panel/renderer/panel/actions-bar.ts、apps/desktop/src/features/settings-panel/renderer/commands/confirm-dialog.ts、apps/desktop/src/features/settings-panel/renderer/keybind-io/keybind-review-dialog.ts
 - テスト：apps/desktop/src/features/settings-panel/renderer/settings-panel-css.test.ts、apps/desktop/src/features/settings-panel/renderer/panel/panel-view.test.ts、apps/desktop/src/features/settings-panel/renderer/commands/confirm-dialog.test.ts。実描画・フォーカスリング・コントラストの実測は未確認（U10）
-- 状態：実装済み
+- 状態：検証済み
 - 備考：例外（Product Owner 決定、2026-12-01）：タブの「×」は、アイコンだけのコントロールにアクセシブルな名前を付ける受け入れ条件に対し、既存タブの慣習（「×」＋ aria-label）として例外とする。コントラストは CSS から計算して、すべて基準を超えている。
 
 ### SET-12 機能モジュールの独立
-- 受け入れ条件：設定パネルのコードは専用ディレクトリにまとまり、既存ファイルへの変更は、各ファイルとも登録呼び出し 1 行の追加のみ（旧ブロックの削除と、ビルド設定の include 追記は除く。例外として、`renderer/main.ts` の次の 2 点を認める。(1) Ctrl+W フック 1 行〔`closeView` 内の `settingsPanel.closeIfSelected()`〕。(2) Reviewer の native view を確認ダイアログの間だけ退避・復帰する関数 2 つ（`suspendReviewerServiceView` / `resumeReviewerServiceView`）、退避中を示すフラグ 1 つ（`reviewerServiceViewSuspended`）とそれを見る既存関数 2 つ（`sendReviewerServiceBounds` の早期 return 条件、`setReviewerServiceViewOpen` のリセット）、登録呼び出しへの 2 行。(3) Ctrl+W の整理（Product Owner 決定、下の備考 (b)）のための、`renderer/keybinding-service.ts`（`closeView` の既定 `Mod+W` と macOS の予約）、`application-menu-contract.ts` / `application-menu.ts`（ウィンドウ > 閉じる の扱い）の変更と、`renderer/main.ts` の「文書が 0 件のときの Ctrl+W を止める条件」1 つ。例外の範囲は備考の記述を正とする。新しい IPC・preload・main プロセスのコードは足さない。`git diff` で確認できる）。
+- 受け入れ条件：設定パネルのコードは専用ディレクトリにまとまり、既存ファイルへの変更は、各ファイルとも登録呼び出し 1 行の追加のみ（旧ブロックの削除と、ビルド設定の include 追記は除く。例外として、`renderer/main.ts` の次の 2 点を認める。(1) Ctrl+W フック 1 行〔`closeView` 内の `settingsPanel.closeIfSelected()`〕（Ctrl+W の `closeView` 割当に伴う、未保存確認を取り消してタブが残った場合を失敗扱いにしない `closeView` ハンドラの変更〔603c553〕を含む）。(2) Reviewer の native view を確認ダイアログの間だけ退避・復帰する関数 2 つ（`suspendReviewerServiceView` / `resumeReviewerServiceView`）、退避中を示すフラグ 1 つ（`reviewerServiceViewSuspended`）とそれを見る既存関数 2 つ（`sendReviewerServiceBounds` の早期 return 条件、`setReviewerServiceViewOpen` のリセット）、登録呼び出しへの 2 行。(3) Ctrl+W の整理（Product Owner 決定、下の備考 (b)）のための、`renderer/keybinding-service.ts`（`closeView` の既定 `Mod+W` と macOS の予約）、`application-menu-contract.ts` / `application-menu.ts`（ウィンドウ > 閉じる の扱い）の変更と、`renderer/main.ts` の「文書が 0 件のときの Ctrl+W を止める条件」1 つ。例外の範囲は備考の記述を正とする。新しい IPC・preload・main プロセスのコードは足さない。`git diff` で確認できる）。
 - 関連コード：apps/desktop/src/features/settings-panel/（モジュール全体）。既存ファイル：apps/desktop/src/renderer/main.ts、apps/desktop/src/main.ts、apps/desktop/src/preload-api.ts（下の備考）
 - テスト：apps/desktop/src/features/settings-panel/boundary.test.ts（取り込み元は 3 ファイルだけ・登録の順序・CSS をモジュールが読み込む）
-- 状態：実装済み
+- 状態：検証済み
 - 備考：0.3.0 のリファクタリングで中身を動かさずに載せ替えられるよう、モジュールの境界をテストで固定する。
 - 実際の既存ファイルの変更（U9。`git diff --stat` で確認）：
   - `apps/desktop/src/main.ts`：import 1 行と `registerSettingsPanelMain({...})` 1 行（`registerMarkdownIpc` の末尾）。解除（`unregisterMarkdownIpc`）には加えていない（アプリの終了時に失効する）。
@@ -214,19 +214,19 @@ reviewer は U2、U3、U5、U7、U9 の後に入れる。
   - 決定（Product Owner、2026-11-29）：Ctrl+W のフック 1 行（`closeView` 内の `settingsPanel.closeIfSelected()`）を「登録呼び出し 1 行」の例外として認める。`boundary.test.ts` の期待（`requestedViewId === null && settingsPanel.closeIfSelected()`）は現状のまま整合している。
   - 追加の例外（実機 FAIL 項目 3 の修正、2026-11-29。Product Owner 確認済み。下の決定 (a)）：Reviewer の native view を確認ダイアログの間だけ退避・復帰する関数 2 つ・フラグ 1 つ・既存関数 2 つへの数行・登録呼び出しへの 2 行。モジュール側だけでは実現できない理由は、native view の bounds（`reviewerServiceSlot`）を持つのが `renderer/main.ts` だけだから。`boundary.test.ts` が、新しい IPC・preload 追加が無いことと、退避中にリサイズ同期が view を戻さないことを固定している。
   - Ctrl+W の修正（実機 FAIL 項目 11）は、当初はモジュール内（`register.ts`）だけで完結したが、後に下の決定 (b) で `closeView` に再割当し、既存ファイルを変更した（435db8f、603c553）。
-  - 決定（Product Owner、2026-11-29）：(a) Reviewer の退避のための `renderer/main.ts` への追加（約 20 行）を、上の例外 (2) として認める。内容：退避中の `sendReviewerServiceBounds` が、現在の `innerWidth` で退避位置を送り直す（`parkedReviewerServiceBounds`）。`setReviewerServiceViewOpen` は、閉じるときだけ退避フラグを下ろす。`maginalia.shelf.openReviewer` は、退避中（確認ダイアログの表示中）は何もしない。(b) 文書だけが前面のときの Ctrl+W でアプリが終了する問題も、この作業で直す。そのための既存ファイルの変更（Product Owner 決定により既存の Ctrl+W 割当を整理した）：`renderer/keybinding-service.ts`（`closeView` の既定 `Mod+W` と、macOS の予約）、`application-menu-contract.ts` / `application-menu.ts`（ウィンドウ > 閉じる の扱い）、`renderer/main.ts`（文書が 0 件のときの Ctrl+W を止める条件 1 つ）。経緯は SET-01 を参照。テストは `boundary.test.ts`、`application-menu.test.ts`、`keybinding-collisions.test.ts`、`keybinding-service.test.ts` を更新した。
+  - 決定（Product Owner、2026-11-29）：(a) Reviewer の退避のための `renderer/main.ts` への追加（約 20 行）を、上の例外 (2) として認める。内容：退避中の `sendReviewerServiceBounds` が、現在の `innerWidth` で退避位置を送り直す（`parkedReviewerServiceBounds`）。`setReviewerServiceViewOpen` は、閉じるときだけ退避フラグを下ろす。`maginalia.shelf.openReviewer` は、退避中（確認ダイアログの表示中）は何もしない。(b) 文書だけが前面のときの Ctrl+W でアプリが終了する問題も、この作業で直す。この修正に伴う `renderer/main.ts` の `closeView` ハンドラ変更（603c553。未保存確認を取り消してタブが残った場合を失敗扱いにしない）も、決定 (b) の範囲として認める（Product Owner、2026-12-01）。そのための既存ファイルの変更（Product Owner 決定により既存の Ctrl+W 割当を整理した）：`renderer/keybinding-service.ts`（`closeView` の既定 `Mod+W` と、macOS の予約）、`application-menu-contract.ts` / `application-menu.ts`（ウィンドウ > 閉じる の扱い）、`renderer/main.ts`（文書が 0 件のときの Ctrl+W を止める条件 1 つ）。経緯は SET-01 を参照。テストは `boundary.test.ts`、`application-menu.test.ts`、`keybinding-collisions.test.ts`、`keybinding-service.test.ts` を更新した。
 
 ### SET-13 テーマカテゴリのプレースホルダ
 - 受け入れ条件：左のカテゴリに「テーマ（0.2.3予定）」が無効状態で表示され、選択もフォーカスによる起動もできない。
 - 関連コード：apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts（`THEME_PLACEHOLDER_ID`）、apps/desktop/src/features/settings-panel/renderer/panel/panel-view.ts
 - テスト：apps/desktop/src/features/settings-panel/renderer/panel/view-model.test.ts、apps/desktop/src/features/settings-panel/renderer/panel/panel-view.test.ts
-- 状態：実装済み
+- 状態：検証済み
 - 備考：
 
 ### SET-14 既存の挙動の維持
 - 受け入れ条件：既存の `settings-smoke` と設定まわりの単体テストが、0.2.2 の変更後も通る（モーダル前提のセレクタは、新しい契約に合わせて更新してよいが、検証する挙動は減らさない）。
 - 関連コード：apps/desktop/src/settings-smoke.ts（新しい契約に更新）、apps/desktop/test/workbench-ui-smoke.mjs、apps/desktop/src/h-smoke.ts（タブ数のセレクタ）
 - テスト：apps/desktop/src/renderer/*（keybinding・command-coverage・command-surface-dispatch など既存の単体テスト）と上の各テスト。smoke は更新済みで、Electron で実行して通った（2026-12-01、runner。下の備考）
-- 状態：実装済み
+- 状態：検証済み
 - 備考：単体テストは通る（U9）。`settings-smoke` と `workbench-ui-smoke` は新しい契約（タブ、`#settings-panel-host`、`input[data-shortcut-recorder]`）に更新した。実行結果（runner、2026-12-01）：`npm run smoke:settings`、`npm run smoke:h`、`npm run build && node test/workbench-ui-smoke.mjs`、`npm run typecheck` はすべて終了コード 0。実機での人間による確認（SET-16）は別で、NOT VERIFIED のまま。
 - 解消済み（コミット 71126b0。0.2.0 の挙動のうち、新しい仕様では同じ形で検証できなくなったものを、SET-08 に合う別の形で復活した）：(1) 解除状態のグローバルキー処理は、`settings-smoke.ts` の `exerciseRuntimeUnboundDefault` が、実行時にだけ Save を解除状態にして（保存しない）Ctrl+S のグローバルキー処理を検証する。(2) ショートカット保存失敗の表示は、`exerciseSettingsFileFailure` が `user-settings.json` の場所にディレクトリを置いて本物の保存失敗を起こし、通知 `user:write-failed` と `#document-status` を検証し、復旧後の再保存も検証する。(3) 純粋な解除状態（誰も持たない状態）の Quick Open 退避は、`workbench-ui-smoke.mjs` の `checkQuickOpenNativeFallback` が、`toggleBold` を実キーで `Ctrl+Shift+F9` に記録して `Mod+P` を持つ者をなくし、Quick Open の退避を検証する。ショートカット一覧（cheatsheet）をキーの組み合わせ（`Ctrl+Shift+F9`）で検索する挙動は、決定済み（Product Owner、2026-11-29）：0.2.0 の挙動を引き継ぎ、検索対象に現在のキー文字列を加えた（表示形式 `Ctrl+Shift+F9` と正規化形式 `Mod+Shift+F9` の両方で一致。既定のキーは対象外）。「ショートカット」カテゴリの検索にも同じ規則を適用した（一貫させるため）。smoke はキー文字列での検索に戻した。

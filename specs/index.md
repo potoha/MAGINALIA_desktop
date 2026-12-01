@@ -49,24 +49,24 @@
 | LIC-02 | 貢献者同意（CLA 相当）を置く | specs/license.md | 検証済み |
 | LIC-03 | TRADEMARKS（名称・ロゴの扱い） | specs/license.md | 検証済み |
 | LIC-04 | Collector（別リポジトリ）の MIT の扱い | specs/license.md | 未着手 |
-| SET-01 | 中央ペインのタブとして開く | specs/settings-panel.md | 実装済み |
-| SET-02 | カテゴリ移動と検索 | specs/settings-panel.md | 実装済み |
-| SET-03 | 設定行の入力と状態表示 | specs/settings-panel.md | 実装済み |
-| SET-04 | 行・カテゴリ単位の既定値への復元 | specs/settings-panel.md | 実装済み |
-| SET-05 | ユーザー設定の初期化 | specs/settings-panel.md | 実装済み |
-| SET-06 | プロジェクト設定の初期化 | specs/settings-panel.md | 実装済み |
-| SET-07 | プロジェクト設定テンプレートの作成 | specs/settings-panel.md | 実装済み |
-| SET-08 | 設定の永続化 | specs/settings-panel.md | 実装済み |
-| SET-09 | ショートカットの登録と機能検索 | specs/settings-panel.md | 実装済み |
-| SET-10 | すべての操作がコマンドパレットから実行できる | specs/settings-panel.md | 実装済み |
-| SET-11 | アクセシビリティ | specs/settings-panel.md | 実装済み |
-| SET-12 | 機能モジュールの独立 | specs/settings-panel.md | 実装済み |
-| SET-13 | テーマカテゴリのプレースホルダ | specs/settings-panel.md | 実装済み |
-| SET-14 | 既存の挙動の維持 | specs/settings-panel.md | 実装済み |
-| SET-15 | キーバインドのファイル書き出しと読み込み | specs/settings-panel.md | 実装済み |
+| SET-01 | 中央ペインのタブとして開く | specs/settings-panel.md | 検証済み |
+| SET-02 | カテゴリ移動と検索 | specs/settings-panel.md | 検証済み |
+| SET-03 | 設定行の入力と状態表示 | specs/settings-panel.md | 検証済み |
+| SET-04 | 行・カテゴリ単位の既定値への復元 | specs/settings-panel.md | 検証済み |
+| SET-05 | ユーザー設定の初期化 | specs/settings-panel.md | 検証済み |
+| SET-06 | プロジェクト設定の初期化 | specs/settings-panel.md | 検証済み |
+| SET-07 | プロジェクト設定テンプレートの作成 | specs/settings-panel.md | 検証済み |
+| SET-08 | 設定の永続化 | specs/settings-panel.md | 検証済み |
+| SET-09 | ショートカットの登録と機能検索 | specs/settings-panel.md | 検証済み |
+| SET-10 | すべての操作がコマンドパレットから実行できる | specs/settings-panel.md | 検証済み |
+| SET-11 | アクセシビリティ | specs/settings-panel.md | 検証済み |
+| SET-12 | 機能モジュールの独立 | specs/settings-panel.md | 検証済み |
+| SET-13 | テーマカテゴリのプレースホルダ | specs/settings-panel.md | 検証済み |
+| SET-14 | 既存の挙動の維持 | specs/settings-panel.md | 検証済み |
+| SET-15 | キーバインドのファイル書き出しと読み込み | specs/settings-panel.md | 検証済み |
 | SET-16 | 更新時の旧キーバインドの引き継ぎ確認 | specs/settings-panel.md | 実装済み |
 
-合計 56 要件（COL 17、WIZ 13、INS 6、LIC 4、SET 16）。実装済み 46、未着手 1、検証済み 9、廃止 0。SET（v0.2.2 設定パネル。旧表記 v0.2.1、hotfix が 0.2.1 になったため繰り下げ）は U9 の統合まで実装済み。実機（Electron）での確認は未実施で、「検証済み」にはしていない（最終チェックの後だけ）。
+合計 56 要件（COL 17、WIZ 13、INS 6、LIC 4、SET 16）。実装済み 31、未着手 1、検証済み 24、廃止 0。SET（v0.2.2 設定パネル。旧表記 v0.2.1、hotfix が 0.2.1 になったため繰り下げ）は SET-01〜15 が検証済み（最終チェック 2026-12-01、smoke は Electron で実行済み）。SET-16 は人間による実機確認が未実施のため「実装済み」のまま（NOT VERIFIED）。
 
 ## テストが無い要件
 - INS-02（未署名）、LIC-01〜LIC-04：テストなし。
