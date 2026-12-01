@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { APPLICATION_MENU_MANIFEST, APPLICATION_MENU_ROLE_KEYBINDINGS, APPLICATION_MENU_ROLE_RESERVED_KEYBINDINGS } from "../application-menu-contract";
 import { CommandRegistry } from "./command-registry";
-import { getPlatformDefaultKeybindings, KeybindingService, normalizeKeybinding, type KeybindingPlatform } from "./keybinding-service";
-import { describeKeybindingCollisionNotice } from "./settings-center";
+import { describeCollisionNotice as describeKeybindingCollisionNotice } from "../features/settings-panel/renderer/shortcuts/shortcuts-model";
+import { formatKeybinding, getPlatformDefaultKeybindings, KeybindingService, normalizeKeybinding, type KeybindingPlatform } from "./keybinding-service";
 
 const STORAGE_KEY = "maginalia.keybindings.v1";
 
@@ -122,11 +122,12 @@ describe("Shortcut Editor collision notice copy", () => {
   it("names the affected and kept commands in Japanese", () => {
     const titles: Record<string, string> = { a: "保存", b: "独自コマンド" };
     const titleOf = (id: string) => titles[id] ?? id;
-    expect(describeKeybindingCollisionNotice({ kind: "default-shadowed", commandId: "a", keybinding: "Mod+S", keptCommandId: "b" }, titleOf))
+    const format = (binding: string) => formatKeybinding(binding);
+    expect(describeKeybindingCollisionNotice({ kind: "default-shadowed", commandId: "a", keybinding: "Mod+S", keptCommandId: "b" }, titleOf, format))
       .toContain("独自コマンド");
-    expect(describeKeybindingCollisionNotice({ kind: "duplicate-override", commandId: "b", keybinding: "Mod+K", keptCommandId: "a" }, titleOf))
+    expect(describeKeybindingCollisionNotice({ kind: "duplicate-override", commandId: "b", keybinding: "Mod+K", keptCommandId: "a" }, titleOf, format))
       .toContain("解除");
-    expect(describeKeybindingCollisionNotice({ kind: "reserved-override", commandId: "b", keybinding: "Mod+W" }, titleOf))
+    expect(describeKeybindingCollisionNotice({ kind: "reserved-override", commandId: "b", keybinding: "Mod+W" }, titleOf, format))
       .toContain("予約");
   });
 });

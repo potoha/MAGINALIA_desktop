@@ -5,8 +5,8 @@
  * CommandRegistry, starts the startup hydrate, and returns the few handles the entry needs
  * (the KeybindingService, the modal state for the native menu, the Ctrl+W hook).
  *
- * It replaces the 0.2.0 SettingsCenter block of renderer/main.ts; `settings-center.ts` itself stays
- * in the tree, unreferenced.
+ * It replaces the 0.2.0 SettingsCenter block of renderer/main.ts (the legacy settings-center.ts and its
+ * stylesheet rules have been removed).
  *
  * Wiring rules this file enforces (from the U3 / U7 / U8 reports):
  * - the KeybindingService is built with `storage: null` (the user file is the only store of overrides);
