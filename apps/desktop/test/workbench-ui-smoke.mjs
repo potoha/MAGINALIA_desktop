@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -239,6 +239,39 @@ async function checkQuickOpenNativeFallback(window, userDataPath) {
     const paletteStayedClosed = await window.webContents.executeJavaScript(
       "document.querySelector('.command-palette')?.hidden === true", true);
     assertTrue(paletteStayedClosed, "Quick Open's disabled or shadowed shortcut must not open the Command Palette.");
+    // SET-14 (3): a pure unbind, where no command holds Ctrl/Cmd+P (SET-08: it is never stored). The settings UI frees the
+    // chord at runtime the same way it displaced Quick Open: toggleBold, which took Mod+P from the file above, moves on to
+    // another chord from the Shortcuts tab. Quick Open keeps its in-memory null override and the file never records it.
+    const evaluate = (source) => window.webContents.executeJavaScript(source, true);
+    const panelRow = "#settings-panel-host .shortcuts-row[data-command-id='maginalia.editor.toggleBold']";
+    await evaluate("document.querySelector('#open-shortcut-settings')?.click()");
+    await waitFor(window, "Boolean(document.querySelector('#shortcuts-search'))", "the Shortcuts tab");
+    await evaluate(`(() => {
+      const search = document.querySelector('#shortcuts-search');
+      search.value = 'maginalia.editor.toggleBold';
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await waitFor(window, `Boolean(document.querySelector(${JSON.stringify(`${panelRow} input[data-shortcut-recorder]`)}))`, "the Toggle Bold shortcut row");
+    await evaluate(`document.querySelector(${JSON.stringify(`${panelRow} input[data-shortcut-recorder]`)}).focus()`);
+    await waitFor(window, `document.querySelector(${JSON.stringify(`${panelRow} input[data-shortcut-recorder]`)})?.dataset.recording === 'true'`, "the armed Toggle Bold recorder");
+    const chordModifiers = process.platform === "darwin" ? ["meta", "shift"] : ["control", "shift"];
+    window.webContents.sendInputEvent({ type: "keyDown", keyCode: "F9", modifiers: chordModifiers });
+    window.webContents.sendInputEvent({ type: "keyUp", keyCode: "F9", modifiers: chordModifiers });
+    await waitFor(window, `/F9/u.test(document.querySelector(${JSON.stringify(`${panelRow} .shortcuts-row-current`)})?.textContent ?? '')`, "Toggle Bold moved off the Quick Open chord");
+    await evaluate("document.querySelector('[data-settings-panel-tab] .document-tab-close')?.click()");
+    await waitFor(window, "!document.querySelector('#settings-panel-host')", "the closed settings tab");
+    const savedOverrides = JSON.parse(await readFile(path.join(userDataPath, "settings", "user-settings.json"), "utf8")).keybindings?.overrides ?? {};
+    assertTrue(!("maginalia.workbench.showQuickOpen" in savedOverrides) && Object.values(savedOverrides).every((value) => typeof value === "string"),
+      `An unbound Quick Open must not be written to user-settings.json: ${JSON.stringify(savedOverrides)}.`);
+    await waitForQuickOpenShortcutHint(window, (hint) => hint === null, "Quick Open to stay unbound once nothing holds its default chord");
+    const pureUnboundSearch = await sendRealPrimaryShortcut(window, "#library-query", "p");
+    assertTrue(pureUnboundSearch.some((event) => event.targetId === "library-query" && event.defaultPrevented),
+      `A purely unbound Quick Open must consume its old Ctrl/Cmd+P default from a search field: ${JSON.stringify(pureUnboundSearch)}.`);
+    const pureUnboundSurface = await sendRealPrimaryShortcut(window, "#secondary-view-tabs [data-secondary-view-tab='menu']", "p");
+    assertTrue(pureUnboundSurface.some((event) => event.targetId === "secondary-tab-menu" && event.defaultPrevented),
+      `A purely unbound Quick Open must consume its old Ctrl/Cmd+P default on a non-editor surface: ${JSON.stringify(pureUnboundSurface)}.`);
+    assertTrue(await evaluate("document.querySelector('.command-palette')?.hidden === true"),
+      "A purely unbound Quick Open must not open the Command Palette.");
   } finally {
     // Back to the default bindings, whatever happened above (the temporary userData is removed by the parent too).
     await rm(path.join(userDataPath, "settings", "user-settings.json"), { force: true }).catch(() => undefined);

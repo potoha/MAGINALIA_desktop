@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { app, Menu, type BrowserWindow, type MenuItem } from "electron";
 
@@ -196,11 +196,11 @@ async function exerciseNormalInputShortcuts(window: BrowserWindow): Promise<void
   await assertInputChordCancelled(window, "s");
   await assertInputChordCancelled(window, "F7", true);
   await key(window, "F7", ["control", "shift"]);
-  // 0.2.0 also unbound Save here. The settings panel has no "unbind" (SET-08: an unbound default is not stored), so the
-  // shadowed-default / unbound-Save paths of the global key handler are covered by native-input-keybinding.test.ts only.
   await resetShortcut(window, "maginalia.document.save");
   await focusNormalSearch(window);
   await assertInputChordCancelled(window, "s");
+  await exerciseRuntimeUnboundDefault(window);
+  await focusNormalSearch(window);
   const editsRemainNative = await evaluate<boolean>(window, `(() => {
     const input = document.querySelector('#library-query');
     return ['z','y'].every(key => {
@@ -209,6 +209,65 @@ async function exerciseNormalInputShortcuts(window: BrowserWindow): Promise<void
     }) && input.value === '検索欄の文字を保持';
   })()`);
   if (!editsRemainNative) throw new Error("Normal input editing was intercepted");
+}
+
+/**
+ * SET-14 (1): the 0.2.0 "unbind Save" check, in the SET-08 shape. The panel has no unbind and the settings file stores chords
+ * only, so a default-owning command is unbound the way the UI itself does it at runtime: another command takes the chord
+ * with "replace" (Save's override becomes null in memory), then moves on to a different chord. Save then has no chord, Ctrl+S
+ * is held by nobody, and nothing of this is written (the file never gets a null or a Save entry).
+ */
+async function exerciseRuntimeUnboundDefault(window: BrowserWindow): Promise<void> {
+  console.log("MAGINALIA_SETTINGS_STAGE runtime-unbound-default");
+  const saveId = "maginalia.document.save";
+  const taker = "maginalia.renderer.setHorizontal";
+  const saveAccelerator = /^(?:Ctrl|Control|CommandOrControl)\+S$/u;
+  await openSettings(window, "maginalia.settings.shortcuts", "shortcuts");
+  await armRecorder(window, taker);
+  await key(window, "S", ["control"]);
+  await waitFor(window, `!!${q(`${PANEL} [data-action=replace-binding]`)}`, "Ctrl+S conflict with Save's default");
+  await click(window, `${PANEL} [data-action='replace-binding']`);
+  await waitFor(window, rowIncludes(taker, "Ctrl+S"), `${taker} took Ctrl+S`);
+  await recordShortcut(window, taker, "F6");
+  await waitFor(window, rowIncludes(taker, "Ctrl+Shift+F6"), `${taker} moved on to Ctrl+Shift+F6`);
+  await searchShortcuts(window, saveId);
+  await waitFor(window, `!!${q(resetBinding(saveId))}`, "Save shows an unassigned (resettable) row");
+  const saveCurrent = await evaluate<string>(window, `${q(`${shortcutRow(saveId)} .shortcuts-row-current`)}?.textContent ?? ''`);
+  if (saveCurrent.includes("Ctrl+S") || !saveCurrent.startsWith("現在")) throw new Error(`Save still shows Ctrl+S (or no current line) after it was displaced: ${saveCurrent}`);
+  await closeSettings(window);
+
+  const overrides = (await readSettingsFile())?.keybindings?.overrides ?? {};
+  if (saveId in overrides || Object.values(overrides).some((value) => typeof value !== "string")) {
+    throw new Error(`An unbound default was written to the settings file: ${JSON.stringify(overrides)}`);
+  }
+  const deadline = Date.now() + TIMEOUT_MS;
+  while (saveAccelerator.test(String(menuItem(saveId).accelerator)) && Date.now() < deadline) await delay(30);
+  if (saveAccelerator.test(String(menuItem(saveId).accelerator))) throw new Error("Native menu still shows Ctrl+S for the unbound Save");
+
+  // The global key handler: the unbound default chord is consumed in a normal input (no browser fall-through), and it opens
+  // nothing; the other editing chords stay native.
+  await focusNormalSearch(window);
+  await assertInputChordCancelled(window, "s");
+  await key(window, "S", ["control"]);
+  if (await evaluate<boolean>(window, "document.querySelector('.command-palette')?.hidden === false")) throw new Error("Ctrl+S opened the Command Palette while Save was unbound");
+  const editsRemainNative = await evaluate<boolean>(window, `(() => {
+    const input = document.querySelector('#library-query');
+    return ['z','y'].every(key => {
+      const event = new KeyboardEvent('keydown', {key,ctrlKey:true,bubbles:true,cancelable:true});
+      input.dispatchEvent(event); return !event.defaultPrevented;
+    }) && input.value === '検索欄の文字を保持';
+  })()`);
+  if (!editsRemainNative) throw new Error("Normal input editing was intercepted while Save was unbound");
+
+  await resetShortcut(window, saveId);
+  await resetShortcut(window, taker);
+  await focusNormalSearch(window);
+  await assertInputChordCancelled(window, "s");
+  if (!saveAccelerator.test(String(menuItem(saveId).accelerator))) {
+    const restoredDeadline = Date.now() + TIMEOUT_MS;
+    while (!saveAccelerator.test(String(menuItem(saveId).accelerator)) && Date.now() < restoredDeadline) await delay(30);
+    if (!saveAccelerator.test(String(menuItem(saveId).accelerator))) throw new Error("Native menu did not get Ctrl+S back after Save was reset");
+  }
 }
 
 const PAPER = "maginalia.export.paper-size";
@@ -250,12 +309,51 @@ async function exerciseStorageFailures(window: BrowserWindow): Promise<void> {
     })()`);
     await waitFor(window, `!!${q(rowError(DIRECTION_ID))}`, "visible direction persistence failure");
     if (!await evaluate<boolean>(window, "document.querySelector('#document-vertical').getAttribute('aria-pressed') === globalThis.__settingsSmokeVertical && localStorage.getItem('maginalia.renderer.preferences.v1') === globalThis.__settingsSmokePreferences")) throw new Error("Failed strict direction write changed presentation");
-    // 0.2.0 also failed a shortcut write here (localStorage). Shortcuts are now stored by the settings file in main, which this
-    // page cannot make fail; the save-failure path is covered by register.test.ts / keybind-io.test.ts (confirmPersisted).
   } finally {
     await evaluate(window, "Storage.prototype.setItem = globalThis.__settingsSmokeOriginalSetItem; delete globalThis.__settingsSmokeOriginalSetItem");
     await closeSettings(window);
   }
+  await exerciseSettingsFileFailure(window);
+}
+
+/**
+ * SET-14 (2): a shortcut write that fails. Shortcuts are stored by main (settings-file-store), which the page cannot break, so
+ * the smoke (which runs in main) puts a directory where user-settings.json lives: the store's read-modify-write then fails with
+ * a real filesystem error and the IPC call rejects. The file is put back afterwards, byte for byte.
+ */
+async function exerciseSettingsFileFailure(window: BrowserWindow): Promise<void> {
+  console.log("MAGINALIA_SETTINGS_STAGE settings-file-write-failure");
+  const taker = "maginalia.renderer.setHorizontal";
+  const file = path.join(app.getPath("userData"), "settings", "user-settings.json");
+  const aside = `${file}.smoke-aside`;
+  const failedNotice = `${PANEL} .settings-panel-notice[data-notice-id="user:write-failed"]`;
+  let movedAside = false;
+  await mkdir(path.dirname(file), { recursive: true });
+  try {
+    await rename(file, aside);
+    movedAside = true;
+  } catch (error: unknown) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  await mkdir(file);
+  try {
+    await openSettings(window, "maginalia.settings.shortcuts", "shortcuts");
+    if (await evaluate<boolean>(window, `!!${q(failedNotice)}`)) throw new Error("The write failure notice was visible before any failing write");
+    await recordShortcut(window, taker, "F6");
+    await waitFor(window, `!!${q(failedNotice)}`, "visible shortcut file write failure notice");
+    await waitFor(window, "document.querySelector('#document-status')?.dataset.state === 'error' && document.querySelector('#document-status').textContent.includes('保存できませんでした')", "write failure reported to the status line");
+    if (!(await stat(file)).isDirectory()) throw new Error("The colliding directory was replaced during the failed write");
+  } finally {
+    await rm(file, { recursive: true, force: true });
+    if (movedAside) await rename(aside, file);
+  }
+  // With the file back, the next change saves again (the notice says it retries then) and the retry clears the failure.
+  await recordShortcut(window, taker, "F5");
+  await waitFor(window, rowIncludes(taker, "Ctrl+Shift+F5"), `${taker} re-registered after the file came back`);
+  await waitForSettingsFile((candidate) => candidate.keybindings?.overrides?.[taker] === "Mod+Shift+F5", `the retried ${taker} override`);
+  await waitFor(window, `!${q(failedNotice)}`, "write failure notice cleared by the successful retry");
+  await resetShortcut(window, taker);
+  await waitForSettingsFile((candidate) => candidate.keybindings?.overrides?.[taker] === undefined, `the ${taker} override removed`);
 }
 
 /** Real Electron acceptance: native Menu callbacks, renderer IPC, OS key events and a second process profile restore. */
@@ -376,5 +474,5 @@ export async function runSettingsSmoke(window: BrowserWindow, restore: boolean):
   await closeSettings(window);
   const finalText = await evaluate<string>(window, "document.querySelector('#editor').dataset.smokeText");
   if (finalText !== originalText) throw new Error("Settings or command discovery modified the manuscript");
-  console.log(`MAGINALIA_SETTINGS_EVIDENCE ${JSON.stringify({ restore, nativeMenu: true, keyboard: true, focus: true, unchangedManuscript: true, normalInputShortcuts: true, storageFailuresVisible: true, settingsFileRoundTrip: true, tabNotModal: true })}`);
+  console.log(`MAGINALIA_SETTINGS_EVIDENCE ${JSON.stringify({ restore, nativeMenu: true, keyboard: true, focus: true, unchangedManuscript: true, normalInputShortcuts: true, storageFailuresVisible: true, settingsFileFailureVisible: true, unboundDefaultHandled: true, settingsFileRoundTrip: true, tabNotModal: true })}`);
 }
