@@ -2,11 +2,11 @@
 
 - 機能の略称：REV（要件 ID の接頭辞。`specs/reviewer.md` の続き番号）
 - 追加バージョン：v0.2.1
-- 状態：**下書き**。ユーザー確認前。設計は 2026-11-30（Opus、読み取りのみ）。S1（REV-42〜44）は実装済み。S2・S3 は未着手。
+- 状態：**下書き**。ユーザー確認前。設計は 2026-11-30（Opus、読み取りのみ）。S1（REV-42〜44）と S2（REV-45〜47）は実装済み（実機は NOT VERIFIED）。S3 は未着手。
 - 注意：`MAGINALIA_IDE/plan` と突き合わせていない（NOT VERIFIED）。実装の前に、関連する plan / ADR / Decision Log を確認する。
 
 ## 背景
-- 古い形式（`schema: 1`）の `.magicap` は、`sourceKind` と取得日（`get.date`）を持たない。0.2.0 の Desktop は、そのような引用を `source-provenance-missing` で保留にし、Shelf に書かなかった（`apps/desktop/src/reviewer-shelf-reconciliation.ts:224-228`）。
+- 古い形式（`schema: 1`）の `.magicap` は、`sourceKind` と取得日（`get.date`）を持たない。0.2.0 の Desktop は、そのような引用を `source-provenance-missing` で保留にし、Shelf に書かなかった（0.2.0 の時点では `apps/desktop/src/reviewer-shelf-reconciliation.ts:224-228`。現行では同ファイルの `sourceKind` 検査、約 :249-252）。
 - 実機調査（2026-11-29）では、承認済み 8 件のうち 7 件がこれで止まっていた。
 - schema 1 の取り込みにも、`packageId`、`createdAt`、`book.isbn13` は入っている（`sidecars/contracts/magicap-v1-manifest.schema.json`）。足りないのは種別と取得日だけ。
 - schema 2・3 は `source` と `get` を必ず持つので、この件の対象外（変更しない）。
@@ -30,6 +30,7 @@
 - 時刻の扱い：導出した取得日を UTC で整形すると、日本時間では最大 9 時間ずれて、日付が変わりうる。ローカル時刻にするか、実装で決める（決定 2 を参照）。
 - Shelf が 2 つあるとき（登録先を変えたとき）：補足は sidecar にあり、有効な Shelf に適用される。もう一方は、有効になったときに追いつく。
 - ユーザーが注釈を消した・壊した場合は、その注釈を飛ばす。有効な編集は、書き換えの対象外の項目なので残る。
+- 書いた後に OS のタイムゾーンを変えると、派生記録の `getDate` が変わり、`conflict` になりうる。S3 で `stableDigest` による更新を許すまでの既知の制約。S2 と S3 は同じリリースに入れる。
 - ログには、件数とコードだけを出す（ISBN・本文・パスは出さない）。
 
 ## 要件
@@ -57,24 +58,24 @@
 
 ### REV-45 補足を保存できる
 - 受け入れ条件：パッケージに補足（種類と入手日）を保存したとき、そのパッケージの全引用が `provenanceSupplemented: true` と補足の値を検索の応答に含める。
-- 関連コード：（実装後に記入）`sidecars/reviewer/src/marginalia_reviewer/db.py`（新しいテーブル `import_provenance_supplements`、`_manifest_provenance`）、`app.py`
-- テスト：（実装後に記入）
-- 状態：未着手
-- 備考：`PUT /api/imports/{id}/provenance-supplement`。既存の PUT と同じ CSRF の保護を受ける。
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/db.py（テーブル `import_provenance_supplements`、`validate_provenance_supplement`、`set_provenance_supplement`、`_manifest_provenance` の `supplement` 引数）、app.py（`PUT /api/imports/{import_id}/provenance-supplement`）
+- テスト：sidecars/reviewer/tests/test_provenance_supplement.py（保存と検索の応答、再補足、再起動後も残る、CSRF、存在しない取り込みは 404、明示の出所を持つ取り込みは 409、ゴミ箱の取り込みは対象外）
+- 状態：実装済み
+- 備考：本文は `{"sourceKind": "book" | "selfpublish", "acquiredDate": "YYYY-MM-DD"}`。保存先は取り込み（import）単位で 1 行、`YYYYMMDD0000`（時刻部分は常に 0000）。補足済みの引用は検索の応答で `provenanceDerived` を外し、`provenanceSupplemented: true` と補足の値（`sourceKind`、`getDate`）を返す。補足は、出所を導出した（schema 1 の）取り込みにだけ付けられる。既存の PUT と同じ CSRF の保護を受ける。応答には、Desktop の同期を起こすための承認済みの引用 ID（`annotationId`）を含む。Desktop 側の適用は S3（REV-48 以降）で、それまで補足は Shelf に届かない。
 
 ### REV-46 不正な補足を保存しない
 - 受け入れ条件：実在しない日付、未来の日付、許可されていない種類のとき、422 と日本語のメッセージを返し、何も保存しない。
-- 関連コード：（実装後に記入）
-- テスト：（実装後に記入）
-- 状態：未着手
-- 備考：
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/db.py（`validate_provenance_supplement`）、app.py（`ProvenanceSupplementRequest`。値の型は検証側で判定する）
+- テスト：sidecars/reviewer/tests/test_provenance_supplement.py（実在しない日・未来・年の範囲外・形式違い・空・数値・欠落・許可外の種類・余分な項目は 422 で日本語、保存されない。今日は受け付ける）
+- 状態：実装済み
+- 備考：「未来」は、sidecar を動かしている PC のローカル日付で判定する。
 
 ### REV-47 補足が必要な引用を画面に表示する
 - 受け入れ条件：暫定の記録を持つ承認済み引用があるとき、Reviewer の画面に「入手情報の補足が必要 (N)」と件数が表示され、パッケージごとの一覧とフォーム（種類・入手日）が開ける。補足を保存すると、その件数から外れる。
-- 関連コード：（実装後に記入）`ui.py`、`GET /api/provenance/supplements-needed`
-- テスト：（実装後に記入）
-- 状態：未着手
-- 備考：保存後は、既存の `captureApproved(annotationId)` を使って同期を起こす。手動の代わりは、既存の `maginalia.shelf.refresh`。
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/ui.py（`#supplementSection`、`#supplementDialog`、`loadSupplementsNeeded`、`saveSupplement`、`friendlyError('supplement')`）、db.py（`provenance_supplements_needed`）、app.py（`GET /api/provenance/supplements-needed`）
+- テスト：sidecars/reviewer/tests/test_provenance_supplement.py（一覧と件数、承認前・明示の出所は対象外、補足後は件数から外れても一覧に残る、画面の部品と日付だけの入力、`node --check`）
+- 状態：実装済み
+- 備考：画面の挙動（ダイアログの開閉・フォーカス・日付入力・保存後の同期の起動）は、実 Electron でも実ブラウザーでも確かめていない（実機 NOT VERIFIED）。画面ソースの検査と API のテストだけが根拠。補足済みのパッケージは「修正する…」で何度でも直せる（PO 決定 1）。フォームは日付だけ（PO 決定 2）。保存後は、既存の `captureApproved(annotationId)` を使って同期を起こす。手動の代わりは、既存の `maginalia.shelf.refresh`。
 
 ### REV-48 暫定の注釈に補足を適用する
 - 受け入れ条件：暫定の注釈に補足が届いたとき、同じ `ann:` ID のまま `get.date` と `source.kind` を補足の値に置き換え、`provenance` を `"supplemented"` にする。ユーザーが直した他の項目は変えない。

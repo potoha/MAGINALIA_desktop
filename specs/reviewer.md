@@ -512,7 +512,7 @@
 - 関連コード：sidecars/reviewer/src/marginalia_reviewer/db.py（`_derived_get_date`、`_manifest_provenance`）
 - テスト：sidecars/reviewer/tests/test_shelf_payload_compat.py
 - 状態：実装済み
-- 備考：根拠は handoff 2026-11-29 の「5a」。PO 決定（2026-11-30）：暫定の値でいったん Shelf に入れる。UTC かローカル時刻かは、2026-12-02 の PO 決定でローカル時刻に確定した。`MAGINALIA_IDE/plan` との突き合わせは未実施。
+- 備考：根拠は handoff 2026-11-29 の「5a」。PO 決定（2026-11-30）：暫定の値でいったん Shelf に入れる。UTC かローカル時刻かは、2026-12-02 の PO 決定でローカル時刻に確定した。`MAGINALIA_IDE/plan` との突き合わせは未実施。Windows では 1970 年より前の aware な `createdAt` は、ローカル時刻への変換に失敗するため日付が派生されない（3 項目とも付かない）。
 
 ### REV-41 範囲のページ表記は、開始ページを Shelf に渡し、範囲を別項目に残す
 - 受け入れ条件：

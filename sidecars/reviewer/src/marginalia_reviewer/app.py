@@ -141,6 +141,14 @@ class BookTitleUpdate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
 
 
+class ProvenanceSupplementRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # Untyped on purpose: validate_provenance_supplement rejects every bad value with a Japanese message.
+    sourceKind: object = None
+    acquiredDate: object = None
+
+
 class DeleteRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -330,6 +338,26 @@ def create_app(
         if page is None:
             raise HTTPException(404, "page not found")
         return page
+
+    @app.get("/api/provenance/supplements-needed")
+    def provenance_supplements_needed() -> dict[str, object]:
+        items = workspace.provenance_supplements_needed()
+        return {
+            "items": items,
+            "neededQuotes": sum(item["quoteCount"] for item in items if not item["supplemented"]),
+        }
+
+    @app.put("/api/imports/{import_id}/provenance-supplement")
+    def put_provenance_supplement(import_id: str, update: ProvenanceSupplementRequest) -> dict[str, object]:
+        try:
+            result = workspace.set_provenance_supplement(import_id, update.sourceKind, update.acquiredDate)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        except LookupError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        if result is None:
+            raise HTTPException(404, "取り込みが見つかりません")
+        return result
 
     @app.get("/api/pages/{page_id}")
     def page(page_id: str) -> dict[str, object]:

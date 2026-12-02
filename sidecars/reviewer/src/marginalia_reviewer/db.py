@@ -9,7 +9,7 @@ import sqlite3
 import time
 import uuid
 from contextlib import contextmanager
-from datetime import UTC, datetime, tzinfo
+from datetime import UTC, date, datetime, tzinfo
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
@@ -96,7 +96,40 @@ def _derived_get_date(created_at: object, local_tz: tzinfo | None = None) -> str
     return stamp.strftime("%Y%m%d") + "0000"
 
 
-def _manifest_provenance(value: object) -> dict[str, Any]:
+SUPPLEMENT_SOURCE_KINDS = ("book", "selfpublish")
+SUPPLEMENT_DATE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+MSG_SUPPLEMENT_KIND = "種類は「書籍」か「自費出版」から選んでください"
+MSG_SUPPLEMENT_DATE = "入手日は、実在する日付を年月日で入力してください"
+MSG_SUPPLEMENT_FUTURE = "入手日に未来の日付は指定できません"
+
+
+def _local_today() -> date:
+    return datetime.now().date()
+
+
+def validate_provenance_supplement(source_kind: object, acquired_date: object) -> tuple[str, str]:
+    """Validate a supplement form (REV-46) and return ``(kind, YYYYMMDD0000)``; raise ValueError (Japanese)."""
+    if not isinstance(source_kind, str) or source_kind not in SUPPLEMENT_SOURCE_KINDS:
+        raise ValueError(MSG_SUPPLEMENT_KIND)
+    if not isinstance(acquired_date, str) or not SUPPLEMENT_DATE.fullmatch(acquired_date):
+        raise ValueError(MSG_SUPPLEMENT_DATE)
+    try:
+        day = date.fromisoformat(acquired_date)
+    except ValueError:
+        raise ValueError(MSG_SUPPLEMENT_DATE) from None
+    if day.year < 1000:
+        raise ValueError(MSG_SUPPLEMENT_DATE)
+    if day > _local_today():
+        raise ValueError(MSG_SUPPLEMENT_FUTURE)
+    return source_kind, day.strftime("%Y%m%d") + "0000"
+
+
+def _manifest_provenance(value: object, supplement: tuple[str, str] | None = None) -> dict[str, Any]:
+    """Provenance fields of a manifest. ``supplement`` is the stored ``(kind, getDate)`` of its import.
+
+    A supplement only applies to a derived (schema-1) provenance: it replaces the derived values and
+    swaps ``provenanceDerived`` for ``provenanceSupplemented``.
+    """
     if not isinstance(value, str):
         return {}
     try:
@@ -134,6 +167,10 @@ def _manifest_provenance(value: object) -> dict[str, Any]:
             fields["sourceKind"] = "book"
             fields["getDate"] = derived_date
             result["provenanceDerived"] = True
+            if supplement is not None:
+                fields["sourceKind"], fields["getDate"] = supplement
+                del result["provenanceDerived"]
+                result["provenanceSupplemented"] = True
     result.update({key: value for key, value in fields.items() if value is not None})
     if isinstance(authors, str):
         authors = [authors]
@@ -186,6 +223,12 @@ class Workspace:
                     imported_at TEXT NOT NULL,
                     package_id TEXT,
                     deleted_at_ms INTEGER
+                );
+                CREATE TABLE IF NOT EXISTS import_provenance_supplements (
+                    import_id TEXT PRIMARY KEY REFERENCES imports(id) ON DELETE CASCADE,
+                    source_kind TEXT NOT NULL,
+                    get_date TEXT NOT NULL,
+                    supplemented_at TEXT NOT NULL
                 );
                 CREATE TABLE IF NOT EXISTS books (
                     id TEXT PRIMARY KEY,
@@ -748,6 +791,7 @@ class Workspace:
             "JOIN pages ON pages.id = annotations.page_id "
             "JOIN books ON books.id = pages.book_id "
             "JOIN imports ON imports.id = books.import_id "
+            "LEFT JOIN import_provenance_supplements AS supplements ON supplements.import_id = imports.id "
             "WHERE " + " AND ".join(conditions)
         )
         if query:
@@ -773,6 +817,8 @@ class Workspace:
                               books.title AS title,
                               books.authors_json AS authors_json,
                               imports.manifest_json AS manifest_json,
+                              supplements.source_kind AS supplement_kind,
+                              supplements.get_date AS supplement_date,
                               annotations.highlight_quote AS quote,
                               annotations.page_label AS page_label,
                               annotations.comment AS comment,
@@ -792,7 +838,11 @@ class Workspace:
             except (TypeError, json.JSONDecodeError):
                 parsed_authors = []
             authors_list = [item for item in parsed_authors if isinstance(item, str)] if isinstance(parsed_authors, list) else []
-            provenance = _manifest_provenance(row["manifest_json"])
+            supplement = (
+                (row["supplement_kind"], row["supplement_date"])
+                if row["supplement_kind"] and row["supplement_date"] else None
+            )
+            provenance = _manifest_provenance(row["manifest_json"], supplement)
             page_fields = self._shelf_page_fields(row["page_label"], row["combined_from_json"])
             results.append(
                 {
@@ -813,6 +863,91 @@ class Workspace:
                 }
             )
         return results, total
+
+    _APPROVED_QUOTE_FROM = (
+        "FROM annotations "
+        "JOIN pages ON pages.id = annotations.page_id "
+        "JOIN books ON books.id = pages.book_id "
+        "JOIN imports ON imports.id = books.import_id "
+        "LEFT JOIN import_provenance_supplements AS supplements ON supplements.import_id = imports.id "
+        "WHERE TRIM(COALESCE(annotations.highlight_quote, '')) <> '' "
+        "AND annotations.merged_into_id IS NULL AND imports.deleted_at_ms IS NULL AND {live} "
+        "AND (CASE WHEN annotations.selected_region_json IS NOT NULL "
+        "THEN annotations.review_state ELSE pages.status END) = 'APPROVED'"
+    )
+
+    def _approved_quote_from(self) -> str:
+        return self._APPROVED_QUOTE_FROM.format(live=live_annotation_sql("annotations"))
+
+    def provenance_supplements_needed(self) -> list[dict[str, Any]]:
+        """Packages whose approved quotes carry a derived (schema-1) provenance (REV-47).
+
+        One row per live import; ``supplemented`` rows keep their stored values so they can be
+        corrected again. Only counts and book labels are returned (no paths).
+        """
+        with self.connect() as db:
+            rows = db.execute(
+                f"""SELECT imports.id AS import_id, imports.package_id AS package_id,
+                           imports.manifest_json AS manifest_json,
+                           MIN(books.isbn13) AS isbn13, MIN(books.title) AS title,
+                           COUNT(annotations.id) AS quote_count,
+                           supplements.source_kind AS supplement_kind,
+                           supplements.get_date AS supplement_date
+                    {self._approved_quote_from()}
+                    GROUP BY imports.id ORDER BY imports.imported_at, imports.id"""
+            ).fetchall()
+        result: list[dict[str, Any]] = []
+        for row in rows:
+            if not _manifest_provenance(row["manifest_json"]).get("provenanceDerived"):
+                continue
+            supplement = None
+            if row["supplement_kind"] and row["supplement_date"]:
+                supplement = {"sourceKind": row["supplement_kind"], "getDate": row["supplement_date"]}
+            result.append({
+                "importId": row["import_id"],
+                "packageId": row["package_id"],
+                "isbn13": row["isbn13"],
+                "title": row["title"],
+                "quoteCount": int(row["quote_count"]),
+                "supplemented": supplement is not None,
+                "supplement": supplement,
+            })
+        return result
+
+    def set_provenance_supplement(
+        self, import_id: str, source_kind: object, acquired_date: object
+    ) -> dict[str, Any] | None:
+        """Store (or replace) the supplement of one import. None when the import is missing or trashed.
+
+        Raises ValueError (Japanese message) for an invalid form (REV-46) and LookupError when the
+        import has no derived provenance to supplement. Nothing is written in either case.
+        """
+        kind, get_date = validate_provenance_supplement(source_kind, acquired_date)
+        with self.connect() as db:
+            row = db.execute(
+                "SELECT manifest_json FROM imports WHERE id=? AND deleted_at_ms IS NULL", (import_id,)
+            ).fetchone()
+            if row is None:
+                return None
+            if not _manifest_provenance(row["manifest_json"]).get("provenanceDerived"):
+                raise LookupError("この取り込みには、補足が必要な入手情報はありません")
+            db.execute(
+                "INSERT INTO import_provenance_supplements(import_id, source_kind, get_date, supplemented_at) "
+                "VALUES(?,?,?,?) ON CONFLICT(import_id) DO UPDATE SET source_kind=excluded.source_kind, "
+                "get_date=excluded.get_date, supplemented_at=excluded.supplemented_at",
+                (import_id, kind, get_date, now_iso()),
+            )
+            first = db.execute(
+                f"SELECT annotations.id {self._approved_quote_from()} AND imports.id=? "
+                "ORDER BY annotations.id LIMIT 1",
+                (import_id,),
+            ).fetchone()
+        return {
+            "importId": import_id,
+            "sourceKind": kind,
+            "getDate": get_date,
+            "annotationId": first[0] if first else None,
+        }
 
     @staticmethod
     def _shelf_page_fields(page_label: object, combined_from_json: object) -> dict[str, Any]:
