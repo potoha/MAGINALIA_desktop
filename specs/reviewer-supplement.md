@@ -2,7 +2,7 @@
 
 - 機能の略称：REV（要件 ID の接頭辞。`specs/reviewer.md` の続き番号）
 - 追加バージョン：v0.2.1
-- 状態：**下書き**。ユーザー確認前。設計は 2026-11-30（Opus、読み取りのみ）。実装は未着手。
+- 状態：**下書き**。ユーザー確認前。設計は 2026-11-30（Opus、読み取りのみ）。S1（REV-42〜44）は実装済み。S2・S3 は未着手。
 - 注意：`MAGINALIA_IDE/plan` と突き合わせていない（NOT VERIFIED）。実装の前に、関連する plan / ADR / Decision Log を確認する。
 
 ## 背景
@@ -36,23 +36,23 @@
 
 ### REV-42 暫定の導出を目印付きで Shelf に書く
 - 受け入れ条件：Desktop が `provenanceDerived: true` の承認済み引用を同期したとき、書かれた注釈の `deviceMetadata.maginaliaReviewer.provenance` は `"derived"`、`derivedFields` は `["sourceKind","getDate"]`、`stableDigest` を持つ。
-- 関連コード：（実装後に記入）`reviewer-ipc.ts`、`reviewer-shelf-sync.ts`、`reviewer-shelf-reconciliation.ts`、`reviewer-shelf-materializer.ts`
-- テスト：（実装後に記入）
-- 状態：未着手
-- 備考：Book には目印を付けられない（Book のスキーマに `deviceMetadata` が無い）。
+- 関連コード：apps/desktop/src/reviewer-ipc.ts（`provenanceDerived` の受け渡し）、reviewer-shelf-sync.ts（`toApprovedReviewerRecord`）、reviewer-shelf-reconciliation.ts（`stableDigestRecord`、`materializeReviewerReconciliationCandidate`）。書き込みは reviewer-shelf-materializer.ts の既存の経路をそのまま通る。
+- テスト：reviewer-shelf-reconciliation.test.ts（目印の 3 項目、`stableDigest` が `sourceKind`・`getDate` を除く）、reviewer-shelf-materializer.test.ts（実ファイルへ書き込み、検証を通る）、reviewer-shelf-sync.test.ts（`provenanceDerived` の受け渡し）
+- 状態：実装済み
+- 備考：実機確認は NOT VERIFIED。Book には目印を付けられない（Book のスキーマに `deviceMetadata` が無い）。
 
 ### REV-43 schema 2・3 の記録は変わらない
 - 受け入れ条件：入力が schema 2 または 3 の引用のとき、書かれた注釈に `provenance` キーはなく、`digest` の値は 0.2.0 と同じである。
-- 関連コード：（実装後に記入）
-- テスト：（実装後に記入）
-- 状態：未着手
+- 関連コード：apps/desktop/src/reviewer-shelf-reconciliation.ts（`digestRecord` の式は変更なし。目印は `provenanceDerived` が true のときだけ付く）
+- テスト：reviewer-shelf-reconciliation.test.ts（派生と明示で digest が同じ・目印キーがない）、reviewer-shelf-materializer.test.ts（キーの集合が 0.2.0 と同じ）
+- 状態：実装済み
 - 備考：
 
 ### REV-44 同じ入力を 2 回同期しても変わらない
 - 受け入れ条件：同じ入力で 2 回同期したとき、2 回目の結果は `unchanged` で、Shelf のファイルは更新されない。
-- 関連コード：（実装後に記入）
-- テスト：（実装後に記入）
-- 状態：未着手
+- 関連コード：apps/desktop/src/reviewer-shelf-materializer.ts（既存の alias 照合。`digest` が一致すれば `unchanged`）
+- テスト：reviewer-shelf-materializer.test.ts（2 回目は `unchanged: 1`、注釈ファイルの内容が 1 回目と同じ）
+- 状態：実装済み
 - 備考：
 
 ### REV-45 補足を保存できる
@@ -115,7 +115,10 @@
 - OneDrive の配下や、日本語のパスでの rename。
 - 日本時間での日付。
 
-## 未解決の判断（Product Owner に確認する。推奨を添える）
+## 判断の記録
+- 2026-12-02：下の 3 件は、PO が推奨どおりに確定した。
+
+## 判断の内容（Product Owner に確認した。推奨を添える）
 1. **補足を適用したあとに、もう一度直せるか。** 推奨：直せる。目印は `"supplemented"` のままで、あとの補足が前の値を上書きする。
 2. **フォームの精度。** 推奨：日付だけ。ローカル時刻の `YYYYMMDD0000` で保存する。
 3. **共有・再利用された Book の扱い。** 推奨：変更しない。注釈だけ更新し、種類の食い違いは `supplement-conflict` として知らせる。

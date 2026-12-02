@@ -504,15 +504,15 @@
 
 ### REV-40 schema 1 の取り込みは、出所を導出して Shelf に渡す
 - 受け入れ条件：
-  - `schema: 1` のパッケージ（`source` と `get` が無く、`book` がある）の引用は、検索結果（`/api/search`）に `sourceKind: "book"`、`getDate`（パッケージの `createdAt` を `YYYYMMDDHHmm` に整形した値）、`provenanceDerived: true` を含む。
+  - `schema: 1` のパッケージ（`source` と `get` が無く、`book` がある）の引用は、検索結果（`/api/search`）に `sourceKind: "book"`、`getDate`（パッケージの `createdAt` をローカル時刻の日付にし、`YYYYMMDD0000` に整形した値。12 桁）、`provenanceDerived: true` を含む。
   - `createdAt` が無い・解釈できないときは、日付を作らず、3 項目とも付けない（従来どおり Desktop 側で保留になる）。
   - 明示された `source` または `get` があるパッケージ（schema 2・3）は変えない。`provenanceDerived` も付けない。
-  - 取得日は、パッケージの作成日時による代用で、本当の取得時刻とは違う。時刻は UTC で整形する（機械のタイムゾーンに依存しないため。日本時間では日付がずれうる）。後から補足する手続きは REV-45 以降。
+  - 取得日は、パッケージの作成日時による代用で、本当の取得時刻とは違う。日付はローカル時刻で決める（PO 決定 2026-12-02。タイムゾーン付きの時刻はローカルへ変換し、タイムゾーンのない時刻はローカル時刻として読む）。時刻部分は常に 0000 とする。後から補足する手続きは REV-45 以降。
   - 実機確認：NOT VERIFIED
 - 関連コード：sidecars/reviewer/src/marginalia_reviewer/db.py（`_derived_get_date`、`_manifest_provenance`）
 - テスト：sidecars/reviewer/tests/test_shelf_payload_compat.py
 - 状態：実装済み
-- 備考：根拠は handoff 2026-11-29 の「5a」。PO 決定（2026-11-30）：暫定の値でいったん Shelf に入れる。UTC かローカル時刻かは PO に確認する。`MAGINALIA_IDE/plan` との突き合わせは未実施。
+- 備考：根拠は handoff 2026-11-29 の「5a」。PO 決定（2026-11-30）：暫定の値でいったん Shelf に入れる。UTC かローカル時刻かは、2026-12-02 の PO 決定でローカル時刻に確定した。`MAGINALIA_IDE/plan` との突き合わせは未実施。
 
 ### REV-41 範囲のページ表記は、開始ページを Shelf に渡し、範囲を別項目に残す
 - 受け入れ条件：

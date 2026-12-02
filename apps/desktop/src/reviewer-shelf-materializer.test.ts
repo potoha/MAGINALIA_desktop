@@ -168,4 +168,29 @@ describe("Shelf v0.4 Reviewer materializer", () => {
       .rejects.toThrow("paths are invalid");
     expect(await readdir(path.join(root, "outside"))).toEqual([]);
   });
+
+  it("writes derived provenance with a marker and is a no-op on the second sync (REV-42, REV-44)", async () => {
+    const root = await shelfRoot();
+    const derived = { ...approved("123e4567-e89b-42d3-a456-426614174000", PACKAGE_ID, "日本語の引用"), provenanceDerived: true };
+    expect(await materializeReviewerRecords(root, [derived], LOOKUP)).toMatchObject({ materialized: 1, unchanged: 0, conflicts: 0, pending: [] });
+    const directory = path.join(root, "annotations");
+    const snapshot = async () => Promise.all((await readdir(directory)).map(async (name) =>
+      [name, await readFile(path.join(directory, name), "utf8")] as const));
+    const before = await snapshot();
+    expect(await materializeReviewerRecords(root, [derived], LOOKUP)).toMatchObject({ materialized: 0, unchanged: 1, conflicts: 0, pending: [] });
+    expect(await snapshot()).toEqual(before);
+    const [annotation] = await entityFiles(directory);
+    expect(annotation.deviceMetadata).toMatchObject({
+      maginaliaReviewer: { version: 2, provenance: "derived", derivedFields: ["sourceKind", "getDate"] }
+    });
+    expect(validateShelfEntity("annotation", annotation).valid).toBe(true);
+  });
+
+  it("writes no provenance marker for schema 2/3 records (REV-43)", async () => {
+    const root = await shelfRoot();
+    await materializeReviewerRecords(root, [approved("123e4567-e89b-42d3-a456-426614174000", PACKAGE_ID, "日本語の引用")], LOOKUP);
+    const [annotation] = await entityFiles(path.join(root, "annotations"));
+    const metadata = (annotation.deviceMetadata as { maginaliaReviewer: Record<string, unknown> }).maginaliaReviewer;
+    expect(Object.keys(metadata).sort()).toEqual(["annotationId", "digest", "packageId", "version"]);
+  });
 });

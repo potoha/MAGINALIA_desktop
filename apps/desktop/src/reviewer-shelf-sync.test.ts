@@ -125,6 +125,19 @@ describe("Reviewer to Private Shelf sync adapter", () => {
     expect(materialize).toHaveBeenCalledTimes(1);
   });
 
+  it("forwards provenanceDerived from Reviewer rows to the materializer only when true (REV-42)", async () => {
+    const derivedRow = { ...reviewerRow("annotation-1", "派生"), provenanceDerived: true };
+    const options = adapterOptions([page([derivedRow, reviewerRow("annotation-2", "明示")], 2, 0, 2)]);
+    const seen: Record<string, unknown>[] = [];
+    const materialize = vi.fn(async (_root: string, approved: readonly Record<string, unknown>[]) => {
+      seen.push(...approved);
+      return fakeMaterialization({ materialized: 2 });
+    });
+    const sync = createReviewerShelfSyncAdapter({ ...options, materialize: materialize as never });
+    expect(await sync("unused-by-fake-materializer")).toMatchObject({ kind: "completed" });
+    expect(seen.map((record) => record.provenanceDerived)).toEqual([true, undefined]);
+  });
+
   it("passes the trusted stable binding into the shared Reviewer materializer", async () => {
     const root = await createShelf();
     const coordination = {

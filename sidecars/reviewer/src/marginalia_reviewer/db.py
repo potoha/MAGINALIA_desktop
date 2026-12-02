@@ -9,7 +9,7 @@ import sqlite3
 import time
 import uuid
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, tzinfo
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
@@ -69,11 +69,13 @@ class PageRotationConflict(Exception):
     """The page is in a state (APPROVED/RUNNING) that cannot be rotated."""
 
 
-def _derived_get_date(created_at: object) -> str | None:
-    """Format a package ``createdAt`` as the 12-digit ``YYYYMMDDHHmm`` acquisition date.
+def _derived_get_date(created_at: object, local_tz: tzinfo | None = None) -> str | None:
+    """Format a package ``createdAt`` as the 12-digit ``YYYYMMDD0000`` acquisition date (local day).
 
-    Aware timestamps are converted to UTC and naive ones are read as UTC, so the result never
-    depends on the machine's time zone. Missing or unparseable values yield None (never invented).
+    Aware timestamps are converted to the local time zone and naive ones are read as local time
+    (REV-40). ``local_tz`` overrides the machine's zone, for tests; None means the system zone.
+    The time of day is always 0000: the real acquisition time is unknown. Missing or unparseable
+    values yield None (never invented).
     """
     if not isinstance(created_at, str) or not created_at.strip():
         return None
@@ -85,10 +87,13 @@ def _derived_get_date(created_at: object) -> str | None:
     except ValueError:
         return None
     if stamp.tzinfo is not None:
-        stamp = stamp.astimezone(UTC)
+        try:
+            stamp = stamp.astimezone(local_tz)
+        except (OverflowError, OSError, ValueError):
+            return None
     if not 1000 <= stamp.year <= 9999:
         return None
-    return stamp.strftime("%Y%m%d%H%M")
+    return stamp.strftime("%Y%m%d") + "0000"
 
 
 def _manifest_provenance(value: object) -> dict[str, Any]:

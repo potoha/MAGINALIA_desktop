@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import UTC, timedelta, timezone, tzinfo
 from pathlib import Path
 
 import pytest
@@ -81,7 +82,8 @@ def test_get_date_pattern_matches_desktop() -> None:
 
 
 def test_v1_import_derives_book_provenance(tmp_path: Path) -> None:
-    workspace = import_manifest(tmp_path, v1_manifest())
+    # A naive createdAt is read as local time, so the expected day does not depend on the machine zone.
+    workspace = import_manifest(tmp_path, v1_manifest(createdAt="2026-08-27T09:00:00"))
     approve(workspace)
     row = search_one(workspace)
     assert row["sourceKind"] == "book"
@@ -92,14 +94,31 @@ def test_v1_import_derives_book_provenance(tmp_path: Path) -> None:
     assert row["isbn13"] == ISBN
 
 
-@pytest.mark.parametrize("created, expected", [
-    ("2026-08-27T09:30:15+09:00", "202608270030"),
-    ("2026-08-27T23:59:59.999Z", "202608272359"),
-    ("2026-08-27T01:02:03", "202608270102"),
+JST = timezone(timedelta(hours=9))
+LA = timezone(timedelta(hours=-8))
+
+
+@pytest.mark.parametrize("created, tz, expected", [
+    # Aware timestamps are converted to the (injected) local zone; the time of day is always 0000.
+    ("2026-08-27T09:30:15+09:00", JST, "202608270000"),
+    ("2026-08-27T23:59:59.999Z", JST, "202608280000"),
+    ("2026-08-27T15:00:00Z", JST, "202608280000"),
+    ("2026-08-27T14:59:59Z", JST, "202608270000"),
+    ("2026-08-27T01:00:00Z", LA, "202608260000"),
+    ("2026-08-27T09:30:15+09:00", UTC, "202608270000"),
+    # Naive timestamps are read as local time (no conversion).
+    ("2026-08-27T23:59:59", JST, "202608270000"),
+    ("2026-08-27T01:02:03", LA, "202608270000"),
 ])
-def test_derived_get_date_is_utc_and_matches_desktop(created: str, expected: str) -> None:
-    value = _derived_get_date(created)
+def test_derived_get_date_is_local_day_and_matches_desktop(created: str, tz: tzinfo, expected: str) -> None:
+    value = _derived_get_date(created, tz)
     assert value == expected
+    assert desktop_get_date().fullmatch(value)
+
+
+def test_derived_get_date_defaults_to_system_zone_without_error() -> None:
+    value = _derived_get_date("2026-08-27T12:00:00Z")
+    assert value is not None and value.endswith("0000")
     assert desktop_get_date().fullmatch(value)
 
 
