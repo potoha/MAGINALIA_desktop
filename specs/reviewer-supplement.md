@@ -61,7 +61,7 @@
 - 関連コード：sidecars/reviewer/src/marginalia_reviewer/db.py（テーブル `import_provenance_supplements`、`validate_provenance_supplement`、`set_provenance_supplement`、`_manifest_provenance` の `supplement` 引数）、app.py（`PUT /api/imports/{import_id}/provenance-supplement`）
 - テスト：sidecars/reviewer/tests/test_provenance_supplement.py（保存と検索の応答、再補足、再起動後も残る、CSRF、存在しない取り込みは 404、明示の出所を持つ取り込みは 409、ゴミ箱の取り込みは対象外）
 - 状態：実装済み
-- 備考：本文は `{"sourceKind": "book" | "selfpublish", "acquiredDate": "YYYY-MM-DD"}`。保存先は取り込み（import）単位で 1 行、`YYYYMMDD0000`（時刻部分は常に 0000）。補足済みの引用は検索の応答で `provenanceDerived` を外し、`provenanceSupplemented: true` と補足の値（`sourceKind`、`getDate`）を返す。補足は、出所を導出した（schema 1 の）取り込みにだけ付けられる。既存の PUT と同じ CSRF の保護を受ける。応答には、Desktop の同期を起こすための承認済みの引用 ID（`annotationId`）を含む。Desktop 側の適用は S3（REV-48 以降）。S3 より前の Desktop は、補足済みの記録を Shelf の暫定の記録と食い違う入力として `conflict` にしうる。
+- 備考：本文は `{"sourceKind": "book" | "selfpublish", "acquiredDate": "YYYY-MM-DD"}`。保存先は取り込み（import）単位で 1 行、`YYYYMMDD0000`（時刻部分は常に 0000）。補足済みの引用は検索の応答で `provenanceDerived` を外し、`provenanceSupplemented: true` と補足の値（`sourceKind`、`getDate`）に加え、導出した元の値（`derivedSourceKind`、`derivedGetDate`）を返す。補足は、出所を導出した（schema 1 の）取り込みにだけ付けられる。既存の PUT と同じ CSRF の保護を受ける。応答には、Desktop の同期を起こすための承認済みの引用 ID（`annotationId`）を含む。Desktop 側の適用は S3（REV-48 以降）。S3 より前の Desktop は、補足済みの記録を Shelf の暫定の記録と食い違う入力として `conflict` にしうる。
 
 ### REV-46 不正な補足を保存しない
 - 受け入れ条件：実在しない日付、未来の日付、許可されていない種類のとき、422 と日本語のメッセージを返し、何も保存しない。
@@ -116,11 +116,11 @@
 - 状態：実装済み
 - 備考：書き込みの順序は、ジャーナルの付け替え、Book、注釈。Book と注釈の置き換えは、読んだ内容の sha256 に対する条件付きで、ジャーナルの付け替えは現在の値を読んで置き換える（戻すときだけ、今の値を確かめる条件付き）。どの段も繰り返して同じ結果になり、注釈は最後に書くので、途中で止まった場合は次の同期で続きから完了する。注釈の置き換えだけが `conflict` になったとき、先に書いた Book は新しい値のまま残りうる（兄弟がすべて更新できると確認できた場合に限る）。
 
-### 復旧中の記録と補足（未解決・Product Owner の判断が要る）
-- 現状：書き込みが途中で止まった（journal が staged の）記録に補足が届くと、元の暫定の入力を再構成できず、復旧は `shelf-write-request-mismatch` で失敗する（書き換えはしないので安全側）。
-- 選択肢：(a) sidecar の検索の応答に、導出した元の値（`derivedSourceKind`、`derivedGetDate`）も併記し、Desktop が復旧の間はその値で記録を作り直して、復旧の完了後に補足を適用する。(b) 復旧中の記録の補足を保留にして、同期を失敗させない（復旧が済むまで補足は届かない）。(c) 現状のまま、手動で対処する。
-- 影響：復旧中の記録に補足が届くと、その同期が失敗するだけでなく、復旧の失敗で排他が保持されたままになり、Shelf への書き込み全体（Collector を含む）が止まったままになりうる。
-- 推奨：(a)。sidecar の応答に項目が増える（S2 の API の追加）ので、実装していない。
+### 復旧中の記録と補足（解決済み：PO 決定 2026-12-02、選択肢 (a)）
+- 実装：sidecar の検索の応答は、補足済みの引用に限り、導出した元の値（`derivedSourceKind`、`derivedGetDate`）も返す（補足済みでないときは付けない。db.py `_manifest_provenance`）。Desktop は ipc と同期の許可リストと型でこの 2 項目を通す。書き込みが未完了（ジャーナルが staged、または復旧で中断と判定された）の補足済みの記録は、まず元の暫定値で作り直して復旧を完了させ、補足は次の同期で適用する。補足を理由に `shelf-write-request-mismatch` で止まったり、排他を保持したままにしたりしない。
+- 判定：未完了のジャーナルは、暫定値と補足値のどちらで始まったかが分からないので、暫定値の版を先に試し、ジャーナルと合わないとき（`shelf-write-request-mismatch`、`shelf-write-recovery-state-unavailable`）は補足値の版で試す（`recordVariants`）。どちらの試行も、不一致の検出までは何も書かない。
+- テスト：reviewer-shelf-supplement-native.test.ts（暫定の書き込みが途中で中断→補足を保存→同期で復旧→次の同期で補足が適用。補足値で始まった復旧も完了する）、sidecars/reviewer/tests/test_provenance_supplement.py（元の値の併記。補足なし・schema 2 には付かない）、reviewer-ipc.test.ts と reviewer-shelf-sync.test.ts（許可リスト）。
+- 実機・ネイティブ排他は NOT VERIFIED。
 
 ## 実装の順序（スライス）
 1. **S1 目印付け**（REV-42〜44）：Desktop の `reviewer-ipc.ts`、`reviewer-shelf-sync.ts`、`reviewer-shelf-reconciliation.ts`、`reviewer-shelf-materializer.ts`。暫定の導出と同じリリースに入れる。
@@ -135,6 +135,7 @@
 
 ## 判断の記録
 - 2026-12-02：下の 3 件は、PO が推奨どおりに確定した。
+- 2026-12-02（PO 決定）：(a) 復旧中の記録は、sidecar が併記する元の暫定値で復旧し、補足は次の同期で適用する（上の「復旧中の記録と補足」）。(b) `createdAt` が使えない schema 1 は補足の対象外のまま（現状維持）。
 
 ## 判断の内容（Product Owner に確認した。推奨を添える）
 1. **補足を適用したあとに、もう一度直せるか。** 推奨：直せる。目印は `"supplemented"` のままで、あとの補足が前の値を上書きする。

@@ -37,6 +37,9 @@ export interface ReviewerQuotation {
   readonly provenanceDerived?: boolean;
   /** True when a user supplement replaced the derived sourceKind/getDate (REV-45). */
   readonly provenanceSupplemented?: boolean;
+  /** Original derived values, present only with `provenanceSupplemented` (recovery of an interrupted write). */
+  readonly derivedSourceKind?: ShelfSourceKind | null;
+  readonly derivedGetDate?: string | null;
   readonly url?: string | null;
   readonly publisher?: string | null;
   readonly year?: number | null;
@@ -188,6 +191,9 @@ function copyQuotation(value: unknown): ReviewerQuotation | null {
       ? value.sourceKind as ShelfSourceKind
       : null;
   if (value.sourceKind !== undefined && value.sourceKind !== null && sourceKind === null) return null;
+  const derivedSourceKind = typeof value.derivedSourceKind === "string" && SOURCE_KINDS.has(value.derivedSourceKind as ShelfSourceKind)
+    ? value.derivedSourceKind as ShelfSourceKind
+    : undefined;
   const year = value.year === undefined || value.year === null
     ? value.year as null | undefined
     : typeof value.year === "number" && Number.isInteger(value.year) && value.year >= 0
@@ -212,6 +218,10 @@ function copyQuotation(value: unknown): ReviewerQuotation | null {
     ...(typeof value.getDate === "string" ? { getDate: value.getDate } : {}),
     ...(value.provenanceDerived === true ? { provenanceDerived: true } : {}),
     ...(value.provenanceSupplemented === true ? { provenanceSupplemented: true } : {}),
+    ...(value.provenanceSupplemented === true && derivedSourceKind !== undefined && derivedSourceKind !== null
+      && typeof value.derivedGetDate === "string"
+      ? { derivedSourceKind, derivedGetDate: value.derivedGetDate }
+      : {}),
     ...(typeof value.url === "string" ? { url: value.url } : {}),
     ...(typeof value.publisher === "string" ? { publisher: value.publisher } : {}),
     ...(year === undefined || year === null ? {} : { year }),

@@ -142,6 +142,9 @@ function isReviewerQuotation(value: unknown): value is ReviewerQuotation {
     && (value.getDate === undefined || value.getDate === null || typeof value.getDate === "string")
     && (value.provenanceDerived === undefined || typeof value.provenanceDerived === "boolean")
     && (value.provenanceSupplemented === undefined || typeof value.provenanceSupplemented === "boolean")
+    && (value.derivedSourceKind === undefined || value.derivedSourceKind === null
+      || ["book", "selfpublish", "website", "bookwithoutisbn", "Handwritten"].includes(String(value.derivedSourceKind)))
+    && (value.derivedGetDate === undefined || value.derivedGetDate === null || typeof value.derivedGetDate === "string")
     && isOptionalStringValue(value.url)
     && isOptionalStringValue(value.publisher)
     && isOptionalStringValue(value.circleName)
@@ -193,6 +196,9 @@ function toApprovedReviewerRecord(quotation: ReviewerQuotation): ApprovedReviewe
     getDate: quotation.getDate,
     ...(quotation.provenanceDerived === true ? { provenanceDerived: true } : {}),
     ...(quotation.provenanceSupplemented === true ? { provenanceSupplemented: true } : {}),
+    ...(quotation.provenanceSupplemented === true && quotation.derivedSourceKind && typeof quotation.derivedGetDate === "string"
+      ? { derivedSourceKind: quotation.derivedSourceKind, derivedGetDate: quotation.derivedGetDate }
+      : {}),
     isbn13: quotation.isbn13,
     url: quotation.url,
     title: quotation.title,

@@ -140,7 +140,8 @@ describe("Reviewer to Private Shelf sync adapter", () => {
 
   it("forwards provenanceSupplemented and its supplement values to the materializer (REV-48)", async () => {
     const supplementedRow = {
-      ...reviewerRow("annotation-1", "補足"), sourceKind: "selfpublish", getDate: "202603040000", provenanceSupplemented: true
+      ...reviewerRow("annotation-1", "補足"), sourceKind: "selfpublish", getDate: "202603040000", provenanceSupplemented: true,
+      derivedSourceKind: "book", derivedGetDate: "202608270000"
     };
     const options = adapterOptions([page([supplementedRow, reviewerRow("annotation-2", "明示")], 2, 0, 2)]);
     const seen: Record<string, unknown>[] = [];
@@ -151,7 +152,10 @@ describe("Reviewer to Private Shelf sync adapter", () => {
     const sync = createReviewerShelfSyncAdapter({ ...options, materialize: materialize as never });
     expect(await sync("unused-by-fake-materializer")).toMatchObject({ kind: "completed", supplemented: 1 });
     expect(seen.map((record) => record.provenanceSupplemented)).toEqual([true, undefined]);
-    expect(seen[0]).toMatchObject({ sourceKind: "selfpublish", getDate: "202603040000" });
+    expect(seen[0]).toMatchObject({
+      sourceKind: "selfpublish", getDate: "202603040000", derivedSourceKind: "book", derivedGetDate: "202608270000"
+    });
+    expect(seen[1]).not.toHaveProperty("derivedGetDate");
   });
 
   it("passes the trusted stable binding into the shared Reviewer materializer", async () => {

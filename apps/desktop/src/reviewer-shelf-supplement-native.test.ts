@@ -12,7 +12,7 @@ import * as path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveShelfWriteLayout } from "./shelf-write-coordination.js";
 
-const state = vi.hoisted(() => ({ leaseLost: false }));
+const state = vi.hoisted(() => ({ leaseLost: false, interrupted: [] as string[] }));
 
 vi.mock("./shelf-native-write-lock.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./shelf-native-write-lock.js")>();
@@ -26,6 +26,7 @@ vi.mock("./shelf-native-write-lock.js", async (importOriginal) => {
       work: (section: unknown) => Promise<unknown>
     ) => work({
       layout: await coordination.resolveShelfWriteLayout(request),
+      ...(state.interrupted.length === 0 ? {} : { recoveryAssessment: { interruptedRequestIds: state.interrupted } }),
       lease: {
         assertHeld: async () => {
           if (state.leaseLost) throw new Error("lease lost");
@@ -48,6 +49,7 @@ let bases: string[] = [];
 
 afterEach(async () => {
   state.leaseLost = false;
+  state.interrupted = [];
   await Promise.all(bases.map((base) => rm(base, { recursive: true, force: true })));
   bases = [];
 });
@@ -94,7 +96,10 @@ function derived(id: string, packageId: string, quote: string) {
 }
 
 function supplemented(record: ReturnType<typeof derived>, sourceKind: "book" | "selfpublish", getDate: string) {
-  return { ...record, sourceKind, getDate, provenanceDerived: undefined, provenanceSupplemented: true as boolean | undefined };
+  return {
+    ...record, sourceKind, getDate, provenanceDerived: undefined, provenanceSupplemented: true as boolean | undefined,
+    derivedSourceKind: record.sourceKind, derivedGetDate: record.getDate
+  };
 }
 
 async function readDir(directory: string): Promise<Record<string, string>> {
@@ -310,6 +315,64 @@ describe("provenance supplement under native write coordination", () => {
     expect(await materializeReviewerRecords(f.root, [supplemented(one, "selfpublish", "202603040000")], LOOKUP, f.coordination))
       .toMatchObject({ supplementConflicts: 1, conflicts: 1, supplemented: 0 });
     expect(await snapshot(f.root)).toEqual(before);
+  });
+
+  it("completes an interrupted provisional write from the derived values, then applies the supplement next sync", async () => {
+    const f = await fixture();
+    const one = derived(ID_1, PACKAGE_A, "引用一");
+    await materializeReviewerRecords(f.root, [one], LOOKUP, f.coordination);
+    const initial = await snapshot(f.root);
+    // Simulate a crash before the commit point: staged journal, no annotation file.
+    const { file, record } = await journalFile(f);
+    const { committedAt: _committedAt, ...staged } = record;
+    await writeFile(file, `${JSON.stringify({ ...staged, state: "staged" }, null, 2)}
+`, "utf8");
+    const annotationName = Object.keys(initial.annotations)[0]!;
+    await rm(path.join(f.root, "annotations", annotationName));
+    state.interrupted = [record.requestId as string];
+    // The supplement was saved after the interruption: the sidecar reports it with the derived values.
+    const target = supplemented(one, "selfpublish", "202603040000");
+    const recovered = await materializeReviewerRecords(f.root, [target], LOOKUP, f.coordination);
+    expect(recovered).toMatchObject({ conflicts: 0, supplemented: 0 });
+    state.interrupted = [];
+    const afterRecovery = await snapshot(f.root);
+    expect(parsed(afterRecovery.annotations)).toHaveLength(1);
+    expect(parsed(afterRecovery.annotations)[0]).toMatchObject({
+      source: { kind: "book" }, get: { date: "202608270000" },
+      deviceMetadata: { maginaliaReviewer: { provenance: "derived" } }
+    });
+    expect((await journalFile(f)).record.state).toBe("committed");
+    await expect(assessShelfWriteRecoveryState({ shelfRoot: f.root, ...f.coordination })).resolves.toBeDefined();
+    // Next sync applies the supplement.
+    expect(await materializeReviewerRecords(f.root, [target], LOOKUP, f.coordination))
+      .toMatchObject({ supplemented: 1, conflicts: 0 });
+    const done = await snapshot(f.root);
+    expect(parsed(done.annotations)[0]).toMatchObject({
+      source: { kind: "selfpublish" }, get: { date: "202603040000" },
+      deviceMetadata: { maginaliaReviewer: { provenance: "supplemented" } }
+    });
+    expect(parsed(done.books)[0]).toMatchObject({ source: { kind: "selfpublish" } });
+    await expect(assessShelfWriteRecoveryState({ shelfRoot: f.root, ...f.coordination })).resolves.toBeDefined();
+  });
+
+  it("completes a recovery that was begun with the supplemented values", async () => {
+    const f = await fixture();
+    const one = derived(ID_1, PACKAGE_A, "引用一");
+    const target = supplemented(one, "selfpublish", "202603040000");
+    await materializeReviewerRecords(f.root, [target], LOOKUP, f.coordination);
+    const initial = await snapshot(f.root);
+    const { file, record } = await journalFile(f);
+    const { committedAt: _committedAt, ...staged } = record;
+    await writeFile(file, `${JSON.stringify({ ...staged, state: "staged" }, null, 2)}
+`, "utf8");
+    await rm(path.join(f.root, "annotations", Object.keys(initial.annotations)[0]!));
+    state.interrupted = [record.requestId as string];
+    expect(await materializeReviewerRecords(f.root, [target], LOOKUP, f.coordination)).toMatchObject({ conflicts: 0 });
+    state.interrupted = [];
+    expect(parsed((await snapshot(f.root)).annotations)[0]).toMatchObject({
+      source: { kind: "selfpublish" }, deviceMetadata: { maginaliaReviewer: { provenance: "supplemented" } }
+    });
+    await expect(assessShelfWriteRecoveryState({ shelfRoot: f.root, ...f.coordination })).resolves.toBeDefined();
   });
 
   it("fails closed without writing when the write lease is no longer held", async () => {

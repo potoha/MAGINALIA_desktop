@@ -168,6 +168,9 @@ def _manifest_provenance(value: object, supplement: tuple[str, str] | None = Non
             fields["getDate"] = derived_date
             result["provenanceDerived"] = True
             if supplement is not None:
+                # The derived values stay available so Desktop can rebuild an interrupted
+                # provisional write exactly as it was begun (REV-48 recovery).
+                result["derivedSourceKind"], result["derivedGetDate"] = fields["sourceKind"], fields["getDate"]
                 fields["sourceKind"], fields["getDate"] = supplement
                 del result["provenanceDerived"]
                 result["provenanceSupplemented"] = True

@@ -97,6 +97,8 @@ def test_saving_a_supplement_changes_search_and_clears_the_count(tmp_path: Path)
     row = client.search()[0]
     assert row["sourceKind"] == "selfpublish" and row["getDate"] == "202603040000"
     assert row["provenanceSupplemented"] is True and "provenanceDerived" not in row
+    # The original derived values ride along so an interrupted provisional write can be rebuilt.
+    assert row["derivedSourceKind"] == "book" and row["derivedGetDate"] == JST_DAY.replace("-", "") + "0000"
     body = client.needed()
     assert body["neededQuotes"] == 0
     assert body["items"][0]["supplemented"] is True  # kept so it can be corrected again (PO decision 1)
@@ -138,6 +140,7 @@ def test_invalid_supplement_is_rejected_and_nothing_is_stored(tmp_path: Path, bo
     assert re.search(r"[぀-ヿ㐀-鿿]", str(response.json()["detail"]))
     assert client.needed()["neededQuotes"] == 1
     assert client.search()[0]["provenanceDerived"] is True
+    assert not {"derivedSourceKind", "derivedGetDate"} & set(client.search()[0])
 
 
 def test_today_is_accepted(tmp_path: Path) -> None:
@@ -168,6 +171,7 @@ def test_explicit_provenance_import_cannot_be_supplemented(tmp_path: Path) -> No
     response = client.put(import_id, sourceKind="book", acquiredDate="2026-03-04")
     assert response.status_code == 409 and "補足" in response.json()["detail"]
     assert "provenanceSupplemented" not in client.search()[0]
+    assert not {"derivedSourceKind", "derivedGetDate"} & set(client.search()[0])
 
 
 def test_trashed_import_is_not_listed(tmp_path: Path) -> None:
@@ -235,6 +239,7 @@ def test_schema_2_search_row_keys_have_no_provenance_marks(tmp_path: Path) -> No
     client.approve_all()
     row = client.search()[0]
     assert "provenanceDerived" not in row and "provenanceSupplemented" not in row
+    assert not {"derivedSourceKind", "derivedGetDate"} & set(row)
     assert {"sourceKind", "getDate", "packageId"} <= set(row)
 
 

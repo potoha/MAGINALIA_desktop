@@ -44,6 +44,9 @@ export interface ApprovedReviewerRecord {
   readonly provenanceDerived?: boolean;
   /** Sidecar applied a user supplement (sourceKind/getDate are the supplement's values, REV-45). */
   readonly provenanceSupplemented?: boolean;
+  /** With `provenanceSupplemented`: the values the sidecar derived before the supplement replaced them. */
+  readonly derivedSourceKind?: ShelfSourceKind | null;
+  readonly derivedGetDate?: string | null;
   readonly isbn13?: string | null;
   readonly url?: string | null;
   readonly title?: string | null;
