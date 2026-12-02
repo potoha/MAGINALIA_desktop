@@ -5,8 +5,8 @@
  * a section that still resolves the real layout (marker identity, journals, receipt checks); only the
  * OS mutex is faked. Real two-process exclusion and the real mutex are NOT VERIFIED here.
  */
-import { randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import { chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -110,6 +110,22 @@ async function snapshot(root: string) {
 const parsed = (files: Record<string, string>): Record<string, any>[] =>
   Object.values(files).map((text) => JSON.parse(text) as Record<string, any>);
 
+async function journalFile(f: Fixture): Promise<{ file: string; record: Record<string, any> }> {
+  const layout = await resolveShelfWriteLayout({ shelfRoot: f.root, ...f.coordination });
+  const directory = path.join(layout.coordinationDirectory, "requests");
+  const name = (await readdir(directory)).find((entry) => entry.endsWith(".json"))!;
+  const file = path.join(directory, name);
+  return { file, record: JSON.parse(await readFile(file, "utf8")) as Record<string, any> };
+}
+
+async function setJournalDigest(f: Fixture, digest: string): Promise<void> {
+  const { file, record } = await journalFile(f);
+  await writeFile(file, `${JSON.stringify({ ...record, annotationDigest: digest }, null, 2)}
+`, "utf8");
+}
+
+const digestOf = (text: string) => `sha256:${createHash("sha256").update(text).digest("hex")}`;
+
 describe("provenance supplement under native write coordination", () => {
   it("rewrites its own Book and every sibling, keeps the receipt checks green, and re-supplements", async () => {
     const f = await fixture();
@@ -195,6 +211,84 @@ describe("provenance supplement under native write coordination", () => {
     expect(await materializeReviewerRecords(f.root, [target], LOOKUP, f.coordination))
       .toMatchObject({ supplementConflicts: 1, supplemented: 0 });
     expect(await snapshot(f.root)).toEqual(editedSnapshot);
+  });
+
+  it("applies a supplement to an annotation the user edited since the original commit", async () => {
+    const f = await fixture();
+    const one = derived(ID_1, PACKAGE_A, "引用一");
+    await materializeReviewerRecords(f.root, [one], LOOKUP, f.coordination);
+    const { annotations } = await snapshot(f.root);
+    const name = Object.keys(annotations)[0]!;
+    const edited = { ...(JSON.parse(annotations[name]!) as Record<string, any>), privateMemo: "利用者が直したメモ" };
+    await writeFile(path.join(f.root, "annotations", name), `${JSON.stringify(edited, null, 2)}
+`, "utf8");
+    const target = supplemented(one, "selfpublish", "202603040000");
+    expect(await materializeReviewerRecords(f.root, [target], LOOKUP, f.coordination))
+      .toMatchObject({ supplemented: 1, conflicts: 0 });
+    const after = await snapshot(f.root);
+    expect(parsed(after.annotations)[0]).toMatchObject({ privateMemo: "利用者が直したメモ", get: { date: "202603040000" } });
+    expect((await journalFile(f)).record.annotationDigest).toBe(digestOf(after.annotations[name]!));
+    expect(await materializeReviewerRecords(f.root, [target], LOOKUP, f.coordination)).toMatchObject({ unchanged: 1, conflicts: 0 });
+  });
+
+  it("finishes after the journal alone was repointed (same and different supplement)", async () => {
+    const f = await fixture();
+    const one = derived(ID_1, PACKAGE_A, "引用一");
+    await materializeReviewerRecords(f.root, [one], LOOKUP, f.coordination);
+    const initial = await snapshot(f.root);
+    const original = (await journalFile(f)).record.annotationDigest as string;
+    // Crash state: journal at some other (new) digest, annotation and Book still the old ones.
+    await setJournalDigest(f, digestOf("crashed attempt"));
+    const same = supplemented(one, "selfpublish", "202603040000");
+    expect(await materializeReviewerRecords(f.root, [same], LOOKUP, f.coordination)).toMatchObject({ supplemented: 1, conflicts: 0 });
+    const done = await snapshot(f.root);
+    expect((await journalFile(f)).record.annotationDigest).toBe(digestOf(Object.values(done.annotations)[0]!));
+    await expect(assessShelfWriteRecoveryState({ shelfRoot: f.root, ...f.coordination })).resolves.toBeDefined();
+    // Same crash state, but a different supplement arrives.
+    for (const [name, text] of Object.entries(initial.annotations)) await writeFile(path.join(f.root, "annotations", name), text, "utf8");
+    for (const [name, text] of Object.entries(initial.books)) await writeFile(path.join(f.root, "books", name), text, "utf8");
+    await setJournalDigest(f, digestOf("crashed attempt"));
+    expect(await materializeReviewerRecords(f.root, [supplemented(one, "book", "202501020000")], LOOKUP, f.coordination))
+      .toMatchObject({ supplemented: 1, conflicts: 0 });
+    expect(parsed((await snapshot(f.root)).annotations)[0]).toMatchObject({ get: { date: "202501020000" } });
+    expect(original).toMatch(/^sha256:/u);
+  });
+
+  it("restores the journal digest when the annotation replace is refused", async () => {
+    if (process.platform !== "win32") return; // A read-only target makes rename fail with EPERM on Windows.
+    const f = await fixture();
+    const one = derived(ID_1, PACKAGE_A, "引用一");
+    await materializeReviewerRecords(f.root, [one], LOOKUP, f.coordination);
+    const before = await snapshot(f.root);
+    const journalBefore = (await journalFile(f)).record.annotationDigest;
+    const name = Object.keys(before.annotations)[0]!;
+    const target = path.join(f.root, "annotations", name);
+    await chmod(target, 0o444);
+    try {
+      expect(await materializeReviewerRecords(f.root, [supplemented(one, "selfpublish", "202603040000")], LOOKUP, f.coordination))
+        .toMatchObject({ supplemented: 0, conflicts: 1 });
+    } finally {
+      await chmod(target, 0o644);
+    }
+    expect((await journalFile(f)).record.annotationDigest).toBe(journalBefore);
+    expect((await snapshot(f.root)).annotations).toEqual(before.annotations);
+    await expect(assessShelfWriteRecoveryState({ shelfRoot: f.root, ...f.coordination })).resolves.toBeDefined();
+  });
+
+  it("reports a supplement-conflict for a provisional record without valueDigest", async () => {
+    const f = await fixture();
+    const one = derived(ID_1, PACKAGE_A, "引用一");
+    await materializeReviewerRecords(f.root, [one], LOOKUP, f.coordination);
+    const { annotations } = await snapshot(f.root);
+    const name = Object.keys(annotations)[0]!;
+    const legacy = JSON.parse(annotations[name]!) as Record<string, any>;
+    delete legacy.deviceMetadata.maginaliaReviewer.valueDigest;
+    await writeFile(path.join(f.root, "annotations", name), `${JSON.stringify(legacy, null, 2)}
+`, "utf8");
+    const before = await snapshot(f.root);
+    expect(await materializeReviewerRecords(f.root, [supplemented(one, "selfpublish", "202603040000")], LOOKUP, f.coordination))
+      .toMatchObject({ supplementConflicts: 1, conflicts: 1, supplemented: 0 });
+    expect(await snapshot(f.root)).toEqual(before);
   });
 
   it("fails closed without writing when the write lease is no longer held", async () => {

@@ -304,44 +304,69 @@ async function applyProvenanceSupplement(
   const annotationValidation = format.validateShelfEntity("annotation", nextAnnotation);
   if (!annotationValidation.valid) return "supplement-conflict";
 
-  if (nextBook !== bookEntry.book) {
-    await guardNativeWrite(context);
-    const contents = Buffer.from(serializeShelfRecord(bookValidation.value), "utf8");
-    const state = await replaceShelfFileIfUnchanged(bookEntry.filename, bookEntry.sha256, contents);
-    if (state === "conflict") return "supplement-conflict";
-    const replacement: ShelfBookFileEntry = {
-      filename: bookEntry.filename,
-      sha256: createHash("sha256").update(contents).digest("hex"),
-      book: bookValidation.value as ShelfBookV04
-    };
-    bookEntries[bookIndex] = replacement;
-    const listed = books.findIndex((book) => book.id === replacement.book.id);
-    if (listed >= 0) books[listed] = replacement.book;
-  }
   const annotationContents = Buffer.from(serializeShelfRecord(annotationValidation.value), "utf8");
   const oldDigest = `sha256:${file.sha256}`;
   const newDigest = `sha256:${createHash("sha256").update(annotationContents).digest("hex")}`;
   const native = context.native;
-  const repointJournal = async (expected: string, next: string): Promise<void> => {
-    if (native === undefined || journal === undefined || journal.version !== 2 || journal.state !== "committed") return;
-    await updateCommittedShelfAnnotationDigest({
-      shelfRoot: native.section.layout.root,
-      expectedShelfId: native.coordination.expectedShelfId,
-      coordinationRoot: native.coordination.coordinationRoot,
-      requestId: native.requestId,
-      expectedAnnotationDigest: expected,
+  const journalWritable = native !== undefined && journal !== undefined
+    && journal.version === 2 && journal.state === "committed";
+  const repointJournal = (next: string, expected?: string): Promise<string> =>
+    updateCommittedShelfAnnotationDigest({
+      shelfRoot: native!.section.layout.root,
+      expectedShelfId: native!.coordination.expectedShelfId,
+      coordinationRoot: native!.coordination.coordinationRoot,
+      requestId: native!.requestId,
+      ...(expected === undefined ? {} : { expectedAnnotationDigest: expected }),
       annotationDigest: next
     });
-  };
+
   await guardNativeWrite(context);
-  // The journal is repointed first so that the receipt check never sees a replaced file with a stale
-  // digest after a successful write; a refused replace restores it.
-  await repointJournal(oldDigest, newDigest);
-  const annotationState = await replaceShelfFileIfUnchanged(file.filename, file.sha256, annotationContents);
-  if (annotationState === "conflict") {
-    try { await repointJournal(newDigest, oldDigest); } catch { /* Best effort. */ }
+  // The journal is repointed first, from whatever it currently records (the user may have edited the
+  // file since the original commit), and before anything else is written: if that fails nothing has
+  // changed. Every later refusal or failure puts the recorded digest back and reports a conflict, so
+  // one record never stops the whole sync. A crash leaves the journal at the new digest; the next
+  // sync repoints it again from its current value and finishes the write.
+  let recorded: string | undefined;
+  if (journalWritable) {
+    try { recorded = await repointJournal(newDigest); } catch { return "conflict"; }
+  }
+  const restoreJournal = async (): Promise<void> => {
+    if (recorded === undefined) return;
+    try { await repointJournal(recorded === newDigest ? oldDigest : recorded); } catch { /* Best effort. */ }
+  };
+
+  let bookOutcome: SupplementOutcome | undefined;
+  let annotationState: Awaited<ReturnType<typeof replaceShelfFileIfUnchanged>> = "conflict";
+  try {
+    if (nextBook !== bookEntry.book) {
+      await guardNativeWrite(context);
+      const contents = Buffer.from(serializeShelfRecord(bookValidation.value), "utf8");
+      const state = await replaceShelfFileIfUnchanged(bookEntry.filename, bookEntry.sha256, contents);
+      if (state === "conflict") bookOutcome = "supplement-conflict";
+      else {
+        const replacement: ShelfBookFileEntry = {
+          filename: bookEntry.filename,
+          sha256: createHash("sha256").update(contents).digest("hex"),
+          book: bookValidation.value as ShelfBookV04
+        };
+        bookEntries[bookIndex] = replacement;
+        const listed = books.findIndex((book) => book.id === replacement.book.id);
+        if (listed >= 0) books[listed] = replacement.book;
+      }
+    }
+    if (bookOutcome === undefined) {
+      await guardNativeWrite(context);
+      annotationState = await replaceShelfFileIfUnchanged(file.filename, file.sha256, annotationContents);
+    }
+  } catch (error: unknown) {
+    // Losing the lease or the Shelf layout must stop the sync without any further write; any other
+    // failure (disk full, I/O error) is a per-record conflict.
+    if (!await leaseStillHeld(context)) throw error;
+    await restoreJournal();
     return "conflict";
   }
+  if (bookOutcome !== undefined) { await restoreJournal(); return bookOutcome; }
+  if (annotationState === "conflict") { await restoreJournal(); return "conflict"; }
   file.sha256 = newDigest.slice("sha256:".length);
   file.annotation = annotationValidation.value as ShelfAnnotation;
   alias.digest = candidate.digest;
@@ -349,6 +374,10 @@ async function applyProvenanceSupplement(
   alias.stableDigest = candidate.stableDigest;
   alias.valueDigest = provenanceValueDigest(nextBook.source.kind, candidate.getDate);
   return annotationState === "same" ? "unchanged" : "supplemented";
+}
+
+async function leaseStillHeld(context: SupplementContext): Promise<boolean> {
+  try { await guardNativeWrite(context); return true; } catch { return false; }
 }
 
 /**

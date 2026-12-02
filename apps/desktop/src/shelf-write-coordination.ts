@@ -984,18 +984,19 @@ async function readJournalRecord(
  * Re-point a committed Reviewer journal at a Shelf Annotation that was legitimately replaced
  * after its commit (a provenance supplement), so the D071 receipt checks keep matching the file.
  *
- * Only a committed v2 record that still carries `expectedAnnotationDigest` (or already carries
- * `annotationDigest`, for an idempotent retry) is rewritten; anything else is a request mismatch.
- * The caller holds the Shelf write section.
+ * Only a committed v2 record is rewritten. Without `expectedAnnotationDigest` the journal's current
+ * digest is replaced (the caller cannot know it: the user may have edited the file since the commit);
+ * with it, the current digest must match (or already be the new one). Returns the digest that was
+ * recorded before the call so the caller can restore it. The caller holds the Shelf write section.
  */
 export async function updateCommittedShelfAnnotationDigest(
   options: ResolveShelfWriteLayoutOptions & {
     readonly requestId: string;
-    readonly expectedAnnotationDigest: string;
+    readonly expectedAnnotationDigest?: string;
     readonly annotationDigest: string;
     readonly now?: () => number;
   }
-): Promise<void> {
+): Promise<string> {
   if (!options.requestId.startsWith("reviewer-")
     || !/^sha256:[0-9a-f]{64}$/u.test(options.annotationDigest)) {
     fail("shelf-write-invalid-request", "The journal update request is invalid.");
@@ -1005,16 +1006,18 @@ export async function updateCommittedShelfAnnotationDigest(
   if (current === undefined
     || current.state !== "committed"
     || current.version !== SHELF_REVIEWER_WRITE_JOURNAL_VERSION
-    || (current.annotationDigest !== options.expectedAnnotationDigest
+    || (options.expectedAnnotationDigest !== undefined
+      && current.annotationDigest !== options.expectedAnnotationDigest
       && current.annotationDigest !== options.annotationDigest)) {
     fail("shelf-write-request-mismatch", "The committed Reviewer journal changed while it was being updated.", options.requestId);
   }
-  if (current.annotationDigest === options.annotationDigest) return;
+  if (current.annotationDigest === options.annotationDigest) return current.annotationDigest;
   await writeJournalRecord(layout, {
     ...current,
     annotationDigest: options.annotationDigest,
     updatedAt: new Date(options.now?.() ?? Date.now()).toISOString()
   });
+  return current.annotationDigest;
 }
 
 function parseJournalText(text: string, requestId: string, shelfId: string): ShelfWriteJournalRecord {
