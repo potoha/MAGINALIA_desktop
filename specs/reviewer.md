@@ -538,6 +538,42 @@
 - 状態：実装済み
 - 備考：PO の要望（2026-12-02）「引用ライブラリはすべての引用が一覧できるようにする」による。従来は画面が `status=APPROVED` 固定で、本文はあるが未承認の引用が一覧にも検索にも出なかった。本文が空の引用（文字認識前など）は、一覧に含めない。
 
+### REV-53 架空のテスト用 .magicap を、テストから再利用できる関数で生成する
+- 受け入れ条件：
+  - `build_all()` は、現行の単一書籍 v3 パッケージ、v3.1 Bundle（4 冊）、同じ本を 2 回取得した v3.1 Bundle（2 冊）、schema 1（`version: 1`）の旧形式パッケージを、実ユーザーデータなしで返す。
+  - すべての ISBN-13 は、先頭 12 桁にチェックディジットを計算して付けたもので、書名・著者・引用はすべて架空、画像は小さなダミーの JPEG である。
+  - v3 は `source` と `get` を明示し、手書き（`Handwritten`）・自費出版（`selfpublish`）・ISBN のない本（`bookwithoutisbn`）・書籍（`book`）の 4 種類を含む。各冊は複数ページ・複数の引用を持ち、1 ページに 2 つの引用がある本を含む。
+  - `python tests/magicap_testdata.py <出力先>` で、同じ内容を `.magicap` ファイルとして書き出せる。
+  - 実機確認：なし（自動テストのみ）
+- 関連コード：sidecars/reviewer/tests/magicap_testdata.py
+- テスト：sidecars/reviewer/tests/test_magicap_testdata_import.py::test_generated_isbns_have_correct_check_digits（ほか REV-54 のテストが生成物を使う）
+- 状態：実装済み
+- 備考：範囲のページ表記（「12–13」「110ｰ112」）は、Capture のパッケージ（`pageNumber` は正の整数）には入らない。レビュー時にページ表記を直す操作でつくるため、テストが `PUT /api/annotations/{id}` で設定する。
+
+### REV-54 複数の本を含む Bundle と複数ページの v3 を、API から取り込んで承認・検索まで通せる
+- 受け入れ条件：
+  - 4 冊の v3.1 Bundle を `/api/import` に送ると 201 で `bookCount` が 4 になり、取り込み 4・本 4・ページ 8・引用 10 になる。各冊の ISBN-13、書名、種類（`sourceKind`）、取得日（`getDate`）、パッケージ ID、Capture の `bookId`（そのまま）、出版社・年・URL・サークル名・イベント名、原本ファイル（手書きは 2 件、ISBN のない本は 1 件、ほかは無し）が、承認後の `/api/search` で期待どおりに返る。
+  - 同じ ISBN と同じ `bookId` で取得日が違う 2 つの子は、2 冊の別の本として取り込まれ、統合されない。
+  - 単一書籍の v3（3 ページ・4 引用）は、承認後に引用本文・パッケージ ID・取得日・ISBN・書名・著者・出版社・年が返り、範囲のページ「12–13」「110ｰ112」は `pageLabel` が開始ページ（`12`、`110`）、`pageLabelDisplay` が元の表記、`pageStart`・`pageEnd` が数値になる（REV-41）。
+  - schema 1 の旧形式は、引用が空で取り込まれ、本文を入力して承認すると `provenanceDerived` つきで返り、種類は `book`、取得日は 12 桁である（REV-40）。
+  - 同じ Bundle を再送すると 409、Bundle の子を単独のパッケージとして送っても 409（`packageId` が既に取り込み済み）で、取り込み・ステージングの状態は変わらない。単独で取り込み済みの `packageId` を含む Bundle は 409 で、その Bundle の子は 1 つも取り込まれない。
+  - 4 冊の最後の子だけが壊れている Bundle は 400（「何も取り込まれていません」と該当する子のパスを含む）で、何も取り込まれず、取り込みフォルダーにも何も残らない。その後、壊れていない同じ Bundle は取り込める。
+  - 実機確認：なし。承認から Desktop の Shelf 同期（`createReviewerShelfSyncAdapter`）までは、一時スクリプト（コミットしない）で確かめた：検索結果 16 件が Shelf の本 5 冊・注釈 16 件になり（同じ ISBN の 3 つの取り込みは 1 冊に集約）、2 回目の同期は 16 件とも変更なし。範囲のページの終わりは Shelf に届かない（未解決の判断 1 のとおり）。実 Electron の確認は NOT VERIFIED。
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/importer_bundle.py、importer.py（変更なし）
+- テスト：sidecars/reviewer/tests/test_magicap_testdata_import.py::test_single_v3_with_range_pages_imports_reviews_and_searches；::test_four_book_bundle_keeps_every_book_page_and_quote_apart；::test_same_book_acquired_twice_stays_two_separate_books；::test_schema1_package_is_imported_with_derived_provenance_for_comparison；::test_replays_and_cross_path_duplicates_are_rejected_without_changes；::test_a_broken_last_child_or_truncated_bundle_imports_nothing
+- 状態：実装済み
+- 備考：PO の依頼（2026-12-02）による。Bundle 取り込みは暫定（`docs/magicap-bundle-contract-v3.1.md`）のままである。
+
+### REV-55 ZIP として読めない・途中で切れた取り込みファイルは、400 と日本語の応答で断る
+- 受け入れ条件：
+  - `.magicap`／`.magicap.zip` の名前で、ZIP の終端が無い（途中で切れた）ファイルや、ZIP ではないファイルを `/api/import` に送ると、500 ではなく 400 を返し、本文に「何も取り込まれていません」を含む。
+  - 取り込み・ステージングの状態は変わらない。
+  - 実機確認：なし（自動テストのみ）
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/app.py（`import_bundle` の `zipfile.BadZipFile`）
+- テスト：sidecars/reviewer/tests/test_magicap_testdata_import.py::test_a_broken_last_child_or_truncated_bundle_imports_nothing
+- 状態：実装済み
+- 備考：従来は `BadZipFile` が捕捉されず、サーバーの内部エラーになっていた。なお、途中で切れた Bundle のうち、子パッケージの ZIP 終端が残っているものは、その子だけの単独パッケージとして取り込まれる（未解決の判断 5）。
+
 ## 未解決の判断
 1. **結合した引用は、開始ページだけが Shelf に届く（終わりのページが失われる）。** Desktop の Shelf 橋渡しは正の整数の `pageLabel` だけを受け付けるため、REV-12 で `pageLabel` に開始ページを入れ、`pageLabelDisplay`・`pageStart`・`pageEnd` を追加の項目にした。これらの追加項目を Shelf が保存・表示するかは、Shelf の契約（ページ範囲を持てるか）の判断が要る。判断先：Product Owner と MAGINALIA_IDE の Shelf 契約。選択肢：(a) 現状維持（開始ページのみ。推奨は、契約を決めるまでこれ）、(b) Shelf にページ範囲を追加する。
 2. **Shelf に同期済みの結合引用を解除しても、Shelf に結合後の内容が残る。** REV-11 の解除は Reviewer 内で完結し、Shelf へ取り消しを伝える経路が無い（REV-22 の削除でも、Shelf からは消えない）。Shelf 側の取り下げの契約が要る。当面は、承認済みの結合引用の解除を拒否している（承認を取り消してから解除する）が、承認を取り消しても Shelf の記録は残る。要確認：承認の取り消しが Shelf に及ぶかどうか。
@@ -561,6 +597,8 @@
    ### Decision proposal (for Product Owner acceptance): Reviewer-side deletion does not withdraw Shelf records
    - Deleting or un-combining a quote that was already synced to the Shelf does not remove it from the Shelf (the Shelf is a separate authority). The delete confirmation warns about this. A Shelf withdraw contract is deferred.
    ```
+
+5. **途中で切れた Bundle が、子 1 冊だけの単独パッケージとして取り込まれることがある。** Bundle の子は圧縮せずに外側の ZIP に入るため、外側の末尾が欠けても、残った子の ZIP 終端が外側の終端として読めてしまい、ルートの `manifest.json` が子のものになって、通常の v3 として 201 で取り込まれる（検証：4 冊の Bundle の末尾 10 バイトを欠くと最後の 1 冊が、4 分の 3 で切ると 1 冊が取り込まれた。取り込み結果は子として有効なデータだが、残りの本は黙って失われる）。判断先：Product Owner（取り込み契約）。選択肢：(a) 現状維持、(b) 単独パッケージの取り込みで、ZIP の前後に余分なバイトがある（先頭の局所ヘッダーが 0 でない、または終端の後ろにデータがある）ファイルを拒否する、(c) Bundle 取り込みのときだけ拒否する。推奨：(b)（単独パッケージの書き出しは余分なバイトを持たない前提で、既存の正しいパッケージは通る。ただし v1・v2・v3 の取り込み挙動の変更になるため、契約として決めてから実装する）。
 
 ## 実機確認の一覧（まとめ）
 - 実 Electron と実 sidecar を通した確認：REV-01〜REV-39 のすべて NOT VERIFIED。

@@ -6,6 +6,7 @@ import secrets
 import threading
 import time
 import uuid
+import zipfile
 from pathlib import Path
 from typing import Callable, Literal
 
@@ -298,6 +299,11 @@ def create_app(
             except BundleV31ValidationError as exc:
                 raise HTTPException(
                     400, f"複数の本をまとめたファイル（Bundle）を取り込めませんでした。何も取り込まれていません。詳細: {exc}"
+                ) from exc
+            except zipfile.BadZipFile as exc:
+                # A damaged or cut-off download is a client error, not a server fault.
+                raise HTTPException(
+                    400, "ZIP ファイルとして読み取れませんでした。ファイルが壊れているか、途中で切れている可能性があります。何も取り込まれていません。"
                 ) from exc
             except (BundleValidationError, OSError, json.JSONDecodeError) as exc:
                 raise HTTPException(400, str(exc)) from exc
