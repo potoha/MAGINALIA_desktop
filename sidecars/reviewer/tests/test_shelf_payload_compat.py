@@ -173,6 +173,10 @@ def test_v3_handwritten_unchanged(tmp_path: Path) -> None:
     ("209–210", 209, 210),
     ("12—14", 12, 14),
     ("12−14", 12, 14),
+    ("12‐14", 12, 14),  # U+2010 hyphen
+    ("12―14", 12, 14),  # U+2015 horizontal bar
+    ("110ｰ112", 110, 112),  # U+FF70 half-width prolonged sound mark (seen in a real import)
+    ("110ー112", 110, 112),  # U+30FC prolonged sound mark
     ("12~14", 12, 14),
     ("12〜14", 12, 14),
     ("12～14", 12, 14),
@@ -191,7 +195,7 @@ def test_ordinary_range_label_exposes_start_page(tmp_path: Path, label: str, sta
     assert row["pageEnd"] == end
 
 
-@pytest.mark.parametrize("label", ["12", "42a", "14-12", "1-2-3", "abc-def", "1-100000", "100000-100001", "0-5", "xii", "12-"])
+@pytest.mark.parametrize("label", ["12", "42a", "14-12", "1-2-3", "1ー2ー3", "ーー", "12ー", "abc-def", "1-100000", "100000-100001", "0-5", "xii", "12-"])
 def test_other_labels_are_unchanged(tmp_path: Path, label: str) -> None:
     workspace = import_manifest(tmp_path, v1_manifest())
     approve(workspace, page_label=label)

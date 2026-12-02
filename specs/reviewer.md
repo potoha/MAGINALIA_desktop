@@ -516,13 +516,14 @@
 
 ### REV-41 範囲のページ表記は、開始ページを Shelf に渡し、範囲を別項目に残す
 - 受け入れ条件：
-  - 結合していない引用の `pageLabel` が範囲（「110–112」「209-210」。区切りは `-` `–` `—` `−` `~` `〜` `～`、全角数字可、開始≦終了、各 99999 以下）のとき、検索結果の `pageLabel` は開始ページ（"110"）、`pageLabelDisplay` は保存された表記、`pageStart`・`pageEnd` は数値になる。
+  - 結合していない引用の `pageLabel` が範囲（「110–112」「209-210」。区切りは `-` U+2010 から U+2015 の各種ダッシュ（`–` `—` を含む）、`−` `~` `〜` `～` `ー`（長音符。半角の `ｰ` も、NFKC で `ー` になるので同じ扱い）、全角数字可、開始≦終了、各 99999 以下）のとき、検索結果の `pageLabel` は開始ページ（"110"）、`pageLabelDisplay` は保存された表記、`pageStart`・`pageEnd` は数値になる。
   - 範囲でない表記（"12"、"42a"、"14-12"、"1-2-3"、100000 以上など）は変えず、上の 3 項目も付けない。
   - 終了ページは Shelf に届かない（Desktop の契約は整数のページだけ。REV-12 と同じ制約）。
   - 実機確認：NOT VERIFIED
 - 関連コード：sidecars/reviewer/src/marginalia_reviewer/combine.py（`parse_ordinary_page_range`）、sidecars/reviewer/src/marginalia_reviewer/db.py（`_shelf_page_fields`）
 - テスト：sidecars/reviewer/tests/test_shelf_payload_compat.py
 - 状態：実装済み
+- 備考：2026-12-02 追記。実際の取り込みに、ページ表記が「110ｰ112」（U+FF70、半角の長音符）のものがあり、区切りとして認識されず、範囲にならずに Desktop で `pending-location` になっていた。区切りに U+2010〜2015 と `ー`（U+30FC。U+FF70 は NFKC で U+30FC になる）を追加した。数字に挟まれていない `ー`（`ーー`、`12ー`、`1ー2ー3`）は範囲にならない。Desktop 側は変更なし（整数のページだけを受ける契約のまま）。
 
 ### REV-52 引用ライブラリは、取り込んだすべての引用を一覧し、検索はその一覧を検索語で絞る
 - 受け入れ条件：

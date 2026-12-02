@@ -14,7 +14,9 @@ MAX_COMBINE_ITEMS = 50
 MAX_PAGE_NUMBER = 99_999
 
 _DIGITS = re.compile(r"^[0-9]{1,5}$")
-_RANGE = re.compile(r"^([0-9]{1,5})\s*[–—−\-－~〜]\s*([0-9]{1,5})$")
+# Separators seen in OCR/IME output: hyphens and dashes (U+2010-2015, U+2212, ASCII, full-width), tildes, and the
+# prolonged sound mark (U+30FC; NFKC folds the half-width U+FF70 into it) that Japanese input often yields for a dash.
+_RANGE = re.compile(r"^([0-9]{1,5})\s*[‐-―−\-－~〜ー]\s*([0-9]{1,5})$")
 _CJK = re.compile(r"[　-ヿ㐀-䶿一-鿿豈-﫿＀-￯]")
 
 MSG_NEED_TWO = "結合するには2件以上の引用を選んでください"
