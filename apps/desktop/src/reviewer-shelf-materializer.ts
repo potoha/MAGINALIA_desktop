@@ -314,14 +314,15 @@ async function applyProvenanceSupplement(
   const native = context.native;
   const journalWritable = native !== undefined && journal !== undefined
     && journal.version === 2 && journal.state === "committed";
-  const repointJournal = (next: string, expected?: string): Promise<string> =>
+  const repointJournal = (next: string, previous: string | null, expected?: string): Promise<string> =>
     updateCommittedShelfAnnotationDigest({
       shelfRoot: native!.section.layout.root,
       expectedShelfId: native!.coordination.expectedShelfId,
       coordinationRoot: native!.coordination.coordinationRoot,
       requestId: native!.requestId,
       ...(expected === undefined ? {} : { expectedAnnotationDigest: expected }),
-      annotationDigest: next
+      annotationDigest: next,
+      previousAnnotationDigest: previous
     });
 
   if (native !== undefined && !journalWritable) return "conflict";
@@ -333,12 +334,16 @@ async function applyProvenanceSupplement(
   // sync repoints it again from its current value and finishes the write.
   let recorded: string | undefined;
   if (journalWritable) {
-    try { recorded = await repointJournal(newDigest); } catch { return "conflict"; }
+    // `previous` is the digest of the file about to be replaced, so a crash before the replace leaves a
+    // journal whose recovery check still accepts that file (also after a user edit or a repeated crash).
+    try { recorded = await repointJournal(newDigest, oldDigest); } catch { return "conflict"; }
   }
   const restoreJournal = async (): Promise<void> => {
     if (recorded === undefined) return;
     try {
-      await repointJournal(recorded === newDigest ? oldDigest : recorded, newDigest);
+      // Restore the recorded value; `previous` becomes the would-be new file, so a replace that did
+      // succeed despite the reported failure is still accepted by the recovery check.
+      await repointJournal(recorded === newDigest ? oldDigest : recorded, newDigest, newDigest);
     } catch {
       // Best effort; the next sync repoints from the journal's current value. Never log text or paths.
       console.warn("MAGINALIA_REVIEWER_SUPPLEMENT_JOURNAL_RESTORE_FAILED", { requestId: native!.requestId });
@@ -377,6 +382,8 @@ async function applyProvenanceSupplement(
   }
   if (bookOutcome !== undefined) { await restoreJournal(); return bookOutcome; }
   if (annotationState === "conflict") { await restoreJournal(); return "conflict"; }
+  // The replace succeeded: the previous digest is no longer needed, so recovery is strict again.
+  if (recorded !== undefined) try { await repointJournal(newDigest, null, newDigest); } catch { /* Harmless: both digests stay accepted. */ }
   file.sha256 = newDigest.slice("sha256:".length);
   file.annotation = annotationValidation.value as ShelfAnnotation;
   alias.digest = candidate.digest;
@@ -682,6 +689,7 @@ async function materializeUnlocked(
 
   records: for (const originalRecord of orderedRecords) {
     const variants = recordVariants(originalRecord, interrupted, journalByRequestId);
+    let firstVariantError: unknown;
     for (let variantIndex = 0; variantIndex < variants.length; variantIndex += 1) {
       const record = variants[variantIndex]!;
       try {
@@ -925,7 +933,16 @@ async function materializeUnlocked(
       } catch (error: unknown) {
         // The journal of an unfinished write was begun with either the derived or the supplemented
         // values; the other variant is tried when the first does not match it.
-        if (variantIndex + 1 < variants.length && isVariantMismatch(error)) continue;
+        if (variantIndex + 1 < variants.length && isVariantMismatch(error)) {
+          firstVariantError ??= error;
+          console.warn("MAGINALIA_REVIEWER_SUPPLEMENT_VARIANT_RETRY", {
+            code: (error as ShelfWriteCoordinationError).code
+          });
+          continue;
+        }
+        if (firstVariantError !== undefined && error instanceof Error && error.cause === undefined) {
+          error.cause = firstVariantError;
+        }
         throw error;
       }
       continue records;

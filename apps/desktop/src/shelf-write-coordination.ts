@@ -931,6 +931,9 @@ function parseJournalRecord(
     if (!SHA256_DIGEST_PATTERN.test(previousAnnotationDigest)) {
       invalidJournal("previousAnnotationDigest is not a SHA-256 digest");
     }
+    if (state !== "committed" || version !== SHELF_REVIEWER_WRITE_JOURNAL_VERSION) {
+      invalidJournal("only a committed Reviewer record carries a previous Annotation digest");
+    }
   }
   let committedAt: string | undefined;
   if (value.committedAt !== undefined) {
@@ -1008,11 +1011,17 @@ export async function updateCommittedShelfAnnotationDigest(
     readonly requestId: string;
     readonly expectedAnnotationDigest?: string;
     readonly annotationDigest: string;
+    /**
+     * Digest a recovery check may also accept: the file that is about to be replaced (or, after a
+     * refused replace, the file that would have been written). `null` clears it.
+     */
+    readonly previousAnnotationDigest: string | null;
     readonly now?: () => number;
   }
 ): Promise<string> {
   if (!options.requestId.startsWith("reviewer-")
-    || !/^sha256:[0-9a-f]{64}$/u.test(options.annotationDigest)) {
+    || !/^sha256:[0-9a-f]{64}$/u.test(options.annotationDigest)
+    || (options.previousAnnotationDigest !== null && !/^sha256:[0-9a-f]{64}$/u.test(options.previousAnnotationDigest))) {
     fail("shelf-write-invalid-request", "The journal update request is invalid.");
   }
   const layout = await resolveShelfWriteLayout(options);
@@ -1025,11 +1034,15 @@ export async function updateCommittedShelfAnnotationDigest(
       && current.annotationDigest !== options.annotationDigest)) {
     fail("shelf-write-request-mismatch", "The committed Reviewer journal changed while it was being updated.", options.requestId);
   }
-  if (current.annotationDigest === options.annotationDigest) return current.annotationDigest;
+  if (current.annotationDigest === options.annotationDigest
+    && current.previousAnnotationDigest === (options.previousAnnotationDigest ?? undefined)) {
+    return current.annotationDigest;
+  }
+  const { previousAnnotationDigest: _replaced, ...rest } = current;
   await writeJournalRecord(layout, {
-    ...current,
+    ...rest,
     annotationDigest: options.annotationDigest,
-    previousAnnotationDigest: current.annotationDigest,
+    ...(options.previousAnnotationDigest === null ? {} : { previousAnnotationDigest: options.previousAnnotationDigest }),
     updatedAt: new Date(options.now?.() ?? Date.now()).toISOString()
   });
   return current.annotationDigest;

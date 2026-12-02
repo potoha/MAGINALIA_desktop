@@ -10,9 +10,56 @@ import { chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { commitShelfQuote, resolveShelfWriteLayout } from "./shelf-write-coordination.js";
+import { resolveShelfWriteLayout } from "./shelf-write-coordination.js";
 
-const state = vi.hoisted(() => ({ leaseLost: false, interrupted: [] as string[] }));
+const state = vi.hoisted(() => ({
+  leaseLost: false,
+  interrupted: [] as string[],
+  failAnnotationReplace: false,
+  failJournalAfter: undefined as number | undefined,
+  journalCalls: 0,
+  leasesAbandoned: 0,
+  leasesReleased: 0
+}));
+
+vi.mock("./shelf-write-core.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./shelf-write-core.js")>();
+  return {
+    ...actual,
+    replaceShelfFileIfUnchanged: async (target: string, expected: string, contents: Uint8Array) => {
+      if (state.failAnnotationReplace && target.includes(`${path.sep}annotations${path.sep}`)) throw new Error("injected I/O failure");
+      return actual.replaceShelfFileIfUnchanged(target, expected, contents);
+    }
+  };
+});
+
+vi.mock("./shelf-write-coordination.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./shelf-write-coordination.js")>();
+  return {
+    ...actual,
+    updateCommittedShelfAnnotationDigest: async (options: Parameters<typeof actual.updateCommittedShelfAnnotationDigest>[0]) => {
+      if (state.failJournalAfter !== undefined && state.journalCalls++ >= state.failJournalAfter) throw new Error("injected journal failure");
+      return actual.updateCommittedShelfAnnotationDigest(options);
+    }
+  };
+});
+
+// Only the OS mutex is replaced: every lease is reported as abandoned so recovery checks run.
+vi.mock("./shelf-native-mutex.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./shelf-native-mutex.js")>();
+  return {
+    ...actual,
+    acquireShelfMutex: async (options: { shelfId: string }) => {
+      state.leasesAbandoned += 1;
+      return {
+        shelfId: options.shelfId, name: "test", token: "t", abandoned: true, acquiredAt: 0,
+        release: () => { state.leasesReleased += 1; },
+        assertHeld: async () => undefined,
+        state: () => ({ owned: true, ownerThreadId: 0, currentThreadId: 0 })
+      };
+    }
+  };
+});
 
 vi.mock("./shelf-native-write-lock.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./shelf-native-write-lock.js")>();
@@ -36,7 +83,7 @@ vi.mock("./shelf-native-write-lock.js", async (importOriginal) => {
   };
 });
 
-import { assessShelfWriteRecoveryState } from "./shelf-native-write-lock.js";
+import { assessShelfWriteRecoveryState, commitShelfQuoteWithNativeLock } from "./shelf-native-write-lock.js";
 import { materializeReviewerRecords } from "./reviewer-shelf-materializer";
 
 const ISBN = "9780306406157";
@@ -50,6 +97,10 @@ let bases: string[] = [];
 afterEach(async () => {
   state.leaseLost = false;
   state.interrupted = [];
+  state.failAnnotationReplace = false;
+  state.failJournalAfter = undefined;
+  state.leasesAbandoned = 0;
+  state.leasesReleased = 0;
   await Promise.all(bases.map((base) => rm(base, { recursive: true, force: true })));
   bases = [];
 });
@@ -115,10 +166,13 @@ async function snapshot(root: string) {
 const parsed = (files: Record<string, string>): Record<string, any>[] =>
   Object.values(files).map((text) => JSON.parse(text) as Record<string, any>);
 
-async function journalFile(f: Fixture): Promise<{ file: string; record: Record<string, any> }> {
+async function journalFile(f: Fixture, reviewerId?: string): Promise<{ file: string; record: Record<string, any> }> {
   const layout = await resolveShelfWriteLayout({ shelfRoot: f.root, ...f.coordination });
   const directory = path.join(layout.coordinationDirectory, "requests");
-  const name = (await readdir(directory)).find((entry) => entry.startsWith("reviewer-") && entry.endsWith(".json"))!;
+  const wanted = reviewerId === undefined ? undefined : `reviewer-${createHash("sha256").update(reviewerId, "utf8").digest("hex")}.json`;
+  const name = (await readdir(directory)).find((entry) => wanted === undefined
+    ? entry.startsWith("reviewer-") && entry.endsWith(".json")
+    : entry === wanted)!;
   const file = path.join(directory, name);
   return { file, record: JSON.parse(await readFile(file, "utf8")) as Record<string, any> };
 }
@@ -277,7 +331,11 @@ describe("provenance supplement under native write coordination", () => {
       const refused = await snapshot(f.root);
       expect(parsed(refused.books)[0]).toMatchObject({ source: { kind: "selfpublish" }, get: { date: "202603040000" } });
       expect(refused.annotations).toEqual(before.annotations);
-      expect((await journalFile(f)).record.annotationDigest).toBe(journalBefore);
+      const restored = (await journalFile(f)).record;
+      expect(restored.annotationDigest).toBe(journalBefore);
+      // After a refused replace `previous` points at the would-be new file (accepted if it did land).
+      expect(restored.previousAnnotationDigest).toMatch(/^sha256:[0-9a-f]{64}$/u);
+      expect(restored.previousAnnotationDigest).not.toBe(journalBefore);
     } finally {
       await chmod(target, 0o644);
     }
@@ -376,51 +434,111 @@ describe("provenance supplement under native write coordination", () => {
   });
 
   describe("crash between the journal repoint and the annotation replace", () => {
-    async function crashed() {
+    /** Journal repointed and Book written, but the annotation replace fails and so does the restore. */
+    async function crashWith(f: Fixture, target: ReturnType<typeof supplemented>, others: readonly unknown[] = []) {
+      state.failAnnotationReplace = true;
+      state.failJournalAfter = 1;
+      state.journalCalls = 0;
+      try {
+        return await materializeReviewerRecords(f.root, [target, ...others] as never, LOOKUP, f.coordination);
+      } finally {
+        state.failAnnotationReplace = false;
+        state.failJournalAfter = undefined;
+      }
+    }
+
+    it("accepts the file digest recorded at the repoint, reports it by requestId only, never blocks Collector, and converges", async () => {
       const f = await fixture();
       const one = derived(ID_1, PACKAGE_A, "引用一");
       await materializeReviewerRecords(f.root, [one], LOOKUP, f.coordination);
-      const initial = await snapshot(f.root);
       const target = supplemented(one, "selfpublish", "202603040000");
-      await materializeReviewerRecords(f.root, [target], LOOKUP, f.coordination);
-      const done = await snapshot(f.root);
-      // The journal was repointed (and the Book written) but the annotation file was never replaced.
-      const name = Object.keys(initial.annotations)[0]!;
-      await writeFile(path.join(f.root, "annotations", name), initial.annotations[name]!, "utf8");
-      return { f, one, target, initial, done, name };
-    }
-
-    it("accepts the previous digest, reports the divergence by requestId only, and the next sync converges", async () => {
-      const { f, target, done, name } = await crashed();
+      expect(await crashWith(f, target)).toMatchObject({ conflicts: 1, supplemented: 0 });
+      const crashedSnapshot = await snapshot(f.root);
+      const name = Object.keys(crashedSnapshot.annotations)[0]!;
       const journal = (await journalFile(f)).record;
-      expect(journal.previousAnnotationDigest).toBe(digestOf((await snapshot(f.root)).annotations[name]!));
+      expect(journal.annotationDigest).not.toBe(digestOf(crashedSnapshot.annotations[name]!));
+      expect(journal.previousAnnotationDigest).toBe(digestOf(crashedSnapshot.annotations[name]!));
       const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
       try {
         const assessment = await assessShelfWriteRecoveryState({ shelfRoot: f.root, ...f.coordination });
         expect(assessment.divergedRequestIds).toEqual([journal.requestId]);
         expect(log).toHaveBeenCalledWith("MAGINALIA_SHELF_JOURNAL_DIGEST_DIVERGED", { requestId: journal.requestId });
         expect(JSON.stringify(log.mock.calls)).not.toContain(f.root);
+        // The Collector writer goes through the real native-lock path with an abandoned mutex, so the
+        // recovery check runs before its write.
+        const receipt = await commitShelfQuoteWithNativeLock({
+          requestId: `req-${randomUUID()}`, shelfRoot: f.root, expectedShelfId: f.shelfId, coordinationRoot: f.coordinationRoot,
+          quote: "別の引用", url: "https://example.test/page", getDate: "202610301200", comment: "", processLabel: "unit"
+        });
+        expect(receipt.state).toBe("committed");
       } finally {
         log.mockRestore();
       }
-      // Other Shelf writers are not blocked.
-      await commitShelfQuote({
-        requestId: `req-${randomUUID()}`, shelfRoot: f.root, expectedShelfId: f.shelfId, coordinationRoot: f.coordinationRoot,
-        quote: "別の引用", url: "https://example.test/page", getDate: "202610301200", comment: "", processLabel: "unit"
-      });
-      // The next sync applies the supplement again and repoints the journal from its current value.
+      expect(state.leasesAbandoned).toBeGreaterThan(0);
+      expect(state.leasesReleased).toBe(state.leasesAbandoned);
+      // The next sync applies the supplement again, repoints from the current value and clears `previous`.
       expect(await materializeReviewerRecords(f.root, [target], LOOKUP, f.coordination))
         .toMatchObject({ supplemented: 1, conflicts: 0 });
-      expect((await snapshot(f.root)).annotations[name]).toBe(done.annotations[name]);
-      expect((await journalFile(f)).record.annotationDigest).toBe(digestOf(done.annotations[name]!));
-      const clean = await assessShelfWriteRecoveryState({ shelfRoot: f.root, ...f.coordination });
-      expect(clean.divergedRequestIds).toEqual([]);
+      const done = await snapshot(f.root);
+      expect(parsed(done.annotations).find((value) => value.source.kind === "selfpublish")).toBeDefined();
+      const after = (await journalFile(f)).record;
+      expect(after.annotationDigest).toBe(digestOf(done.annotations[name]!));
+      expect(after.previousAnnotationDigest).toBeUndefined();
+      expect((await assessShelfWriteRecoveryState({ shelfRoot: f.root, ...f.coordination })).divergedRequestIds).toEqual([]);
+    });
+
+    it("keeps accepting the user's edited file after a crash (previous is the file digest, not the journal's old value)", async () => {
+      const f = await fixture();
+      const one = derived(ID_1, PACKAGE_A, "引用一");
+      await materializeReviewerRecords(f.root, [one], LOOKUP, f.coordination);
+      const { annotations } = await snapshot(f.root);
+      const name = Object.keys(annotations)[0]!;
+      const edited = { ...(JSON.parse(annotations[name]!) as Record<string, any>), privateMemo: "利用者が直したメモ" };
+      const editedText = `${JSON.stringify(edited, null, 2)}\n`;
+      await writeFile(path.join(f.root, "annotations", name), editedText, "utf8");
+      const target = supplemented(one, "selfpublish", "202603040000");
+      await crashWith(f, target);
+      expect((await journalFile(f)).record.previousAnnotationDigest).toBe(digestOf(editedText));
+      const assessment = await assessShelfWriteRecoveryState({ shelfRoot: f.root, ...f.coordination });
+      expect(assessment.divergedRequestIds).toHaveLength(1);
+      expect(await materializeReviewerRecords(f.root, [target], LOOKUP, f.coordination))
+        .toMatchObject({ supplemented: 1, conflicts: 0 });
+      const done = await snapshot(f.root);
+      expect(parsed(done.annotations)[0]).toMatchObject({ privateMemo: "利用者が直したメモ", get: { date: "202603040000" } });
+      expect((await assessShelfWriteRecoveryState({ shelfRoot: f.root, ...f.coordination })).divergedRequestIds).toEqual([]);
+    });
+
+    it("survives consecutive crashes: a second supplement after the first crash keeps the on-disk file accepted", async () => {
+      const f = await fixture();
+      const one = derived(ID_1, PACKAGE_A, "引用一");
+      // A second package shares the Book, so it is never rewritten and both supplements are annotation-only.
+      const other = { ...derived(ID_2, PACKAGE_B, "別の引用"), provenanceDerived: undefined };
+      await materializeReviewerRecords(f.root, [one, other], LOOKUP, f.coordination);
+      const original = (await snapshot(f.root)).annotations;
+      const name = Object.keys(original).find((key) => original[key]!.includes("引用一"))!;
+      await crashWith(f, supplemented(one, "book", "202603040000"), [other]);
+      const second = supplemented(one, "book", "202501020000");
+      await crashWith(f, second, [other]);
+      const journal = (await journalFile(f, ID_1)).record;
+      expect(journal.previousAnnotationDigest).toBe(digestOf(original[name]!)); // still the file that is on disk
+      expect((await snapshot(f.root)).annotations[name]).toBe(original[name]);
+      await expect(assessShelfWriteRecoveryState({ shelfRoot: f.root, ...f.coordination })).resolves.toMatchObject({
+        divergedRequestIds: [journal.requestId]
+      });
+      expect(await materializeReviewerRecords(f.root, [second, other] as never, LOOKUP, f.coordination))
+        .toMatchObject({ supplemented: 1, conflicts: 0 });
+      expect(JSON.parse((await snapshot(f.root)).annotations[name]!)).toMatchObject({ get: { date: "202501020000" } });
+      expect((await assessShelfWriteRecoveryState({ shelfRoot: f.root, ...f.coordination })).divergedRequestIds).toEqual([]);
     });
 
     it("still stops when the annotation matches neither digest (a user edit)", async () => {
-      const { f, name } = await crashed();
-      const text = (await snapshot(f.root)).annotations[name]!;
-      await writeFile(path.join(f.root, "annotations", name), text.replace("引用一", "利用者が直した引用"), "utf8");
+      const f = await fixture();
+      const one = derived(ID_1, PACKAGE_A, "引用一");
+      await materializeReviewerRecords(f.root, [one], LOOKUP, f.coordination);
+      await crashWith(f, supplemented(one, "selfpublish", "202603040000"));
+      const { annotations } = await snapshot(f.root);
+      const name = Object.keys(annotations)[0]!;
+      await writeFile(path.join(f.root, "annotations", name), annotations[name]!.replace("引用一", "利用者が直した引用"), "utf8");
       await expect(assessShelfWriteRecoveryState({ shelfRoot: f.root, ...f.coordination }))
         .rejects.toMatchObject({ code: "shelf-write-receipt-missing" });
     });
@@ -432,6 +550,16 @@ describe("provenance supplement under native write coordination", () => {
       const assessment = await assessShelfWriteRecoveryState({ shelfRoot: f.root, ...f.coordination });
       expect(assessment.divergedRequestIds).toEqual([]);
       expect(assessment.committedRequestIds).toHaveLength(1);
+    });
+
+    it("rejects a previous digest on a record that is not a committed Reviewer record", async () => {
+      const f = await fixture();
+      await materializeReviewerRecords(f.root, [derived(ID_1, PACKAGE_A, "引用一")], LOOKUP, f.coordination);
+      const { file, record } = await journalFile(f);
+      const { committedAt: _committedAt, ...staged } = record;
+      await writeFile(file, `${JSON.stringify({ ...staged, state: "staged", previousAnnotationDigest: digestOf("x") }, null, 2)}\n`, "utf8");
+      await expect(assessShelfWriteRecoveryState({ shelfRoot: f.root, ...f.coordination }))
+        .rejects.toMatchObject({ code: "shelf-write-journal-invalid" });
     });
   });
 
