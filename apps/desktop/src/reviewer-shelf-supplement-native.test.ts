@@ -254,8 +254,8 @@ describe("provenance supplement under native write coordination", () => {
     expect(original).toMatch(/^sha256:/u);
   });
 
-  it("restores the journal digest when the annotation replace is refused", async () => {
-    if (process.platform !== "win32") return; // A read-only target makes rename fail with EPERM on Windows.
+  // A read-only target makes rename fail with EPERM on Windows only.
+  it.skipIf(process.platform !== "win32")("restores the journal digest when the annotation replace is refused, then converges", async () => {
     const f = await fixture();
     const one = derived(ID_1, PACKAGE_A, "引用一");
     await materializeReviewerRecords(f.root, [one], LOOKUP, f.coordination);
@@ -264,15 +264,36 @@ describe("provenance supplement under native write coordination", () => {
     const name = Object.keys(before.annotations)[0]!;
     const target = path.join(f.root, "annotations", name);
     await chmod(target, 0o444);
+    const goal = supplemented(one, "selfpublish", "202603040000");
     try {
-      expect(await materializeReviewerRecords(f.root, [supplemented(one, "selfpublish", "202603040000")], LOOKUP, f.coordination))
+      expect(await materializeReviewerRecords(f.root, [goal], LOOKUP, f.coordination))
         .toMatchObject({ supplemented: 0, conflicts: 1 });
+      // The Book was already written; the annotation and the journal are back at their original values.
+      const refused = await snapshot(f.root);
+      expect(parsed(refused.books)[0]).toMatchObject({ source: { kind: "selfpublish" }, get: { date: "202603040000" } });
+      expect(refused.annotations).toEqual(before.annotations);
+      expect((await journalFile(f)).record.annotationDigest).toBe(journalBefore);
     } finally {
       await chmod(target, 0o644);
     }
-    expect((await journalFile(f)).record.annotationDigest).toBe(journalBefore);
-    expect((await snapshot(f.root)).annotations).toEqual(before.annotations);
+    // Once the file is writable again the next sync finishes: Book, annotation and journal agree (REV-51).
+    expect(await materializeReviewerRecords(f.root, [goal], LOOKUP, f.coordination))
+      .toMatchObject({ supplemented: 1, conflicts: 0 });
+    const done = await snapshot(f.root);
+    expect(parsed(done.annotations)[0]).toMatchObject({ source: { kind: "selfpublish" }, get: { date: "202603040000" } });
+    expect((await journalFile(f)).record.annotationDigest).toBe(digestOf(done.annotations[name]!));
     await expect(assessShelfWriteRecoveryState({ shelfRoot: f.root, ...f.coordination })).resolves.toBeDefined();
+  });
+
+  it("does not rewrite an annotation whose journal is missing under native coordination", async () => {
+    const f = await fixture();
+    const one = derived(ID_1, PACKAGE_A, "引用一");
+    await materializeReviewerRecords(f.root, [one], LOOKUP, f.coordination);
+    const before = await snapshot(f.root);
+    await rm((await journalFile(f)).file);
+    expect(await materializeReviewerRecords(f.root, [supplemented(one, "selfpublish", "202603040000")], LOOKUP, f.coordination))
+      .toMatchObject({ supplemented: 0, conflicts: 1 });
+    expect(await snapshot(f.root)).toEqual(before);
   });
 
   it("reports a supplement-conflict for a provisional record without valueDigest", async () => {

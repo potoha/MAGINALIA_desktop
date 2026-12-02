@@ -227,8 +227,12 @@ function annotationUpdatable(
  *   still has the provisional values, the Shelf scan was complete, and every annotation referencing
  *   it (re-scanned now) belongs to the same package and can be updated in this same sync (REV-49).
  *   Otherwise the Book stays; a kind disagreement is then a `supplement-conflict`.
- * - Order: Book, then the journal's annotation digest, then the annotation (each conditional), so an
- *   interrupted attempt is redone by the next sync (REV-51).
+ * - Order: repoint the journal's annotation digest (first, so a failure there writes nothing), then the
+ *   Book, then the annotation. The file replaces are conditional on the bytes read; the journal
+ *   restore is a compare-and-swap. A refusal or I/O failure restores the journal and is a per-record
+ *   conflict; only a lost lease/layout stops the sync (after the first guard the journal may stay at the
+ *   new digest). An interrupted attempt is redone by the next sync from the journal's current value
+ *   (REV-51). Under native coordination a missing or non-committed v2 journal is a conflict.
  */
 async function applyProvenanceSupplement(
   candidate: ReviewerReconciliationCandidate,
@@ -320,6 +324,7 @@ async function applyProvenanceSupplement(
       annotationDigest: next
     });
 
+  if (native !== undefined && !journalWritable) return "conflict";
   await guardNativeWrite(context);
   // The journal is repointed first, from whatever it currently records (the user may have edited the
   // file since the original commit), and before anything else is written: if that fails nothing has
@@ -332,7 +337,12 @@ async function applyProvenanceSupplement(
   }
   const restoreJournal = async (): Promise<void> => {
     if (recorded === undefined) return;
-    try { await repointJournal(recorded === newDigest ? oldDigest : recorded); } catch { /* Best effort. */ }
+    try {
+      await repointJournal(recorded === newDigest ? oldDigest : recorded, newDigest);
+    } catch {
+      // Best effort; the next sync repoints from the journal's current value. Never log text or paths.
+      console.warn("MAGINALIA_REVIEWER_SUPPLEMENT_JOURNAL_RESTORE_FAILED", { requestId: native!.requestId });
+    }
   };
 
   let bookOutcome: SupplementOutcome | undefined;
