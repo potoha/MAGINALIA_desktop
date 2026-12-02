@@ -65,6 +65,20 @@ def parse_page_range(label: object) -> tuple[int, int] | None:
     return (start, end) if 1 <= start < end <= MAX_PAGE_NUMBER else None
 
 
+def parse_ordinary_page_range(label: object) -> tuple[int, int] | None:
+    """Parse a range written on an ordinary (not combined) page label, e.g. ``110-112``.
+
+    Like :func:`parse_page_range` but a single-page range (start == end) is accepted too.
+    """
+    if not isinstance(label, str):
+        return None
+    match = _RANGE.fullmatch(unicodedata.normalize("NFKC", label).strip())
+    if match is None:
+        return None
+    start, end = int(match.group(1)), int(match.group(2))
+    return (start, end) if 1 <= start <= end <= MAX_PAGE_NUMBER else None
+
+
 def range_label(start: int, end: int) -> str:
     return f"{start}{RANGE_SEPARATOR}{end}"
 

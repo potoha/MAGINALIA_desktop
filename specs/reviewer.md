@@ -502,6 +502,28 @@
 - 状態：実装済み
 - 備考：画面の挙動（ダイアログの開閉・フォーカス）は、実 Electron でも実ブラウザーでも確かめていない。画面ソースの検査と、行を組み立てる関数の実行だけが根拠。
 
+### REV-40 schema 1 の取り込みは、出所を導出して Shelf に渡す
+- 受け入れ条件：
+  - `schema: 1` のパッケージ（`source` と `get` が無く、`book` がある）の引用は、検索結果（`/api/search`）に `sourceKind: "book"`、`getDate`（パッケージの `createdAt` を `YYYYMMDDHHmm` に整形した値）、`provenanceDerived: true` を含む。
+  - `createdAt` が無い・解釈できないときは、日付を作らず、3 項目とも付けない（従来どおり Desktop 側で保留になる）。
+  - 明示された `source` または `get` があるパッケージ（schema 2・3）は変えない。`provenanceDerived` も付けない。
+  - 取得日は、パッケージの作成日時による代用で、本当の取得時刻とは違う。時刻は UTC で整形する（機械のタイムゾーンに依存しないため。日本時間では日付がずれうる）。後から補足する手続きは REV-45 以降。
+  - 実機確認：NOT VERIFIED
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/db.py（`_derived_get_date`、`_manifest_provenance`）
+- テスト：sidecars/reviewer/tests/test_shelf_payload_compat.py
+- 状態：実装済み
+- 備考：根拠は handoff 2026-11-29 の「5a」。PO 決定（2026-11-30）：暫定の値でいったん Shelf に入れる。UTC かローカル時刻かは PO に確認する。`MAGINALIA_IDE/plan` との突き合わせは未実施。
+
+### REV-41 範囲のページ表記は、開始ページを Shelf に渡し、範囲を別項目に残す
+- 受け入れ条件：
+  - 結合していない引用の `pageLabel` が範囲（「110–112」「209-210」。区切りは `-` `–` `—` `−` `~` `〜` `～`、全角数字可、開始≦終了、各 99999 以下）のとき、検索結果の `pageLabel` は開始ページ（"110"）、`pageLabelDisplay` は保存された表記、`pageStart`・`pageEnd` は数値になる。
+  - 範囲でない表記（"12"、"42a"、"14-12"、"1-2-3"、100000 以上など）は変えず、上の 3 項目も付けない。
+  - 終了ページは Shelf に届かない（Desktop の契約は整数のページだけ。REV-12 と同じ制約）。
+  - 実機確認：NOT VERIFIED
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/combine.py（`parse_ordinary_page_range`）、sidecars/reviewer/src/marginalia_reviewer/db.py（`_shelf_page_fields`）
+- テスト：sidecars/reviewer/tests/test_shelf_payload_compat.py
+- 状態：実装済み
+
 ## 未解決の判断
 1. **結合した引用は、開始ページだけが Shelf に届く（終わりのページが失われる）。** Desktop の Shelf 橋渡しは正の整数の `pageLabel` だけを受け付けるため、REV-12 で `pageLabel` に開始ページを入れ、`pageLabelDisplay`・`pageStart`・`pageEnd` を追加の項目にした。これらの追加項目を Shelf が保存・表示するかは、Shelf の契約（ページ範囲を持てるか）の判断が要る。判断先：Product Owner と MAGINALIA_IDE の Shelf 契約。選択肢：(a) 現状維持（開始ページのみ。推奨は、契約を決めるまでこれ）、(b) Shelf にページ範囲を追加する。
 2. **Shelf に同期済みの結合引用を解除しても、Shelf に結合後の内容が残る。** REV-11 の解除は Reviewer 内で完結し、Shelf へ取り消しを伝える経路が無い（REV-22 の削除でも、Shelf からは消えない）。Shelf 側の取り下げの契約が要る。当面は、承認済みの結合引用の解除を拒否している（承認を取り消してから解除する）が、承認を取り消しても Shelf の記録は残る。要確認：承認の取り消しが Shelf に及ぶかどうか。

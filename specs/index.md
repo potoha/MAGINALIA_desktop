@@ -88,6 +88,8 @@
 | REV-37 | Desktop のコマンド `maginalia.shelf.changePrivateShelf` | specs/reviewer.md | 実装済み |
 | REV-38 | Reviewer の画面から Shelf の状態を読み、変更を依頼するための橋渡し | specs/reviewer.md | 実装済み |
 | REV-39 | Reviewer の「Shelf 設定」ダイアログ | specs/reviewer.md | 実装済み |
+| REV-40 | schema 1 の取り込みは、出所を導出して Shelf に渡す | specs/reviewer.md | 実装済み |
+| REV-41 | 範囲のページ表記は、開始ページを Shelf に渡し、範囲を別項目に残す | specs/reviewer.md | 実装済み |
 | REV-42 | 暫定の出所を目印付きで Shelf に書く（provenance: derived） | specs/reviewer-supplement.md | 未着手 |
 | REV-43 | schema 2・3 の記録は変わらない | specs/reviewer-supplement.md | 未着手 |
 | REV-44 | 同じ入力を 2 回同期しても変わらない | specs/reviewer-supplement.md | 未着手 |
@@ -99,7 +101,7 @@
 | REV-50 | 本文が変わっていれば書き換えない | specs/reviewer-supplement.md | 未着手 |
 | REV-51 | 途中で失敗しても再実行で収束する | specs/reviewer-supplement.md | 未着手 |
 
-合計 89 要件（COL 17、WIZ 13、INS 6、LIC 4、REV 49）。実装済み 69、未着手 11、検証済み 9、廃止 0。REV（Reviewer、v0.2.1）の REV-01〜39 は specs/reviewer.md で、すべて実装済み止まり。REV-40・41（導出した出所、範囲のページ）は実装中で、まだ索引には載せていない。REV-42〜51 は specs/reviewer-supplement.md で、すべて未着手。実機確認はすべて NOT VERIFIED。
+合計 91 要件（COL 17、WIZ 13、INS 6、LIC 4、REV 51）。実装済み 71、未着手 11、検証済み 9、廃止 0。REV（Reviewer、v0.2.1）の REV-01〜39 は specs/reviewer.md で、すべて実装済み止まり。REV-40・41（導出した出所、範囲のページ）は specs/reviewer.md で実装済み止まり。REV-42〜51 は specs/reviewer-supplement.md で、すべて未着手。実機確認はすべて NOT VERIFIED。
 
 ## テストが無い要件
 - INS-02（未署名）、LIC-01〜LIC-04：テストなし。

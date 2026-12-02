@@ -28,6 +28,7 @@ from .combine import (
     MSG_UNCOMBINE_APPROVED,
     book_key,
     find_combine_candidates,
+    parse_ordinary_page_range,
     parse_page_range,
     plan_combination,
 )
@@ -68,6 +69,28 @@ class PageRotationConflict(Exception):
     """The page is in a state (APPROVED/RUNNING) that cannot be rotated."""
 
 
+def _derived_get_date(created_at: object) -> str | None:
+    """Format a package ``createdAt`` as the 12-digit ``YYYYMMDDHHmm`` acquisition date.
+
+    Aware timestamps are converted to UTC and naive ones are read as UTC, so the result never
+    depends on the machine's time zone. Missing or unparseable values yield None (never invented).
+    """
+    if not isinstance(created_at, str) or not created_at.strip():
+        return None
+    text = created_at.strip()
+    if text.endswith(("Z", "z")):
+        text = text[:-1] + "+00:00"
+    try:
+        stamp = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    if stamp.tzinfo is not None:
+        stamp = stamp.astimezone(UTC)
+    if not 1000 <= stamp.year <= 9999:
+        return None
+    return stamp.strftime("%Y%m%d%H%M")
+
+
 def _manifest_provenance(value: object) -> dict[str, Any]:
     if not isinstance(value, str):
         return {}
@@ -96,6 +119,16 @@ def _manifest_provenance(value: object) -> dict[str, Any]:
         "circleName": source.get("circleName"),
         "eventName": source.get("eventName"),
     }
+    # Schema-1 packages carry no ``source``/``get``. When both are absent and the legacy ``book``
+    # object exists, derive them: the kind is "book" and the acquisition date is the package's own
+    # ``createdAt`` (a deliberate trade-off: not the true acquisition time). Explicit values are
+    # never overridden, and an unusable ``createdAt`` leaves the provenance absent.
+    if legacy_book and source.get("kind") is None and get_value.get("date") is None:
+        derived_date = _derived_get_date(manifest.get("createdAt"))
+        if derived_date is not None:
+            fields["sourceKind"] = "book"
+            fields["getDate"] = derived_date
+            result["provenanceDerived"] = True
     result.update({key: value for key, value in fields.items() if value is not None})
     if isinstance(authors, str):
         authors = [authors]
@@ -778,15 +811,17 @@ class Workspace:
 
     @staticmethod
     def _shelf_page_fields(page_label: object, combined_from_json: object) -> dict[str, Any]:
-        """Shelf-facing page fields for a combined quote.
+        """Shelf-facing page fields for a range label.
 
         The Desktop Shelf bridge only accepts a plain positive integer ``pageLabel`` (anything else
-        stays ``pending-location``), so a combined ``12–13`` is exposed to it as its start page
-        ``12``. The full label and the numeric range are kept in additional fields.
+        stays ``pending-location``), so a range such as ``12–13`` (a combined quote, or an ordinary
+        label like ``110-112``) is exposed to it as its start page ``12``. The original label and
+        the numeric range are kept in additional fields. Single and non-range labels are untouched.
         """
-        if not combined_from_json:
-            return {}
-        page_range = parse_page_range(page_label)
+        if combined_from_json:
+            page_range = parse_page_range(page_label)
+        else:
+            page_range = parse_ordinary_page_range(page_label)
         if page_range is None:
             return {}
         return {
