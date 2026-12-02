@@ -524,6 +524,19 @@
 - テスト：sidecars/reviewer/tests/test_shelf_payload_compat.py
 - 状態：実装済み
 
+### REV-52 引用ライブラリは、取り込んだすべての引用を一覧し、検索はその一覧を検索語で絞る
+- 受け入れ条件：
+  - 引用ライブラリを開くと、画面は `/api/search` に `status=ALL`（状態の選択の既定）を明示して送り、本文のある引用を状態にかかわらず一覧する。ゴミ箱にある引用・ページ・取り込みと、結合で隠れた元の引用は出ない（検索と同じ条件）。
+  - 検索語・書名・ISBN は、同じ一覧を絞るだけである。どの検索語の結果も、検索語なしの一覧（同じ状態の絞り込み）に含まれる。
+  - 「絞り込み」に状態（すべて／確認済み／確認待ち）があり、`ALL`／`APPROVED`／`NEEDS_REVIEW` を送る。承認済みと確認待ちの件数の合計は、すべての件数に一致する。
+  - 確認済みでない引用には、状態の表示（状態のラベル）と「確認済みになるまで Shelf には出ません。」を付ける。確認済みの引用には付けない。
+  - `/api/search` の既定の状態は `APPROVED` のまま変えない（Desktop の呼び出しと Shelf 同期は、確認済みの引用だけを取得する）。
+  - 実機確認：NOT VERIFIED（画面の表示・絞り込みの操作は、実 Electron でも実ブラウザーでも確かめていない）
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/ui.py（`searchParams`、`renderSearchResults`、`#searchStatus`）；sidecars/reviewer/src/marginalia_reviewer/db.py（`search_quotes`、変更なし）
+- テスト：sidecars/reviewer/tests/test_search.py::test_library_lists_every_quote_and_search_is_a_subset_of_it；::test_library_hides_trashed_and_merged_quotes_like_search；::test_api_search_default_is_still_approved_only_and_all_is_explicit；::test_library_ui_sends_status_and_marks_unapproved_quotes
+- 状態：実装済み
+- 備考：PO の要望（2026-12-02）「引用ライブラリはすべての引用が一覧できるようにする」による。従来は画面が `status=APPROVED` 固定で、本文はあるが未承認の引用が一覧にも検索にも出なかった。本文が空の引用（文字認識前など）は、一覧に含めない。
+
 ## 未解決の判断
 1. **結合した引用は、開始ページだけが Shelf に届く（終わりのページが失われる）。** Desktop の Shelf 橋渡しは正の整数の `pageLabel` だけを受け付けるため、REV-12 で `pageLabel` に開始ページを入れ、`pageLabelDisplay`・`pageStart`・`pageEnd` を追加の項目にした。これらの追加項目を Shelf が保存・表示するかは、Shelf の契約（ページ範囲を持てるか）の判断が要る。判断先：Product Owner と MAGINALIA_IDE の Shelf 契約。選択肢：(a) 現状維持（開始ページのみ。推奨は、契約を決めるまでこれ）、(b) Shelf にページ範囲を追加する。
 2. **Shelf に同期済みの結合引用を解除しても、Shelf に結合後の内容が残る。** REV-11 の解除は Reviewer 内で完結し、Shelf へ取り消しを伝える経路が無い（REV-22 の削除でも、Shelf からは消えない）。Shelf 側の取り下げの契約が要る。当面は、承認済みの結合引用の解除を拒否している（承認を取り消してから解除する）が、承認を取り消しても Shelf の記録は残る。要確認：承認の取り消しが Shelf に及ぶかどうか。

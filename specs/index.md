@@ -100,8 +100,9 @@
 | REV-49 | 共有されている Book は変えない | specs/reviewer-supplement.md | 実装済み |
 | REV-50 | 本文が変わっていれば書き換えない | specs/reviewer-supplement.md | 実装済み |
 | REV-51 | 途中で失敗しても再実行で収束する | specs/reviewer-supplement.md | 実装済み |
+| REV-52 | 引用ライブラリは全引用を一覧し、検索はそれを絞る | specs/reviewer.md | 実装済み |
 
-合計 91 要件（COL 17、WIZ 13、INS 6、LIC 4、REV 51）。実装済み 81、未着手 1、検証済み 9、廃止 0。REV（Reviewer、v0.2.1）の REV-01〜39 は specs/reviewer.md で、すべて実装済み止まり。REV-40・41（導出した出所、範囲のページ）は specs/reviewer.md で実装済み止まり。REV-42〜51 は specs/reviewer-supplement.md で実装済み止まり（REV-48〜51 は Desktop の自動テストのみ。ネイティブの書き込み調整の経路と実機は NOT VERIFIED）。実機確認はすべて NOT VERIFIED。
+合計 92 要件（COL 17、WIZ 13、INS 6、LIC 4、REV 52）。実装済み 82、未着手 1、検証済み 9、廃止 0。REV（Reviewer、v0.2.1）の REV-01〜39 は specs/reviewer.md で、すべて実装済み止まり。REV-40・41（導出した出所、範囲のページ）は specs/reviewer.md で実装済み止まり。REV-52（引用ライブラリ）は specs/reviewer.md で実装済み止まり。REV-42〜51 は specs/reviewer-supplement.md で実装済み止まり（REV-48〜51 は Desktop の自動テストのみ。ネイティブの書き込み調整の経路と実機は NOT VERIFIED）。実機確認はすべて NOT VERIFIED。
 
 ## テストが無い要件
 - INS-02（未署名）、LIC-01〜LIC-04：テストなし。
