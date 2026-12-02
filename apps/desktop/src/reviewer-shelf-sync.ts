@@ -33,6 +33,8 @@ export interface ReviewerShelfSyncResult {
   readonly kind: "completed" | "error";
   readonly materialized: number;
   readonly unchanged: number;
+  /** Provisional annotations updated with a provenance supplement (present only when > 0). */
+  readonly supplemented?: number;
   /** Number of records left pending by the existing reconciliation core. */
   readonly pending: number;
   readonly pendingRecords: readonly ReviewerReconciliationPending[];
@@ -137,6 +139,7 @@ function isReviewerQuotation(value: unknown): value is ReviewerQuotation {
       || ["book", "selfpublish", "website", "bookwithoutisbn", "Handwritten"].includes(String(value.sourceKind)))
     && (value.getDate === undefined || value.getDate === null || typeof value.getDate === "string")
     && (value.provenanceDerived === undefined || typeof value.provenanceDerived === "boolean")
+    && (value.provenanceSupplemented === undefined || typeof value.provenanceSupplemented === "boolean")
     && isOptionalStringValue(value.url)
     && isOptionalStringValue(value.publisher)
     && isOptionalStringValue(value.circleName)
@@ -187,6 +190,7 @@ function toApprovedReviewerRecord(quotation: ReviewerQuotation): ApprovedReviewe
     sourceKind: quotation.sourceKind,
     getDate: quotation.getDate,
     ...(quotation.provenanceDerived === true ? { provenanceDerived: true } : {}),
+    ...(quotation.provenanceSupplemented === true ? { provenanceSupplemented: true } : {}),
     isbn13: quotation.isbn13,
     url: quotation.url,
     title: quotation.title,
@@ -336,6 +340,7 @@ function mapMaterializationResult(
     pending: materialized.pending.length,
     pendingRecords: materialized.pending,
     conflicts: materialized.conflicts,
+    ...((materialized.supplemented ?? 0) > 0 ? { supplemented: materialized.supplemented } : {}),
     failed
   });
 }

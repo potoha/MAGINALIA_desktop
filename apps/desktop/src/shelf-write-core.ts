@@ -8,8 +8,8 @@
  * and any future cross-process coordinator both use. Adding a second copy of
  * these rules anywhere else would fork the Shelf write contract.
  */
-import { randomUUID } from "node:crypto";
-import { link, lstat, mkdir, open, readFile, readdir, realpath, unlink } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import { link, lstat, mkdir, open, readFile, readdir, realpath, rename, unlink } from "node:fs/promises";
 import * as path from "node:path";
 import type {
   ShelfBookV04,
@@ -101,6 +101,58 @@ export async function publishShelfFileNoReplace(target: string, contents: Uint8A
   }
 }
 
+export type ShelfReplaceState = "replaced" | "same" | "conflict";
+
+function sha256Hex(bytes: Uint8Array): string {
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
+/**
+ * Conditionally replace an existing Shelf file (used to apply a provenance supplement).
+ *
+ * The file is replaced only while its current bytes still hash to `expectedSha256`, i.e. the
+ * bytes the caller read and based the new contents on. The new bytes are written and fsynced to
+ * a unique temporary file in the same directory, the target is re-verified, and the temporary
+ * file is renamed over it, so a reader sees either the old or the new file. Already holding the
+ * new contents is "same" (idempotent re-run); any other bytes, a non-regular file, or a symlink
+ * is "conflict" and nothing is written. Callers hold the Shelf write section, which serializes
+ * Desktop writers; the verification narrows (it cannot close) the window for outside editors.
+ */
+export async function replaceShelfFileIfUnchanged(
+  target: string,
+  expectedSha256: string,
+  contents: Uint8Array
+): Promise<ShelfReplaceState> {
+  const matchesExpectation = async (): Promise<ShelfReplaceState | "ok"> => {
+    const info = await lstat(target);
+    if (!info.isFile() || info.isSymbolicLink()) return "conflict";
+    const current = await readFile(target);
+    if (Buffer.from(current).equals(Buffer.from(contents))) return "same";
+    return sha256Hex(current) === expectedSha256 ? "ok" : "conflict";
+  };
+  try {
+    const first = await matchesExpectation();
+    if (first !== "ok") return first;
+  } catch { return "conflict"; }
+  const temporary = `${target}.${randomUUID()}.tmp`;
+  try {
+    const handle = await open(temporary, "wx");
+    try {
+      await handle.writeFile(contents);
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    let second: ShelfReplaceState | "ok";
+    try { second = await matchesExpectation(); } catch { return "conflict"; }
+    if (second !== "ok") return second;
+    await rename(temporary, target);
+    return "replaced";
+  } finally {
+    try { await unlink(temporary); } catch { /* Already renamed into place or never created. */ }
+  }
+}
+
 export interface ResolvedShelfDirectories {
   readonly booksDirectory: string;
   readonly annotationsDirectory: string;
@@ -179,15 +231,29 @@ export async function listShelfRecordFiles(root: string, directory: string): Pro
 
 type FormatCore = typeof import("@maginalia/format", { with: { "resolution-mode": "import" } });
 
-export async function readExistingShelfBooks(directory: string, format: FormatCore): Promise<ShelfBookV04[]> {
-  const books: ShelfBookV04[] = [];
+/** A valid v0.4 Book with the file and bytes-hash it was read from (for conditional replacement). */
+export interface ShelfBookFileEntry {
+  readonly filename: string;
+  readonly sha256: string;
+  readonly book: ShelfBookV04;
+}
+
+export async function readExistingShelfBookEntries(directory: string, format: FormatCore): Promise<ShelfBookFileEntry[]> {
+  const entries: ShelfBookFileEntry[] = [];
   for (const filename of await listShelfRecordFiles(directory, directory)) {
     try {
-      const validated = format.parseShelfEntity("book", await readFile(filename, "utf8"));
-      if (validated.valid && validated.value.version === "0.4") books.push(validated.value);
+      const bytes = await readFile(filename);
+      const validated = format.parseShelfEntity("book", bytes.toString("utf8"));
+      if (validated.valid && validated.value.version === "0.4") {
+        entries.push({ filename, sha256: sha256Hex(bytes), book: validated.value });
+      }
     } catch { /* Unknown or malformed files remain untouched. */ }
   }
-  return books;
+  return entries;
+}
+
+export async function readExistingShelfBooks(directory: string, format: FormatCore): Promise<ShelfBookV04[]> {
+  return (await readExistingShelfBookEntries(directory, format)).map((entry) => entry.book);
 }
 
 /** The subset of a write request that decides Book identity. */

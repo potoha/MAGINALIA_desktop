@@ -177,12 +177,83 @@ def test_trashed_import_is_not_listed(tmp_path: Path) -> None:
     assert client.put(import_id, sourceKind="book", acquiredDate="2026-03-04").status_code == 404
 
 
+def _supplement_rows(tmp_path: Path) -> list[tuple[str, str]]:
+    with sqlite3.connect(Settings(workspace=tmp_path / "workspace").database_path) as db:
+        return db.execute("SELECT import_id, source_kind FROM import_provenance_supplements").fetchall()
+
+
+def test_purging_a_trashed_import_cascades_its_supplement_row(tmp_path: Path) -> None:
+    client, import_id = v1_client(tmp_path)
+    assert client.put(import_id, sourceKind="book", acquiredDate="2026-03-04").status_code == 200
+    assert len(_supplement_rows(tmp_path)) == 1
+    assert client.http.delete(f"/api/imports/{import_id}?confirmApproved=true", headers=client.headers).status_code == 200
+    assert len(_supplement_rows(tmp_path)) == 1  # kept while in the trash
+    purged = client.http.delete(f"/api/trash/import/{import_id}", headers=client.headers)
+    assert purged.status_code == 200, purged.text
+    assert _supplement_rows(tmp_path) == []
+
+
+def test_supplement_survives_trash_and_restore(tmp_path: Path) -> None:
+    client, import_id = v1_client(tmp_path)
+    assert client.put(import_id, sourceKind="selfpublish", acquiredDate="2026-03-04").status_code == 200
+    assert client.http.delete(f"/api/imports/{import_id}?confirmApproved=true", headers=client.headers).status_code == 200
+    restored = client.http.post(f"/api/trash/import/{import_id}/restore", headers=client.headers)
+    assert restored.status_code == 200, restored.text
+    row = client.search()[0]
+    assert row["sourceKind"] == "selfpublish" and row["getDate"] == "202603040000"
+    assert row["provenanceSupplemented"] is True
+
+
+def test_initialize_twice_keeps_the_supplement(tmp_path: Path) -> None:
+    client, import_id = v1_client(tmp_path)
+    assert client.put(import_id, sourceKind="book", acquiredDate="2026-03-04").status_code == 200
+    workspace = db_module.Workspace(Settings(workspace=tmp_path / "workspace").database_path)
+    workspace.initialize()
+    workspace.initialize()
+    assert _supplement_rows(tmp_path) == [(import_id, "book")]
+
+
+def test_a_supplement_does_not_leak_to_another_import(tmp_path: Path) -> None:
+    client, import_id = v1_client(tmp_path)
+    client.import_bundle(
+        v1_manifest(packageId="capkg:01ARZ3NDEKTSV4RRFFQ69G5FAW", createdAt="2026-09-01T09:00:00"), name="second.magicap"
+    )
+    client.approve_all()
+    assert client.needed()["neededQuotes"] == 2
+    assert client.put(import_id, sourceKind="selfpublish", acquiredDate="2026-03-04").status_code == 200
+    rows = client.search()
+    assert sorted(bool(row.get("provenanceSupplemented")) for row in rows) == [False, True]
+    untouched = next(row for row in rows if not row.get("provenanceSupplemented"))
+    assert untouched["provenanceDerived"] is True and untouched["sourceKind"] == "book"
+    assert untouched["getDate"] == "202609010000"
+    assert client.needed()["neededQuotes"] == 1
+
+
+def test_schema_2_search_row_keys_have_no_provenance_marks(tmp_path: Path) -> None:
+    client = Client(tmp_path)
+    client.import_bundle(magicap_manifest_v2(1))
+    client.approve_all()
+    row = client.search()[0]
+    assert "provenanceDerived" not in row and "provenanceSupplemented" not in row
+    assert {"sourceKind", "getDate", "packageId"} <= set(row)
+
+
+def test_array_body_is_rejected_with_422(tmp_path: Path) -> None:
+    client, import_id = v1_client(tmp_path)
+    response = client.http.put(
+        f"/api/imports/{import_id}/provenance-supplement", headers=client.headers, json=["book", "2026-03-04"]
+    )
+    assert response.status_code == 422
+    assert client.needed()["neededQuotes"] == 1
+
+
 def test_ui_shows_the_supplement_surface() -> None:
     for text in (
         'id="supplementSection"', "入手情報の補足が必要", 'id="supplementDialog"',
         'aria-labelledby="supplementDialogTitle"', 'id="supplementKind"', 'id="supplementDate" type="date"',
         "書籍", "自費出版", "/api/provenance/supplements-needed", "/provenance-supplement",
         "notifyDesktopShelfApproval(result.annotationId)", "context==='supplement'",
+        'id="supplementLead"', "すべて入力済み",
     ):
         assert text in INDEX_HTML, text
     # Date only: no time input and no free text for the acquisition time.

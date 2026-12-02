@@ -96,12 +96,12 @@
 | REV-45 | 取り込み（パッケージ）単位の補足を保存できる | specs/reviewer-supplement.md | 実装済み |
 | REV-46 | 不正な補足を保存しない | specs/reviewer-supplement.md | 実装済み |
 | REV-47 | 補足が必要な引用を画面に表示する | specs/reviewer-supplement.md | 実装済み |
-| REV-48 | 暫定の注釈に補足を適用する | specs/reviewer-supplement.md | 未着手 |
-| REV-49 | 共有されている Book は変えない | specs/reviewer-supplement.md | 未着手 |
-| REV-50 | 本文が変わっていれば書き換えない | specs/reviewer-supplement.md | 未着手 |
-| REV-51 | 途中で失敗しても再実行で収束する | specs/reviewer-supplement.md | 未着手 |
+| REV-48 | 暫定の注釈に補足を適用する | specs/reviewer-supplement.md | 実装済み |
+| REV-49 | 共有されている Book は変えない | specs/reviewer-supplement.md | 実装済み |
+| REV-50 | 本文が変わっていれば書き換えない | specs/reviewer-supplement.md | 実装済み |
+| REV-51 | 途中で失敗しても再実行で収束する | specs/reviewer-supplement.md | 実装済み |
 
-合計 91 要件（COL 17、WIZ 13、INS 6、LIC 4、REV 51）。実装済み 77、未着手 5、検証済み 9、廃止 0。REV（Reviewer、v0.2.1）の REV-01〜39 は specs/reviewer.md で、すべて実装済み止まり。REV-40・41（導出した出所、範囲のページ）は specs/reviewer.md で実装済み止まり。REV-42〜47 は specs/reviewer-supplement.md で実装済み止まり、REV-48〜51 は未着手。実機確認はすべて NOT VERIFIED。
+合計 91 要件（COL 17、WIZ 13、INS 6、LIC 4、REV 51）。実装済み 81、未着手 1、検証済み 9、廃止 0。REV（Reviewer、v0.2.1）の REV-01〜39 は specs/reviewer.md で、すべて実装済み止まり。REV-40・41（導出した出所、範囲のページ）は specs/reviewer.md で実装済み止まり。REV-42〜51 は specs/reviewer-supplement.md で実装済み止まり（REV-48〜51 は Desktop の自動テストのみ。ネイティブの書き込み調整の経路と実機は NOT VERIFIED）。実機確認はすべて NOT VERIFIED。
 
 ## テストが無い要件
 - INS-02（未署名）、LIC-01〜LIC-04：テストなし。

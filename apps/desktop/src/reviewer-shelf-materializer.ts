@@ -29,11 +29,13 @@ import {
   listShelfRecordFiles,
   matchShelfBook,
   publishShelfFileNoReplace,
-  readExistingShelfBooks,
+  readExistingShelfBookEntries,
+  replaceShelfFileIfUnchanged,
   resolveShelfDirectories,
   serializeShelfRecord,
   shelfBookFilename,
-  shelfRecordFilename
+  shelfRecordFilename,
+  type ShelfBookFileEntry
 } from "./shelf-write-core.js";
 import {
   SHELF_REVIEWER_ENRICHMENT_MAX_BYTES,
@@ -69,43 +71,189 @@ export interface MaterializationResult {
   readonly materialized: number;
   readonly unchanged: number;
   readonly pending: readonly ReviewerReconciliationPending[];
+  /** Includes `supplementConflicts`. */
   readonly conflicts: number;
+  /** Provisional (derived) annotations updated with a supplement or re-supplemented (REV-48). */
+  readonly supplemented?: number;
+  /** Supplements not applied because a shared/reused Book disagrees or cannot be updated (REV-49). */
+  readonly supplementConflicts?: number;
 }
 
 interface AliasEntry {
-  readonly digest: string;
-  readonly version?: number;
+  digest: string;
+  version?: number;
+  /** `deviceMetadata.maginaliaReviewer.provenance` of the stored annotation, if any. */
+  provenance?: string;
+  stableDigest?: string;
 }
 
-function reviewerAlias(annotation: ShelfAnnotation): { readonly annotationId: string; readonly digest: string; readonly version?: number } | undefined {
+interface AnnotationFileEntry {
+  readonly filename: string;
+  sha256: string;
+  annotation: ShelfAnnotation;
+}
+
+interface ShelfAnnotationIndex {
+  readonly aliases: Map<string, AliasEntry[]>;
+  /** Reviewer annotationId -> the Shelf files carrying it. */
+  readonly files: Map<string, AnnotationFileEntry[]>;
+  /** Every readable annotation's Book reference, used to decide whether a Book is exclusively provisional. */
+  readonly refs: { readonly bookId?: string; readonly packageId?: string; readonly provisional: boolean }[];
+}
+
+function isProvisionalMark(value: string | undefined): boolean {
+  return value === "derived" || value === "supplemented";
+}
+
+function reviewerAlias(annotation: ShelfAnnotation): { readonly annotationId: string; readonly digest: string; readonly version?: number; readonly provenance?: string; readonly stableDigest?: string; readonly packageId?: string } | undefined {
   const metadata = annotation.deviceMetadata;
   if (metadata === null || typeof metadata !== "object" || Array.isArray(metadata)) return undefined;
   const provenance = (metadata as Record<string, unknown>).maginaliaReviewer;
   if (provenance === null || typeof provenance !== "object" || Array.isArray(provenance)) return undefined;
   const value = provenance as Record<string, unknown>;
   return typeof value.annotationId === "string" && typeof value.digest === "string"
-    ? { annotationId: value.annotationId, digest: value.digest, ...(typeof value.version === "number" ? { version: value.version } : {}) }
+    ? {
+        annotationId: value.annotationId,
+        digest: value.digest,
+        ...(typeof value.version === "number" ? { version: value.version } : {}),
+        ...(typeof value.provenance === "string" ? { provenance: value.provenance } : {}),
+        ...(typeof value.stableDigest === "string" ? { stableDigest: value.stableDigest } : {}),
+        ...(typeof value.packageId === "string" ? { packageId: value.packageId } : {})
+      }
     : undefined;
 }
 
-async function existingAliases(directory: string, format: FormatCore): Promise<Map<string, AliasEntry[]>> {
-  const aliases = new Map<string, AliasEntry[]>();
+async function existingAliases(directory: string, format: FormatCore): Promise<ShelfAnnotationIndex> {
+  const index: ShelfAnnotationIndex = { aliases: new Map(), files: new Map(), refs: [] };
   for (const filename of await listShelfRecordFiles(directory, directory)) {
     try {
-      const validated = format.parseShelfEntity("annotation", await readFile(filename, "utf8"));
+      const bytes = await readFile(filename);
+      const validated = format.parseShelfEntity("annotation", bytes.toString("utf8"));
       if (!validated.valid) continue;
-      addReviewerAlias(aliases, validated.value);
+      const alias = reviewerAlias(validated.value);
+      const sourceId = (validated.value as { source?: { id?: unknown } }).source?.id;
+      index.refs.push({
+        ...(typeof sourceId === "string" ? { bookId: sourceId } : {}),
+        ...(alias?.packageId === undefined ? {} : { packageId: alias.packageId }),
+        provisional: isProvisionalMark(alias?.provenance)
+      });
+      if (!alias) continue;
+      const matches = index.aliases.get(alias.annotationId) ?? [];
+      matches.push({
+        digest: alias.digest,
+        version: alias.version,
+        ...(alias.provenance === undefined ? {} : { provenance: alias.provenance }),
+        ...(alias.stableDigest === undefined ? {} : { stableDigest: alias.stableDigest })
+      });
+      index.aliases.set(alias.annotationId, matches);
+      const files = index.files.get(alias.annotationId) ?? [];
+      files.push({ filename, sha256: createHash("sha256").update(bytes).digest("hex"), annotation: validated.value });
+      index.files.set(alias.annotationId, files);
     } catch { /* Invalid user data is never adopted or rewritten. */ }
   }
-  return aliases;
+  return index;
 }
 
-function addReviewerAlias(aliases: Map<string, AliasEntry[]>, annotation: ShelfAnnotation): void {
-  const alias = reviewerAlias(annotation);
-  if (!alias) return;
-  const matches = aliases.get(alias.annotationId) ?? [];
-  matches.push({ digest: alias.digest, version: alias.version });
-  aliases.set(alias.annotationId, matches);
+type SupplementOutcome = "not-applicable" | "supplemented" | "unchanged" | "conflict" | "supplement-conflict";
+
+/**
+ * Apply a provenance supplement (REV-48..51) to the provisional annotation stored for `candidate`.
+ *
+ * Only an annotation whose stored `stableDigest` equals the candidate's is touched (REV-50), so
+ * content that changed in the sidecar is never papered over. Only `get.date`, `source.kind` and the
+ * Reviewer marker (`digest`, `provenance`) are rewritten; every other user edit is preserved. The Book
+ * is rewritten only when every annotation referencing it is a provisional one of the same package; a
+ * shared/reused Book stays as is and a kind disagreement is a `supplement-conflict` (REV-49).
+ *
+ * Order is Book first, then annotation, each a conditional replace. The Book step is idempotent and
+ * the annotation still carries the old digest until the last write, so any interrupted attempt is
+ * redone by the next sync and converges (REV-51).
+ */
+async function applyProvenanceSupplement(
+  candidate: ReviewerReconciliationCandidate,
+  prior: readonly AliasEntry[],
+  index: ShelfAnnotationIndex,
+  bookEntries: ShelfBookFileEntry[],
+  books: ShelfBookV04[],
+  format: FormatCore
+): Promise<SupplementOutcome> {
+  const supplementing = candidate.provenanceSupplemented === true;
+  if ((!supplementing && candidate.provenanceDerived !== true) || candidate.stableDigest === undefined) return "not-applicable";
+  if (prior.length !== 1) return "not-applicable";
+  const alias = prior[0]!;
+  if (alias.version !== REVIEWER_SHELF_PROVENANCE_VERSION || alias.digest === candidate.digest) return "not-applicable";
+  if (!isProvisionalMark(alias.provenance)) return "not-applicable";
+  // A supplemented record is never downgraded to a derived one.
+  if (alias.provenance === "supplemented" && !supplementing) return "not-applicable";
+  if (alias.stableDigest !== candidate.stableDigest) return "not-applicable";
+  const files = index.files.get(candidate.reviewerAnnotationId);
+  if (files?.length !== 1) return "not-applicable";
+  const file = files[0]!;
+  const annotation = file.annotation;
+  if (annotation.version !== "0.4" || !file.filename.toLowerCase().endsWith(".json")) return "not-applicable";
+
+  const bookIndex = bookEntries.findIndex((entry) => entry.book.id === annotation.source.id);
+  if (bookIndex < 0) return "supplement-conflict";
+  const bookEntry = bookEntries[bookIndex]!;
+  const exclusive = index.refs
+    .filter((ref) => ref.bookId === bookEntry.book.id)
+    .every((ref) => ref.provisional && ref.packageId === candidate.packageId);
+  let nextBook: ShelfBookV04 = bookEntry.book;
+  if (exclusive) {
+    nextBook = {
+      ...bookEntry.book,
+      source: { ...bookEntry.book.source, kind: candidate.sourceKind },
+      get: { ...bookEntry.book.get, date: candidate.getDate }
+    };
+  } else if (bookEntry.book.source.kind !== candidate.sourceKind) {
+    return "supplement-conflict";
+  }
+  const bookValidation = format.validateShelfEntity("book", nextBook);
+  if (!bookValidation.valid) return "supplement-conflict";
+
+  const metadata = annotation.deviceMetadata as Record<string, unknown>;
+  const marker = metadata.maginaliaReviewer as Record<string, unknown>;
+  const nextAnnotation = {
+    ...annotation,
+    source: { ...annotation.source, kind: nextBook.source.kind },
+    get: { ...annotation.get, date: candidate.getDate },
+    deviceMetadata: {
+      ...metadata,
+      maginaliaReviewer: {
+        ...marker,
+        digest: candidate.digest,
+        provenance: supplementing ? "supplemented" : "derived",
+        derivedFields: ["sourceKind", "getDate"],
+        stableDigest: candidate.stableDigest
+      }
+    }
+  };
+  const annotationValidation = format.validateShelfEntity("annotation", nextAnnotation);
+  if (!annotationValidation.valid) return "supplement-conflict";
+
+  if (nextBook !== bookEntry.book) {
+    if (!bookEntry.filename.toLowerCase().endsWith(".json")) return "supplement-conflict";
+    const contents = Buffer.from(serializeShelfRecord(bookValidation.value), "utf8");
+    const state = await replaceShelfFileIfUnchanged(bookEntry.filename, bookEntry.sha256, contents);
+    if (state === "conflict") return "supplement-conflict";
+    const replacement: ShelfBookFileEntry = {
+      filename: bookEntry.filename,
+      sha256: createHash("sha256").update(contents).digest("hex"),
+      book: bookValidation.value as ShelfBookV04
+    };
+    bookEntries[bookIndex] = replacement;
+    const listed = books.findIndex((book) => book.id === replacement.book.id);
+    if (listed >= 0) books[listed] = replacement.book;
+  }
+  const annotationContents = Buffer.from(serializeShelfRecord(annotationValidation.value), "utf8");
+  const annotationState = await replaceShelfFileIfUnchanged(file.filename, file.sha256, annotationContents);
+  if (annotationState === "conflict") return "conflict";
+  file.sha256 = createHash("sha256").update(annotationContents).digest("hex");
+  file.annotation = annotationValidation.value as ShelfAnnotation;
+  alias.digest = candidate.digest;
+  alias.provenance = supplementing ? "supplemented" : "derived";
+  alias.stableDigest = candidate.stableDigest;
+  return annotationState === "same" ? "unchanged" : "supplemented";
 }
 
 function sourceFolderKey(candidate: ReviewerReconciliationCandidate): string {
@@ -281,12 +429,16 @@ async function materializeUnlocked(
   }
   const { booksDirectory, annotationsDirectory } = resolution.directories;
 
-  const aliases = await existingAliases(annotationsDirectory, format);
-  const books = await readExistingShelfBooks(booksDirectory, format);
+  const annotationIndex = await existingAliases(annotationsDirectory, format);
+  const aliases = annotationIndex.aliases;
+  const bookEntries = await readExistingShelfBookEntries(booksDirectory, format);
+  const books = bookEntries.map((entry) => entry.book);
   const pending: ReviewerReconciliationPending[] = [];
   let materialized = 0;
   let unchanged = 0;
   let conflicts = 0;
+  let supplemented = 0;
+  let supplementConflicts = 0;
   let recoveryFile: string | undefined;
 
   const interrupted = new Set(nativeContext?.section.recoveryAssessment?.interruptedRequestIds ?? []);
@@ -396,6 +548,24 @@ async function materializeUnlocked(
       continue;
     }
     const candidate = candidateResult;
+    if (prior !== undefined && !recoveringThisRecord) {
+      const outcome = await applyProvenanceSupplement(candidate, prior, annotationIndex, bookEntries, books, format);
+      if (outcome === "supplemented") { supplemented += 1; continue; }
+      if (outcome === "unchanged") { unchanged += 1; continue; }
+      if (outcome === "conflict") { conflicts += 1; continue; }
+      if (outcome === "supplement-conflict") { conflicts += 1; supplementConflicts += 1; continue; }
+      // An applied provisional record no longer matches the journal of its original write, so
+      // an unchanged re-sync is answered from the Shelf file itself.
+      if (prior.length === 1
+        && prior[0]!.version === REVIEWER_SHELF_PROVENANCE_VERSION
+        && prior[0]!.digest === candidate.digest
+        && isProvisionalMark(prior[0]!.provenance)
+        && candidate.stableDigest !== undefined
+        && (journal === undefined || journal.state === "committed")) {
+        unchanged += 1;
+        continue;
+      }
+    }
     if (prior !== undefined && journal === undefined) {
       if (prior.length === 1 && prior[0].version === REVIEWER_SHELF_PROVENANCE_VERSION && prior[0].digest === candidate.digest) unchanged += 1;
       else conflicts += 1;
@@ -551,7 +721,14 @@ async function materializeUnlocked(
   if (recoveryFile !== undefined && interrupted.size === 0) {
     await clearShelfWriterRecoveryState(recoveryFile);
   }
-  return Object.freeze({ materialized, unchanged, pending: Object.freeze(pending), conflicts });
+  return Object.freeze({
+    materialized,
+    unchanged,
+    pending: Object.freeze(pending),
+    conflicts,
+    supplemented,
+    supplementConflicts
+  });
 }
 
 // The Desktop single-instance main process serializes Shelf writes so a manual

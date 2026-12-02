@@ -42,6 +42,8 @@ export interface ApprovedReviewerRecord {
   readonly getDate?: string | null;
   /** Sidecar derived sourceKind/getDate (schema-1 package); the Shelf record is marked provisional. */
   readonly provenanceDerived?: boolean;
+  /** Sidecar applied a user supplement (sourceKind/getDate are the supplement's values, REV-45). */
+  readonly provenanceSupplemented?: boolean;
   readonly isbn13?: string | null;
   readonly url?: string | null;
   readonly title?: string | null;
@@ -104,6 +106,8 @@ export interface ReviewerReconciliationCandidate {
   /** Digest of the same input without sourceKind/getDate; present only for derived provenance. */
   readonly stableDigest?: string;
   readonly provenanceDerived?: boolean;
+  /** Supplemented provenance; replaces a derived record's provisional sourceKind/getDate (REV-48). */
+  readonly provenanceSupplemented?: boolean;
   readonly isbn13?: string;
   readonly url?: string;
   readonly title?: string;
@@ -384,7 +388,8 @@ export async function createReviewerReconciliationCandidate(
     sourceFiles
   };
   const digest = digestRecord(digestInput);
-  const derived = reviewerRecord.provenanceDerived === true;
+  const supplemented = reviewerRecord.provenanceSupplemented === true;
+  const derived = !supplemented && reviewerRecord.provenanceDerived === true;
   const bookId = formatCore.generateEntityId("book");
   if (!/^book:[0-7][0-9A-HJKMNP-TV-Z]{25}$/u.test(bookId)) return pending("invalid-format-candidate", { ...details, digest });
   return Object.freeze({
@@ -394,7 +399,9 @@ export async function createReviewerReconciliationCandidate(
     packageId,
     sourceKind: sourceKind as ShelfSourceKind,
     getDate,
-    ...(derived ? { provenanceDerived: true, stableDigest: stableDigestRecord(digestInput) } : {}),
+    ...(derived ? { provenanceDerived: true } : {}),
+    ...(supplemented ? { provenanceSupplemented: true } : {}),
+    ...(derived || supplemented ? { stableDigest: stableDigestRecord(digestInput) } : {}),
     ...(isbn13 === undefined ? {} : { isbn13 }),
     ...(url === undefined ? {} : { url }),
     ...(effectiveTitle === undefined ? {} : { title: effectiveTitle }),
@@ -451,9 +458,10 @@ export async function materializeReviewerReconciliationCandidate(
         annotationId: candidate.reviewerAnnotationId,
         digest: candidate.digest,
         packageId: candidate.packageId,
-        ...(candidate.provenanceDerived === true && candidate.stableDigest !== undefined
+        ...((candidate.provenanceDerived === true || candidate.provenanceSupplemented === true)
+          && candidate.stableDigest !== undefined
           ? {
-              provenance: "derived",
+              provenance: candidate.provenanceSupplemented === true ? "supplemented" : "derived",
               derivedFields: Object.freeze(["sourceKind", "getDate"]),
               stableDigest: candidate.stableDigest
             }

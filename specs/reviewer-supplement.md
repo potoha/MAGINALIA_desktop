@@ -2,7 +2,7 @@
 
 - 機能の略称：REV（要件 ID の接頭辞。`specs/reviewer.md` の続き番号）
 - 追加バージョン：v0.2.1
-- 状態：**下書き**。ユーザー確認前。設計は 2026-11-30（Opus、読み取りのみ）。S1（REV-42〜44）と S2（REV-45〜47）は実装済み（実機は NOT VERIFIED）。S3 は未着手。
+- 状態：**下書き**。ユーザー確認前。設計は 2026-11-30（Opus、読み取りのみ）。S1（REV-42〜44）、S2（REV-45〜47）、S3（REV-48〜51）は実装済み（実機は NOT VERIFIED）。
 - 注意：`MAGINALIA_IDE/plan` と突き合わせていない（NOT VERIFIED）。実装の前に、関連する plan / ADR / Decision Log を確認する。
 
 ## 背景
@@ -61,7 +61,7 @@
 - 関連コード：sidecars/reviewer/src/marginalia_reviewer/db.py（テーブル `import_provenance_supplements`、`validate_provenance_supplement`、`set_provenance_supplement`、`_manifest_provenance` の `supplement` 引数）、app.py（`PUT /api/imports/{import_id}/provenance-supplement`）
 - テスト：sidecars/reviewer/tests/test_provenance_supplement.py（保存と検索の応答、再補足、再起動後も残る、CSRF、存在しない取り込みは 404、明示の出所を持つ取り込みは 409、ゴミ箱の取り込みは対象外）
 - 状態：実装済み
-- 備考：本文は `{"sourceKind": "book" | "selfpublish", "acquiredDate": "YYYY-MM-DD"}`。保存先は取り込み（import）単位で 1 行、`YYYYMMDD0000`（時刻部分は常に 0000）。補足済みの引用は検索の応答で `provenanceDerived` を外し、`provenanceSupplemented: true` と補足の値（`sourceKind`、`getDate`）を返す。補足は、出所を導出した（schema 1 の）取り込みにだけ付けられる。既存の PUT と同じ CSRF の保護を受ける。応答には、Desktop の同期を起こすための承認済みの引用 ID（`annotationId`）を含む。Desktop 側の適用は S3（REV-48 以降）で、それまで補足は Shelf に届かない。
+- 備考：本文は `{"sourceKind": "book" | "selfpublish", "acquiredDate": "YYYY-MM-DD"}`。保存先は取り込み（import）単位で 1 行、`YYYYMMDD0000`（時刻部分は常に 0000）。補足済みの引用は検索の応答で `provenanceDerived` を外し、`provenanceSupplemented: true` と補足の値（`sourceKind`、`getDate`）を返す。補足は、出所を導出した（schema 1 の）取り込みにだけ付けられる。既存の PUT と同じ CSRF の保護を受ける。応答には、Desktop の同期を起こすための承認済みの引用 ID（`annotationId`）を含む。Desktop 側の適用は S3（REV-48 以降）。S3 より前の Desktop は、補足済みの記録を Shelf の暫定の記録と食い違う入力として `conflict` にしうる。
 
 ### REV-46 不正な補足を保存しない
 - 受け入れ条件：実在しない日付、未来の日付、許可されていない種類のとき、422 と日本語のメッセージを返し、何も保存しない。
@@ -79,31 +79,31 @@
 
 ### REV-48 暫定の注釈に補足を適用する
 - 受け入れ条件：暫定の注釈に補足が届いたとき、同じ `ann:` ID のまま `get.date` と `source.kind` を補足の値に置き換え、`provenance` を `"supplemented"` にする。ユーザーが直した他の項目は変えない。
-- 関連コード：（実装後に記入）`reviewer-shelf-materializer.ts`、`shelf-write-core.ts`
-- テスト：（実装後に記入）
-- 状態：未着手
-- 備考：条件付きの置き換え（読んだ sha256 と一致するときだけ rename）。
+- 関連コード：reviewer-shelf-materializer.ts（`applyProvenanceSupplement`、`existingAliases`）、shelf-write-core.ts（`replaceShelfFileIfUnchanged`、`readExistingShelfBookEntries`）、reviewer-shelf-reconciliation.ts（`provenanceSupplemented`、補足済みの目印 `provenance: "supplemented"`）、reviewer-ipc.ts と reviewer-shelf-sync.ts（`provenanceSupplemented` の受け渡し。同期の結果に `supplemented` を足し、反映後の再読み込みを起こす）
+- テスト：reviewer-shelf-materializer.test.ts（派生→補足、補足→再補足、ユーザーが直したメモの保持、2 回目は変更なし、未同期の補足済みは最初から `supplemented` で書く）、reviewer-shelf-sync.test.ts（受け渡し）
+- 状態：実装済み
+- 備考：条件付きの置き換えは、読んだ内容の sha256 と一致するときだけ、一時ファイルから rename する。`.json` 以外（YAML）のファイルは書き換えず、`conflict` にする。`captureApproved(annotationId)` が起こす同期は承認済みの全件を対象にするので（ID はログ用）、補足はパッケージ内の全引用へ届く。ネイティブの書き込み調整の下では、更新は元の書き込みのジャーナルを使わず、同じ排他区間の中で行う。更新済みの暫定の記録は、ジャーナルではなく Shelf のファイルの目印と digest で「変更なし」と判定する。この経路の実機・ネイティブ排他での確認は NOT VERIFIED。
 
 ### REV-49 共有されている Book は変えない
 - 受け入れ条件：その Book を、同じパッケージの暫定の注釈だけが参照しているとき、Book も補足の値に更新する。他の注釈が参照している Book は変更しない。補足の種類が、再利用された Book の種類と違うときは、適用せず `supplement-conflict` として数える。
-- 関連コード：（実装後に記入）
-- テスト：（実装後に記入）
-- 状態：未着手
-- 備考：
+- 関連コード：reviewer-shelf-materializer.ts（`applyProvenanceSupplement`。Book を参照する全注釈が、同じパッケージの暫定のものかどうかを判定する）
+- テスト：reviewer-shelf-materializer.test.ts（共有 Book の種類の食い違いは `supplementConflicts` で、ファイルは変わらない。同じ種類なら注釈だけ更新し Book は変わらない）
+- 状態：実装済み
+- 備考：`supplement-conflict` は `conflicts` にも含めて数え、`supplementConflicts` に内訳を出す。Book が見つからない、または `.json` でないときも同じ扱い。
 
 ### REV-50 本文が変わっていれば書き換えない
 - 受け入れ条件：`stableDigest` が一致しない（本文やコメントが変わっている）とき、結果は `conflict` で、ファイルを書き換えない。
-- 関連コード：（実装後に記入）
-- テスト：（実装後に記入）
-- 状態：未着手
-- 備考：
+- 関連コード：reviewer-shelf-materializer.ts（`applyProvenanceSupplement`。保存された `stableDigest` と候補の値が違うときは対象外）
+- テスト：reviewer-shelf-materializer.test.ts（コメントが変わっていると `conflict` で、Book も注釈も書き換えない）
+- 状態：実装済み
+- 備考：`stableDigest` は sidecar の入力から作る。Shelf 上でユーザーが直した項目は、一致の判定に使わず、書き換えもしない。補足済みから派生に戻す更新はしない。
 
 ### REV-51 途中で失敗しても、再実行で収束する
 - 受け入れ条件：補足の適用が途中で失敗したあとにもう一度同期したとき、重複も欠落もなく、すべての注釈が補足済みになる。
-- 関連コード：（実装後に記入）
-- テスト：（実装後に記入）
-- 状態：未着手
-- 備考：
+- 関連コード：reviewer-shelf-materializer.ts（書き込みの順序：Book、次に注釈）
+- テスト：reviewer-shelf-materializer.test.ts（注釈だけ戻した状態、Book と注釈の両方を戻した状態から再実行して、元の結果と同じになる）
+- 状態：実装済み
+- 備考：Book の更新は何度行っても同じ結果になり、注釈は最後に書くので、途中で止まった場合は次の同期で続きから完了する。注釈の書き換え自体が `conflict` になったとき、先に書いた Book は新しい値のまま残る（同じパッケージの暫定の注釈だけが参照している Book に限る）。
 
 ## 実装の順序（スライス）
 1. **S1 目印付け**（REV-42〜44）：Desktop の `reviewer-ipc.ts`、`reviewer-shelf-sync.ts`、`reviewer-shelf-reconciliation.ts`、`reviewer-shelf-materializer.ts`。暫定の導出と同じリリースに入れる。
@@ -123,3 +123,7 @@
 1. **補足を適用したあとに、もう一度直せるか。** 推奨：直せる。目印は `"supplemented"` のままで、あとの補足が前の値を上書きする。
 2. **フォームの精度。** 推奨：日付だけ。ローカル時刻の `YYYYMMDD0000` で保存する。
 3. **共有・再利用された Book の扱い。** 推奨：変更しない。注釈だけ更新し、種類の食い違いは `supplement-conflict` として知らせる。
+
+## 未解決の判断（Product Owner、2026-12-02 追記）
+- **完全削除→再取り込みで補足が失われる。** 補足は取り込み単位の行にあり、完全削除で消える。再取り込みは新しい取り込みなので、補足は引き継がれない（既知の制約）。ゴミ箱からの復元では残る。
+- **`createdAt` が使えない schema 1 は補足の対象外。** 導出ができないため暫定の記録を書かず、補足の一覧にも出ない。この種類の扱い（補足だけで書けるようにするか）は未解決。

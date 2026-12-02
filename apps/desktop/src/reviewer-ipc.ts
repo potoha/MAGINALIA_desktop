@@ -35,6 +35,8 @@ export interface ReviewerQuotation {
   readonly getDate?: string | null;
   /** True when the sidecar derived sourceKind/getDate for a schema-1 package (provisional provenance). */
   readonly provenanceDerived?: boolean;
+  /** True when a user supplement replaced the derived sourceKind/getDate (REV-45). */
+  readonly provenanceSupplemented?: boolean;
   readonly url?: string | null;
   readonly publisher?: string | null;
   readonly year?: number | null;
@@ -209,6 +211,7 @@ function copyQuotation(value: unknown): ReviewerQuotation | null {
     ...(sourceKind === undefined || sourceKind === null ? {} : { sourceKind }),
     ...(typeof value.getDate === "string" ? { getDate: value.getDate } : {}),
     ...(value.provenanceDerived === true ? { provenanceDerived: true } : {}),
+    ...(value.provenanceSupplemented === true ? { provenanceSupplemented: true } : {}),
     ...(typeof value.url === "string" ? { url: value.url } : {}),
     ...(typeof value.publisher === "string" ? { publisher: value.publisher } : {}),
     ...(year === undefined || year === null ? {} : { year }),

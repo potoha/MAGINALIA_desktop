@@ -193,4 +193,115 @@ describe("Shelf v0.4 Reviewer materializer", () => {
     const metadata = (annotation.deviceMetadata as { maginaliaReviewer: Record<string, unknown> }).maginaliaReviewer;
     expect(Object.keys(metadata).sort()).toEqual(["annotationId", "digest", "packageId", "version"]);
   });
+
+  describe("provenance supplement (REV-48..51)", () => {
+    const ID_A = "123e4567-e89b-42d3-a456-426614174000";
+    const ID_B = "123e4567-e89b-42d3-a456-426614174001";
+    const derivedOf = (id: string, quote: string) => ({ ...approved(id, PACKAGE_ID, quote), provenanceDerived: true });
+    const supplementOf = (record: ReturnType<typeof derivedOf>, sourceKind: "book" | "selfpublish", getDate: string) => {
+      const { provenanceDerived: _derived, ...rest } = record;
+      return { ...rest, sourceKind, getDate, provenanceSupplemented: true };
+    };
+    async function readAll(root: string) {
+      const read = async (dir: string) => Object.fromEntries(await Promise.all((await readdir(path.join(root, dir)))
+        .filter((name) => name.endsWith(".json")).map(async (name) =>
+          [name, await readFile(path.join(root, dir, name), "utf8")] as const)));
+      return { books: await read("books"), annotations: await read("annotations") };
+    }
+    const only = (files: Record<string, string>) => JSON.parse(Object.values(files)[0]!) as Record<string, any>;
+
+    it("replaces derived values in place, keeps user edits, and re-supplements (REV-48)", async () => {
+      const root = await shelfRoot();
+      const derived = derivedOf(ID_A, "日本語の引用");
+      await materializeReviewerRecords(root, [derived], LOOKUP);
+      const first = await readAll(root);
+      const annotationName = Object.keys(first.annotations)[0]!;
+      const edited: Record<string, any> = { ...only(first.annotations), privateMemo: "ユーザーが直したメモ" };
+      await writeFile(path.join(root, "annotations", annotationName), `${JSON.stringify(edited, null, 2)}\n`, "utf8");
+      const supplemented = supplementOf(derived, "selfpublish", "202603040000");
+      expect(await materializeReviewerRecords(root, [supplemented], LOOKUP))
+        .toMatchObject({ materialized: 0, unchanged: 0, conflicts: 0, supplemented: 1, supplementConflicts: 0 });
+      const after = await readAll(root);
+      const annotation = only(after.annotations);
+      expect(annotation.id).toBe(edited.id);
+      expect(annotation).toMatchObject({
+        privateMemo: "ユーザーが直したメモ", get: { date: "202603040000" }, source: { kind: "selfpublish" },
+        deviceMetadata: { maginaliaReviewer: { provenance: "supplemented", derivedFields: ["sourceKind", "getDate"] } }
+      });
+      expect(only(after.books)).toMatchObject({ source: { kind: "selfpublish" }, get: { date: "202603040000" } });
+      expect(validateShelfEntity("annotation", annotation).valid).toBe(true);
+      expect(validateShelfEntity("book", only(after.books)).valid).toBe(true);
+      expect(await readdir(path.join(root, "annotations"))).toEqual([annotationName]);
+      // Idempotent, then corrected again.
+      expect(await materializeReviewerRecords(root, [supplemented], LOOKUP)).toMatchObject({ unchanged: 1, supplemented: 0, conflicts: 0 });
+      expect(await readAll(root)).toEqual(after);
+      expect(await materializeReviewerRecords(root, [supplementOf(derived, "book", "202608270000")], LOOKUP))
+        .toMatchObject({ supplemented: 1, conflicts: 0 });
+      expect(only((await readAll(root)).annotations)).toMatchObject({ get: { date: "202608270000" }, source: { kind: "book" } });
+    });
+
+    it("writes a never-synced supplemented record with the supplemented marker (REV-48)", async () => {
+      const root = await shelfRoot();
+      const record = supplementOf(derivedOf(ID_A, "日本語の引用"), "selfpublish", "202603040000");
+      expect(await materializeReviewerRecords(root, [record], LOOKUP)).toMatchObject({ materialized: 1, conflicts: 0 });
+      expect(only((await readAll(root)).annotations).deviceMetadata.maginaliaReviewer)
+        .toMatchObject({ provenance: "supplemented", derivedFields: ["sourceKind", "getDate"] });
+      expect(await materializeReviewerRecords(root, [record], LOOKUP)).toMatchObject({ unchanged: 1, materialized: 0 });
+    });
+
+    it("does not rewrite when the content changed (REV-50)", async () => {
+      const root = await shelfRoot();
+      const derived = derivedOf(ID_A, "日本語の引用");
+      await materializeReviewerRecords(root, [derived], LOOKUP);
+      const before = await readAll(root);
+      const changed = supplementOf({ ...derived, comment: "コメントが変わった" }, "selfpublish", "202603040000");
+      expect(await materializeReviewerRecords(root, [changed], LOOKUP)).toMatchObject({ conflicts: 1, supplemented: 0 });
+      expect(await readAll(root)).toEqual(before);
+    });
+
+    it("leaves a Book shared with another record alone and reports a kind mismatch (REV-49)", async () => {
+      const root = await shelfRoot();
+      const derived = derivedOf(ID_A, "日本語の引用");
+      const other = approved(ID_B, "capkg:01ARZ3NDEKTSV4RRFFQ69G5FAW", "別の引用");
+      await materializeReviewerRecords(root, [derived, other], LOOKUP);
+      const before = await readAll(root);
+      expect(Object.keys(before.books)).toHaveLength(1);
+      expect(await materializeReviewerRecords(root, [supplementOf(derived, "selfpublish", "202603040000"), other], LOOKUP))
+        .toMatchObject({ conflicts: 1, supplementConflicts: 1, supplemented: 0 });
+      expect(await readAll(root)).toEqual(before);
+      // Same kind: only the annotation is updated, the Book is untouched.
+      expect(await materializeReviewerRecords(root, [supplementOf(derived, "book", "202603040000"), other], LOOKUP))
+        .toMatchObject({ supplemented: 1, conflicts: 0 });
+      const after = await readAll(root);
+      expect(after.books).toEqual(before.books);
+      const updated = Object.values(after.annotations).map((text) => JSON.parse(text) as Record<string, any>)
+        .find((value) => value.deviceMetadata.maginaliaReviewer.annotationId === ID_A)!;
+      expect(updated.get.date).toBe("202603040000");
+    });
+
+    it("converges after an interrupted application (REV-51)", async () => {
+      const root = await shelfRoot();
+      const first = derivedOf(ID_A, "引用一");
+      const second = { ...derivedOf(ID_B, "引用二") };
+      await materializeReviewerRecords(root, [first, second], LOOKUP);
+      const initial = await readAll(root);
+      const targets = [supplementOf(first, "selfpublish", "202603040000"), supplementOf(second, "selfpublish", "202603040000")];
+      await materializeReviewerRecords(root, targets, LOOKUP);
+      const done = await readAll(root);
+      // Simulate a crash after the Book and the first annotation were written: restore the second annotation.
+      const names = Object.keys(initial.annotations);
+      const secondName = names.find((name) => initial.annotations[name]!.includes(ID_B))!;
+      await writeFile(path.join(root, "annotations", secondName), initial.annotations[secondName]!, "utf8");
+      expect(await materializeReviewerRecords(root, targets, LOOKUP))
+        .toMatchObject({ supplemented: 1, unchanged: 1, conflicts: 0, materialized: 0 });
+      expect(await readAll(root)).toEqual(done);
+      expect(Object.keys(done.books)).toHaveLength(1);
+      // Crash after the annotation write is covered by the Book step being idempotent; here the Book is restored.
+      const bookName = Object.keys(initial.books)[0]!;
+      await writeFile(path.join(root, "books", bookName), initial.books[bookName]!, "utf8");
+      for (const name of names) await writeFile(path.join(root, "annotations", name), initial.annotations[name]!, "utf8");
+      expect(await materializeReviewerRecords(root, targets, LOOKUP)).toMatchObject({ supplemented: 2, conflicts: 0 });
+      expect(await readAll(root)).toEqual(done);
+    });
+  });
 });
