@@ -80,30 +80,44 @@
 ### REV-48 暫定の注釈に補足を適用する
 - 受け入れ条件：暫定の注釈に補足が届いたとき、同じ `ann:` ID のまま `get.date` と `source.kind` を補足の値に置き換え、`provenance` を `"supplemented"` にする。ユーザーが直した他の項目は変えない。
 - 関連コード：reviewer-shelf-materializer.ts（`applyProvenanceSupplement`、`existingAliases`）、shelf-write-core.ts（`replaceShelfFileIfUnchanged`、`readExistingShelfBookEntries`）、reviewer-shelf-reconciliation.ts（`provenanceSupplemented`、補足済みの目印 `provenance: "supplemented"`）、reviewer-ipc.ts と reviewer-shelf-sync.ts（`provenanceSupplemented` の受け渡し。同期の結果に `supplemented` を足し、反映後の再読み込みを起こす）
-- テスト：reviewer-shelf-materializer.test.ts（派生→補足、補足→再補足、ユーザーが直したメモの保持、2 回目は変更なし、未同期の補足済みは最初から `supplemented` で書く）、reviewer-shelf-sync.test.ts（受け渡し）
+- テスト：reviewer-shelf-materializer.test.ts（ジャーナルなしの経路：派生→補足、補足→再補足、ユーザーが直したメモの保持、2 回目は変更なし、未同期の補足済みは最初から `supplemented` で書く、補足値が暫定値と同じでも `supplemented` にする、ユーザーが直した `get.date` は上書きしない）、reviewer-shelf-supplement-native.test.ts（ネイティブ調整の分岐。OS の排他だけを差し替え、レイアウトとジャーナルは本物）、shelf-write-core.test.ts（`replaceShelfFileIfUnchanged`：sha 不一致、同一内容、欠落、rename 拒否で一時ファイルが残らない）、reviewer-shelf-sync.test.ts（受け渡し）
 - 状態：実装済み
 - 備考：条件付きの置き換えは、読んだ内容の sha256 と一致するときだけ、一時ファイルから rename する。`.json` 以外（YAML）のファイルは書き換えず、`conflict` にする。`captureApproved(annotationId)` が起こす同期は承認済みの全件を対象にするので（ID はログ用）、補足はパッケージ内の全引用へ届く。ネイティブの書き込み調整の下では、更新は元の書き込みのジャーナルを使わず、同じ排他区間の中で行う。更新済みの暫定の記録は、ジャーナルではなく Shelf のファイルの目印と digest で「変更なし」と判定する。この経路の実機・ネイティブ排他での確認は NOT VERIFIED。
+
+  追記（レビュー反映）：
+  - 上書きの条件：マーカー（`deviceMetadata.maginaliaReviewer`）に `valueDigest`（書いた `source.kind` と `get.date` のハッシュ）を持たせ、現在値が一致するときだけ上書きする。一致しない、または `valueDigest` が無い（この項目を足す前に書かれた記録）ときは `supplement-conflict` で、何も書かない。`digest` の式と schema 2・3 の記録は変えていない。
+  - 更新は、置き換えの直前に排他の保持（`lease.assertHeld()`）と Shelf のレイアウトの検査（`assertShelfWriteLayoutCurrent`）を行う。rename が EPERM・EBUSY・EACCES で失敗したときは短く再試行し、それでも失敗したら `conflict` にして同期全体は落とさない。
+  - 元の書き込みのジャーナル（committed）の `annotationDigest` を、注釈を置き換える前に新しい値へ付け替える（`updateCommittedShelfAnnotationDigest`）。置き換えが拒否されたら元に戻す。これで、排他の放棄後の復旧確認が `shelf-write-receipt-missing` で塞がらない。
+  - 既知の制約：ジャーナルの付け替えと注釈の置き換えの間でプロセスが落ちると、その 1 件だけ、次の復旧確認が `shelf-write-receipt-missing` で止まる（ジャーナルを手で直すまで）。同じ 2 ファイルを原子的に更新できないための制約。ネイティブ排他の下では未確認（NOT VERIFIED）。
 
 ### REV-49 共有されている Book は変えない
 - 受け入れ条件：その Book を、同じパッケージの暫定の注釈だけが参照しているとき、Book も補足の値に更新する。他の注釈が参照している Book は変更しない。補足の種類が、再利用された Book の種類と違うときは、適用せず `supplement-conflict` として数える。
 - 関連コード：reviewer-shelf-materializer.ts（`applyProvenanceSupplement`。Book を参照する全注釈が、同じパッケージの暫定のものかどうかを判定する）
 - テスト：reviewer-shelf-materializer.test.ts（共有 Book の種類の食い違いは `supplementConflicts` で、ファイルは変わらない。同じ種類なら注釈だけ更新し Book は変わらない）
 - 状態：実装済み
-- 備考：`supplement-conflict` は `conflicts` にも含めて数え、`supplementConflicts` に内訳を出す。Book が見つからない、または `.json` でないときも同じ扱い。
+- 備考：`supplement-conflict` は `conflicts` にも含めて数え、`supplementConflicts` に内訳を出す（同期の結果とログにも出る）。Book が見つからない・同じ ID の Book が複数ある・`.json` でないときも同じ扱い。迷ったら書き換えない。
+  - Book を書き換えるのは次のすべてを満たすときだけ。ネイティブ調整の下で、元の書き込みのジャーナル（committed）があり、`bookReused` が偽でその Book を作った書き込みである。Book の現在の `source.kind` と `get.date` が暫定値のハッシュと一致する。Book と注釈の走査が完全である（読めない・検証に失敗したファイルが無い）。書き換え直前に注釈を取り直し、その Book を参照する全注釈が同じパッケージの暫定のもので、今回の同期で更新できる（または更新済み）。
+  - 満たさないときは Book を変えない。種類が同じなら注釈だけ更新し、違えば `supplement-conflict`。ジャーナルのない経路では Book を書き換えない。
+  - 既知の制約：兄弟の注釈が承認から外れているなど、今回の同期に含まれないと、その Book は暫定の値のまま残る。
 
 ### REV-50 本文が変わっていれば書き換えない
 - 受け入れ条件：`stableDigest` が一致しない（本文やコメントが変わっている）とき、結果は `conflict` で、ファイルを書き換えない。
 - 関連コード：reviewer-shelf-materializer.ts（`applyProvenanceSupplement`。保存された `stableDigest` と候補の値が違うときは対象外）
 - テスト：reviewer-shelf-materializer.test.ts（コメントが変わっていると `conflict` で、Book も注釈も書き換えない）
 - 状態：実装済み
-- 備考：`stableDigest` は sidecar の入力から作る。Shelf 上でユーザーが直した項目は、一致の判定に使わず、書き換えもしない。補足済みから派生に戻す更新はしない。
+- 備考：`stableDigest` は sidecar の入力から作る。Shelf 上でユーザーが直した項目は、`stableDigest` の判定には使わず、書き換えもしない（ただし `source.kind` と `get.date` は `valueDigest` で守る。REV-48 の備考）。補足済みから派生に戻す更新はしない。
 
 ### REV-51 途中で失敗しても、再実行で収束する
 - 受け入れ条件：補足の適用が途中で失敗したあとにもう一度同期したとき、重複も欠落もなく、すべての注釈が補足済みになる。
 - 関連コード：reviewer-shelf-materializer.ts（書き込みの順序：Book、次に注釈）
-- テスト：reviewer-shelf-materializer.test.ts（注釈だけ戻した状態、Book と注釈の両方を戻した状態から再実行して、元の結果と同じになる）
+- テスト：reviewer-shelf-materializer.test.ts（2 件目の注釈だけ戻した状態から再実行）、reviewer-shelf-supplement-native.test.ts（Book だけ書かれ、注釈とジャーナルが元のままの状態から再実行して、元の結果と復旧確認の成功に戻る）
 - 状態：実装済み
-- 備考：Book の更新は何度行っても同じ結果になり、注釈は最後に書くので、途中で止まった場合は次の同期で続きから完了する。注釈の書き換え自体が `conflict` になったとき、先に書いた Book は新しい値のまま残る（同じパッケージの暫定の注釈だけが参照している Book に限る）。
+- 備考：書き込みの順序は、Book、ジャーナルの付け替え、注釈の順。各段は条件付きで、何度行っても同じ結果になる。注釈は最後に書くので、途中で止まった場合は次の同期で続きから完了する。注釈の置き換えだけが `conflict` になったとき、先に書いた Book は新しい値のまま残りうる（兄弟がすべて更新できると確認できた場合に限る）。
+
+### 復旧中の記録と補足（未解決・Product Owner の判断が要る）
+- 現状：書き込みが途中で止まった（journal が staged の）記録に補足が届くと、元の暫定の入力を再構成できず、復旧は `shelf-write-request-mismatch` で失敗する（書き換えはしないので安全側）。
+- 選択肢：(a) sidecar の検索の応答に、導出した元の値（`derivedSourceKind`、`derivedGetDate`）も併記し、Desktop が復旧の間はその値で記録を作り直して、復旧の完了後に補足を適用する。(b) 復旧中の記録の補足を保留にして、同期を失敗させない（復旧が済むまで補足は届かない）。(c) 現状のまま、手動で対処する。
+- 推奨：(a)。sidecar の応答に項目が増える（S2 の API の追加）ので、実装していない。
 
 ## 実装の順序（スライス）
 1. **S1 目印付け**（REV-42〜44）：Desktop の `reviewer-ipc.ts`、`reviewer-shelf-sync.ts`、`reviewer-shelf-reconciliation.ts`、`reviewer-shelf-materializer.ts`。暫定の導出と同じリリースに入れる。

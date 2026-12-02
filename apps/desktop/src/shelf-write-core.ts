@@ -146,8 +146,19 @@ export async function replaceShelfFileIfUnchanged(
     let second: ShelfReplaceState | "ok";
     try { second = await matchesExpectation(); } catch { return "conflict"; }
     if (second !== "ok") return second;
-    await rename(temporary, target);
-    return "replaced";
+    // A transient lock by an indexer/antivirus/sync client is normal on Windows and OneDrive:
+    // retry briefly, then report a conflict (the next sync retries) instead of failing the sync.
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        await rename(temporary, target);
+        return "replaced";
+      } catch (error: unknown) {
+        const code = (error as { code?: unknown } | null)?.code;
+        if (code !== "EPERM" && code !== "EBUSY" && code !== "EACCES") throw error;
+        if (attempt >= 2) return "conflict";
+        await new Promise((resolve) => setTimeout(resolve, 40 * (attempt + 1)));
+      }
+    }
   } finally {
     try { await unlink(temporary); } catch { /* Already renamed into place or never created. */ }
   }
@@ -238,7 +249,11 @@ export interface ShelfBookFileEntry {
   readonly book: ShelfBookV04;
 }
 
-export async function readExistingShelfBookEntries(directory: string, format: FormatCore): Promise<ShelfBookFileEntry[]> {
+export async function readExistingShelfBookEntries(
+  directory: string,
+  format: FormatCore,
+  report?: { skipped: number }
+): Promise<ShelfBookFileEntry[]> {
   const entries: ShelfBookFileEntry[] = [];
   for (const filename of await listShelfRecordFiles(directory, directory)) {
     try {
@@ -246,8 +261,8 @@ export async function readExistingShelfBookEntries(directory: string, format: Fo
       const validated = format.parseShelfEntity("book", bytes.toString("utf8"));
       if (validated.valid && validated.value.version === "0.4") {
         entries.push({ filename, sha256: sha256Hex(bytes), book: validated.value });
-      }
-    } catch { /* Unknown or malformed files remain untouched. */ }
+      } else if (report !== undefined) report.skipped += 1;
+    } catch { if (report !== undefined) report.skipped += 1; /* Unknown or malformed files remain untouched. */ }
   }
   return entries;
 }

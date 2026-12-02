@@ -980,6 +980,43 @@ async function readJournalRecord(
   return parseJournalText(text, requestId, layout.shelfId);
 }
 
+/**
+ * Re-point a committed Reviewer journal at a Shelf Annotation that was legitimately replaced
+ * after its commit (a provenance supplement), so the D071 receipt checks keep matching the file.
+ *
+ * Only a committed v2 record that still carries `expectedAnnotationDigest` (or already carries
+ * `annotationDigest`, for an idempotent retry) is rewritten; anything else is a request mismatch.
+ * The caller holds the Shelf write section.
+ */
+export async function updateCommittedShelfAnnotationDigest(
+  options: ResolveShelfWriteLayoutOptions & {
+    readonly requestId: string;
+    readonly expectedAnnotationDigest: string;
+    readonly annotationDigest: string;
+    readonly now?: () => number;
+  }
+): Promise<void> {
+  if (!options.requestId.startsWith("reviewer-")
+    || !/^sha256:[0-9a-f]{64}$/u.test(options.annotationDigest)) {
+    fail("shelf-write-invalid-request", "The journal update request is invalid.");
+  }
+  const layout = await resolveShelfWriteLayout(options);
+  const current = await readJournalRecord(layout, options.requestId);
+  if (current === undefined
+    || current.state !== "committed"
+    || current.version !== SHELF_REVIEWER_WRITE_JOURNAL_VERSION
+    || (current.annotationDigest !== options.expectedAnnotationDigest
+      && current.annotationDigest !== options.annotationDigest)) {
+    fail("shelf-write-request-mismatch", "The committed Reviewer journal changed while it was being updated.", options.requestId);
+  }
+  if (current.annotationDigest === options.annotationDigest) return;
+  await writeJournalRecord(layout, {
+    ...current,
+    annotationDigest: options.annotationDigest,
+    updatedAt: new Date(options.now?.() ?? Date.now()).toISOString()
+  });
+}
+
 function parseJournalText(text: string, requestId: string, shelfId: string): ShelfWriteJournalRecord {
   let parsed: unknown;
   try {

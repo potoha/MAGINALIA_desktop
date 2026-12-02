@@ -230,6 +230,15 @@ function stableDigestRecord(value: DigestInput): string {
   return `sha256:${createHash("sha256").update(canonical, "utf8").digest("hex")}`;
 }
 
+/**
+ * Digest of the provisional `source.kind` and `get.date` as written to a Shelf annotation. A later
+ * supplement overwrites those two fields only while they still hash to this value, so a value the
+ * user changed on the Shelf is never replaced silently.
+ */
+export function provenanceValueDigest(sourceKind: string, getDate: string): string {
+  return createHash("sha256").update(JSON.stringify([sourceKind, getDate]), "utf8").digest("hex");
+}
+
 /** Validate one approved record and its imported package provenance. */
 export async function createReviewerReconciliationCandidate(
   reviewerRecord: unknown,
@@ -463,7 +472,8 @@ export async function materializeReviewerReconciliationCandidate(
           ? {
               provenance: candidate.provenanceSupplemented === true ? "supplemented" : "derived",
               derivedFields: Object.freeze(["sourceKind", "getDate"]),
-              stableDigest: candidate.stableDigest
+              stableDigest: candidate.stableDigest,
+              valueDigest: provenanceValueDigest(book.source.kind, candidate.getDate)
             }
           : {})
       })

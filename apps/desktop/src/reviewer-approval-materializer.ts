@@ -80,6 +80,7 @@ export function describeReviewerApprovalMaterialization(
       materialized: result.materialized,
       unchanged: result.unchanged,
       ...((result.supplemented ?? 0) > 0 ? { supplemented: result.supplemented } : {}),
+      ...((result.supplementConflicts ?? 0) > 0 ? { supplementConflicts: result.supplementConflicts } : {}),
       conflicts: result.conflicts,
       failed: result.failed,
       pending: result.pending,

@@ -4,6 +4,7 @@ import { generateEntityId, validateShelfEntity } from "@maginalia/format";
 import {
   createReviewerReconciliationCandidate,
   materializeReviewerReconciliationCandidate,
+  provenanceValueDigest,
   type ApprovedReviewerRecord,
   type ReviewerReconciliationCandidate
 } from "./reviewer-shelf-reconciliation";
@@ -202,7 +203,8 @@ describe("Reviewer to Shelf v0.4 reconciliation core", () => {
         packageId: PACKAGE_ID,
         provenance: "derived",
         derivedFields: ["sourceKind", "getDate"],
-        stableDigest: derived.stableDigest
+        stableDigest: derived.stableDigest,
+        valueDigest: provenanceValueDigest("book", derived.getDate)
       }
     });
     // Schema 2/3 records (no provenanceDerived) keep the 0.2.0 shape exactly.

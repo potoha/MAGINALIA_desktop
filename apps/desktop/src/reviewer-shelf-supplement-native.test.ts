@@ -1,0 +1,233 @@
+/**
+ * REV-48..51 under the native-coordination branch of the Reviewer materializer.
+ *
+ * The native mutex addon is not available in unit tests, so `withNativeShelfWriteSection` is replaced by
+ * a section that still resolves the real layout (marker identity, journals, receipt checks); only the
+ * OS mutex is faked. Real two-process exclusion and the real mutex are NOT VERIFIED here.
+ */
+import { randomUUID } from "node:crypto";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import * as os from "node:os";
+import * as path from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { resolveShelfWriteLayout } from "./shelf-write-coordination.js";
+
+const state = vi.hoisted(() => ({ leaseLost: false }));
+
+vi.mock("./shelf-native-write-lock.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./shelf-native-write-lock.js")>();
+  const coordination = await import("./shelf-write-coordination.js");
+  return {
+    ...actual,
+    withNativeShelfWriteSection: async (
+      request: { shelfRoot: string; expectedShelfId: string; coordinationRoot: string },
+      _ids: readonly string[],
+      _options: unknown,
+      work: (section: unknown) => Promise<unknown>
+    ) => work({
+      layout: await coordination.resolveShelfWriteLayout(request),
+      lease: {
+        assertHeld: async () => {
+          if (state.leaseLost) throw new Error("lease lost");
+        }
+      }
+    })
+  };
+});
+
+import { assessShelfWriteRecoveryState } from "./shelf-native-write-lock.js";
+import { materializeReviewerRecords } from "./reviewer-shelf-materializer";
+
+const ISBN = "9780306406157";
+const PACKAGE_A = "capkg:01ARZ3NDEKTSV4RRFFQ69G5FAV";
+const PACKAGE_B = "capkg:01ARZ3NDEKTSV4RRFFQ69G5FAW";
+const ID_1 = "123e4567-e89b-42d3-a456-426614174000";
+const ID_2 = "123e4567-e89b-42d3-a456-426614174001";
+const LOOKUP = async () => ({ status: "not-found" });
+let bases: string[] = [];
+
+afterEach(async () => {
+  state.leaseLost = false;
+  await Promise.all(bases.map((base) => rm(base, { recursive: true, force: true })));
+  bases = [];
+});
+
+interface Fixture {
+  readonly root: string;
+  readonly shelfId: string;
+  readonly coordinationRoot: string;
+  readonly coordination: { readonly expectedShelfId: string; readonly coordinationRoot: string };
+}
+
+async function fixture(): Promise<Fixture> {
+  const base = await mkdtemp(path.join(os.tmpdir(), "maginalia-supplement-native-日本語-"));
+  bases.push(base);
+  const shelfId = randomUUID();
+  const root = path.join(base, "本棚");
+  const coordinationRoot = path.join(base, "coordination");
+  await mkdir(path.join(root, "books"), { recursive: true });
+  await mkdir(path.join(root, "annotations"), { recursive: true });
+  await mkdir(coordinationRoot, { recursive: true });
+  await writeFile(path.join(root, "shelf.magi"), `version = 1\ntype = shelf\nid = ${shelfId}\n`, "utf8");
+  await writeFile(path.join(root, "library.json"), JSON.stringify({
+    type: "library", version: "0.1", name: "私有棚", booksPath: "books", annotationsPath: "annotations"
+  }), "utf8");
+  return { root, shelfId, coordinationRoot, coordination: { expectedShelfId: shelfId, coordinationRoot } };
+}
+
+function derived(id: string, packageId: string, quote: string) {
+  return {
+    annotationId: id,
+    reviewState: "APPROVED" as const,
+    packageId,
+    sourceKind: "book" as const,
+    getDate: "202608270000",
+    isbn13: ISBN,
+    title: "日本語の書名",
+    authors: ["著者名"],
+    quote,
+    pageLabel: "12",
+    comment: "コメント",
+    provenanceDerived: true as boolean | undefined,
+    provenanceSupplemented: undefined as boolean | undefined
+  };
+}
+
+function supplemented(record: ReturnType<typeof derived>, sourceKind: "book" | "selfpublish", getDate: string) {
+  return { ...record, sourceKind, getDate, provenanceDerived: undefined, provenanceSupplemented: true as boolean | undefined };
+}
+
+async function readDir(directory: string): Promise<Record<string, string>> {
+  return Object.fromEntries(await Promise.all((await readdir(directory)).filter((name) => name.endsWith(".json")).map(
+    async (name) => [name, await readFile(path.join(directory, name), "utf8")] as const
+  )));
+}
+
+async function snapshot(root: string) {
+  return { books: await readDir(path.join(root, "books")), annotations: await readDir(path.join(root, "annotations")) };
+}
+
+const parsed = (files: Record<string, string>): Record<string, any>[] =>
+  Object.values(files).map((text) => JSON.parse(text) as Record<string, any>);
+
+describe("provenance supplement under native write coordination", () => {
+  it("rewrites its own Book and every sibling, keeps the receipt checks green, and re-supplements", async () => {
+    const f = await fixture();
+    const one = derived(ID_1, PACKAGE_A, "引用一");
+    const two = derived(ID_2, PACKAGE_A, "引用二");
+    expect(await materializeReviewerRecords(f.root, [one, two], LOOKUP, f.coordination))
+      .toMatchObject({ materialized: 2, conflicts: 0 });
+    const targets = [supplemented(one, "selfpublish", "202603040000"), supplemented(two, "selfpublish", "202603040000")];
+    expect(await materializeReviewerRecords(f.root, targets, LOOKUP, f.coordination))
+      .toMatchObject({ supplemented: 2, conflicts: 0, supplementConflicts: 0 });
+    const after = await snapshot(f.root);
+    expect(parsed(after.books)).toHaveLength(1);
+    expect(parsed(after.books)[0]).toMatchObject({ source: { kind: "selfpublish" }, get: { date: "202603040000" } });
+    for (const annotation of parsed(after.annotations)) {
+      expect(annotation).toMatchObject({
+        source: { kind: "selfpublish" }, get: { date: "202603040000" },
+        deviceMetadata: { maginaliaReviewer: { provenance: "supplemented" } }
+      });
+    }
+    // Recovery verification (what an abandoned lease triggers) still accepts every committed receipt.
+    const assessment = await assessShelfWriteRecoveryState({ shelfRoot: f.root, ...f.coordination });
+    expect(assessment.interruptedRequestIds).toEqual([]);
+    // The next sync is a no-op and does not trip over the stale journal.
+    expect(await materializeReviewerRecords(f.root, targets, LOOKUP, f.coordination))
+      .toMatchObject({ unchanged: 2, supplemented: 0, conflicts: 0 });
+    expect(await snapshot(f.root)).toEqual(after);
+    // Corrected again.
+    const again = [supplemented(one, "book", "202608270000"), supplemented(two, "book", "202608270000")];
+    expect(await materializeReviewerRecords(f.root, again, LOOKUP, f.coordination))
+      .toMatchObject({ supplemented: 2, conflicts: 0 });
+    expect(parsed((await snapshot(f.root)).books)[0]).toMatchObject({ source: { kind: "book" }, get: { date: "202608270000" } });
+    await expect(assessShelfWriteRecoveryState({ shelfRoot: f.root, ...f.coordination })).resolves.toBeDefined();
+  });
+
+  it("does not rewrite a Book that the original write reused (REV-49)", async () => {
+    const f = await fixture();
+    const first = { ...derived(ID_1, PACKAGE_A, "既存の引用"), provenanceDerived: undefined };
+    const reusing = derived(ID_2, PACKAGE_B, "再利用する引用");
+    await materializeReviewerRecords(f.root, [first, reusing], LOOKUP, f.coordination);
+    const before = await snapshot(f.root);
+    expect(parsed(before.books)).toHaveLength(1);
+    expect(await materializeReviewerRecords(f.root, [first, supplemented(reusing, "selfpublish", "202603040000")], LOOKUP, f.coordination))
+      .toMatchObject({ conflicts: 1, supplementConflicts: 1, supplemented: 0 });
+    expect(await snapshot(f.root)).toEqual(before);
+    expect(await materializeReviewerRecords(f.root, [first, supplemented(reusing, "book", "202603040000")], LOOKUP, f.coordination))
+      .toMatchObject({ supplemented: 1, conflicts: 0 });
+    expect((await snapshot(f.root)).books).toEqual(before.books);
+  });
+
+  it("leaves the Book alone when a sibling cannot be updated in the same sync (REV-49)", async () => {
+    const f = await fixture();
+    const one = derived(ID_1, PACKAGE_A, "引用一");
+    const two = derived(ID_2, PACKAGE_A, "引用二");
+    await materializeReviewerRecords(f.root, [one, two], LOOKUP, f.coordination);
+    const before = await snapshot(f.root);
+    // The sibling is not part of this batch (for instance, no longer approved).
+    expect(await materializeReviewerRecords(f.root, [supplemented(one, "selfpublish", "202603040000")], LOOKUP, f.coordination))
+      .toMatchObject({ supplementConflicts: 1, supplemented: 0 });
+    expect(await snapshot(f.root)).toEqual(before);
+    // A sibling whose content changed in the sidecar blocks the Book as well.
+    const changed = supplemented({ ...two, comment: "変わったコメント" }, "selfpublish", "202603040000");
+    expect(await materializeReviewerRecords(f.root, [supplemented(one, "selfpublish", "202603040000"), changed], LOOKUP, f.coordination))
+      .toMatchObject({ supplemented: 0, supplementConflicts: 1, conflicts: 2 });
+    expect(await snapshot(f.root)).toEqual(before);
+  });
+
+  it("leaves the Book alone when the Shelf scan is incomplete or the Book was edited", async () => {
+    const f = await fixture();
+    const one = derived(ID_1, PACKAGE_A, "引用一");
+    await materializeReviewerRecords(f.root, [one], LOOKUP, f.coordination);
+    const target = supplemented(one, "selfpublish", "202603040000");
+    await writeFile(path.join(f.root, "annotations", "broken.json"), "{ not json", "utf8");
+    const before = await snapshot(f.root);
+    expect(await materializeReviewerRecords(f.root, [target], LOOKUP, f.coordination))
+      .toMatchObject({ supplementConflicts: 1, supplemented: 0 });
+    expect(await snapshot(f.root)).toEqual(before);
+    await rm(path.join(f.root, "annotations", "broken.json"));
+    // The user changed the Book's date by hand.
+    const bookName = Object.keys(before.books)[0]!;
+    const edited = { ...(JSON.parse(before.books[bookName]!) as Record<string, any>), get: { date: "202001010000" } };
+    await writeFile(path.join(f.root, "books", bookName), `${JSON.stringify(edited, null, 2)}\n`, "utf8");
+    const editedSnapshot = await snapshot(f.root);
+    expect(await materializeReviewerRecords(f.root, [target], LOOKUP, f.coordination))
+      .toMatchObject({ supplementConflicts: 1, supplemented: 0 });
+    expect(await snapshot(f.root)).toEqual(editedSnapshot);
+  });
+
+  it("fails closed without writing when the write lease is no longer held", async () => {
+    const f = await fixture();
+    const one = derived(ID_1, PACKAGE_A, "引用一");
+    await materializeReviewerRecords(f.root, [one], LOOKUP, f.coordination);
+    const before = await snapshot(f.root);
+    state.leaseLost = true;
+    await expect(materializeReviewerRecords(f.root, [supplemented(one, "selfpublish", "202603040000")], LOOKUP, f.coordination))
+      .rejects.toThrow("lease lost");
+    expect(await snapshot(f.root)).toEqual(before);
+  });
+
+  it("converges after the Book was written but the annotation was not (REV-51)", async () => {
+    const f = await fixture();
+    const one = derived(ID_1, PACKAGE_A, "引用一");
+    await materializeReviewerRecords(f.root, [one], LOOKUP, f.coordination);
+    const initial = await snapshot(f.root);
+    const target = supplemented(one, "selfpublish", "202603040000");
+    await materializeReviewerRecords(f.root, [target], LOOKUP, f.coordination);
+    const done = await snapshot(f.root);
+    // Crash after the Book step: the annotation (and its journal digest) are still the old ones.
+    const name = Object.keys(initial.annotations)[0]!;
+    await writeFile(path.join(f.root, "annotations", name), initial.annotations[name]!, "utf8");
+    const layout = await resolveShelfWriteLayout({ shelfRoot: f.root, ...f.coordination });
+    const journalDir = path.join(layout.coordinationDirectory, "requests");
+    const journalName = (await readdir(journalDir)).find((entry) => entry.endsWith(".json"))!;
+    const journal = JSON.parse(await readFile(path.join(journalDir, journalName), "utf8")) as Record<string, any>;
+    journal.annotationDigest = `sha256:${(await import("node:crypto")).createHash("sha256").update(initial.annotations[name]!).digest("hex")}`;
+    await writeFile(path.join(journalDir, journalName), `${JSON.stringify(journal, null, 2)}\n`, "utf8");
+    expect(await materializeReviewerRecords(f.root, [target], LOOKUP, f.coordination))
+      .toMatchObject({ supplemented: 1, conflicts: 0 });
+    expect(await snapshot(f.root)).toEqual(done);
+    await expect(assessShelfWriteRecoveryState({ shelfRoot: f.root, ...f.coordination })).resolves.toBeDefined();
+  });
+});
