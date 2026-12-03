@@ -233,12 +233,31 @@ def test_uncombine_restores_sources_and_removes_merged_row(tmp_path: Path) -> No
     assert client.post(f"/api/captures/{body['id']}/uncombine", headers=headers).status_code == 404
 
 
-def test_uncombine_after_editing_an_approved_merged_row(tmp_path: Path) -> None:
+def test_uncombine_never_approved_row_still_works_after_edit(tmp_path: Path) -> None:
+    client, headers, ids = three_pages(tmp_path)
+    body = client.post("/api/captures/combine", headers=headers, json={"ids": [ids["c12"], ids["c13"]]}).json()
+    set_quote(client, headers, body["id"], "編集後", label=f"12{EN}13")
+    merged = next(a for a in client.get(f"/api/pages/{body['pageId']}").json()["annotations"] if a["id"] == body["id"])
+    assert not merged["approved_once"]
+    assert client.post(f"/api/captures/{body['id']}/uncombine", headers=headers).status_code == 200
+
+
+def test_uncombine_refused_for_row_that_was_ever_approved(tmp_path: Path) -> None:
     client, headers, ids = three_pages(tmp_path)
     body = client.post("/api/captures/combine", headers=headers, json={"ids": [ids["c12"], ids["c13"]]}).json()
     assert client.post(f"/api/captures/{body['id']}/approve", headers=headers).status_code == 200
-    set_quote(client, headers, body["id"], "編集後", label=f"12{EN}13")  # editing drops the approval
-    assert client.post(f"/api/captures/{body['id']}/uncombine", headers=headers).status_code == 200
+    # Still approved: the existing message applies.
+    response = client.post(f"/api/captures/{body['id']}/uncombine", headers=headers)
+    assert response.status_code == 409 and "先に編集して承認を取り消して" in response.json()["detail"]
+    set_quote(client, headers, body["id"], "編集後", label=f"12{EN}13")  # editing drops the approval...
+    merged = next(a for a in client.get(f"/api/pages/{body['pageId']}").json()["annotations"] if a["id"] == body["id"])
+    assert merged["review_state"] == "NEEDS_REVIEW" and merged["approved_once"] == 1  # ...but not the history
+    response = client.post(f"/api/captures/{body['id']}/uncombine", headers=headers)
+    assert response.status_code == 409 and "Shelf に残っている可能性" in response.json()["detail"]
+    # Nothing was changed by the refusal.
+    still = next(a for a in client.get(f"/api/pages/{body['pageId']}").json()["annotations"] if a["id"] == body["id"])
+    assert still["combined_from"] == [ids["c12"], ids["c13"]]
+    assert client.post(f"/api/captures/{body['id']}/uncombine", headers=headers).status_code == 409
 
 
 def test_uncombine_rejects_plain_capture(tmp_path: Path) -> None:
@@ -328,6 +347,20 @@ def test_old_database_is_migrated(tmp_path: Path) -> None:
     assert {"merged_into_id", "combined_from_json"} <= columns
 
 
+def test_migration_marks_currently_approved_combined_rows(tmp_path: Path) -> None:
+    client, headers, ids = three_pages(tmp_path)
+    approved = client.post("/api/captures/combine", headers=headers, json={"ids": [ids["c12"], ids["c13"]]}).json()
+    assert client.post(f"/api/captures/{approved['id']}/approve", headers=headers).status_code == 200
+    path = tmp_path / "workspace" / "reviewer.sqlite3"
+    with sqlite3.connect(path) as db:
+        db.execute("ALTER TABLE annotations DROP COLUMN approved_once")  # database from before REV-57
+    client.app.state.workspace.initialize()
+    with sqlite3.connect(path) as db:
+        flags = dict(db.execute("SELECT id, approved_once FROM annotations WHERE combined_from_json IS NOT NULL"))
+    assert flags[approved["id"]] == 1
+    assert client.post(f"/api/captures/{approved['id']}/uncombine", headers=headers).status_code == 409
+
+
 # ---------- UI ----------
 
 def test_ui_has_combine_strings_and_escapes() -> None:
@@ -340,6 +373,12 @@ def test_ui_has_combine_strings_and_escapes() -> None:
     assert "aria-label=\"${esc((group.bookTitle" in INDEX_HTML  # accessible name on the opener button
     assert "esc(clip(item.quote,40))" in INDEX_HTML and "esc(item.quote)" in INDEX_HTML
     assert "esc(group.bookTitle" in INDEX_HTML
+
+
+def test_ui_disables_uncombine_for_rows_approved_once() -> None:
+    assert "wasApproved=!approved&&!!annotation.approved_once" in INDEX_HTML
+    assert "approved||wasApproved||reviewBusy?'disabled':''}>結合を解除" in INDEX_HTML
+    assert "一度承認されたため、Shelf に残っている可能性があります。この結合は解除できません。" in INDEX_HTML
 
 
 # ---------- review-fix regressions ----------

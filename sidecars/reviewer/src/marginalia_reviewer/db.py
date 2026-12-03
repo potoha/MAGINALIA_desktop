@@ -26,6 +26,7 @@ from .combine import (
     MSG_NOT_FOUND,
     MSG_DUPLICATE,
     MSG_UNCOMBINE_APPROVED,
+    MSG_UNCOMBINE_WAS_APPROVED,
     book_key,
     find_combine_candidates,
     parse_ordinary_page_range,
@@ -283,6 +284,7 @@ class Workspace:
                     reviewed_at_ms INTEGER,
                     merged_into_id TEXT,
                     combined_from_json TEXT,
+                    approved_once INTEGER NOT NULL DEFAULT 0,
                     updated_at TEXT NOT NULL,
                     deleted_at_ms INTEGER
                 );
@@ -315,6 +317,7 @@ class Workspace:
             columns = {row[1] for row in db.execute("PRAGMA table_info(annotations)")}
             if "reviewed_at_ms" not in columns:
                 db.execute("ALTER TABLE annotations ADD COLUMN reviewed_at_ms INTEGER")
+            approved_once_missing = "approved_once" not in columns
             # Additive migration for .magicap v1 captures. Legacy strokes and
             # their publication fields remain untouched.
             for column, definition in (
@@ -332,6 +335,11 @@ class Workspace:
             ):
                 if column not in columns:
                     db.execute(f"ALTER TABLE annotations ADD COLUMN {column} {definition}")
+            if approved_once_missing:
+                # Sticky "was approved at least once" mark (REV-57). A row that is APPROVED right now
+                # may already be on the Shelf, so existing databases start from the current state.
+                db.execute("ALTER TABLE annotations ADD COLUMN approved_once INTEGER NOT NULL DEFAULT 0")
+                db.execute("UPDATE annotations SET approved_once=1 WHERE review_state='APPROVED'")
             page_columns = {row[1] for row in db.execute("PRAGMA table_info(pages)")}
             if "mobile_ocr_regions_json" not in page_columns:
                 db.execute("ALTER TABLE pages ADD COLUMN mobile_ocr_regions_json TEXT NOT NULL DEFAULT '[]'")
@@ -684,7 +692,7 @@ class Workspace:
             if not str(annotation["highlight_quote"]).strip() or not str(annotation["page_label"]).strip():
                 raise ValueError("quote and page label are required")
             result = db.execute(
-                "UPDATE annotations SET review_state='APPROVED', reviewed_at_ms=?, updated_at=? WHERE id=? AND "
+                "UPDATE annotations SET review_state='APPROVED', approved_once=1, reviewed_at_ms=?, updated_at=? WHERE id=? AND "
                 + live_annotation_sql("annotations"),
                 (reviewed_at_ms, now_iso(), annotation_id),
             )
@@ -1065,7 +1073,7 @@ class Workspace:
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
-                "SELECT page_id, review_state, combined_from_json FROM annotations WHERE id=? AND "
+                "SELECT page_id, review_state, approved_once, combined_from_json FROM annotations WHERE id=? AND "
                 + live_annotation_sql("annotations"),
                 (merged_id,),
             ).fetchone()
@@ -1075,6 +1083,8 @@ class Workspace:
                 raise CombineError(409, MSG_NOT_COMBINED)
             if row["review_state"] == "APPROVED":
                 raise CombineError(409, MSG_UNCOMBINE_APPROVED)
+            if row["approved_once"]:
+                raise CombineError(409, MSG_UNCOMBINE_WAS_APPROVED)
             restored = [
                 item["id"]
                 for item in db.execute(
