@@ -562,8 +562,7 @@
   - 実機確認：なし。承認から Desktop の Shelf 同期（`createReviewerShelfSyncAdapter`）までは、一時スクリプト（コミットしない）で確かめた：検索結果 16 件が Shelf の本 5 冊・注釈 16 件になり（同じ ISBN の 3 つの取り込みは 1 冊に集約）、2 回目の同期は 16 件とも変更なし。範囲のページの終わりは Shelf に届かない（未解決の判断 1 のとおり）。実 Electron の確認は NOT VERIFIED。
 - 関連コード：sidecars/reviewer/src/marginalia_reviewer/importer_bundle.py、importer.py（変更なし）
 - テスト：sidecars/reviewer/tests/test_magicap_testdata_import.py::test_single_v3_with_range_pages_imports_reviews_and_searches；::test_four_book_bundle_keeps_every_book_page_and_quote_apart；::test_same_book_acquired_twice_stays_two_separate_books；::test_schema1_package_is_imported_with_derived_provenance_for_comparison；::test_replays_and_cross_path_duplicates_are_rejected_without_changes；::test_a_broken_last_child_or_truncated_bundle_imports_nothing
-- 状態：実装済み
-- 据え置き理由：実 Collector 出力の .magicap を da9e4ed のビルドで取り込む実機確認が未了（人間に依頼中、最終チェック 2026-12-04）。
+- 状態：検証済み（最終チェック 2026-12-04（Opus 判定、HEAD da9e4ed）。条件 C2 は、PO が実 Collector 出力の .magicap を da9e4ed のビルドで取り込み、2026-12-04 に PASS）
 - 備考：PO の依頼（2026-12-02）による。Bundle 取り込みは暫定（`docs/magicap-bundle-contract-v3.1.md`）のままである。
 
 ### REV-55 ZIP として読めない・途中で切れた取り込みファイルは、400 と日本語の応答で断る
@@ -586,8 +585,7 @@
   - 実機確認：なし（自動テストのみ）
 - 関連コード：sidecars/reviewer/src/marginalia_reviewer/importer.py（`reject_extra_zip_bytes`、`ExtraZipBytesError`）、app.py（`import_bundle`）
 - テスト：sidecars/reviewer/tests/test_magicap_testdata_import.py::test_magicap_with_extra_bytes_around_the_zip_is_rejected；::test_handoff_testdata_files_still_import
-- 状態：実装済み
-- 据え置き理由：実 Collector 出力の .magicap を da9e4ed のビルドで取り込む実機確認が未了（人間に依頼中、最終チェック 2026-12-04）。
+- 状態：検証済み（最終チェック 2026-12-04（Opus 判定、HEAD da9e4ed）。条件 C2 は、PO が実 Collector 出力の .magicap を da9e4ed のビルドで取り込み、2026-12-04 に PASS）
 - 備考：PO 判断（2026-12-03、未解決の判断 5 の選択肢 b）による。v1〜v3 の取り込み挙動の変更：ZIP の前後に余分なバイトがあるファイル（自己展開形式など）は、以前は読めれば取り込まれたが、今後は拒否される。
 
 ## 未解決の判断
