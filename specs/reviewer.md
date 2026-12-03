@@ -11,7 +11,7 @@
 - 回転は元画像を残して `.rotated/` に複製を書く。結合は元の引用を消さず `merged_into_id` で隠し、結合行を 1 件追加する。削除は `deleted_at_ms` の印だけを付けるソフト削除で、完全削除はゴミ箱からだけ行う。
 - 書名の自動取得は、人が押したボタンからの 1 経路だけ。起動時や一覧表示では通信しない。
 - Desktop 側（`apps/desktop/src/`）は 3 点を変えた。Reviewer の書き込み調整で使う Shelf ルートの比較を、Shelf 表示と同じ 1 つの関数にした。承認後の Shelf 同期結果を、本文・パス・ISBN を含まない形でログに残すようにした。Private Shelf の登録先を確認・変更する機能（REV-35〜REV-39）を足した。メインプロセスの 1 つの実装を、Command Registry のコマンドと Reviewer の設定ダイアログの両方から呼ぶ。
-- 「実機確認」欄：実 Electron と実 sidecar を通した確認の記録は、この文書の時点でない。各要件の「実機確認：NOT VERIFIED」は、pytest / vitest などの自動テストだけが根拠という意味。ui.py の画面要件のテストは、多くが文字列の存在確認（`INDEX_HTML` に文言があること）で、操作の挙動を確かめていない。
+- 「実機確認」欄：REV-40・41・52 と REV-42〜51 の一部は、PO が 2026-12-03 にビルド 3ae45e8 の実機で PASS を確認した（各要件の欄を参照）。それ以外の「実機確認：NOT VERIFIED」は、pytest / vitest などの自動テストだけが根拠という意味。ui.py の画面要件のテストは、多くが文字列の存在確認（`INDEX_HTML` に文言があること）で、操作の挙動を確かめていない。
 - 既存の Reviewer 機能（取り込み・OCR・承認・公開）の要件は、この文書の対象外。必要なら別の機能ファイルに分ける。
 
 ## 要件
@@ -508,7 +508,7 @@
   - `createdAt` が無い・解釈できないときは、日付を作らず、3 項目とも付けない（従来どおり Desktop 側で保留になる）。
   - 明示された `source` または `get` があるパッケージ（schema 2・3）は変えない。`provenanceDerived` も付けない。
   - 取得日は、パッケージの作成日時による代用で、本当の取得時刻とは違う。日付はローカル時刻で決める（PO 決定 2026-12-02。タイムゾーン付きの時刻はローカルへ変換し、タイムゾーンのない時刻はローカル時刻として読む）。時刻部分は常に 0000 とする。後から補足する手続きは REV-45 以降。
-  - 実機確認：NOT VERIFIED
+  - 実機確認：PASS（2026-12-03、ビルド 3ae45e8）
 - 関連コード：sidecars/reviewer/src/marginalia_reviewer/db.py（`_derived_get_date`、`_manifest_provenance`）
 - テスト：sidecars/reviewer/tests/test_shelf_payload_compat.py
 - 状態：実装済み
@@ -519,7 +519,7 @@
   - 結合していない引用の `pageLabel` が範囲（「110–112」「209-210」。区切りは `-` U+2010 から U+2015 の各種ダッシュ（`–` `—` を含む）、`−` `~` `〜` `～` `ー`（長音符。半角の `ｰ` も、NFKC で `ー` になるので同じ扱い）、全角数字可、開始≦終了、各 99999 以下）のとき、検索結果の `pageLabel` は開始ページ（"110"）、`pageLabelDisplay` は保存された表記、`pageStart`・`pageEnd` は数値になる。
   - 範囲でない表記（"12"、"42a"、"14-12"、"1-2-3"、100000 以上など）は変えず、上の 3 項目も付けない。
   - 終了ページは Shelf に届かない（Desktop の契約は整数のページだけ。REV-12 と同じ制約）。
-  - 実機確認：NOT VERIFIED
+  - 実機確認：PASS（2026-12-03、ビルド 3ae45e8）
 - 関連コード：sidecars/reviewer/src/marginalia_reviewer/combine.py（`parse_ordinary_page_range`）、sidecars/reviewer/src/marginalia_reviewer/db.py（`_shelf_page_fields`）
 - テスト：sidecars/reviewer/tests/test_shelf_payload_compat.py
 - 状態：実装済み
@@ -529,20 +529,21 @@
 - 受け入れ条件：
   - 引用ライブラリを開くと、画面は `/api/search` に `status=ALL`（状態の選択の既定）を明示して送り、本文のある引用を状態にかかわらず一覧する。ゴミ箱にある引用・ページ・取り込みと、結合で隠れた元の引用は出ない（検索と同じ条件）。
   - 検索語・書名・ISBN は、同じ一覧を絞るだけである。どの検索語の結果も、検索語なしの一覧（同じ状態の絞り込み）に含まれる。
-  - 「絞り込み」に状態（すべて／確認済み／確認待ち）があり、`ALL`／`APPROVED`／`NEEDS_REVIEW` を送る。承認済みと確認待ちの件数の合計は、すべての件数に一致する。
+  - 「絞り込み」に状態（すべて／確認済み／確認待ち）があり、`ALL`／`APPROVED`／`NEEDS_REVIEW` を送る。
+  - `status=ALL` は、本文のある引用を状態にかかわらず返す。`PENDING`／`RUNNING`／`FAILED` の引用（取り込み直後など）は「すべて」にだけ出て、「確認済み」「確認待ち」のどちらにも出ない。`/api/search` の既定（`APPROVED`）にも出ない。
   - 確認済みでない引用には、状態の表示（状態のラベル）と「確認済みになるまで Shelf には出ません。」を付ける。確認済みの引用には付けない。
   - `/api/search` の既定の状態は `APPROVED` のまま変えない（Desktop の呼び出しと Shelf 同期は、確認済みの引用だけを取得する）。
-  - 実機確認：NOT VERIFIED（画面の表示・絞り込みの操作は、実 Electron でも実ブラウザーでも確かめていない）
+  - 実機確認：PASS（2026-12-03、ビルド 3ae45e8）
 - 関連コード：sidecars/reviewer/src/marginalia_reviewer/ui.py（`searchParams`、`renderSearchResults`、`#searchStatus`）；sidecars/reviewer/src/marginalia_reviewer/db.py（`search_quotes`、変更なし）
-- テスト：sidecars/reviewer/tests/test_search.py::test_library_lists_every_quote_and_search_is_a_subset_of_it；::test_library_hides_trashed_and_merged_quotes_like_search；::test_api_search_default_is_still_approved_only_and_all_is_explicit；::test_library_ui_sends_status_and_marks_unapproved_quotes
+- テスト：sidecars/reviewer/tests/test_search.py::test_library_lists_every_quote_and_search_is_a_subset_of_it；::test_library_hides_trashed_and_merged_quotes_like_search；::test_api_search_default_is_still_approved_only_and_all_is_explicit；::test_library_all_includes_pending_running_failed_quotes_but_state_filters_do_not；::test_library_ui_sends_status_and_marks_unapproved_quotes
 - 状態：実装済み
 - 備考：PO の要望（2026-12-02）「引用ライブラリはすべての引用が一覧できるようにする」による。従来は画面が `status=APPROVED` 固定で、本文はあるが未承認の引用が一覧にも検索にも出なかった。本文が空の引用（文字認識前など）は、一覧に含めない。
 
 ### REV-53 架空のテスト用 .magicap を、テストから再利用できる関数で生成する
 - 受け入れ条件：
   - `build_all()` は、現行の単一書籍 v3 パッケージ、v3.1 Bundle（4 冊）、同じ本を 2 回取得した v3.1 Bundle（2 冊）、schema 1（`version: 1`）の旧形式パッケージを、実ユーザーデータなしで返す。
-  - すべての ISBN-13 は、先頭 12 桁にチェックディジットを計算して付けたもので、書名・著者・引用はすべて架空、画像は小さなダミーの JPEG である。
-  - v3 は `source` と `get` を明示し、手書き（`Handwritten`）・自費出版（`selfpublish`）・ISBN のない本（`bookwithoutisbn`）・書籍（`book`）の 4 種類を含む。各冊は複数ページ・複数の引用を持ち、1 ページに 2 つの引用がある本を含む。
+  - すべての ISBN-13 は、先頭 12 桁（`978400000` で始まる固定の桁）にチェックディジットを計算して付けたもので、書名・著者・引用は作り話の文字列、URL は `example.org` だけ、画像は小さなダミーの JPEG である。実在の書籍の ISBN と一致しないことの照合は行っていない。
+  - v3 は `source` と `get` を明示し、手書き（`Handwritten`）・自費出版（`selfpublish`）・ISBN のない本（`bookwithoutisbn`）・書籍（`book`）の 4 種類を含む。単一 v3 と 4 冊 Bundle の各冊は、複数ページ・複数の引用を持ち、1 ページに 2 つの引用がある本を含む（旧形式の schema 1 と、同じ本を 2 回取得した Bundle は、この条件の対象外）。
   - `python tests/magicap_testdata.py <出力先>` で、同じ内容を `.magicap` ファイルとして書き出せる。
   - 実機確認：なし（自動テストのみ）
 - 関連コード：sidecars/reviewer/tests/magicap_testdata.py
@@ -614,5 +615,5 @@
 5. **解決（b）：途中で切れた Bundle が、子 1 冊だけの単独パッケージとして取り込まれる問題。** PO 判断（2026-12-03）で、ZIP の前後に余分なバイトがある `.magicap` を Bundle か単独かを問わず拒否することにした（REV-56）。単独 v3 の取り込み自体は引き続き可能。v1〜v3 の取り込み挙動が、余分なバイトを持つファイルについて変わる。
 
 ## 実機確認の一覧（まとめ）
-- 実 Electron と実 sidecar を通した確認：REV-01〜REV-39 のすべて NOT VERIFIED。
+- 実 Electron と実 sidecar を通した確認：REV-01〜REV-39 のすべて NOT VERIFIED。REV-40・41・52 は PASS（PO、2026-12-03、ビルド 3ae45e8）。REV-42〜51 は `specs/reviewer-supplement.md` を参照（native の実排他・2 プロセス・OneDrive/日本語パスの rename は NOT VERIFIED）。REV-53〜56 は自動テストのみ。
 - 自動テストだけが根拠の要件：全 39 件。ただし画面（REV-01、REV-07、REV-13、REV-17、REV-27、REV-39）は、画面ソースの文字列検査が主で、操作の挙動は確かめていない。

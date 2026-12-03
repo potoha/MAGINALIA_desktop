@@ -106,7 +106,7 @@
 | REV-55 | ZIP として読めない・途中で切れた取り込みファイルは、400 と日本語の応答で断る | specs/reviewer.md | 実装済み |
 | REV-56 | ZIP の前後に余分なバイトがある .magicap は、Bundle か単独かを問わず 400 で断る | specs/reviewer.md | 実装済み |
 
-合計 96 要件（COL 17、WIZ 13、INS 6、LIC 4、REV 56）。実装済み 86、未着手 1、検証済み 9、廃止 0。REV（Reviewer、v0.2.1）の REV-01〜39 は specs/reviewer.md で、すべて実装済み止まり。REV-40・41（導出した出所、範囲のページ）は specs/reviewer.md で実装済み止まり。REV-52（引用ライブラリ）と REV-53〜55（テスト用データと複数の本の取り込み）と REV-56（ZIP の前後の余分なバイトの拒否）は specs/reviewer.md で実装済み止まり。REV-42〜51 は specs/reviewer-supplement.md で実装済み止まり（REV-48〜51 は Desktop の自動テストのみ。ネイティブの書き込み調整の経路と実機は NOT VERIFIED）。実機確認はすべて NOT VERIFIED。
+合計 96 要件（COL 17、WIZ 13、INS 6、LIC 4、REV 56）。実装済み 86、未着手 1、検証済み 9、廃止 0。REV（Reviewer、v0.2.1）の REV-01〜39 は specs/reviewer.md で、すべて実装済み止まり。REV-40・41（導出した出所、範囲のページ）は specs/reviewer.md で実装済み止まり。REV-52（引用ライブラリ）と REV-53〜55（テスト用データと複数の本の取り込み）と REV-56（ZIP の前後の余分なバイトの拒否）は specs/reviewer.md で実装済み止まり。REV-42〜51 は specs/reviewer-supplement.md で実装済み止まり（REV-48〜51 は Desktop の自動テストのみ。ネイティブの書き込み調整の経路と実機は NOT VERIFIED）。実機確認：REV-40・41・52 と、REV-42〜51 の補足の適用・再補足・同期は、PO が 2026-12-03 にビルド 3ae45e8 で PASS（引用ライブラリ・Bundle 取り込み・ローカル日付を含む）。native の実排他・2 プロセス・OneDrive/日本語パスの rename と、REV-01〜39、REV-53〜56 の実機は NOT VERIFIED（自動テストのみ）。
 
 ## テストが無い要件
 - INS-02（未署名）、LIC-01〜LIC-04：テストなし。
