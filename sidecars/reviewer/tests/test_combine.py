@@ -248,7 +248,7 @@ def test_uncombine_refused_for_row_that_was_ever_approved(tmp_path: Path) -> Non
     assert client.post(f"/api/captures/{body['id']}/approve", headers=headers).status_code == 200
     # Still approved: the existing message applies.
     response = client.post(f"/api/captures/{body['id']}/uncombine", headers=headers)
-    assert response.status_code == 409 and "先に編集して承認を取り消して" in response.json()["detail"]
+    assert response.status_code == 409 and "Shelf に残っている可能性" in response.json()["detail"]
     set_quote(client, headers, body["id"], "編集後", label=f"12{EN}13")  # editing drops the approval...
     merged = next(a for a in client.get(f"/api/pages/{body['pageId']}").json()["annotations"] if a["id"] == body["id"])
     assert merged["review_state"] == "NEEDS_REVIEW" and merged["approved_once"] == 1  # ...but not the history
@@ -258,6 +258,69 @@ def test_uncombine_refused_for_row_that_was_ever_approved(tmp_path: Path) -> Non
     still = next(a for a in client.get(f"/api/pages/{body['pageId']}").json()["annotations"] if a["id"] == body["id"])
     assert still["combined_from"] == [ids["c12"], ids["c13"]]
     assert client.post(f"/api/captures/{body['id']}/uncombine", headers=headers).status_code == 409
+
+
+def approved_then_edited_merged(client: TestClient, headers: dict[str, str], ids: dict[str, str]) -> dict:
+    body = client.post("/api/captures/combine", headers=headers, json={"ids": [ids["c12"], ids["c13"]]}).json()
+    assert client.post(f"/api/captures/{body['id']}/approve", headers=headers).status_code == 200
+    set_quote(client, headers, body["id"], "編集後", label=f"12{EN}13")
+    return body
+
+
+def merged_row(client: TestClient, body: dict) -> dict:
+    return next(a for a in client.get(f"/api/pages/{body['pageId']}").json()["annotations"] if a["id"] == body["id"])
+
+
+def assert_still_refused(client: TestClient, headers: dict[str, str], body: dict) -> None:
+    assert merged_row(client, body)["approved_once"] == 1
+    response = client.post(f"/api/captures/{body['id']}/uncombine", headers=headers)
+    assert response.status_code == 409 and "Shelf に残っている可能性" in response.json()["detail"]
+
+
+def test_approved_once_survives_rotation_reocr_and_trash_restore(tmp_path: Path) -> None:
+    client, headers, ids = three_pages(tmp_path)
+    body = approved_then_edited_merged(client, headers, ids)
+    workspace = client.app.state.workspace
+    assert_still_refused(client, headers, body)
+    # Page rotation.
+    assert client.post(f"/api/pages/{body['pageId']}/rotate", headers=headers, json={"degrees": 90}).status_code == 200
+    assert_still_refused(client, headers, body)
+    # Page re-OCR.
+    assert workspace.transition(body["pageId"], {"NEEDS_REVIEW", "PENDING"}, "RUNNING")
+    workspace.save_ocr(body["pageId"], [], {"engine": "t"}, {body["id"]: ocr_evidence("新しい")})
+    assert_still_refused(client, headers, body)
+    # Move to the trash and restore.
+    assert client.delete(f"/api/annotations/{body['id']}", headers=headers).status_code == 200
+    assert client.post(f"/api/trash/annotation/{body['id']}/restore", headers=headers).status_code == 200
+    assert_still_refused(client, headers, body)
+
+
+def test_migration_keeps_unapproved_combined_row_unlockable_and_is_idempotent(tmp_path: Path) -> None:
+    client, headers, ids = three_pages(tmp_path)
+    pending = client.post("/api/captures/combine", headers=headers, json={"ids": [ids["c12"], ids["c13"]]}).json()
+    path = tmp_path / "workspace" / "reviewer.sqlite3"
+    with sqlite3.connect(path) as db:
+        db.execute("ALTER TABLE annotations DROP COLUMN approved_once")
+    workspace = client.app.state.workspace
+    workspace.initialize()
+    workspace.initialize()  # a second start changes nothing
+    with sqlite3.connect(path) as db:
+        flags = dict(db.execute("SELECT id, approved_once FROM annotations WHERE combined_from_json IS NOT NULL"))
+    assert flags == {pending["id"]: 0}
+    assert client.post(f"/api/captures/{pending['id']}/uncombine", headers=headers).status_code == 200
+
+
+def test_migration_twice_keeps_approved_flag(tmp_path: Path) -> None:
+    client, headers, ids = three_pages(tmp_path)
+    approved = client.post("/api/captures/combine", headers=headers, json={"ids": [ids["c12"], ids["c13"]]}).json()
+    assert client.post(f"/api/captures/{approved['id']}/approve", headers=headers).status_code == 200
+    path = tmp_path / "workspace" / "reviewer.sqlite3"
+    with sqlite3.connect(path) as db:
+        db.execute("ALTER TABLE annotations DROP COLUMN approved_once")
+    client.app.state.workspace.initialize()
+    set_quote(client, headers, approved["id"], "編集後", label=f"12{EN}13")  # approval drops, history stays
+    client.app.state.workspace.initialize()
+    assert merged_row(client, approved)["approved_once"] == 1
 
 
 def test_uncombine_rejects_plain_capture(tmp_path: Path) -> None:

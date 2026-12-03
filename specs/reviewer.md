@@ -149,11 +149,11 @@
 ### REV-11 結合の解除
 - 受け入れ条件：
   - `POST /api/captures/{annotation_id}/uncombine` は、結合行を削除し、隠れていた元の引用をすべて元に戻す。レスポンスは `restored`（元の ID の一覧）と `pageId`。
-  - 結合行が承認済みのとき 409「承認済みの結合引用は解除できません。先に編集して承認を取り消してください」。
+  - 結合行が承認済みのとき 409「承認済みの結合引用は解除できません。一度承認された結合引用は、Shelf に残っている可能性があります」。承認中の行は常に承認歴ありのため、承認を外してからでも解除できない（編集を促す案内は出さない）。
   - 結合された引用でないとき 409「この引用は結合された引用ではありません」。存在しない、またはごみ箱にあるとき 404。
   - 一度も承認されていない結合行は、編集しても解除できる。一度でも承認された結合行は、編集で承認が外れたあとも解除できない（REV-57）。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/db.py:885-908（`uncombine_capture`）；sidecars/reviewer/src/marginalia_reviewer/combine.py:28-29；sidecars/reviewer/src/marginalia_reviewer/app.py:518-527
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/db.py:1071-1101（`uncombine_capture`）；sidecars/reviewer/src/marginalia_reviewer/combine.py:30-32；sidecars/reviewer/src/marginalia_reviewer/app.py:570-578
 - テスト：sidecars/reviewer/tests/test_combine.py::test_uncombine_restores_sources_and_removes_merged_row；::test_uncombine_never_approved_row_still_works_after_edit；::test_uncombine_refused_for_row_that_was_ever_approved；::test_uncombine_rejects_plain_capture
 - 状態：実装済み
 - 備考：すでに Shelf に同期した結合引用の取り消しは、この要件の対象外。一度承認された結合行の解除は REV-57 で拒否する（「未解決の判断」の 2、解決）。
@@ -175,7 +175,7 @@
   - 候補が 1 件以上あるとき、受信箱に「結合候補」の節が出て、件数と、グループごとの書名・ページ範囲・引用の冒頭が並ぶ。候補が 0 件のとき、節は隠れる。
   - 「結合する…」を押すと、確認ダイアログ「引用を結合しますか？」が出て、フォーカスは「キャンセル」に置かれる。ダイアログを開いた時点の ID だけが送られる。
   - 結合中は、ダイアログを閉じられない。成功するとダイアログが閉じ、候補を再取得する。入力の誤り（422）以外のエラーでは、再送できない状態になる。
-  - 結合された引用の確認画面に「結合した引用」の説明と「結合を解除」のボタンが出る。承認済みのときは解除の代わりに、先に承認を取り消す案内が出る。一度承認されたあとで承認が外れた行では、「結合を解除」のボタンが無効になり、Shelf に残っている可能性があるため解除できない旨の説明が出る（REV-57）。
+  - 結合された引用の確認画面に「結合した引用」の説明と「結合を解除」のボタンが出る。承認済みのときは、一度承認されたため Shelf に残っている可能性があり解除できない旨の説明が出て、ボタンは無効になる。一度承認されたあとで承認が外れた行では、「結合を解除」のボタンが無効になり、Shelf に残っている可能性があるため解除できない旨の説明が出る（REV-57）。
   - 解除の前に未保存の入力があるとき、破棄の確認が出る。
   - 画面に埋め込む文字列（書名・本文）はエスケープされる。
   - 実機確認：NOT VERIFIED
@@ -591,15 +591,18 @@
 ### REV-57 一度でも承認された結合引用は、解除を拒否する
 - 受け入れ条件：
   - 結合行は、承認された（`approve` で APPROVED になった）ことを `approved_once` として永続的に持つ。編集で承認が外れても `approved_once` は戻らない。承認されたことのない結合行では 0。
-  - `POST /api/captures/{annotation_id}/uncombine` は、`approved_once` が立っている結合行を 409「この結合引用は一度承認されたため、Shelf に残っている可能性があります。解除できません」で断り、何も変更しない。現在承認中の結合行には従来どおり REV-11 の 409（「承認済みの結合引用は解除できません。先に編集して承認を取り消してください」）を返す。
+  - `POST /api/captures/{annotation_id}/uncombine` は、`approved_once` が立っている結合行を 409「この結合引用は一度承認されたため、Shelf に残っている可能性があります。解除できません」で断り、何も変更しない。現在承認中の結合行には従来どおり REV-11 の 409（「承認済みの結合引用は解除できません。一度承認された結合引用は、Shelf に残っている可能性があります」）を返す。
   - 一度も承認されていない結合行は、編集しても従来どおり解除できる。
   - 既存のデータベース（`approved_once` 列が無いもの）は、起動時の移行で列を追加し、その時点で APPROVED の行の `approved_once` を 1 にする。
   - 結合引用の確認画面で、`approved_once` が立っていて承認が外れている行は、「結合を解除」のボタンが無効になり、一度承認されたため Shelf に残っている可能性があり解除できない旨が表示される。確認ダイアログの文言は変えない。
   - 実機確認：NOT VERIFIED
 - 関連コード：sidecars/reviewer/src/marginalia_reviewer/db.py（`approved_once` 列、移行、`approve_capture`、`uncombine_capture`）；combine.py（`MSG_UNCOMBINE_WAS_APPROVED`）；ui.py（`combinedPanel`）
-- テスト：sidecars/reviewer/tests/test_combine.py::test_uncombine_refused_for_row_that_was_ever_approved；::test_uncombine_never_approved_row_still_works_after_edit；::test_migration_marks_currently_approved_combined_rows；::test_ui_disables_uncombine_for_rows_approved_once（画面はソースの文字列検査）
+- テスト：sidecars/reviewer/tests/test_combine.py::test_uncombine_refused_for_row_that_was_ever_approved；::test_uncombine_never_approved_row_still_works_after_edit；::test_migration_marks_currently_approved_combined_rows；::test_ui_disables_uncombine_for_rows_approved_once（画面はソースの文字列検査）；::test_approved_once_survives_rotation_reocr_and_trash_restore；::test_migration_keeps_unapproved_combined_row_unlockable_and_is_idempotent；::test_migration_twice_keeps_approved_flag
 - 状態：実装済み
 - 備考：PO 決定（2026-12-04）。sidecar は Shelf への同期状態を知らず、Reviewer 画面から Desktop への問い合わせ経路も無いため、「一度でも承認された」ことを同期の代わりの目印にしている（承認から同期の間や、同期が失敗した場合も安全側に倒れる）。Shelf から取り下げる契約は別スライス。
+  - 設計上の限界 1：移行前に「承認 → Shelf 同期 → 編集で承認が外れる」を経ていた旧データの結合行は、移行時点で APPROVED ではないため `approved_once` が 0 のままで、解除できてしまう。sidecar は Shelf の同期状態を知らないので検知できない。
+  - 設計上の限界 2：ごみ箱からの完全削除は結合行そのものを消し、隠れていた元の引用を復活させる。これは「削除」という別の意図であり、解除の拒否では防がない。Shelf の取り下げ契約は別スライス（「未解決の判断」2 および下の貼り付け案「Reviewer 側の削除は Shelf の記録を取り下げない」と整合）。
+  - ページ単位の承認 API（`approve_page`）は、取り込んだ引用の `review_state` を変えず、Shelf への同期の経路にも影響しない。
 
 ## 未解決の判断
 1. **結合した引用は、開始ページだけが Shelf に届く（終わりのページが失われる）。** Desktop の Shelf 橋渡しは正の整数の `pageLabel` だけを受け付けるため、REV-12 で `pageLabel` に開始ページを入れ、`pageLabelDisplay`・`pageStart`・`pageEnd` を追加の項目にした。これらの追加項目を Shelf が保存・表示するかは、Shelf の契約（ページ範囲を持てるか）の判断が要る。判断先：Product Owner と MAGINALIA_IDE の Shelf 契約。選択肢：(a) 現状維持（開始ページのみ。推奨は、契約を決めるまでこれ）、(b) Shelf にページ範囲を追加する。
@@ -611,7 +614,7 @@
    ### Reviewer 0.2.1: page rotation / combine / columns / trash / book title (implemented, NOT VERIFIED on real Electron)
    - Result: branch `feat/reviewer-rotate-combine-0.2.1`, HEAD `9aa6f66`. Spec: `MAGINALIA_ALPHA/specs/reviewer.md` (REV-01..REV-34, all "implemented", none "verified"; REV-35..REV-39 were added after this HEAD).
    - Rotation: page image rotated clockwise into `.rotated/` (original kept); regions, selected_region and strokes are transformed; OCR results are cleared; refused (409) for approved / running / OCR-locked pages.
-   - Combine: Reviewer suggests, a person confirms; consecutive numeric pages of one book; merged row `page_label` "12–13"; sources hidden; un-combine allowed while not approved.
+   - Combine: Reviewer suggests, a person confirms; consecutive numeric pages of one book; merged row `page_label` "12–13"; sources hidden; un-combine allowed while never approved.
    - Columns: 1-3 columns, spanning (>=70% width) regions excluded; single column is identical to the previous order.
    - Trash: soft delete for quote / page / import; purge only from the trash; approved content needs `confirmApproved`; files only inside the own import dir; orphan sweep moves to `.orphaned`.
    - Book title: explicit button only; fixed NDL host; validated ISBN-13 only; manual title is never overwritten.

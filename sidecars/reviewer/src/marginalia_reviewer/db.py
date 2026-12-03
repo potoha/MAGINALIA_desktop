@@ -338,8 +338,13 @@ class Workspace:
             if approved_once_missing:
                 # Sticky "was approved at least once" mark (REV-57). A row that is APPROVED right now
                 # may already be on the Shelf, so existing databases start from the current state.
+                # One savepoint so the column and its backfill are atomic: a crash in between leaves no
+                # column, and the next start repeats both steps. (sqlite3 does not open a transaction
+                # before DDL, so without this the ALTER would autocommit on its own.)
+                db.execute("SAVEPOINT approved_once_migration")
                 db.execute("ALTER TABLE annotations ADD COLUMN approved_once INTEGER NOT NULL DEFAULT 0")
                 db.execute("UPDATE annotations SET approved_once=1 WHERE review_state='APPROVED'")
+                db.execute("RELEASE approved_once_migration")
             page_columns = {row[1] for row in db.execute("PRAGMA table_info(pages)")}
             if "mobile_ocr_regions_json" not in page_columns:
                 db.execute("ALTER TABLE pages ADD COLUMN mobile_ocr_regions_json TEXT NOT NULL DEFAULT '[]'")
