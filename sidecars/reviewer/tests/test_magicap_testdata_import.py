@@ -319,3 +319,24 @@ def test_handoff_testdata_files_still_import(tmp_path: Path) -> None:
     for file in files:
         fresh = Api(tmp_path / file.stem)
         assert fresh.upload(file.name, file.read_bytes()).status_code == 201, file.name
+
+
+def test_extra_zip_bytes_check_applies_to_magicap_names_only(api: Api, tmp_path: Path) -> None:
+    """REV-56: the legacy Android .zip name is exempt from the extra-bytes check; .magicap.zip is not."""
+    from test_reviewer import make_zip
+
+    legacy = tmp_path / "legacy-source.zip"
+    make_zip(legacy)
+    data = legacy.read_bytes()
+
+    # A legacy .zip with trailing junk still imports (no extra-bytes check is applied to this name).
+    accepted = api.upload("legacy-android.zip", data + b"JUNK")
+    assert accepted.status_code == 201, accepted.text
+    assert api.counts()[0] == 1
+
+    # The same bytes under a .magicap.zip name are rejected by the check, before any import.
+    for payload in (data + b"JUNK", b"JUNK" + data):
+        rejected = api.upload("legacy-android.magicap.zip", payload)
+        assert rejected.status_code == 400, rejected.text
+        assert "何も取り込まれていません" in rejected.json()["detail"]
+    assert api.counts()[0] == 1

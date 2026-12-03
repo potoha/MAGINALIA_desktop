@@ -170,6 +170,13 @@ describe("Reviewer to Shelf v0.4 reconciliation core", () => {
     expect(generateEntityId("ann")).toMatch(/^ann:[0-7][0-9A-HJKMNP-TV-Z]{25}$/u);
   });
 
+  it("keeps the v0.2.0 digest value for a fixed input (REV-43)", async () => {
+    // Literal computed with the v0.2.0 digestRecord formula (git show v0.2.0:apps/desktop/src/reviewer-shelf-reconciliation.ts):
+    // sha256 of JSON.stringify({annotationId, packageId, sourceKind, getDate, isbn13, url: null, quote, pageLabel, comment, sourceFiles: []}).
+    const candidate = await candidateFor(reviewerRecord());
+    expect(candidate.digest).toBe("sha256:5d9f3e7e9ab8f1503c57aee8fac91f234cdae1a44973b337c943eeebbe51022d");
+  });
+
   it("marks derived provenance as provisional without changing the digest (REV-42, REV-43)", async () => {
     const plain = await candidateFor();
     const derived = await candidateFor(reviewerRecord({ provenanceDerived: true }));

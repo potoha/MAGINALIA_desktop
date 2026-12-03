@@ -322,3 +322,31 @@ def test_library_ui_sends_status_and_marks_unapproved_quotes(tmp_path: Path) -> 
         assert text in html
     assert "item.reviewState==='APPROVED'" in html
     assert "確認済みになるまで Shelf には出ません" in html
+
+
+def test_library_all_includes_pending_running_failed_quotes_but_state_filters_do_not(tmp_path: Path) -> None:
+    workspace, client, records = reviewer_client(tmp_path)
+    annotation_id = records["capture-raw-only"]["annotation_id"]
+    for state in ("PENDING", "RUNNING", "FAILED"):
+        with workspace.connect() as db:
+            db.execute(
+                "UPDATE annotations SET highlight_quote=?, review_state=? WHERE id=?",
+                ("取り込み直後の引用", state, annotation_id),
+            )
+        everything, total = workspace.search_quotes(status="ALL")
+        assert total == 4
+        listed = {item["annotationId"]: item["reviewState"] for item in everything}
+        assert listed[annotation_id] == state
+        # Neither the approved nor the needs-review filter shows it, so the two filters do not add up to ALL.
+        approved, approved_total = workspace.search_quotes(status="APPROVED")
+        review, review_total = workspace.search_quotes(status="NEEDS_REVIEW")
+        assert annotation_id not in {item["annotationId"] for item in approved + review}
+        assert approved_total + review_total == 3
+        # The state itself is a valid explicit filter.
+        assert {item["annotationId"] for item in workspace.search_quotes(status=state)[0]} == {annotation_id}
+        # /api/search default (APPROVED) never returns it; ALL does.
+        default = client.get("/api/search").json()
+        assert annotation_id not in {item["annotationId"] for item in default["results"]}
+        explicit = client.get("/api/search", params={"status": "ALL"}).json()
+        assert explicit["total"] == 4
+        assert annotation_id in {item["annotationId"] for item in explicit["results"]}
