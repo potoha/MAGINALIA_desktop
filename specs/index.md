@@ -104,8 +104,9 @@
 | REV-53 | 架空のテスト用 .magicap（現行 v3・v3.1 Bundle・schema 1）を、テストから再利用できる関数で生成する | specs/reviewer.md | 実装済み |
 | REV-54 | 複数の本を含む Bundle と、複数ページ・範囲ページの v3 を、API から取り込んで承認・検索まで通せる | specs/reviewer.md | 実装済み |
 | REV-55 | ZIP として読めない・途中で切れた取り込みファイルは、400 と日本語の応答で断る | specs/reviewer.md | 実装済み |
+| REV-56 | ZIP の前後に余分なバイトがある .magicap は、Bundle か単独かを問わず 400 で断る | specs/reviewer.md | 実装済み |
 
-合計 95 要件（COL 17、WIZ 13、INS 6、LIC 4、REV 55）。実装済み 85、未着手 1、検証済み 9、廃止 0。REV（Reviewer、v0.2.1）の REV-01〜39 は specs/reviewer.md で、すべて実装済み止まり。REV-40・41（導出した出所、範囲のページ）は specs/reviewer.md で実装済み止まり。REV-52（引用ライブラリ）と REV-53〜55（テスト用データと複数の本の取り込み）は specs/reviewer.md で実装済み止まり。REV-42〜51 は specs/reviewer-supplement.md で実装済み止まり（REV-48〜51 は Desktop の自動テストのみ。ネイティブの書き込み調整の経路と実機は NOT VERIFIED）。実機確認はすべて NOT VERIFIED。
+合計 96 要件（COL 17、WIZ 13、INS 6、LIC 4、REV 56）。実装済み 86、未着手 1、検証済み 9、廃止 0。REV（Reviewer、v0.2.1）の REV-01〜39 は specs/reviewer.md で、すべて実装済み止まり。REV-40・41（導出した出所、範囲のページ）は specs/reviewer.md で実装済み止まり。REV-52（引用ライブラリ）と REV-53〜55（テスト用データと複数の本の取り込み）と REV-56（ZIP の前後の余分なバイトの拒否）は specs/reviewer.md で実装済み止まり。REV-42〜51 は specs/reviewer-supplement.md で実装済み止まり（REV-48〜51 は Desktop の自動テストのみ。ネイティブの書き込み調整の経路と実機は NOT VERIFIED）。実機確認はすべて NOT VERIFIED。
 
 ## テストが無い要件
 - INS-02（未署名）、LIC-01〜LIC-04：テストなし。

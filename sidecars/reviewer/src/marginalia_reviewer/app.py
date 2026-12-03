@@ -31,10 +31,12 @@ from .importer import (
     BundleImporter,
     BundleValidationError,
     DuplicateCapturePackageError,
+    ExtraZipBytesError,
     ImportLimits,
     MagicapImporter,
     UnsupportedCapturePackageVersion,
     is_magicap_filename,
+    reject_extra_zip_bytes,
 )
 from .importer_bundle import BundleV31Importer, BundleV31ValidationError, peek_is_bundle_v31
 from .ocr import NdlocrLiteAdapter, OcrConfigurationError
@@ -280,6 +282,8 @@ def create_app(
                     output.write(chunk)
             source_name = Path(bundle.filename or "upload").name
             try:
+                if is_magicap_filename(source_name):
+                    reject_extra_zip_bytes(temporary)
                 if is_magicap_filename(source_name) and peek_is_bundle_v31(temporary):
                     # Provisional MAGICAP v3.1 Bundle: all-or-nothing, one book per child.
                     import_ids = bundle_importer.import_bundle(temporary, source_name)
@@ -299,6 +303,10 @@ def create_app(
             except BundleV31ValidationError as exc:
                 raise HTTPException(
                     400, f"複数の本をまとめたファイル（Bundle）を取り込めませんでした。何も取り込まれていません。詳細: {exc}"
+                ) from exc
+            except ExtraZipBytesError as exc:
+                raise HTTPException(
+                    400, "ファイルの前後に余分なデータがあります。途中で切れたファイルか、壊れたファイルの可能性があります。何も取り込まれていません。"
                 ) from exc
             except zipfile.BadZipFile as exc:
                 # A damaged or cut-off download is a client error, not a server fault.

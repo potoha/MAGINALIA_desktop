@@ -572,7 +572,20 @@
 - 関連コード：sidecars/reviewer/src/marginalia_reviewer/app.py（`import_bundle` の `zipfile.BadZipFile`）
 - テスト：sidecars/reviewer/tests/test_magicap_testdata_import.py::test_a_broken_last_child_or_truncated_bundle_imports_nothing
 - 状態：実装済み
-- 備考：従来は `BadZipFile` が捕捉されず、サーバーの内部エラーになっていた。なお、途中で切れた Bundle のうち、子パッケージの ZIP 終端が残っているものは、その子だけの単独パッケージとして取り込まれる（未解決の判断 5）。
+- 備考：従来は `BadZipFile` が捕捉されず、サーバーの内部エラーになっていた。なお、ZIP の前後に余分なバイトがあるファイルは REV-56 で拒否する（未解決の判断 5、解決）。
+
+### REV-56 ZIP の前後に余分なバイトがある .magicap は、Bundle か単独かを問わず 400 で断る
+- 受け入れ条件：
+  - `.magicap`／`.magicap.zip` の名前で、ZIP の先頭の局所ヘッダーが 0 でない（先頭に余分なデータがある）か、終端レコードの後ろにデータがある（末尾に余分なデータがある）ファイルを `/api/import` に送ると、400 を返し、本文に「何も取り込まれていません」を含む。
+  - 途中で切れた v3.1 Bundle（末尾 10 バイトを欠く、4 分の 3 で切る）は、残った子の終端が外側の終端に見えても、単独パッケージとして取り込まれず、400 になる。
+  - 取り込み・ステージングの状態は変わらない。
+  - 余分なバイトのない単独 v3・v3.1 Bundle・v1・`docs/handoff/testdata/*.magicap` の 4 本は、従来どおり 201 で取り込める。
+  - 旧 Android の `.zip`（`.magicap` ではない名前）の取り込みには、この検査を行わない。
+  - 実機確認：なし（自動テストのみ）
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/importer.py（`reject_extra_zip_bytes`、`ExtraZipBytesError`）、app.py（`import_bundle`）
+- テスト：sidecars/reviewer/tests/test_magicap_testdata_import.py::test_magicap_with_extra_bytes_around_the_zip_is_rejected；::test_handoff_testdata_files_still_import
+- 状態：実装済み
+- 備考：PO 判断（2026-12-03、未解決の判断 5 の選択肢 b）による。v1〜v3 の取り込み挙動の変更：ZIP の前後に余分なバイトがあるファイル（自己展開形式など）は、以前は読めれば取り込まれたが、今後は拒否される。
 
 ## 未解決の判断
 1. **結合した引用は、開始ページだけが Shelf に届く（終わりのページが失われる）。** Desktop の Shelf 橋渡しは正の整数の `pageLabel` だけを受け付けるため、REV-12 で `pageLabel` に開始ページを入れ、`pageLabelDisplay`・`pageStart`・`pageEnd` を追加の項目にした。これらの追加項目を Shelf が保存・表示するかは、Shelf の契約（ページ範囲を持てるか）の判断が要る。判断先：Product Owner と MAGINALIA_IDE の Shelf 契約。選択肢：(a) 現状維持（開始ページのみ。推奨は、契約を決めるまでこれ）、(b) Shelf にページ範囲を追加する。
@@ -598,7 +611,7 @@
    - Deleting or un-combining a quote that was already synced to the Shelf does not remove it from the Shelf (the Shelf is a separate authority). The delete confirmation warns about this. A Shelf withdraw contract is deferred.
    ```
 
-5. **途中で切れた Bundle が、子 1 冊だけの単独パッケージとして取り込まれることがある。** Bundle の子は圧縮せずに外側の ZIP に入るため、外側の末尾が欠けても、残った子の ZIP 終端が外側の終端として読めてしまい、ルートの `manifest.json` が子のものになって、通常の v3 として 201 で取り込まれる（検証：4 冊の Bundle の末尾 10 バイトを欠くと最後の 1 冊が、4 分の 3 で切ると 1 冊が取り込まれた。取り込み結果は子として有効なデータだが、残りの本は黙って失われる）。判断先：Product Owner（取り込み契約）。選択肢：(a) 現状維持、(b) 単独パッケージの取り込みで、ZIP の前後に余分なバイトがある（先頭の局所ヘッダーが 0 でない、または終端の後ろにデータがある）ファイルを拒否する、(c) Bundle 取り込みのときだけ拒否する。推奨：(b)（単独パッケージの書き出しは余分なバイトを持たない前提で、既存の正しいパッケージは通る。ただし v1・v2・v3 の取り込み挙動の変更になるため、契約として決めてから実装する）。
+5. **解決（b）：途中で切れた Bundle が、子 1 冊だけの単独パッケージとして取り込まれる問題。** PO 判断（2026-12-03）で、ZIP の前後に余分なバイトがある `.magicap` を Bundle か単独かを問わず拒否することにした（REV-56）。単独 v3 の取り込み自体は引き続き可能。v1〜v3 の取り込み挙動が、余分なバイトを持つファイルについて変わる。
 
 ## 実機確認の一覧（まとめ）
 - 実 Electron と実 sidecar を通した確認：REV-01〜REV-39 のすべて NOT VERIFIED。

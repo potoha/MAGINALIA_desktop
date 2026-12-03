@@ -347,6 +347,34 @@ def is_magicap_filename(name: str) -> bool:
     return lower.endswith(".magicap") or lower.endswith(".magicap.zip")
 
 
+class ExtraZipBytesError(zipfile.BadZipFile):
+    """A .magicap has bytes before the first entry or after the ZIP end record."""
+
+
+def reject_extra_zip_bytes(zip_path: Path) -> None:
+    """Reject a ZIP with extra data before its first entry or after its end record.
+
+    A Bundle cut off at the end can still end in a child package's end record, which
+    zipfile would read as a smaller, valid ZIP with leading bytes. Raises BadZipFile
+    (ExtraZipBytesError for extra bytes) and never imports anything.
+    """
+    size = zip_path.stat().st_size
+    with zip_path.open("rb") as handle:
+        tail_start = max(0, size - (65535 + 22))
+        handle.seek(tail_start)
+        tail = handle.read()
+        position = tail.rfind(b"PK")
+        if position < 0 or len(tail) - position < 22:
+            raise zipfile.BadZipFile("end of central directory record not found")
+        comment_length = int.from_bytes(tail[position + 20 : position + 22], "little")
+        if position + 22 + comment_length != len(tail):
+            raise ExtraZipBytesError("data follows the ZIP end record")
+    with zipfile.ZipFile(zip_path) as archive:
+        infos = archive.infolist()
+        if infos and min(info.header_offset for info in infos) != 0:
+            raise ExtraZipBytesError("data precedes the first ZIP entry")
+
+
 class MagicapImporter:
     """Version-dispatched, transaction-safe importer for .magicap v1-v3."""
 

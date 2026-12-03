@@ -265,3 +265,39 @@ def test_a_broken_last_child_or_truncated_bundle_imports_nothing(api: Api) -> No
     # The same data, unbroken, still imports afterwards: the failed attempt left no state behind.
     assert api.upload("fine.magicap", DATA["bundle_v31"].data).status_code == 201
     assert api.counts() == (4, 4, 8, 10)
+
+
+def test_magicap_with_extra_bytes_around_the_zip_is_rejected(api: Api) -> None:
+    """REV-56: a cut-off Bundle must not be imported as a single child package (PO decision b)."""
+    bundle = DATA["bundle_v31"].data
+    single = DATA["single_v3"].data
+    broken = {
+        "bundle cut by 10 bytes": bundle[:-10],
+        "bundle cut to 3/4": bundle[: len(bundle) * 3 // 4],
+        "bundle with leading junk": b"JUNK" + bundle,
+        "bundle with trailing junk": bundle + b"JUNK",
+        "single with leading junk": b"JUNK" + single,
+        "single with trailing junk": single + b"JUNK",
+        "single cut by 10 bytes": single[:-10],
+    }
+    for label, data in broken.items():
+        response = api.upload("broken.magicap", data)
+        assert response.status_code == 400, label
+        assert "何も取り込まれていません" in response.json()["detail"], label
+        assert api.counts() == (0, 0, 0, 0) and api.staged_dirs() == [], label
+
+    # Well-formed data is unaffected (single v3, Bundle, and the fixtures for older formats).
+    assert api.upload("single.magicap", single).status_code == 201
+    assert api.upload("bundle.magicap", bundle).status_code == 201
+    assert api.upload("legacy.magicap", DATA["legacy_v1"].data).status_code == 201
+    assert api.upload("same.magicap", DATA["bundle_same_book_two_dates"].data).status_code == 201
+
+
+def test_handoff_testdata_files_still_import(tmp_path: Path) -> None:
+    folder = Path(__file__).resolve().parents[3] / "docs" / "handoff" / "testdata"
+    files = sorted(folder.glob("*.magicap"))
+    if not files:
+        pytest.skip("docs/handoff/testdata is not present")
+    for file in files:
+        fresh = Api(tmp_path / file.stem)
+        assert fresh.upload(file.name, file.read_bytes()).status_code == 201, file.name
