@@ -511,7 +511,7 @@
   - 実機確認：PASS（2026-12-03、ビルド 3ae45e8）
 - 関連コード：sidecars/reviewer/src/marginalia_reviewer/db.py（`_derived_get_date`、`_manifest_provenance`）
 - テスト：sidecars/reviewer/tests/test_shelf_payload_compat.py
-- 状態：実装済み
+- 状態：検証済み（最終チェック 2026-12-04、Opus 判定、HEAD da9e4ed）
 - 備考：根拠は handoff 2026-11-29 の「5a」。PO 決定（2026-11-30）：暫定の値でいったん Shelf に入れる。UTC かローカル時刻かは、2026-12-02 の PO 決定でローカル時刻に確定した。`MAGINALIA_IDE/plan` との突き合わせは未実施。Windows では 1970 年より前の aware な `createdAt` は、ローカル時刻への変換に失敗するため日付が派生されない（3 項目とも付かない）。
 
 ### REV-41 範囲のページ表記は、開始ページを Shelf に渡し、範囲を別項目に残す
@@ -522,7 +522,7 @@
   - 実機確認：PASS（2026-12-03、ビルド 3ae45e8）
 - 関連コード：sidecars/reviewer/src/marginalia_reviewer/combine.py（`parse_ordinary_page_range`）、sidecars/reviewer/src/marginalia_reviewer/db.py（`_shelf_page_fields`）
 - テスト：sidecars/reviewer/tests/test_shelf_payload_compat.py
-- 状態：実装済み
+- 状態：検証済み（最終チェック 2026-12-04、Opus 判定、HEAD da9e4ed）
 - 備考：2026-12-02 追記。実際の取り込みに、ページ表記が「110ｰ112」（U+FF70、半角の長音符）のものがあり、区切りとして認識されず、範囲にならずに Desktop で `pending-location` になっていた。区切りに U+2010〜2015 と `ー`（U+30FC。U+FF70 は NFKC で U+30FC になる）を追加した。数字に挟まれていない `ー`（`ーー`、`12ー`、`1ー2ー3`）は範囲にならない。Desktop 側は変更なし（整数のページだけを受ける契約のまま）。
 
 ### REV-52 引用ライブラリは、取り込んだすべての引用を一覧し、検索はその一覧を検索語で絞る
@@ -536,7 +536,7 @@
   - 実機確認：PASS（2026-12-03、ビルド 3ae45e8）
 - 関連コード：sidecars/reviewer/src/marginalia_reviewer/ui.py（`searchParams`、`renderSearchResults`、`#searchStatus`）；sidecars/reviewer/src/marginalia_reviewer/db.py（`search_quotes`、変更なし）
 - テスト：sidecars/reviewer/tests/test_search.py::test_library_lists_every_quote_and_search_is_a_subset_of_it；::test_library_hides_trashed_and_merged_quotes_like_search；::test_api_search_default_is_still_approved_only_and_all_is_explicit；::test_library_all_includes_pending_running_failed_quotes_but_state_filters_do_not；::test_library_ui_sends_status_and_marks_unapproved_quotes
-- 状態：実装済み
+- 状態：検証済み（最終チェック 2026-12-04、Opus 判定、HEAD da9e4ed）
 - 備考：PO の要望（2026-12-02）「引用ライブラリはすべての引用が一覧できるようにする」による。従来は画面が `status=APPROVED` 固定で、本文はあるが未承認の引用が一覧にも検索にも出なかった。本文が空の引用（文字認識前など）は、一覧に含めない。
 
 ### REV-53 架空のテスト用 .magicap を、テストから再利用できる関数で生成する
@@ -548,7 +548,7 @@
   - 実機確認：なし（自動テストのみ）
 - 関連コード：sidecars/reviewer/tests/magicap_testdata.py
 - テスト：sidecars/reviewer/tests/test_magicap_testdata_import.py::test_generated_isbns_have_correct_check_digits（ほか REV-54 のテストが生成物を使う）
-- 状態：実装済み
+- 状態：検証済み（最終チェック 2026-12-04、Opus 判定、HEAD da9e4ed）
 - 備考：範囲のページ表記（「12–13」「110ｰ112」）は、Capture のパッケージ（`pageNumber` は正の整数）には入らない。レビュー時にページ表記を直す操作でつくるため、テストが `PUT /api/annotations/{id}` で設定する。
 
 ### REV-54 複数の本を含む Bundle と複数ページの v3 を、API から取り込んで承認・検索まで通せる
@@ -563,6 +563,7 @@
 - 関連コード：sidecars/reviewer/src/marginalia_reviewer/importer_bundle.py、importer.py（変更なし）
 - テスト：sidecars/reviewer/tests/test_magicap_testdata_import.py::test_single_v3_with_range_pages_imports_reviews_and_searches；::test_four_book_bundle_keeps_every_book_page_and_quote_apart；::test_same_book_acquired_twice_stays_two_separate_books；::test_schema1_package_is_imported_with_derived_provenance_for_comparison；::test_replays_and_cross_path_duplicates_are_rejected_without_changes；::test_a_broken_last_child_or_truncated_bundle_imports_nothing
 - 状態：実装済み
+- 据え置き理由：実 Collector 出力の .magicap を da9e4ed のビルドで取り込む実機確認が未了（人間に依頼中、最終チェック 2026-12-04）。
 - 備考：PO の依頼（2026-12-02）による。Bundle 取り込みは暫定（`docs/magicap-bundle-contract-v3.1.md`）のままである。
 
 ### REV-55 ZIP として読めない・途中で切れた取り込みファイルは、400 と日本語の応答で断る
@@ -572,7 +573,7 @@
   - 実機確認：なし（自動テストのみ）
 - 関連コード：sidecars/reviewer/src/marginalia_reviewer/app.py（`import_bundle` の `zipfile.BadZipFile`）
 - テスト：sidecars/reviewer/tests/test_magicap_testdata_import.py::test_a_broken_last_child_or_truncated_bundle_imports_nothing
-- 状態：実装済み
+- 状態：検証済み（最終チェック 2026-12-04、Opus 判定、HEAD da9e4ed）
 - 備考：従来は `BadZipFile` が捕捉されず、サーバーの内部エラーになっていた。なお、ZIP の前後に余分なバイトがあるファイルは REV-56 で拒否する（未解決の判断 5、解決）。
 
 ### REV-56 ZIP の前後に余分なバイトがある .magicap は、Bundle か単独かを問わず 400 で断る
@@ -586,6 +587,7 @@
 - 関連コード：sidecars/reviewer/src/marginalia_reviewer/importer.py（`reject_extra_zip_bytes`、`ExtraZipBytesError`）、app.py（`import_bundle`）
 - テスト：sidecars/reviewer/tests/test_magicap_testdata_import.py::test_magicap_with_extra_bytes_around_the_zip_is_rejected；::test_handoff_testdata_files_still_import
 - 状態：実装済み
+- 据え置き理由：実 Collector 出力の .magicap を da9e4ed のビルドで取り込む実機確認が未了（人間に依頼中、最終チェック 2026-12-04）。
 - 備考：PO 判断（2026-12-03、未解決の判断 5 の選択肢 b）による。v1〜v3 の取り込み挙動の変更：ZIP の前後に余分なバイトがあるファイル（自己展開形式など）は、以前は読めれば取り込まれたが、今後は拒否される。
 
 ## 未解決の判断
