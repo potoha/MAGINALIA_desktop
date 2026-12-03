@@ -105,8 +105,9 @@
 | REV-54 | 複数の本を含む Bundle と、複数ページ・範囲ページの v3 を、API から取り込んで承認・検索まで通せる | specs/reviewer.md | 検証済み |
 | REV-55 | ZIP として読めない・途中で切れた取り込みファイルは、400 と日本語の応答で断る | specs/reviewer.md | 検証済み |
 | REV-56 | ZIP の前後に余分なバイトがある .magicap は、Bundle か単独かを問わず 400 で断る | specs/reviewer.md | 検証済み |
+| REV-57 | 一度でも承認された結合引用は、解除を拒否する | specs/reviewer.md | 実装済み |
 
-合計 96 要件（COL 17、WIZ 13、INS 6、LIC 4、REV 56）。実装済み 71、未着手 1、検証済み 24、廃止 0。REV（Reviewer、v0.2.1）の REV-01〜39 は specs/reviewer.md で、すべて実装済み止まり。2026-12-04 の最終チェック（Opus 判定、HEAD da9e4ed）で、REV-40〜48・50・52・53・55 の 13 件を検証済みにした。REV-49・51（native の実排他・2 プロセス・本物のクラッシュが NOT VERIFIED）は実装済みのまま。REV-54・56 は、実 Collector 出力の .magicap を da9e4ed のビルドで取り込む実機確認（条件 C2）を PO が 2026-12-04 に PASS したため、検証済みにした。以下の「実装済み止まり」の記述は、この 13 件を除いて読む。REV-40・41（導出した出所、範囲のページ）は specs/reviewer.md で実装済み止まり。REV-52（引用ライブラリ）と REV-53〜55（テスト用データと複数の本の取り込み）と REV-56（ZIP の前後の余分なバイトの拒否）は specs/reviewer.md で実装済み止まり。REV-42〜51 は specs/reviewer-supplement.md で実装済み止まり（REV-48〜51 は Desktop の自動テストのみ。ネイティブの書き込み調整の経路と実機は NOT VERIFIED）。実機確認：REV-40・41・52 と、REV-42〜51 の補足の適用・再補足・同期は、PO が 2026-12-03 にビルド 3ae45e8 で PASS（引用ライブラリ・Bundle 取り込み・ローカル日付を含む）。native の実排他・2 プロセス・OneDrive/日本語パスの rename と、REV-01〜39、REV-53〜56 の実機は NOT VERIFIED（自動テストのみ）。
+合計 97 要件（COL 17、WIZ 13、INS 6、LIC 4、REV 57）。実装済み 72、未着手 1、検証済み 24、廃止 0。REV（Reviewer、v0.2.1）の REV-01〜39 は specs/reviewer.md で、すべて実装済み止まり。2026-12-04 の最終チェック（Opus 判定、HEAD da9e4ed）で、REV-40〜48・50・52・53・55 の 13 件を検証済みにした。REV-49・51（native の実排他・2 プロセス・本物のクラッシュが NOT VERIFIED）は実装済みのまま。REV-54・56 は、実 Collector 出力の .magicap を da9e4ed のビルドで取り込む実機確認（条件 C2）を PO が 2026-12-04 に PASS したため、検証済みにした。以下の「実装済み止まり」の記述は、この 13 件を除いて読む。REV-57（一度でも承認された結合引用は解除を拒否する、PO 決定 2026-12-04）は specs/reviewer.md で実装済み、実機は NOT VERIFIED。REV-40・41（導出した出所、範囲のページ）は specs/reviewer.md で実装済み止まり。REV-52（引用ライブラリ）と REV-53〜55（テスト用データと複数の本の取り込み）と REV-56（ZIP の前後の余分なバイトの拒否）は specs/reviewer.md で実装済み止まり。REV-42〜51 は specs/reviewer-supplement.md で実装済み止まり（REV-48〜51 は Desktop の自動テストのみ。ネイティブの書き込み調整の経路と実機は NOT VERIFIED）。実機確認：REV-40・41・52 と、REV-42〜51 の補足の適用・再補足・同期は、PO が 2026-12-03 にビルド 3ae45e8 で PASS（引用ライブラリ・Bundle 取り込み・ローカル日付を含む）。native の実排他・2 プロセス・OneDrive/日本語パスの rename と、REV-01〜39、REV-53〜56 の実機は NOT VERIFIED（自動テストのみ）。
 
 ## テストが無い要件
 - INS-02（未署名）、LIC-01〜LIC-04：テストなし。
@@ -119,4 +120,4 @@
 4. 解決：PO 判断（2026-11-25、D075）で CLA 相当を採用（license.md #2）。
 5. D074「進めない」と、ウィザードの Vivaldi の抜け道コードの関係（wizard.md #3）。
 6. 未署名・SmartScreen の注意書きは README.md:43 にある。導入ガイドに実行手順まで書くかは未決定（installer.md #3）。
-7. REV：結合引用は開始ページだけが Shelf に届く、Shelf 同期済みの結合引用の解除が Shelf に及ばない、画面操作に Command Registry の ID が無い、MAGINALIA_IDE/plan への書き戻しが未了（reviewer.md「未解決の判断」）。
+7. REV：結合引用は開始ページだけが Shelf に届く、Shelf 同期済みの結合引用の解除が Shelf に及ばない問題（解決：PO 決定 2026-12-04 で承認歴のある結合引用の解除を拒否、REV-57。Shelf の取り下げ契約は別スライス）、画面操作に Command Registry の ID が無い、MAGINALIA_IDE/plan への書き戻しが未了（reviewer.md「未解決の判断」）。
