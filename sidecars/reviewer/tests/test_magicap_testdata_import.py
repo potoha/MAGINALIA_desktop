@@ -293,6 +293,24 @@ def test_magicap_with_extra_bytes_around_the_zip_is_rejected(api: Api) -> None:
     assert api.upload("same.magicap", DATA["bundle_same_book_two_dates"].data).status_code == 201
 
 
+def test_valid_zip_with_comment_containing_pk_is_not_rejected(api: Api) -> None:
+    """REV-56: the end-record search must use the full signature, not a bare 'PK'."""
+    import io
+    import zipfile
+
+    source = zipfile.ZipFile(io.BytesIO(DATA["single_v3"].data))
+    for comment in (b"", b"PKWARE comment", b"PK" * 40):
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as target:
+            for info in source.infolist():
+                target.writestr(info.filename, source.read(info))
+            target.comment = comment
+        for name in ("commented.magicap", "commented.magicap.zip"):
+            fresh = api.upload(name, out.getvalue())
+            assert fresh.status_code in (201, 409), (name, comment, fresh.text)
+            assert "余分なデータ" not in fresh.text, (name, comment)
+
+
 def test_handoff_testdata_files_still_import(tmp_path: Path) -> None:
     folder = Path(__file__).resolve().parents[3] / "docs" / "handoff" / "testdata"
     files = sorted(folder.glob("*.magicap"))

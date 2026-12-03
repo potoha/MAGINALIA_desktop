@@ -363,7 +363,7 @@ def reject_extra_zip_bytes(zip_path: Path) -> None:
         tail_start = max(0, size - (65535 + 22))
         handle.seek(tail_start)
         tail = handle.read()
-        position = tail.rfind(b"PK")
+        position = tail.rfind(b"PK\x05\x06")
         if position < 0 or len(tail) - position < 22:
             raise zipfile.BadZipFile("end of central directory record not found")
         comment_length = int.from_bytes(tail[position + 20 : position + 22], "little")
