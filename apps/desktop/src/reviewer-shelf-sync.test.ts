@@ -125,6 +125,39 @@ describe("Reviewer to Private Shelf sync adapter", () => {
     expect(materialize).toHaveBeenCalledTimes(1);
   });
 
+  it("forwards provenanceDerived from Reviewer rows to the materializer only when true (REV-42)", async () => {
+    const derivedRow = { ...reviewerRow("annotation-1", "派生"), provenanceDerived: true };
+    const options = adapterOptions([page([derivedRow, reviewerRow("annotation-2", "明示")], 2, 0, 2)]);
+    const seen: Record<string, unknown>[] = [];
+    const materialize = vi.fn(async (_root: string, approved: readonly Record<string, unknown>[]) => {
+      seen.push(...approved);
+      return fakeMaterialization({ materialized: 2 });
+    });
+    const sync = createReviewerShelfSyncAdapter({ ...options, materialize: materialize as never });
+    expect(await sync("unused-by-fake-materializer")).toMatchObject({ kind: "completed" });
+    expect(seen.map((record) => record.provenanceDerived)).toEqual([true, undefined]);
+  });
+
+  it("forwards provenanceSupplemented and its supplement values to the materializer (REV-48)", async () => {
+    const supplementedRow = {
+      ...reviewerRow("annotation-1", "補足"), sourceKind: "selfpublish", getDate: "202603040000", provenanceSupplemented: true,
+      derivedSourceKind: "book", derivedGetDate: "202608270000"
+    };
+    const options = adapterOptions([page([supplementedRow, reviewerRow("annotation-2", "明示")], 2, 0, 2)]);
+    const seen: Record<string, unknown>[] = [];
+    const materialize = vi.fn(async (_root: string, approved: readonly Record<string, unknown>[]) => {
+      seen.push(...approved);
+      return fakeMaterialization({ unchanged: 2, supplemented: 1 });
+    });
+    const sync = createReviewerShelfSyncAdapter({ ...options, materialize: materialize as never });
+    expect(await sync("unused-by-fake-materializer")).toMatchObject({ kind: "completed", supplemented: 1 });
+    expect(seen.map((record) => record.provenanceSupplemented)).toEqual([true, undefined]);
+    expect(seen[0]).toMatchObject({
+      sourceKind: "selfpublish", getDate: "202603040000", derivedSourceKind: "book", derivedGetDate: "202608270000"
+    });
+    expect(seen[1]).not.toHaveProperty("derivedGetDate");
+  });
+
   it("passes the trusted stable binding into the shared Reviewer materializer", async () => {
     const root = await createShelf();
     const coordination = {

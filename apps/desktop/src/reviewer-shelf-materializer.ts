@@ -17,6 +17,7 @@ import type {
 import {
   createReviewerReconciliationCandidate,
   materializeReviewerReconciliationCandidate,
+  provenanceValueDigest,
   REVIEWER_SHELF_PROVENANCE_VERSION,
   type ApprovedReviewerRecord,
   type OpenBdBookMetadata,
@@ -29,17 +30,21 @@ import {
   listShelfRecordFiles,
   matchShelfBook,
   publishShelfFileNoReplace,
-  readExistingShelfBooks,
+  readExistingShelfBookEntries,
+  replaceShelfFileIfUnchanged,
   resolveShelfDirectories,
   serializeShelfRecord,
   shelfBookFilename,
-  shelfRecordFilename
+  shelfRecordFilename,
+  type ShelfBookFileEntry
 } from "./shelf-write-core.js";
 import {
   SHELF_REVIEWER_ENRICHMENT_MAX_BYTES,
   ShelfWriteCoordinationError,
   commitShelfRecordTransaction,
   readShelfWriteJournalRecord,
+  assertShelfWriteLayoutCurrent,
+  updateCommittedShelfAnnotationDigest,
   type ShelfRecordWritePlan,
   type ShelfReviewerEnrichmentSnapshot,
   type ShelfWriteJournalRecord
@@ -69,43 +74,358 @@ export interface MaterializationResult {
   readonly materialized: number;
   readonly unchanged: number;
   readonly pending: readonly ReviewerReconciliationPending[];
+  /** Includes `supplementConflicts`. */
   readonly conflicts: number;
+  /** Provisional (derived) annotations updated with a supplement or re-supplemented (REV-48). */
+  readonly supplemented?: number;
+  /** Supplements not applied because a shared/reused Book disagrees or cannot be updated (REV-49). */
+  readonly supplementConflicts?: number;
 }
 
 interface AliasEntry {
-  readonly digest: string;
-  readonly version?: number;
+  digest: string;
+  version?: number;
+  /** `deviceMetadata.maginaliaReviewer.provenance` of the stored annotation, if any. */
+  provenance?: string;
+  stableDigest?: string;
+  /** Hash of the `source.kind` / `get.date` the marker's writer put into the annotation. */
+  valueDigest?: string;
 }
 
-function reviewerAlias(annotation: ShelfAnnotation): { readonly annotationId: string; readonly digest: string; readonly version?: number } | undefined {
+interface AnnotationFileEntry {
+  readonly filename: string;
+  sha256: string;
+  annotation: ShelfAnnotation;
+}
+
+interface ShelfAnnotationIndex {
+  readonly aliases: Map<string, AliasEntry[]>;
+  /** Reviewer annotationId -> the Shelf files carrying it. */
+  readonly files: Map<string, AnnotationFileEntry[]>;
+  /** Every readable annotation's Book reference, used to decide whether a Book is exclusively provisional. */
+  readonly refs: {
+    readonly annotationId?: string;
+    readonly bookId?: string;
+    readonly packageId?: string;
+    readonly provisional: boolean;
+  }[];
+  /** False when any record file could not be read or validated: sharing can then not be ruled out. */
+  complete: boolean;
+}
+
+function isProvisionalMark(value: string | undefined): boolean {
+  return value === "derived" || value === "supplemented";
+}
+
+function reviewerAlias(annotation: ShelfAnnotation): { readonly annotationId: string; readonly digest: string; readonly version?: number; readonly provenance?: string; readonly stableDigest?: string; readonly valueDigest?: string; readonly packageId?: string } | undefined {
   const metadata = annotation.deviceMetadata;
   if (metadata === null || typeof metadata !== "object" || Array.isArray(metadata)) return undefined;
   const provenance = (metadata as Record<string, unknown>).maginaliaReviewer;
   if (provenance === null || typeof provenance !== "object" || Array.isArray(provenance)) return undefined;
   const value = provenance as Record<string, unknown>;
   return typeof value.annotationId === "string" && typeof value.digest === "string"
-    ? { annotationId: value.annotationId, digest: value.digest, ...(typeof value.version === "number" ? { version: value.version } : {}) }
+    ? {
+        annotationId: value.annotationId,
+        digest: value.digest,
+        ...(typeof value.version === "number" ? { version: value.version } : {}),
+        ...(typeof value.provenance === "string" ? { provenance: value.provenance } : {}),
+        ...(typeof value.stableDigest === "string" ? { stableDigest: value.stableDigest } : {}),
+        ...(typeof value.valueDigest === "string" ? { valueDigest: value.valueDigest } : {}),
+        ...(typeof value.packageId === "string" ? { packageId: value.packageId } : {})
+      }
     : undefined;
 }
 
-async function existingAliases(directory: string, format: FormatCore): Promise<Map<string, AliasEntry[]>> {
-  const aliases = new Map<string, AliasEntry[]>();
+async function existingAliases(directory: string, format: FormatCore): Promise<ShelfAnnotationIndex> {
+  const index: ShelfAnnotationIndex = { aliases: new Map(), files: new Map(), refs: [], complete: true };
   for (const filename of await listShelfRecordFiles(directory, directory)) {
     try {
-      const validated = format.parseShelfEntity("annotation", await readFile(filename, "utf8"));
-      if (!validated.valid) continue;
-      addReviewerAlias(aliases, validated.value);
-    } catch { /* Invalid user data is never adopted or rewritten. */ }
+      const bytes = await readFile(filename);
+      const validated = format.parseShelfEntity("annotation", bytes.toString("utf8"));
+      if (!validated.valid) { index.complete = false; continue; }
+      const alias = reviewerAlias(validated.value);
+      const sourceId = (validated.value as { source?: { id?: unknown } }).source?.id;
+      index.refs.push({
+        ...(alias === undefined ? {} : { annotationId: alias.annotationId }),
+        ...(typeof sourceId === "string" ? { bookId: sourceId } : {}),
+        ...(alias?.packageId === undefined ? {} : { packageId: alias.packageId }),
+        provisional: isProvisionalMark(alias?.provenance)
+      });
+      if (!alias) continue;
+      const matches = index.aliases.get(alias.annotationId) ?? [];
+      matches.push({
+        digest: alias.digest,
+        version: alias.version,
+        ...(alias.provenance === undefined ? {} : { provenance: alias.provenance }),
+        ...(alias.stableDigest === undefined ? {} : { stableDigest: alias.stableDigest }),
+        ...(alias.valueDigest === undefined ? {} : { valueDigest: alias.valueDigest })
+      });
+      index.aliases.set(alias.annotationId, matches);
+      const files = index.files.get(alias.annotationId) ?? [];
+      files.push({ filename, sha256: createHash("sha256").update(bytes).digest("hex"), annotation: validated.value });
+      index.files.set(alias.annotationId, files);
+    } catch { index.complete = false; /* Invalid user data is never adopted or rewritten. */ }
   }
-  return aliases;
+  return index;
 }
 
-function addReviewerAlias(aliases: Map<string, AliasEntry[]>, annotation: ShelfAnnotation): void {
-  const alias = reviewerAlias(annotation);
-  if (!alias) return;
-  const matches = aliases.get(alias.annotationId) ?? [];
-  matches.push({ digest: alias.digest, version: alias.version });
-  aliases.set(alias.annotationId, matches);
+type SupplementOutcome = "not-applicable" | "supplemented" | "unchanged" | "conflict" | "supplement-conflict";
+
+interface SupplementContext {
+  readonly index: ShelfAnnotationIndex;
+  readonly annotationsDirectory: string;
+  readonly bookEntries: ShelfBookFileEntry[];
+  /** False when a Book file could not be read: duplicates cannot be ruled out. */
+  readonly booksComplete: boolean;
+  readonly books: ShelfBookV04[];
+  readonly format: FormatCore;
+  /** Every approved record of this sync (siblings are validated against them). */
+  readonly records: readonly ApprovedReviewerRecord[];
+  /** The committed journal of the original write, present only under native coordination. */
+  readonly journal?: ShelfWriteJournalRecord;
+  readonly native?: {
+    readonly coordination: ReviewerShelfWriteCoordination;
+    readonly section: NativeShelfWriteSectionContext;
+    readonly requestId: string;
+  };
+}
+
+/** Same protection as a native write: lease still held and the Shelf layout unchanged. */
+async function guardNativeWrite(context: SupplementContext): Promise<void> {
+  if (context.native === undefined) return;
+  await context.native.section.lease.assertHeld();
+  await assertShelfWriteLayoutCurrent(context.native.section.layout);
+}
+
+/** Whether the stored annotation may still be updated from `candidate` (REV-50 and the value check). */
+function annotationUpdatable(
+  candidate: ReviewerReconciliationCandidate,
+  alias: AliasEntry,
+  file: AnnotationFileEntry
+): "yes" | "no" | "values-changed" {
+  const supplementing = candidate.provenanceSupplemented === true;
+  if (alias.version !== REVIEWER_SHELF_PROVENANCE_VERSION || !isProvisionalMark(alias.provenance)) return "no";
+  // A supplemented record is never downgraded to a derived one.
+  if (alias.provenance === "supplemented" && !supplementing) return "no";
+  if (alias.stableDigest === undefined || alias.stableDigest !== candidate.stableDigest) return "no";
+  const annotation = file.annotation;
+  if (annotation.version !== "0.4" || !file.filename.toLowerCase().endsWith(".json")) return "no";
+  // The two fields must still be what the previous writer put there; otherwise the user changed them.
+  if (alias.valueDigest === undefined
+    || provenanceValueDigest(annotation.source.kind, annotation.get.date) !== alias.valueDigest) return "values-changed";
+  return "yes";
+}
+
+/**
+ * Apply a provenance supplement (REV-48..51) to the provisional annotation stored for `candidate`.
+ *
+ * Safe-side rules (when in doubt, do not rewrite):
+ * - Only an annotation whose stored `stableDigest` equals the candidate's is touched (REV-50), and
+ *   only while `source.kind` / `get.date` still hash to what the writer stored (`valueDigest`).
+ * - Only those fields and the Reviewer marker are rewritten; every other user edit is preserved.
+ * - The Book is rewritten only when it was created by the original write (journal says not reused),
+ *   still has the provisional values, the Shelf scan was complete, and every annotation referencing
+ *   it (re-scanned now) belongs to the same package and can be updated in this same sync (REV-49).
+ *   Otherwise the Book stays; a kind disagreement is then a `supplement-conflict`.
+ * - Order: repoint the journal's annotation digest (first, so a failure there writes nothing), then the
+ *   Book, then the annotation. The file replaces are conditional on the bytes read; the journal
+ *   restore is a compare-and-swap. A refusal or I/O failure restores the journal and is a per-record
+ *   conflict; only a lost lease/layout stops the sync (after the first guard the journal may stay at the
+ *   new digest). An interrupted attempt is redone by the next sync from the journal's current value
+ *   (REV-51). Under native coordination a missing or non-committed v2 journal is a conflict.
+ */
+async function applyProvenanceSupplement(
+  candidate: ReviewerReconciliationCandidate,
+  prior: readonly AliasEntry[],
+  context: SupplementContext
+): Promise<SupplementOutcome> {
+  const { index, bookEntries, books, format } = context;
+  const supplementing = candidate.provenanceSupplemented === true;
+  if ((!supplementing && candidate.provenanceDerived !== true) || candidate.stableDigest === undefined) return "not-applicable";
+  if (prior.length !== 1) return "not-applicable";
+  const alias = prior[0]!;
+  // A supplement equal to the provisional value still turns the mark into "supplemented".
+  const markOnly = supplementing && alias.provenance === "derived" && alias.digest === candidate.digest;
+  if (alias.digest === candidate.digest && !markOnly) return "not-applicable";
+  const files = index.files.get(candidate.reviewerAnnotationId);
+  if (files?.length !== 1) return "not-applicable";
+  const file = files[0]!;
+  const updatable = annotationUpdatable(candidate, alias, file);
+  if (updatable === "no") return "not-applicable";
+  if (updatable === "values-changed") return "supplement-conflict";
+  const annotation = file.annotation;
+  if (annotation.version !== "0.4") return "not-applicable";
+
+  const matching = bookEntries.filter((entry) => entry.book.id === annotation.source.id);
+  if (matching.length !== 1) return "supplement-conflict"; // missing or duplicated Book id
+  const bookEntry = matching[0]!;
+  const bookIndex = bookEntries.indexOf(bookEntry);
+  const journal = context.journal;
+
+  let nextBook: ShelfBookV04 = bookEntry.book;
+  if (bookEntry.book.source.kind !== candidate.sourceKind || bookEntry.book.get.date !== candidate.getDate) {
+    const rewriteAllowed = context.native !== undefined
+      && journal !== undefined
+      && journal.version === 2
+      && journal.state === "committed"
+      && !journal.bookReused
+      && journal.bookId === bookEntry.book.id
+      && context.booksComplete
+      && bookEntry.filename.toLowerCase().endsWith(".json")
+      && provenanceValueDigest(bookEntry.book.source.kind, bookEntry.book.get.date) === alias.valueDigest
+      && await bookOnlyUsedByUpdatableSiblings(candidate, bookEntry.book.id, context);
+    if (rewriteAllowed) {
+      nextBook = {
+        ...bookEntry.book,
+        source: { ...bookEntry.book.source, kind: candidate.sourceKind },
+        get: { ...bookEntry.book.get, date: candidate.getDate }
+      };
+    } else if (bookEntry.book.source.kind !== candidate.sourceKind) {
+      return "supplement-conflict";
+    }
+  }
+  const bookValidation = format.validateShelfEntity("book", nextBook);
+  if (!bookValidation.valid) return "supplement-conflict";
+
+  const metadata = annotation.deviceMetadata as Record<string, unknown>;
+  const marker = metadata.maginaliaReviewer as Record<string, unknown>;
+  const nextAnnotation = {
+    ...annotation,
+    source: { ...annotation.source, kind: nextBook.source.kind },
+    get: { ...annotation.get, date: candidate.getDate },
+    deviceMetadata: {
+      ...metadata,
+      maginaliaReviewer: {
+        ...marker,
+        digest: candidate.digest,
+        provenance: supplementing ? "supplemented" : "derived",
+        derivedFields: ["sourceKind", "getDate"],
+        stableDigest: candidate.stableDigest,
+        valueDigest: provenanceValueDigest(nextBook.source.kind, candidate.getDate)
+      }
+    }
+  };
+  const annotationValidation = format.validateShelfEntity("annotation", nextAnnotation);
+  if (!annotationValidation.valid) return "supplement-conflict";
+
+  const annotationContents = Buffer.from(serializeShelfRecord(annotationValidation.value), "utf8");
+  const oldDigest = `sha256:${file.sha256}`;
+  const newDigest = `sha256:${createHash("sha256").update(annotationContents).digest("hex")}`;
+  const native = context.native;
+  const journalWritable = native !== undefined && journal !== undefined
+    && journal.version === 2 && journal.state === "committed";
+  const repointJournal = (next: string, previous: string | null, expected?: string): Promise<string> =>
+    updateCommittedShelfAnnotationDigest({
+      shelfRoot: native!.section.layout.root,
+      expectedShelfId: native!.coordination.expectedShelfId,
+      coordinationRoot: native!.coordination.coordinationRoot,
+      requestId: native!.requestId,
+      ...(expected === undefined ? {} : { expectedAnnotationDigest: expected }),
+      annotationDigest: next,
+      previousAnnotationDigest: previous
+    });
+
+  if (native !== undefined && !journalWritable) return "conflict";
+  await guardNativeWrite(context);
+  // The journal is repointed first, from whatever it currently records (the user may have edited the
+  // file since the original commit), and before anything else is written: if that fails nothing has
+  // changed. Every later refusal or failure puts the recorded digest back and reports a conflict, so
+  // one record never stops the whole sync. A crash leaves the journal at the new digest; the next
+  // sync repoints it again from its current value and finishes the write.
+  let recorded: string | undefined;
+  if (journalWritable) {
+    // `previous` is the digest of the file about to be replaced, so a crash before the replace leaves a
+    // journal whose recovery check still accepts that file (also after a user edit or a repeated crash).
+    try { recorded = await repointJournal(newDigest, oldDigest); } catch { return "conflict"; }
+  }
+  const restoreJournal = async (): Promise<void> => {
+    if (recorded === undefined) return;
+    try {
+      // Restore the recorded value; `previous` becomes the would-be new file, so a replace that did
+      // succeed despite the reported failure is still accepted by the recovery check.
+      await repointJournal(recorded === newDigest ? oldDigest : recorded, newDigest, newDigest);
+    } catch {
+      // Best effort; the next sync repoints from the journal's current value. Never log text or paths.
+      console.warn("MAGINALIA_REVIEWER_SUPPLEMENT_JOURNAL_RESTORE_FAILED", { requestId: native!.requestId });
+    }
+  };
+
+  let bookOutcome: SupplementOutcome | undefined;
+  let annotationState: Awaited<ReturnType<typeof replaceShelfFileIfUnchanged>> = "conflict";
+  try {
+    if (nextBook !== bookEntry.book) {
+      await guardNativeWrite(context);
+      const contents = Buffer.from(serializeShelfRecord(bookValidation.value), "utf8");
+      const state = await replaceShelfFileIfUnchanged(bookEntry.filename, bookEntry.sha256, contents);
+      if (state === "conflict") bookOutcome = "supplement-conflict";
+      else {
+        const replacement: ShelfBookFileEntry = {
+          filename: bookEntry.filename,
+          sha256: createHash("sha256").update(contents).digest("hex"),
+          book: bookValidation.value as ShelfBookV04
+        };
+        bookEntries[bookIndex] = replacement;
+        const listed = books.findIndex((book) => book.id === replacement.book.id);
+        if (listed >= 0) books[listed] = replacement.book;
+      }
+    }
+    if (bookOutcome === undefined) {
+      await guardNativeWrite(context);
+      annotationState = await replaceShelfFileIfUnchanged(file.filename, file.sha256, annotationContents);
+    }
+  } catch (error: unknown) {
+    // Losing the lease or the Shelf layout must stop the sync without any further write; any other
+    // failure (disk full, I/O error) is a per-record conflict.
+    if (!await leaseStillHeld(context)) throw error;
+    await restoreJournal();
+    return "conflict";
+  }
+  if (bookOutcome !== undefined) { await restoreJournal(); return bookOutcome; }
+  if (annotationState === "conflict") { await restoreJournal(); return "conflict"; }
+  // The replace succeeded: the previous digest is no longer needed, so recovery is strict again.
+  if (recorded !== undefined) try { await repointJournal(newDigest, null, newDigest); } catch { /* Harmless: both digests stay accepted. */ }
+  file.sha256 = newDigest.slice("sha256:".length);
+  file.annotation = annotationValidation.value as ShelfAnnotation;
+  alias.digest = candidate.digest;
+  alias.provenance = supplementing ? "supplemented" : "derived";
+  alias.stableDigest = candidate.stableDigest;
+  alias.valueDigest = provenanceValueDigest(nextBook.source.kind, candidate.getDate);
+  return annotationState === "same" ? "unchanged" : "supplemented";
+}
+
+async function leaseStillHeld(context: SupplementContext): Promise<boolean> {
+  try { await guardNativeWrite(context); return true; } catch { return false; }
+}
+
+/**
+ * Re-scan the annotations now and confirm that every annotation referencing `bookId` is a
+ * provisional one of this package that this same sync can (or already did) bring to the target.
+ */
+async function bookOnlyUsedByUpdatableSiblings(
+  candidate: ReviewerReconciliationCandidate,
+  bookId: string,
+  context: SupplementContext
+): Promise<boolean> {
+  const fresh = await existingAliases(context.annotationsDirectory, context.format);
+  if (!fresh.complete) return false;
+  const supplementing = candidate.provenanceSupplemented === true;
+  for (const ref of fresh.refs.filter((entry) => entry.bookId === bookId)) {
+    if (!ref.provisional || ref.packageId !== candidate.packageId || ref.annotationId === undefined) return false;
+    const aliases = fresh.aliases.get(ref.annotationId);
+    const files = fresh.files.get(ref.annotationId);
+    if (aliases?.length !== 1 || files?.length !== 1) return false;
+    const record = context.records.find((item) => item.annotationId === ref.annotationId);
+    if (record === undefined
+      || record.sourceKind !== candidate.sourceKind
+      || record.getDate !== candidate.getDate
+      || (supplementing && record.provenanceSupplemented !== true)
+      || (!supplementing && record.provenanceDerived !== true)) return false;
+    const sibling = await createReviewerReconciliationCandidate(record);
+    if (sibling.kind !== "candidate" || sibling.packageId !== candidate.packageId) return false;
+    if (aliases[0]!.digest === sibling.digest) continue; // already at the target
+    if (annotationUpdatable(sibling, aliases[0]!, files[0]!) !== "yes") return false;
+  }
+  return true;
 }
 
 function sourceFolderKey(candidate: ReviewerReconciliationCandidate): string {
@@ -258,6 +578,36 @@ async function prepareBookAndFiles(
   };
 }
 
+function isVariantMismatch(error: unknown): boolean {
+  return error instanceof ShelfWriteCoordinationError
+    && (error.code === "shelf-write-request-mismatch" || error.code === "shelf-write-recovery-state-unavailable");
+}
+
+/**
+ * Values to try for one record. A supplemented record whose write is still unfinished (journal
+ * `staged`, or interrupted) may have been begun with the derived values the sidecar also reports, so
+ * the original provisional write is tried first and completed; the supplement is then applied by the
+ * next sync. If the journal was begun with the supplemented values, the second variant matches it.
+ */
+function recordVariants(
+  record: ApprovedReviewerRecord,
+  interrupted: ReadonlySet<string>,
+  journals: ReadonlyMap<string, ShelfWriteJournalRecord | undefined>
+): readonly ApprovedReviewerRecord[] {
+  if (record.provenanceSupplemented !== true
+    || typeof record.annotationId !== "string"
+    || typeof record.derivedGetDate !== "string"
+    || typeof record.derivedSourceKind !== "string") return [record];
+  const requestId = reviewerRequestId(record.annotationId);
+  const unfinished = interrupted.has(requestId) || journals.get(requestId)?.state === "staged";
+  if (!unfinished) return [record];
+  const { provenanceSupplemented: _supplemented, derivedSourceKind, derivedGetDate, ...rest } = record;
+  return [
+    { ...rest, sourceKind: derivedSourceKind, getDate: derivedGetDate, provenanceDerived: true },
+    record
+  ];
+}
+
 async function materializeUnlocked(
   shelfRoot: string,
   records: readonly ApprovedReviewerRecord[],
@@ -281,12 +631,17 @@ async function materializeUnlocked(
   }
   const { booksDirectory, annotationsDirectory } = resolution.directories;
 
-  const aliases = await existingAliases(annotationsDirectory, format);
-  const books = await readExistingShelfBooks(booksDirectory, format);
+  const annotationIndex = await existingAliases(annotationsDirectory, format);
+  const aliases = annotationIndex.aliases;
+  const bookScan = { skipped: 0 };
+  const bookEntries = await readExistingShelfBookEntries(booksDirectory, format, bookScan);
+  const books = bookEntries.map((entry) => entry.book);
   const pending: ReviewerReconciliationPending[] = [];
   let materialized = 0;
   let unchanged = 0;
   let conflicts = 0;
+  let supplemented = 0;
+  let supplementConflicts = 0;
   let recoveryFile: string | undefined;
 
   const interrupted = new Set(nativeContext?.section.recoveryAssessment?.interruptedRequestIds ?? []);
@@ -332,214 +687,266 @@ async function materializeUnlocked(
     }
   }
 
-  for (const record of orderedRecords) {
-    const requestId = nativeContext !== undefined && typeof record.annotationId === "string"
-      ? reviewerRequestId(record.annotationId)
-      : undefined;
-    const recoveringThisRecord = requestId !== undefined && interrupted.has(requestId);
-    const prior = typeof record.annotationId === "string" ? aliases.get(record.annotationId) : undefined;
-    const legacyDigest = legacyReviewerDigest(record);
-    if (prior !== undefined
-      && prior.length === 1
-      && prior[0].version === 1
-      && legacyDigest !== undefined
-      && prior[0].digest === legacyDigest) {
-      if (recoveringThisRecord) {
-        throw new ShelfWriteCoordinationError(
-          "shelf-write-recovery-state-unavailable",
-          "An interrupted Reviewer write no longer has a resumable v0.4 source record.",
-          requestId
-        );
-      }
-      unchanged += 1;
-      continue;
-    }
-    const journal = requestId === undefined || nativeContext === undefined
-      ? undefined
-      : journalByRequestId.get(requestId);
-    if (journal !== undefined && journal.version !== 2) {
-      throw new ShelfWriteCoordinationError(
-        "shelf-write-recovery-state-unavailable",
-        "A legacy Reviewer journal lacks the versioned metadata snapshot required for safe retry.",
-        requestId
-      );
-    }
-    let enrichment: unknown;
-    let reviewerEnrichment: ShelfReviewerEnrichmentSnapshot = Object.freeze({ kind: "none" });
-    if (journal?.version === 2) {
-      reviewerEnrichment = journal.reviewerEnrichment!;
-      if (reviewerEnrichment.kind === "openbd") enrichment = reviewerEnrichment.metadata;
-    } else if (record.isbn13 && (!record.title || !record.authors || record.authors.length === 0)) {
-      let lookupResult: Awaited<ReturnType<ReviewerShelfMetadataLookup>> | undefined;
+  records: for (const originalRecord of orderedRecords) {
+    const variants = recordVariants(originalRecord, interrupted, journalByRequestId);
+    let firstVariantError: unknown;
+    for (let variantIndex = 0; variantIndex < variants.length; variantIndex += 1) {
+      const record = variants[variantIndex]!;
       try {
-        lookupResult = await lookupMetadata(record.isbn13);
-      } catch { /* Provider enrichment is optional; package provenance is not. */ }
-      if (lookupResult?.status === "ok" && "metadata" in lookupResult) {
-        if (nativeContext === undefined) enrichment = lookupResult.metadata;
-        else {
-          reviewerEnrichment = snapshotOpenBdMetadata(lookupResult.metadata);
+        const requestId = nativeContext !== undefined && typeof record.annotationId === "string"
+          ? reviewerRequestId(record.annotationId)
+          : undefined;
+        const recoveringThisRecord = requestId !== undefined && interrupted.has(requestId);
+        const prior = typeof record.annotationId === "string" ? aliases.get(record.annotationId) : undefined;
+        const legacyDigest = legacyReviewerDigest(record);
+        if (prior !== undefined
+          && prior.length === 1
+          && prior[0].version === 1
+          && legacyDigest !== undefined
+          && prior[0].digest === legacyDigest) {
+          if (recoveringThisRecord) {
+            throw new ShelfWriteCoordinationError(
+              "shelf-write-recovery-state-unavailable",
+              "An interrupted Reviewer write no longer has a resumable v0.4 source record.",
+              requestId
+            );
+          }
+          unchanged += 1;
+          continue records;
+        }
+        const journal = requestId === undefined || nativeContext === undefined
+          ? undefined
+          : journalByRequestId.get(requestId);
+        if (journal !== undefined && journal.version !== 2) {
+          throw new ShelfWriteCoordinationError(
+            "shelf-write-recovery-state-unavailable",
+            "A legacy Reviewer journal lacks the versioned metadata snapshot required for safe retry.",
+            requestId
+          );
+        }
+        let enrichment: unknown;
+        let reviewerEnrichment: ShelfReviewerEnrichmentSnapshot = Object.freeze({ kind: "none" });
+        if (journal?.version === 2) {
+          reviewerEnrichment = journal.reviewerEnrichment!;
           if (reviewerEnrichment.kind === "openbd") enrichment = reviewerEnrichment.metadata;
+        } else if (record.isbn13 && (!record.title || !record.authors || record.authors.length === 0)) {
+          let lookupResult: Awaited<ReturnType<ReviewerShelfMetadataLookup>> | undefined;
+          try {
+            lookupResult = await lookupMetadata(record.isbn13);
+          } catch { /* Provider enrichment is optional; package provenance is not. */ }
+          if (lookupResult?.status === "ok" && "metadata" in lookupResult) {
+            if (nativeContext === undefined) enrichment = lookupResult.metadata;
+            else {
+              reviewerEnrichment = snapshotOpenBdMetadata(lookupResult.metadata);
+              if (reviewerEnrichment.kind === "openbd") enrichment = reviewerEnrichment.metadata;
+            }
+          }
         }
-      }
-    }
-    const candidateResult = await createReviewerReconciliationCandidate(record, enrichment);
-    if (candidateResult.kind === "pending") {
-      if (recoveringThisRecord) {
-        throw new ShelfWriteCoordinationError(
-          "shelf-write-recovery-state-unavailable",
-          "An interrupted Reviewer write cannot be rebuilt from its approved source record.",
-          requestId
+        const candidateResult = await createReviewerReconciliationCandidate(record, enrichment);
+        if (candidateResult.kind === "pending") {
+          if (recoveringThisRecord) {
+            throw new ShelfWriteCoordinationError(
+              "shelf-write-recovery-state-unavailable",
+              "An interrupted Reviewer write cannot be rebuilt from its approved source record.",
+              requestId
+            );
+          }
+          if (prior !== undefined) conflicts += 1;
+          else pending.push(candidateResult);
+          continue records;
+        }
+        const candidate = candidateResult;
+        if (prior !== undefined && !recoveringThisRecord && journal?.state !== "staged") {
+          const outcome = await applyProvenanceSupplement(candidate, prior, {
+            index: annotationIndex,
+            annotationsDirectory,
+            bookEntries,
+            booksComplete: bookScan.skipped === 0,
+            books,
+            format,
+            records,
+            ...(journal === undefined ? {} : { journal }),
+            ...(nativeContext === undefined || requestId === undefined
+              ? {}
+              : { native: { coordination: nativeContext.coordination, section: nativeContext.section, requestId } })
+          });
+          if (outcome === "supplemented") { supplemented += 1; continue records; }
+          if (outcome === "unchanged") { unchanged += 1; continue records; }
+          if (outcome === "conflict") { conflicts += 1; continue records; }
+          if (outcome === "supplement-conflict") { conflicts += 1; supplementConflicts += 1; continue records; }
+          // An applied provisional record no longer matches the journal of its original write, so
+          // an unchanged re-sync is answered from the Shelf file itself.
+          if (prior.length === 1
+            && prior[0]!.version === REVIEWER_SHELF_PROVENANCE_VERSION
+            && prior[0]!.digest === candidate.digest
+            && isProvisionalMark(prior[0]!.provenance)
+            && candidate.stableDigest !== undefined
+            && (journal === undefined || journal.state === "committed")) {
+            unchanged += 1;
+            continue records;
+          }
+        }
+        if (prior !== undefined && journal === undefined) {
+          if (prior.length === 1 && prior[0].version === REVIEWER_SHELF_PROVENANCE_VERSION && prior[0].digest === candidate.digest) unchanged += 1;
+          else conflicts += 1;
+          continue records;
+        }
+
+        if (nativeContext === undefined || requestId === undefined) {
+          if (prior !== undefined) {
+            if (prior.length === 1 && prior[0].version === REVIEWER_SHELF_PROVENANCE_VERSION && prior[0].digest === candidate.digest) unchanged += 1;
+            else conflicts += 1;
+            continue records;
+          }
+          const match = matchShelfBook(candidate, books);
+          if (match.kind === "conflict") { conflicts += 1; continue records; }
+          const prepared = await prepareBookAndFiles(root, candidate, match.kind === "match" ? match.book : undefined, format);
+          if (prepared === null) { conflicts += 1; continue records; }
+          let assetConflict = false;
+          for (const asset of prepared.assets) {
+            const target = path.resolve(root, ...asset.relativePath.split("/"));
+            if (!await ensureShelfDirectory(root, path.dirname(target))) { assetConflict = true; break; }
+            if (await publishShelfFileNoReplace(target, Buffer.from(asset.bytes)) === "conflict") { assetConflict = true; break; }
+          }
+          if (assetConflict) { conflicts += 1; continue records; }
+          if (match.kind === "new") {
+            const target = path.join(booksDirectory, shelfBookFilename(prepared.book));
+            const state = await publishShelfFileNoReplace(target, Buffer.from(serializeShelfRecord(prepared.book), "utf8"));
+            if (state === "conflict") { conflicts += 1; continue records; }
+            books.push(prepared.book);
+          }
+          const output = await materializeReviewerReconciliationCandidate(candidate, prepared.book, prepared.files);
+          if (output.kind === "pending") { pending.push(output); continue records; }
+          const annotationTarget = path.join(annotationsDirectory, shelfRecordFilename(output.annotation.id));
+          const state = await publishShelfFileNoReplace(annotationTarget, Buffer.from(serializeShelfRecord(output.annotation), "utf8"));
+          if (state === "conflict") { conflicts += 1; continue records; }
+          const entries = aliases.get(candidate.reviewerAnnotationId) ?? [];
+          entries.push({ digest: candidate.digest });
+          aliases.set(candidate.reviewerAnnotationId, entries);
+          if (state === "same") unchanged += 1;
+          else materialized += 1;
+          continue records;
+        }
+
+        if (journal?.state === "aborted") {
+          if (recoveringThisRecord) {
+            throw new ShelfWriteCoordinationError("shelf-write-recovery-state-unavailable", "An interrupted Reviewer request has an aborted journal record.", requestId);
+          }
+          conflicts += 1;
+          continue records;
+        }
+        if (prior !== undefined
+          && (prior.length !== 1
+            || prior[0].version !== REVIEWER_SHELF_PROVENANCE_VERSION
+            || prior[0].digest !== candidate.digest)) {
+          if (recoveringThisRecord) {
+            throw new ShelfWriteCoordinationError("shelf-write-request-mismatch", "The staged Reviewer Annotation no longer matches its approved source record.", requestId);
+          }
+          conflicts += 1;
+          continue records;
+        }
+
+        let plannedCandidate = candidate;
+        let selectedBook: ShelfBookV04 | undefined;
+        let bookReused = false;
+        if (journal !== undefined) {
+          plannedCandidate = Object.freeze({ ...candidate, bookId: journal.bookId });
+          const match = matchShelfBook(plannedCandidate, books);
+          if (match.kind === "conflict"
+            || (match.kind === "match" && match.book.id !== journal.bookId)
+            || (journal.bookReused && (match.kind !== "match" || match.book.id !== journal.bookId))) {
+            if (recoveringThisRecord) {
+              throw new ShelfWriteCoordinationError("shelf-write-recovery-state-unavailable", "The staged Reviewer Book can no longer be reconciled safely.", requestId);
+            }
+            conflicts += 1;
+            continue records;
+          }
+          if (journal.bookReused) {
+            selectedBook = match.kind === "match" ? match.book : undefined;
+            bookReused = true;
+          }
+        } else {
+          const match = matchShelfBook(candidate, books);
+          if (match.kind === "conflict") { conflicts += 1; continue records; }
+          selectedBook = match.kind === "match" ? match.book : undefined;
+          bookReused = match.kind === "match";
+        }
+
+        const prepared = await prepareBookAndFiles(root, plannedCandidate, selectedBook, format);
+        if (prepared === null) {
+          if (recoveringThisRecord) {
+            throw new ShelfWriteCoordinationError("shelf-write-recovery-state-unavailable", "The staged Reviewer source assets cannot be reconstructed safely.", requestId);
+          }
+          conflicts += 1;
+          continue records;
+        }
+        const output = await materializeReviewerReconciliationCandidate(
+          plannedCandidate,
+          prepared.book,
+          prepared.files,
+          journal === undefined ? undefined : () => journal.annotationId
         );
-      }
-      if (prior !== undefined) conflicts += 1;
-      else pending.push(candidateResult);
-      continue;
-    }
-    const candidate = candidateResult;
-    if (prior !== undefined && journal === undefined) {
-      if (prior.length === 1 && prior[0].version === REVIEWER_SHELF_PROVENANCE_VERSION && prior[0].digest === candidate.digest) unchanged += 1;
-      else conflicts += 1;
-      continue;
-    }
-
-    if (nativeContext === undefined || requestId === undefined) {
-      if (prior !== undefined) {
-        if (prior.length === 1 && prior[0].version === REVIEWER_SHELF_PROVENANCE_VERSION && prior[0].digest === candidate.digest) unchanged += 1;
-        else conflicts += 1;
-        continue;
-      }
-      const match = matchShelfBook(candidate, books);
-      if (match.kind === "conflict") { conflicts += 1; continue; }
-      const prepared = await prepareBookAndFiles(root, candidate, match.kind === "match" ? match.book : undefined, format);
-      if (prepared === null) { conflicts += 1; continue; }
-      let assetConflict = false;
-      for (const asset of prepared.assets) {
-        const target = path.resolve(root, ...asset.relativePath.split("/"));
-        if (!await ensureShelfDirectory(root, path.dirname(target))) { assetConflict = true; break; }
-        if (await publishShelfFileNoReplace(target, Buffer.from(asset.bytes)) === "conflict") { assetConflict = true; break; }
-      }
-      if (assetConflict) { conflicts += 1; continue; }
-      if (match.kind === "new") {
-        const target = path.join(booksDirectory, shelfBookFilename(prepared.book));
-        const state = await publishShelfFileNoReplace(target, Buffer.from(serializeShelfRecord(prepared.book), "utf8"));
-        if (state === "conflict") { conflicts += 1; continue; }
-        books.push(prepared.book);
-      }
-      const output = await materializeReviewerReconciliationCandidate(candidate, prepared.book, prepared.files);
-      if (output.kind === "pending") { pending.push(output); continue; }
-      const annotationTarget = path.join(annotationsDirectory, shelfRecordFilename(output.annotation.id));
-      const state = await publishShelfFileNoReplace(annotationTarget, Buffer.from(serializeShelfRecord(output.annotation), "utf8"));
-      if (state === "conflict") { conflicts += 1; continue; }
-      const entries = aliases.get(candidate.reviewerAnnotationId) ?? [];
-      entries.push({ digest: candidate.digest });
-      aliases.set(candidate.reviewerAnnotationId, entries);
-      if (state === "same") unchanged += 1;
-      else materialized += 1;
-      continue;
-    }
-
-    if (journal?.state === "aborted") {
-      if (recoveringThisRecord) {
-        throw new ShelfWriteCoordinationError("shelf-write-recovery-state-unavailable", "An interrupted Reviewer request has an aborted journal record.", requestId);
-      }
-      conflicts += 1;
-      continue;
-    }
-    if (prior !== undefined
-      && (prior.length !== 1
-        || prior[0].version !== REVIEWER_SHELF_PROVENANCE_VERSION
-        || prior[0].digest !== candidate.digest)) {
-      if (recoveringThisRecord) {
-        throw new ShelfWriteCoordinationError("shelf-write-request-mismatch", "The staged Reviewer Annotation no longer matches its approved source record.", requestId);
-      }
-      conflicts += 1;
-      continue;
-    }
-
-    let plannedCandidate = candidate;
-    let selectedBook: ShelfBookV04 | undefined;
-    let bookReused = false;
-    if (journal !== undefined) {
-      plannedCandidate = Object.freeze({ ...candidate, bookId: journal.bookId });
-      const match = matchShelfBook(plannedCandidate, books);
-      if (match.kind === "conflict"
-        || (match.kind === "match" && match.book.id !== journal.bookId)
-        || (journal.bookReused && (match.kind !== "match" || match.book.id !== journal.bookId))) {
-        if (recoveringThisRecord) {
-          throw new ShelfWriteCoordinationError("shelf-write-recovery-state-unavailable", "The staged Reviewer Book can no longer be reconciled safely.", requestId);
+        if (output.kind === "pending") {
+          if (recoveringThisRecord) {
+            throw new ShelfWriteCoordinationError("shelf-write-recovery-state-unavailable", "The staged Reviewer Annotation cannot be reconstructed safely.", requestId);
+          }
+          pending.push(output);
+          continue records;
         }
-        conflicts += 1;
-        continue;
-      }
-      if (journal.bookReused) {
-        selectedBook = match.kind === "match" ? match.book : undefined;
-        bookReused = true;
-      }
-    } else {
-      const match = matchShelfBook(candidate, books);
-      if (match.kind === "conflict") { conflicts += 1; continue; }
-      selectedBook = match.kind === "match" ? match.book : undefined;
-      bookReused = match.kind === "match";
-    }
-
-    const prepared = await prepareBookAndFiles(root, plannedCandidate, selectedBook, format);
-    if (prepared === null) {
-      if (recoveringThisRecord) {
-        throw new ShelfWriteCoordinationError("shelf-write-recovery-state-unavailable", "The staged Reviewer source assets cannot be reconstructed safely.", requestId);
-      }
-      conflicts += 1;
-      continue;
-    }
-    const output = await materializeReviewerReconciliationCandidate(
-      plannedCandidate,
-      prepared.book,
-      prepared.files,
-      journal === undefined ? undefined : () => journal.annotationId
-    );
-    if (output.kind === "pending") {
-      if (recoveringThisRecord) {
-        throw new ShelfWriteCoordinationError("shelf-write-recovery-state-unavailable", "The staged Reviewer Annotation cannot be reconstructed safely.", requestId);
-      }
-      pending.push(output);
-      continue;
-    }
-    const plan: ShelfRecordWritePlan = Object.freeze({
-      book: prepared.book,
-      annotation: output.annotation,
-      bookReused,
-      assets: prepared.assets,
-      reviewerEnrichment
-    });
-    const receipt = await commitShelfRecordTransaction({
-      requestId,
-      shelfRoot: root,
-      expectedShelfId: nativeContext.coordination.expectedShelfId,
-      coordinationRoot: nativeContext.coordination.coordinationRoot,
-      processLabel: "desktop-main-reviewer",
-      externalLock: nativeContext.section.lease,
-      prepare: async (existing) => {
-        if ((existing?.updatedAt ?? undefined) !== (journal?.updatedAt ?? undefined)
-          || (existing?.requestDigest ?? undefined) !== (journal?.requestDigest ?? undefined)) {
-          throw new ShelfWriteCoordinationError("shelf-write-request-mismatch", "The Reviewer journal changed while the native Shelf lock was held.", requestId);
-        }
-        return plan;
-      },
-      beforeMutation: async (id) => {
-        recoveryFile = await writeShelfWriterRecoveryState({
-          coordinationDirectory: nativeContext.section.layout.coordinationDirectory,
-          requestId: id
+        const plan: ShelfRecordWritePlan = Object.freeze({
+          book: prepared.book,
+          annotation: output.annotation,
+          bookReused,
+          assets: prepared.assets,
+          reviewerEnrichment
         });
-      },
-      afterReceipt: async () => {
-        if (recoveringThisRecord) interrupted.delete(requestId);
+        const receipt = await commitShelfRecordTransaction({
+          requestId,
+          shelfRoot: root,
+          expectedShelfId: nativeContext.coordination.expectedShelfId,
+          coordinationRoot: nativeContext.coordination.coordinationRoot,
+          processLabel: "desktop-main-reviewer",
+          externalLock: nativeContext.section.lease,
+          prepare: async (existing) => {
+            if ((existing?.updatedAt ?? undefined) !== (journal?.updatedAt ?? undefined)
+              || (existing?.requestDigest ?? undefined) !== (journal?.requestDigest ?? undefined)) {
+              throw new ShelfWriteCoordinationError("shelf-write-request-mismatch", "The Reviewer journal changed while the native Shelf lock was held.", requestId);
+            }
+            return plan;
+          },
+          beforeMutation: async (id) => {
+            recoveryFile = await writeShelfWriterRecoveryState({
+              coordinationDirectory: nativeContext.section.layout.coordinationDirectory,
+              requestId: id
+            });
+          },
+          afterReceipt: async () => {
+            if (recoveringThisRecord) interrupted.delete(requestId);
+          }
+        });
+        if (!bookReused && !books.some((book) => book.id === prepared.book.id)) books.push(prepared.book);
+        const entries = aliases.get(candidate.reviewerAnnotationId) ?? [];
+        entries.push({ digest: candidate.digest, version: REVIEWER_SHELF_PROVENANCE_VERSION });
+        aliases.set(candidate.reviewerAnnotationId, entries);
+        if (prior !== undefined || receipt.state === "already-committed") unchanged += 1;
+        else materialized += 1;
+      } catch (error: unknown) {
+        // The journal of an unfinished write was begun with either the derived or the supplemented
+        // values; the other variant is tried when the first does not match it.
+        if (variantIndex + 1 < variants.length && isVariantMismatch(error)) {
+          firstVariantError ??= error;
+          console.warn("MAGINALIA_REVIEWER_SUPPLEMENT_VARIANT_RETRY", {
+            code: (error as ShelfWriteCoordinationError).code
+          });
+          continue;
+        }
+        if (firstVariantError !== undefined && error instanceof Error && error.cause === undefined) {
+          error.cause = firstVariantError;
+        }
+        throw error;
       }
-    });
-    if (!bookReused && !books.some((book) => book.id === prepared.book.id)) books.push(prepared.book);
-    const entries = aliases.get(candidate.reviewerAnnotationId) ?? [];
-    entries.push({ digest: candidate.digest, version: REVIEWER_SHELF_PROVENANCE_VERSION });
-    aliases.set(candidate.reviewerAnnotationId, entries);
-    if (prior !== undefined || receipt.state === "already-committed") unchanged += 1;
-    else materialized += 1;
+      continue records;
+    }
   }
   if (interrupted.size > 0) {
     throw new ShelfWriteCoordinationError(
@@ -551,7 +958,14 @@ async function materializeUnlocked(
   if (recoveryFile !== undefined && interrupted.size === 0) {
     await clearShelfWriterRecoveryState(recoveryFile);
   }
-  return Object.freeze({ materialized, unchanged, pending: Object.freeze(pending), conflicts });
+  return Object.freeze({
+    materialized,
+    unchanged,
+    pending: Object.freeze(pending),
+    conflicts,
+    supplemented,
+    supplementConflicts
+  });
 }
 
 // The Desktop single-instance main process serializes Shelf writes so a manual

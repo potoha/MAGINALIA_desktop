@@ -1,6 +1,6 @@
 # Digital Marginalia PC reviewer
 
-This Windows-oriented FastAPI application imports the Android export ZIP, runs an explicitly configured NDLOCR-Lite process, supports human review, and publishes only reviewed text/metadata to a private GitHub repository. Imported page images remain in the local workspace and are never included in the published JSON.
+This Windows-oriented FastAPI application imports the phone (スマホ) export ZIP, runs an explicitly configured NDLOCR-Lite process, supports human review, and publishes only reviewed text/metadata to a private GitHub repository. Imported page images remain in the local workspace and are never included in the published JSON.
 
 ## Install and run
 

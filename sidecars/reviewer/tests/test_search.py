@@ -269,3 +269,84 @@ def test_search_does_not_treat_like_wildcards_as_wildcards(tmp_path: Path) -> No
     workspace, _ = seeded_workspace(tmp_path)
     assert workspace.search_quotes(query="%")[1] == 0
     assert workspace.search_quotes(query="_")[1] == 0
+
+
+def test_library_lists_every_quote_and_search_is_a_subset_of_it(tmp_path: Path) -> None:
+    workspace, records = seeded_workspace(tmp_path)
+
+    library, total = workspace.search_quotes(status="ALL")
+    assert total == 3 and len(library) == 3
+    assert {item["reviewState"] for item in library} == {"APPROVED", "NEEDS_REVIEW"}
+    library_ids = {item["annotationId"] for item in library}
+    for query in ("日本語", "保留", "検索の本", "山田太郎", "12"):
+        found, _ = workspace.search_quotes(query=query, status="ALL")
+        assert found and {item["annotationId"] for item in found} <= library_ids
+    # The status filter narrows the same list; the default stays approved-only for Shelf sync.
+    approved, approved_total = workspace.search_quotes(status="APPROVED")
+    review, review_total = workspace.search_quotes(status="NEEDS_REVIEW")
+    assert approved_total + review_total == 3
+    assert {item["annotationId"] for item in approved + review} == library_ids
+    assert workspace.search_quotes()[1] == approved_total
+
+
+def test_library_hides_trashed_and_merged_quotes_like_search(tmp_path: Path) -> None:
+    workspace, records = seeded_workspace(tmp_path)
+    victim = records["capture-approved-old"]["annotation_id"]
+    with workspace.connect() as db:
+        db.execute("UPDATE annotations SET deleted_at_ms=1 WHERE id=?", (victim,))
+    library_ids = {item["annotationId"] for item in workspace.search_quotes(status="ALL")[0]}
+    assert victim not in library_ids
+    assert len(library_ids) == 2
+    other = next(iter(library_ids))
+    with workspace.connect() as db:
+        db.execute("UPDATE annotations SET merged_into_id=? WHERE id=?", (victim, other))
+    assert other not in {item["annotationId"] for item in workspace.search_quotes(status="ALL")[0]}
+
+
+def test_api_search_default_is_still_approved_only_and_all_is_explicit(tmp_path: Path) -> None:
+    _, client, _ = reviewer_client(tmp_path)
+    default = client.get("/api/search").json()
+    assert default["total"] == 2
+    assert {item["reviewState"] for item in default["results"]} == {"APPROVED"}
+    everything = client.get("/api/search", params={"status": "ALL"}).json()
+    assert everything["total"] == 3
+    assert "NEEDS_REVIEW" in {item["reviewState"] for item in everything["results"]}
+
+
+def test_library_ui_sends_status_and_marks_unapproved_quotes(tmp_path: Path) -> None:
+    html = TestClient(create_app(Settings(workspace=tmp_path)), base_url="http://127.0.0.1").get("/").text
+    assert "params.set('status',document.querySelector('#searchStatus').value)" in html
+    assert "params.set('status','APPROVED')" not in html
+    assert 'id="searchStatus"' in html
+    for text in ('<option value="ALL" selected>', 'value="APPROVED"', 'value="NEEDS_REVIEW"'):
+        assert text in html
+    assert "item.reviewState==='APPROVED'" in html
+    assert "確認済みになるまで Shelf には出ません" in html
+
+
+def test_library_all_includes_pending_running_failed_quotes_but_state_filters_do_not(tmp_path: Path) -> None:
+    workspace, client, records = reviewer_client(tmp_path)
+    annotation_id = records["capture-raw-only"]["annotation_id"]
+    for state in ("PENDING", "RUNNING", "FAILED"):
+        with workspace.connect() as db:
+            db.execute(
+                "UPDATE annotations SET highlight_quote=?, review_state=? WHERE id=?",
+                ("取り込み直後の引用", state, annotation_id),
+            )
+        everything, total = workspace.search_quotes(status="ALL")
+        assert total == 4
+        listed = {item["annotationId"]: item["reviewState"] for item in everything}
+        assert listed[annotation_id] == state
+        # Neither the approved nor the needs-review filter shows it, so the two filters do not add up to ALL.
+        approved, approved_total = workspace.search_quotes(status="APPROVED")
+        review, review_total = workspace.search_quotes(status="NEEDS_REVIEW")
+        assert annotation_id not in {item["annotationId"] for item in approved + review}
+        assert approved_total + review_total == 3
+        # The state itself is a valid explicit filter.
+        assert {item["annotationId"] for item in workspace.search_quotes(status=state)[0]} == {annotation_id}
+        # /api/search default (APPROVED) never returns it; ALL does.
+        default = client.get("/api/search").json()
+        assert annotation_id not in {item["annotationId"] for item in default["results"]}
+        explicit = client.get("/api/search", params={"status": "ALL"}).json()
+        assert explicit["total"] == 4
+        assert annotation_id in {item["annotationId"] for item in explicit["results"]}

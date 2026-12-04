@@ -40,6 +40,13 @@ export interface ApprovedReviewerRecord {
   readonly packageId?: string | null;
   readonly sourceKind?: ShelfSourceKind | null;
   readonly getDate?: string | null;
+  /** Sidecar derived sourceKind/getDate (schema-1 package); the Shelf record is marked provisional. */
+  readonly provenanceDerived?: boolean;
+  /** Sidecar applied a user supplement (sourceKind/getDate are the supplement's values, REV-45). */
+  readonly provenanceSupplemented?: boolean;
+  /** With `provenanceSupplemented`: the values the sidecar derived before the supplement replaced them. */
+  readonly derivedSourceKind?: ShelfSourceKind | null;
+  readonly derivedGetDate?: string | null;
   readonly isbn13?: string | null;
   readonly url?: string | null;
   readonly title?: string | null;
@@ -99,6 +106,11 @@ export interface ReviewerReconciliationCandidate {
   readonly packageId: string;
   readonly sourceKind: ShelfSourceKind;
   readonly getDate: string;
+  /** Digest of the same input without sourceKind/getDate; present only for derived provenance. */
+  readonly stableDigest?: string;
+  readonly provenanceDerived?: boolean;
+  /** Supplemented provenance; replaces a derived record's provisional sourceKind/getDate (REV-48). */
+  readonly provenanceSupplemented?: boolean;
   readonly isbn13?: string;
   readonly url?: string;
   readonly title?: string;
@@ -168,7 +180,7 @@ function validUrl(value: unknown): value is string {
   }
 }
 
-function digestRecord(value: {
+type DigestInput = {
   annotationId: string;
   packageId: string;
   sourceKind: ShelfSourceKind;
@@ -185,7 +197,9 @@ function digestRecord(value: {
   pageLabel: string;
   comment: string;
   sourceFiles: readonly ShelfSourceFileV04[];
-}): string {
+};
+
+function digestRecord(value: DigestInput): string {
   const canonical = JSON.stringify({
     annotationId: value.annotationId,
     packageId: value.packageId,
@@ -199,6 +213,33 @@ function digestRecord(value: {
     sourceFiles: value.sourceFiles
   });
   return `sha256:${createHash("sha256").update(canonical, "utf8").digest("hex")}`;
+}
+
+/**
+ * Digest of the same input as `digestRecord` minus `sourceKind` and `getDate`. It lets a later
+ * supplement recognise an unedited derived record without trusting the provisional values.
+ */
+function stableDigestRecord(value: DigestInput): string {
+  const canonical = JSON.stringify({
+    annotationId: value.annotationId,
+    packageId: value.packageId,
+    isbn13: value.isbn13 ?? null,
+    url: value.url ?? null,
+    quote: value.quote,
+    pageLabel: value.pageLabel,
+    comment: value.comment,
+    sourceFiles: value.sourceFiles
+  });
+  return `sha256:${createHash("sha256").update(canonical, "utf8").digest("hex")}`;
+}
+
+/**
+ * Digest of the provisional `source.kind` and `get.date` as written to a Shelf annotation. A later
+ * supplement overwrites those two fields only while they still hash to this value, so a value the
+ * user changed on the Shelf is never replaced silently.
+ */
+export function provenanceValueDigest(sourceKind: string, getDate: string): string {
+  return createHash("sha256").update(JSON.stringify([sourceKind, getDate]), "utf8").digest("hex");
 }
 
 /** Validate one approved record and its imported package provenance. */
@@ -340,7 +381,7 @@ export async function createReviewerReconciliationCandidate(
 
   const page = positiveIntegerPage(reviewerRecord.pageLabel);
   if (page === undefined) return pending("pending-location", { ...details, pageLabel: reviewerRecord.pageLabel });
-  const digest = digestRecord({
+  const digestInput: DigestInput = {
     annotationId,
     packageId,
     sourceKind: sourceKind as ShelfSourceKind,
@@ -357,7 +398,10 @@ export async function createReviewerReconciliationCandidate(
     pageLabel: reviewerRecord.pageLabel,
     comment: reviewerRecord.comment,
     sourceFiles
-  });
+  };
+  const digest = digestRecord(digestInput);
+  const supplemented = reviewerRecord.provenanceSupplemented === true;
+  const derived = !supplemented && reviewerRecord.provenanceDerived === true;
   const bookId = formatCore.generateEntityId("book");
   if (!/^book:[0-7][0-9A-HJKMNP-TV-Z]{25}$/u.test(bookId)) return pending("invalid-format-candidate", { ...details, digest });
   return Object.freeze({
@@ -367,6 +411,9 @@ export async function createReviewerReconciliationCandidate(
     packageId,
     sourceKind: sourceKind as ShelfSourceKind,
     getDate,
+    ...(derived ? { provenanceDerived: true } : {}),
+    ...(supplemented ? { provenanceSupplemented: true } : {}),
+    ...(derived || supplemented ? { stableDigest: stableDigestRecord(digestInput) } : {}),
     ...(isbn13 === undefined ? {} : { isbn13 }),
     ...(url === undefined ? {} : { url }),
     ...(effectiveTitle === undefined ? {} : { title: effectiveTitle }),
@@ -422,7 +469,16 @@ export async function materializeReviewerReconciliationCandidate(
         version: REVIEWER_SHELF_PROVENANCE_VERSION,
         annotationId: candidate.reviewerAnnotationId,
         digest: candidate.digest,
-        packageId: candidate.packageId
+        packageId: candidate.packageId,
+        ...((candidate.provenanceDerived === true || candidate.provenanceSupplemented === true)
+          && candidate.stableDigest !== undefined
+          ? {
+              provenance: candidate.provenanceSupplemented === true ? "supplemented" : "derived",
+              derivedFields: Object.freeze(["sourceKind", "getDate"]),
+              stableDigest: candidate.stableDigest,
+              valueDigest: provenanceValueDigest(book.source.kind, candidate.getDate)
+            }
+          : {})
       })
     })
   });

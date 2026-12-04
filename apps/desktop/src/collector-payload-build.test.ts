@@ -305,7 +305,7 @@ describe("payload descriptor", () => {
     const zip = writeZip(releaseEntries());
     const extension = verifyCollectorExtension(zip, pinFor(zip));
     return buildDescriptor({
-      desktopVersion: "0.2.0",
+      desktopVersion: "0.2.1",
       commit: "abcdef0123456789",
       hostFiles: new Map([["MAGINALIA-Collector-Host.exe", Buffer.from("exe")], ["shelf_mutex.node", Buffer.from("addon")]]),
       extension,
@@ -317,8 +317,8 @@ describe("payload descriptor", () => {
     expect(Object.keys(value)).toEqual(["version", "payloadId", "host", "extension", "protocol"]);
     expect(value).toMatchObject({
       version: 1,
-      payloadId: "0.2.0+abcdef0",
-      host: { version: "0.2.0", files: { "MAGINALIA-Collector-Host.exe": sha256("exe"), "shelf_mutex.node": sha256("addon") } },
+      payloadId: "0.2.1+abcdef0",
+      host: { version: "0.2.1", files: { "MAGINALIA-Collector-Host.exe": sha256("exe"), "shelf_mutex.node": sha256("addon") } },
       extension: { version: "0.3.0", id: COLLECTOR_ID },
       protocol: "maginalia.collector.experimental.v1",
     });
@@ -334,7 +334,7 @@ describe("payload descriptor", () => {
     const { PAYLOAD_VERSION } = await load("collector-payload.mjs");
     const desktopPackage = JSON.parse(await readFile(path.join(desktopRoot, "package.json"), "utf8")) as { version: string };
     expect(desktopPackage.version).toBe(PAYLOAD_VERSION);
-    expect(PAYLOAD_VERSION).toBe("0.2.0");
+    expect(PAYLOAD_VERSION).toBe("0.2.1");
   });
 
   it("the JSON Schema and the hand validator agree on the example and on mutations", async () => {
@@ -401,7 +401,7 @@ describe("staging and packaged-tree verification", () => {
     await mkdir(path.join(desktop, "src"), { recursive: true });
     await mkdir(path.join(desktop, "packaging"), { recursive: true });
     await writeFile(path.join(desktop, "src", "collector-native-host-product.ts"), `export const COLLECTOR_EXTENSION_ID = "${COLLECTOR_ID}";\n`);
-    await writeFile(path.join(desktop, "package.json"), JSON.stringify({ version: "0.2.0" }));
+    await writeFile(path.join(desktop, "package.json"), JSON.stringify({ version: "0.2.1" }));
     const addon = Buffer.from("addon-bytes");
     const files: Record<string, Buffer> = {
       "MAGINALIA-Collector-Host.exe": Buffer.from("exe-bytes"), "shelf_mutex.node": addon,
@@ -429,7 +429,7 @@ describe("staging and packaged-tree verification", () => {
   it("stages the design 2.1 layout and a descriptor whose hashes match the files", async () => {
     const { resources, result } = await stagedResources();
     expect(result.source).toBe("local");
-    expect(result.descriptor.payloadId).toBe("0.2.0+0123456");
+    expect(result.descriptor.payloadId).toBe("0.2.1+0123456");
     const descriptorOnDisk = JSON.parse(await readFile(path.join(resources, "collector-payload.json"), "utf8"));
     expect(descriptorOnDisk).toEqual(result.descriptor);
     expect(descriptorOnDisk.host.files["shelf_mutex.node"]).toBe(sha256("addon-bytes"));

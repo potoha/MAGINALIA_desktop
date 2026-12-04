@@ -4,6 +4,7 @@ import { generateEntityId, validateShelfEntity } from "@maginalia/format";
 import {
   createReviewerReconciliationCandidate,
   materializeReviewerReconciliationCandidate,
+  provenanceValueDigest,
   type ApprovedReviewerRecord,
   type ReviewerReconciliationCandidate
 } from "./reviewer-shelf-reconciliation";
@@ -167,5 +168,60 @@ describe("Reviewer to Shelf v0.4 reconciliation core", () => {
     );
     expect(result).toMatchObject({ kind: "pending", code: "invalid-generated-annotation-id" });
     expect(generateEntityId("ann")).toMatch(/^ann:[0-7][0-9A-HJKMNP-TV-Z]{25}$/u);
+  });
+
+  it("keeps the v0.2.0 digest value for a fixed input (REV-43)", async () => {
+    // Literal computed with the v0.2.0 digestRecord formula (git show v0.2.0:apps/desktop/src/reviewer-shelf-reconciliation.ts):
+    // sha256 of JSON.stringify({annotationId, packageId, sourceKind, getDate, isbn13, url: null, quote, pageLabel, comment, sourceFiles: []}).
+    const candidate = await candidateFor(reviewerRecord());
+    expect(candidate.digest).toBe("sha256:5d9f3e7e9ab8f1503c57aee8fac91f234cdae1a44973b337c943eeebbe51022d");
+  });
+
+  it("marks derived provenance as provisional without changing the digest (REV-42, REV-43)", async () => {
+    const plain = await candidateFor();
+    const derived = await candidateFor(reviewerRecord({ provenanceDerived: true }));
+    // The digest formula is unchanged: derived and explicit records with the same values hash alike.
+    expect(derived.digest).toBe(plain.digest);
+    expect(plain.stableDigest).toBeUndefined();
+    expect(derived.stableDigest).toMatch(/^sha256:[0-9a-f]{64}$/u);
+    expect(derived.stableDigest).not.toBe(derived.digest);
+    // stableDigest ignores sourceKind and getDate only.
+    const otherProvenance = await candidateFor(reviewerRecord({
+      provenanceDerived: true, sourceKind: "selfpublish", getDate: "202701010000"
+    }));
+    expect(otherProvenance.stableDigest).toBe(derived.stableDigest);
+    expect(otherProvenance.digest).not.toBe(derived.digest);
+    const editedQuote = await candidateFor(reviewerRecord({ provenanceDerived: true, quote: "別の本文" }));
+    expect(editedQuote.stableDigest).not.toBe(derived.stableDigest);
+
+    const annotation = async (candidate: ReviewerReconciliationCandidate) => {
+      const output = await materializeReviewerReconciliationCandidate(
+        candidate, v04Book(candidate), [], () => `ann:${FORMAT_ULID}`
+      );
+      if (output.kind !== "materialized") throw new Error("Expected materialized.");
+      expect(validateShelfEntity("annotation", output.annotation).valid).toBe(true);
+      return output.annotation;
+    };
+    expect((await annotation(derived)).deviceMetadata).toEqual({
+      maginaliaReviewer: {
+        version: 2,
+        annotationId: REVIEWER_ANNOTATION_UUID,
+        digest: derived.digest,
+        packageId: PACKAGE_ID,
+        provenance: "derived",
+        derivedFields: ["sourceKind", "getDate"],
+        stableDigest: derived.stableDigest,
+        valueDigest: provenanceValueDigest("book", derived.getDate)
+      }
+    });
+    // Schema 2/3 records (no provenanceDerived) keep the 0.2.0 shape exactly.
+    expect((await annotation(plain)).deviceMetadata).toEqual({
+      maginaliaReviewer: {
+        version: 2,
+        annotationId: REVIEWER_ANNOTATION_UUID,
+        digest: plain.digest,
+        packageId: PACKAGE_ID
+      }
+    });
   });
 });

@@ -35,6 +35,13 @@ import {
   type RefreshShelfResult
 } from "./shelf-ipc";
 import {
+  CHANGE_PRIVATE_SHELF_CHANNEL,
+  PRIVATE_SHELF_CHANGED_EVENT_CHANNEL,
+  PRIVATE_SHELF_CHANGED_EVENT_VALUE,
+  normalizePrivateShelfChangeIpcResult,
+  type PrivateShelfChangeIpcResult
+} from "./private-shelf-status";
+import {
   CLOSE_REVIEWER_VIEW_CHANNEL,
   OPEN_REVIEWER_VIEW_CHANNEL,
   SET_REVIEWER_VIEW_BOUNDS_CHANNEL,
@@ -248,6 +255,11 @@ export {
 } from "./library-ipc";
 export { SEARCH_SHELF_CHANNEL, REFRESH_SHELF_CHANNEL } from "./shelf-ipc";
 export {
+  CHANGE_PRIVATE_SHELF_CHANNEL,
+  PRIVATE_SHELF_CHANGED_EVENT_CHANNEL
+} from "./private-shelf-status";
+export type { PrivateShelfChangeIpcResult } from "./private-shelf-status";
+export {
   CLOSE_REVIEWER_VIEW_CHANNEL,
   OPEN_REVIEWER_VIEW_CHANNEL,
   SET_REVIEWER_VIEW_BOUNDS_CHANNEL
@@ -413,6 +425,10 @@ export interface MarkdownPreloadApi {
   resolveQuotationForInsert?(request: ResolveQuotationForInsertRequest): Promise<ResolveQuotationForInsertResult>;
   searchShelf?(request: SearchShelfRequest): Promise<SearchShelfResult>;
   refreshShelf?(): Promise<RefreshShelfResult>;
+  /** Opens the native folder picker and confirmation; the renderer never supplies a path. */
+  changePrivateShelf?(): Promise<PrivateShelfChangeIpcResult>;
+  /** Fires (without arguments) after the Private Shelf registry was changed from any surface. */
+  onPrivateShelfChanged?(callback: () => void): EventUnsubscribe;
   /** Opens the one managed Reviewer View; it accepts no renderer-controlled URL. */
   openReviewerView?(): Promise<ReviewerViewOpenResult>;
   closeReviewerView?(): Promise<ReviewerViewCloseResult>;
@@ -485,6 +501,8 @@ export type CompleteMarkdownPreloadApi = MarkdownPreloadApi & {
   resolveQuotationForInsert(request: ResolveQuotationForInsertRequest): Promise<ResolveQuotationForInsertResult>;
   searchShelf(request: SearchShelfRequest): Promise<SearchShelfResult>;
   refreshShelf(): Promise<RefreshShelfResult>;
+  changePrivateShelf(): Promise<PrivateShelfChangeIpcResult>;
+  onPrivateShelfChanged(callback: () => void): EventUnsubscribe;
   openReviewerView(): Promise<ReviewerViewOpenResult>;
   closeReviewerView(): Promise<ReviewerViewCloseResult>;
   setReviewerViewBounds(bounds: ReviewerViewBounds): Promise<void>;
@@ -607,6 +625,13 @@ export function createMarkdownPreloadApi(
       invoke(RESOLVE_QUOTATION_FOR_INSERT_CHANNEL, request) as Promise<ResolveQuotationForInsertResult>,
     searchShelf: (request) => invoke(SEARCH_SHELF_CHANNEL, request) as Promise<SearchShelfResult>,
     refreshShelf: () => invoke(REFRESH_SHELF_CHANNEL) as Promise<RefreshShelfResult>,
+    changePrivateShelf: async () => normalizePrivateShelfChangeIpcResult(await invoke(CHANGE_PRIVATE_SHELF_CHANNEL)),
+    onPrivateShelfChanged: (callback) => {
+      if (typeof callback !== "function") throw new TypeError("The Private Shelf change callback is invalid.");
+      return subscribe(PRIVATE_SHELF_CHANGED_EVENT_CHANNEL, (value) => {
+        if (value === PRIVATE_SHELF_CHANGED_EVENT_VALUE) callback();
+      });
+    },
     openReviewerView: () => invoke(OPEN_REVIEWER_VIEW_CHANNEL) as Promise<ReviewerViewOpenResult>,
     closeReviewerView: () => invoke(CLOSE_REVIEWER_VIEW_CHANNEL) as Promise<ReviewerViewCloseResult>,
     setReviewerViewBounds: (bounds) => invoke(SET_REVIEWER_VIEW_BOUNDS_CHANNEL, bounds) as Promise<void>,

@@ -66,6 +66,25 @@ describe("Reviewer Shelf IPC", () => {
     expect(calls[0].init?.redirect).toBe("error");
   });
 
+  it("passes supplemented provenance and its derived values, and drops them otherwise", async () => {
+    const supplemented = {
+      ...quotation, sourceKind: "selfpublish", getDate: "202603040000", provenanceSupplemented: true,
+      derivedSourceKind: "book", derivedGetDate: "202608270000"
+    };
+    const stray = { ...quotation, annotationId: "2b6c4e0c-7268-4da0-9ad3-f5d1c8b7f2a2", derivedSourceKind: "book", derivedGetDate: "202608270000" };
+    const fetcher = vi.fn(async () => new Response(JSON.stringify({ results: [supplemented, stray], total: 2 }), {
+      status: 200, headers: { "content-type": "application/json" }
+    }));
+    const result = await createReviewerSearchAdapter({ baseUrl: "http://127.0.0.1:8765", fetcher })("日本語");
+    expect(result).toMatchObject({ kind: "results" });
+    const rows = (result as unknown as { results: ReviewerQuotation[] }).results;
+    expect(rows[0]).toMatchObject({
+      provenanceSupplemented: true, derivedSourceKind: "book", derivedGetDate: "202608270000", getDate: "202603040000"
+    });
+    expect(rows[1]).not.toHaveProperty("derivedSourceKind");
+    expect(rows[1]).not.toHaveProperty("derivedGetDate");
+  });
+
   it("handles empty, HTTP error, malformed, and unavailable responses", async () => {
     const empty = createReviewerSearchAdapter({
       baseUrl: "http://127.0.0.1:8765",
