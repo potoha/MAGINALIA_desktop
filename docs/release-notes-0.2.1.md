@@ -4,7 +4,7 @@
 
 ## ダウンロードの確認
 - ファイル: `MAGINALIA-desktop-0.2.1-Setup.exe`（Windows、署名なし）
-- SHA-256: （ビルド後に記入）（ビルド: （ビルド後に記入））
+- SHA-256: `aba00696b530acb8112665bf429533e78ec64f4c9b4523f8726f8aaf7bc31be3`（`MAGINALIA-desktop-0.2.1-Setup.exe`、435,549,432 バイト。ビルド: main `caa293d`）
 - このインストーラーはコード署名されていません。Windows の SmartScreen などが警告を出すことがあります。ダウンロードしたファイルの SHA-256 を、上の値と照合してから実行してください（PowerShell: `Get-FileHash <ファイル> -Algorithm SHA256`）。SHA-256 は取り違えや改ざんの確認に役立ちますが、発行元の身元を証明するものではありません。
 
 ## ライセンス
