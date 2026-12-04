@@ -1,0 +1,869 @@
+/*
+ * Settings panel styles (U8, SET-11).
+ *
+ * Loaded by renderer/register.ts (`import "./settings-panel.css"`), so renderer/style.css is not touched.
+ * No external fonts, images or CDNs. Colours come from the app tokens defined on :root in
+ * renderer/style.css (the app has no dark theme yet); the fallbacks below are the same values,
+ * so the file also renders correctly on its own.
+ *
+ * Accessibility rules applied throughout:
+ * - every control has a visible 3px focus outline (:focus-visible) with a 2px offset;
+ * - every pointer target is at least 24x24 CSS px (WCAG 2.2 target size, minimum), buttons and inputs 2rem tall;
+ * - text and control borders meet AA (text 4.5:1, UI boundaries 3:1) against the surfaces they sit on:
+ *     ink #24313d / muted #4e5b65 on surface #fffdf8 and subtle #f4f1eb  (>= 6:1)
+ *     border-strong #75675a on surface (>= 5:1)    danger #8d2929 on surface (>= 8:1), white on danger (>= 8:1)
+ *     white on focus colour #273f59 (>= 10:1)
+ *   Ratios are computed from the token values, not measured on a rendered page (NOT VERIFIED on real output).
+ * - state is never carried by colour alone (text such as 「変更済み」, 「オン」/「オフ」 is always present).
+ * Real rendering is NOT VERIFIED (U10).
+ */
+
+.settings-panel,
+.settings-confirm-dialog,
+.keybind-review-dialog {
+  --sp-surface: var(--color-surface, #fffdf8);
+  --sp-input: var(--color-surface-input, #ffffff);
+  --sp-subtle: var(--color-surface-subtle, #f4f1eb);
+  --sp-ink: var(--color-ink-primary, #24313d);
+  --sp-muted: var(--color-ink-secondary, #4e5b65);
+  --sp-border: var(--color-border-default, #d5cec3);
+  --sp-border-strong: var(--color-border-strong, #75675a);
+  --sp-selection: var(--color-selection, #dceaf7);
+  --sp-focus: var(--color-focus, #273f59);
+  --sp-danger: #8d2929;
+  --sp-warning: #fff8ec;
+  --sp-target: 2rem;
+  color: var(--sp-ink);
+  font-family: inherit;
+  line-height: 1.5;
+}
+
+/* ---- shared focus ring ---------------------------------------------------------------------- */
+
+.settings-panel :is(button, input, select, a, [tabindex]):focus-visible,
+.settings-confirm-dialog :is(button, input, select):focus-visible,
+.keybind-review-dialog :is(button, input, select):focus-visible {
+  outline: 3px solid var(--sp-focus);
+  outline-offset: 2px;
+}
+
+/* ---- panel layout --------------------------------------------------------------------------- */
+
+.settings-panel {
+  box-sizing: border-box;
+  min-height: 100%;
+  padding: 1.25rem 1.5rem 2rem;
+  background: var(--sp-surface);
+}
+
+.settings-panel *,
+.settings-panel *::before,
+.settings-panel *::after,
+.settings-confirm-dialog *,
+.keybind-review-dialog * {
+  box-sizing: border-box;
+}
+
+.settings-panel-title {
+  margin: 0 0 1rem;
+  font-size: 1.35rem;
+  line-height: 1.3;
+}
+
+.settings-panel-body {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.settings-panel-nav {
+  position: sticky;
+  top: 0;
+  padding-right: 0.5rem;
+  border-right: 1px solid var(--sp-border);
+}
+
+.settings-panel-nav-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-panel-nav-item {
+  display: block;
+  width: 100%;
+  min-height: var(--sp-target);
+  padding: 0.3rem 0.75rem;
+  border: 1px solid transparent;
+  border-radius: 0.4rem;
+  color: var(--sp-ink);
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.settings-panel-nav-item:hover:not(:disabled) {
+  background: var(--sp-subtle);
+}
+
+/* Selection is shown by a bar and bold text as well as the fill, so it survives grayscale. */
+.settings-panel-nav-item[aria-current="true"] {
+  border-color: var(--sp-focus);
+  border-left-width: 4px;
+  background: var(--sp-selection);
+  font-weight: 700;
+}
+
+.settings-panel-nav-item:disabled,
+.settings-panel-nav-item[aria-disabled="true"] {
+  color: var(--sp-muted);
+  border-style: dashed;
+  border-color: var(--sp-border);
+  background: transparent;
+  cursor: not-allowed;
+}
+
+.settings-panel-main {
+  min-width: 0;
+}
+
+/* ---- search and status ---------------------------------------------------------------------- */
+
+.settings-panel-search {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  max-width: 28rem;
+  margin-bottom: 0.75rem;
+}
+
+.settings-panel-search-label {
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.settings-panel-search-input,
+.shortcuts-search-input {
+  width: 100%;
+  min-height: var(--sp-target);
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--sp-border-strong);
+  border-radius: 0.4rem;
+  color: var(--sp-ink);
+  background: var(--sp-input);
+  font: inherit;
+}
+
+.settings-panel-status,
+.shortcuts-status {
+  min-height: 1.5rem;
+  margin: 0 0 0.5rem;
+  color: var(--sp-muted);
+}
+
+.settings-panel-empty,
+.shortcuts-empty,
+.cheatsheet-empty {
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 1px dashed var(--sp-border-strong);
+  border-radius: 0.5rem;
+  color: var(--sp-muted);
+  background: var(--sp-subtle);
+}
+
+/* ---- sections ------------------------------------------------------------------------------- */
+
+.settings-panel-section {
+  margin: 0 0 1.75rem;
+  /* Keeps the heading visible below a sticky bar when scrollIntoView lands on the section. */
+  scroll-margin-top: 1rem;
+}
+
+.settings-panel-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding-bottom: 0.4rem;
+  border-bottom: 2px solid var(--sp-border);
+}
+
+.settings-panel-section-title {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.settings-panel-provider-body {
+  padding-top: 0.75rem;
+}
+
+/* ---- rows ----------------------------------------------------------------------------------- */
+
+.settings-panel-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "title control"
+    "description control"
+    "meta reset"
+    "error error";
+  gap: 0.25rem 1.25rem;
+  align-items: center;
+  padding: 0.85rem 0;
+  border-bottom: 1px solid var(--sp-border);
+}
+
+.settings-panel-row > .settings-panel-row-title { grid-area: title; }
+.settings-panel-row > .settings-panel-row-description { grid-area: description; }
+.settings-panel-row > .settings-panel-row-meta { grid-area: meta; }
+.settings-panel-row > [data-setting-control] { grid-area: control; justify-self: end; }
+.settings-panel-row > .settings-panel-row-error { grid-area: error; }
+.settings-panel-row > .settings-panel-reset { grid-area: reset; justify-self: end; }
+
+.settings-panel-row-title {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.settings-panel-row-description {
+  margin: 0;
+  color: var(--sp-muted);
+  font-size: 0.9rem;
+}
+
+.settings-panel-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  color: var(--sp-muted);
+  font-size: 0.8rem;
+}
+
+/* The changed marker keeps its text; the left bar is an additional cue. */
+.settings-panel-row[data-changed="true"] {
+  padding-left: 0.75rem;
+  border-left: 4px solid var(--sp-focus);
+}
+
+.settings-panel-changed {
+  padding: 0 0.4rem;
+  border: 1px solid var(--sp-focus);
+  border-radius: 0.25rem;
+  color: var(--sp-focus);
+  font-weight: 700;
+}
+
+.settings-panel-row-error {
+  margin: 0.25rem 0 0;
+  padding: 0.4rem 0.6rem;
+  border-left: 4px solid var(--sp-danger);
+  color: var(--sp-danger);
+  background: var(--sp-warning);
+  font-weight: 700;
+}
+
+.settings-panel-select,
+.settings-panel-input {
+  min-width: 11rem;
+  max-width: 100%;
+  min-height: var(--sp-target);
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--sp-border-strong);
+  border-radius: 0.4rem;
+  color: var(--sp-ink);
+  background: var(--sp-input);
+  font: inherit;
+}
+
+.settings-panel-input[type="number"] {
+  min-width: 7rem;
+}
+
+.settings-panel :is(.settings-panel-select, .settings-panel-input)[aria-invalid="true"] {
+  border-color: var(--sp-danger);
+  border-width: 2px;
+}
+
+/* ---- switch (button[role="switch"][aria-checked]) ------------------------------------------- */
+
+.settings-panel-switch {
+  --switch-track-width: 2.75rem;
+  --switch-track-height: 1.5rem;
+  --switch-thumb: 1rem;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--sp-target);
+  padding: 0.25rem 0.25rem 0.25rem calc(var(--switch-track-width) + 0.75rem);
+  border: 0;
+  border-radius: 0.4rem;
+  color: var(--sp-ink);
+  background: transparent;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.settings-panel-switch::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: var(--switch-track-width);
+  height: var(--switch-track-height);
+  border: 2px solid var(--sp-border-strong);
+  border-radius: calc(var(--switch-track-height) / 2);
+  background: var(--sp-input);
+  transform: translateY(-50%);
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.settings-panel-switch::after {
+  content: "";
+  position: absolute;
+  left: calc((var(--switch-track-height) - var(--switch-thumb)) / 2);
+  top: 50%;
+  width: var(--switch-thumb);
+  height: var(--switch-thumb);
+  border-radius: 50%;
+  background: var(--sp-border-strong);
+  transform: translateY(-50%);
+  transition: left 120ms ease, background-color 120ms ease;
+}
+
+.settings-panel-switch[aria-checked="true"]::before {
+  border-color: var(--sp-focus);
+  background: var(--sp-focus);
+}
+
+.settings-panel-switch[aria-checked="true"]::after {
+  left: calc(var(--switch-track-width) - (var(--switch-track-height) - var(--switch-thumb)) / 2 - var(--switch-thumb));
+  background: #ffffff;
+}
+
+.settings-panel-switch[aria-invalid="true"]::before {
+  border-color: var(--sp-danger);
+}
+
+/* ---- buttons -------------------------------------------------------------------------------- */
+
+.settings-panel-reset,
+.settings-panel-action,
+.settings-panel-notices-clear,
+.shortcuts-reset,
+.shortcuts-toolbar-button,
+.shortcuts-conflict-replace,
+.shortcuts-conflict-cancel,
+.settings-confirm-cancel,
+.settings-confirm-accept,
+.keybind-review-select-all,
+.keybind-review-select-none,
+.keybind-review-cancel,
+.keybind-review-apply {
+  min-width: 1.5rem;
+  min-height: var(--sp-target);
+  padding: 0.3rem 0.85rem;
+  border: 1px solid var(--sp-border-strong);
+  border-radius: 0.4rem;
+  color: var(--sp-ink);
+  background: var(--sp-input);
+  font: inherit;
+  cursor: pointer;
+}
+
+.settings-panel-reset:hover:not(:disabled),
+.settings-panel-action:hover:not([aria-disabled="true"]),
+.settings-panel-notices-clear:hover,
+.shortcuts-reset:hover:not(:disabled),
+.shortcuts-toolbar-button:hover:not([aria-disabled="true"]),
+.shortcuts-conflict-replace:hover,
+.shortcuts-conflict-cancel:hover,
+.settings-confirm-cancel:hover,
+.keybind-review-select-all:hover,
+.keybind-review-select-none:hover,
+.keybind-review-cancel:hover {
+  background: var(--sp-subtle);
+}
+
+.settings-panel-reset:disabled,
+.shortcuts-reset:disabled,
+.keybind-review-apply:disabled {
+  border-style: dashed;
+  border-color: var(--sp-border);
+  color: var(--sp-muted);
+  background: transparent;
+  cursor: not-allowed;
+}
+
+/* aria-disabled keeps the button focusable (focus must not fall to <body> while a command runs, and a
+   disabled project action stays reachable so its reason can be read). */
+.settings-panel-action[aria-disabled="true"],
+.shortcuts-toolbar-button[aria-disabled="true"] {
+  border-style: dashed;
+  color: var(--sp-muted);
+  background: var(--sp-subtle);
+  cursor: progress;
+}
+
+/* Destructive confirmation (SET-05 / SET-06 / category reset / Reviewer warning). White on #8d2929 >= 8:1. */
+.settings-confirm-accept[data-destructive="true"] {
+  border-color: var(--sp-danger);
+  color: #ffffff;
+  background: var(--sp-danger);
+  font-weight: 700;
+}
+
+.settings-confirm-accept[data-destructive="true"]:hover {
+  background: #6f1f1f;
+}
+
+.settings-confirm-accept:not([data-destructive]),
+.keybind-review-apply:not(:disabled) {
+  border-color: var(--sp-focus);
+  color: #ffffff;
+  background: var(--sp-focus);
+  font-weight: 700;
+}
+
+/* ---- shortcuts category (U7a / U7b) --------------------------------------------------------- */
+
+.shortcuts-help {
+  margin: 0 0 0.75rem;
+  color: var(--sp-muted);
+}
+
+.shortcuts-search {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  max-width: 28rem;
+  margin-bottom: 0.75rem;
+}
+
+.shortcuts-search-label {
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.shortcuts-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0 0 0.75rem;
+}
+
+.shortcuts-notices {
+  margin: 0 0 0.75rem;
+  padding: 0.6rem 0.85rem;
+  border-left: 4px solid var(--sp-danger);
+  background: var(--sp-warning);
+}
+
+.shortcuts-notices-title {
+  margin: 0 0 0.25rem;
+  font-size: 0.95rem;
+}
+
+.shortcuts-notices-list {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.shortcuts-row,
+.cheatsheet-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.25rem 1.25rem;
+  align-items: center;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--sp-border);
+}
+
+.shortcuts-row > .shortcuts-conflict,
+.shortcuts-row > .shortcuts-row-message {
+  grid-column: 1 / -1;
+}
+
+.shortcuts-row-title,
+.cheatsheet-row-title {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.shortcuts-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  color: var(--sp-muted);
+  font-size: 0.8rem;
+}
+
+.shortcuts-row-id {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+
+.shortcuts-row-disabled {
+  font-weight: 700;
+}
+
+.shortcuts-row-summary,
+.cheatsheet-row-category {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0;
+  color: var(--sp-muted);
+  font-size: 0.9rem;
+}
+
+.shortcuts-recorder {
+  min-width: 11rem;
+  min-height: var(--sp-target);
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--sp-border-strong);
+  border-radius: 0.4rem;
+  color: var(--sp-ink);
+  background: var(--sp-input);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+
+/* Armed recorder: thicker border and a fill, in addition to the placeholder text. */
+.shortcuts-recorder[data-recording="true"] {
+  border: 3px solid var(--sp-focus);
+  background: var(--sp-selection);
+}
+
+.shortcuts-row-message {
+  margin: 0.25rem 0 0;
+  color: var(--sp-muted);
+}
+
+.shortcuts-conflict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-top: 0.25rem;
+  padding: 0.5rem 0.75rem;
+  border-left: 4px solid var(--sp-danger);
+  background: var(--sp-warning);
+}
+
+.shortcuts-conflict-message {
+  flex: 1 1 16rem;
+  margin: 0;
+  font-weight: 700;
+}
+
+.cheatsheet-list {
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---- confirmation dialog (settings-confirm-*) ----------------------------------------------- */
+
+.settings-confirm-dialog,
+.keybind-review-dialog {
+  max-width: calc(100vw - 2rem);
+  padding: 0;
+  border: 1px solid var(--sp-border-strong);
+  border-radius: 0.75rem;
+  background: var(--sp-surface);
+  box-shadow: 0 1rem 3rem rgb(36 49 61 / 24%);
+}
+
+.settings-confirm-dialog {
+  width: 30rem;
+  padding: 1.25rem 1.5rem;
+}
+
+.settings-confirm-dialog::backdrop,
+.keybind-review-dialog::backdrop {
+  background: rgb(27 31 35 / 48%);
+}
+
+.settings-confirm-title,
+.keybind-review-title {
+  margin: 0 0 0.6rem;
+  font-size: 1.15rem;
+  line-height: 1.35;
+}
+
+.settings-confirm-message {
+  margin: 0 0 1.25rem;
+}
+
+.settings-confirm-actions,
+.keybind-review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.75rem;
+}
+
+/* ---- keybind review dialog (keybind-review-*) ----------------------------------------------- */
+
+.keybind-review-dialog {
+  width: 44rem;
+  max-height: calc(100vh - 2rem);
+  padding: 1.25rem 1.5rem;
+  overflow: auto;
+}
+
+.keybind-review-intro,
+.keybind-review-summary {
+  margin: 0 0 0.75rem;
+}
+
+.keybind-review-summary {
+  color: var(--sp-muted);
+}
+
+.keybind-review-bulk {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.keybind-review-list {
+  max-height: 22rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--sp-border);
+  border-radius: 0.5rem;
+  list-style: none;
+}
+
+.keybind-review-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.6rem 0.75rem;
+  border-bottom: 1px solid var(--sp-border);
+}
+
+.keybind-review-row:last-child {
+  border-bottom: 0;
+}
+
+.keybind-review-check {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: 0.1rem 0 0;
+  accent-color: var(--sp-focus);
+  cursor: pointer;
+}
+
+.keybind-review-label {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+  min-height: var(--sp-target);
+  cursor: pointer;
+}
+
+.keybind-review-command {
+  font-weight: 700;
+}
+
+.keybind-review-id {
+  color: var(--sp-muted);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.keybind-review-current,
+.keybind-review-next {
+  color: var(--sp-muted);
+  font-size: 0.9rem;
+}
+
+.keybind-review-conflict {
+  padding: 0.25rem 0.5rem;
+  border-left: 4px solid var(--sp-danger);
+  color: var(--sp-danger);
+  background: var(--sp-warning);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.keybind-review-ignored {
+  margin: 0 0 1rem;
+}
+
+.keybind-review-ignored-title {
+  margin: 0 0 0.25rem;
+  font-size: 0.95rem;
+}
+
+.keybind-review-ignored-list {
+  margin: 0;
+  padding-left: 1.25rem;
+  color: var(--sp-muted);
+  font-size: 0.9rem;
+}
+
+/* ---- actions and notices (U9) --------------------------------------------------------------- */
+
+.settings-panel-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+}
+
+.settings-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* A destructive trigger (not the confirmation itself): danger text and border, white surface. Danger on surface >= 8:1. */
+.settings-panel-action[data-destructive="true"] {
+  border-color: var(--sp-danger);
+  color: var(--sp-danger);
+}
+
+.settings-panel-action[aria-busy="true"] {
+  cursor: progress;
+}
+
+.settings-panel-actions-reason {
+  margin: 0;
+  color: var(--sp-muted);
+}
+
+.settings-panel-actions-reason[hidden],
+.settings-panel-notices[hidden],
+.settings-panel-notices-clear[hidden] {
+  display: none;
+}
+
+.settings-panel-notices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.6rem 0.85rem;
+  border-left: 4px solid var(--sp-border-strong);
+  background: var(--sp-warning);
+}
+
+.settings-panel-notices-list {
+  flex: 1 1 18rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-panel-notice + .settings-panel-notice {
+  margin-top: 0.35rem;
+}
+
+/* The level is carried by text colour AND the prefix label, never by colour alone. */
+.settings-panel-notice[data-level="error"] {
+  color: var(--sp-danger);
+  font-weight: 700;
+}
+
+.settings-panel-notice[data-level="error"]::before {
+  content: "エラー: ";
+}
+
+.settings-panel-notice[data-level="warning"]::before {
+  content: "注意: ";
+}
+
+/* ---- narrow widths, motion, forced colors --------------------------------------------------- */
+
+@media (max-width: 40rem) {
+  .settings-panel {
+    padding: 1rem;
+  }
+
+  .settings-panel-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .settings-panel-nav {
+    position: static;
+    padding: 0 0 0.5rem;
+    border-right: 0;
+    border-bottom: 1px solid var(--sp-border);
+  }
+
+  .settings-panel-nav-list {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .settings-panel-nav-item {
+    width: auto;
+  }
+
+  .settings-panel-row,
+  .shortcuts-row,
+  .cheatsheet-row {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: none;
+  }
+
+  .settings-panel-row > * {
+    grid-area: auto !important;
+    justify-self: start !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-panel-switch::before,
+  .settings-panel-switch::after {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .settings-panel-switch::before {
+    border-color: ButtonText;
+    background: Canvas;
+  }
+
+  .settings-panel-switch::after {
+    background: ButtonText;
+  }
+
+  .settings-panel-switch[aria-checked="true"]::before {
+    border-color: Highlight;
+    background: Highlight;
+  }
+
+  .settings-panel-switch[aria-checked="true"]::after {
+    background: HighlightText;
+  }
+
+  .settings-panel-nav-item[aria-current="true"],
+  .shortcuts-recorder[data-recording="true"] {
+    border-color: Highlight;
+  }
+
+  .settings-panel :is(button, input, select):focus-visible,
+  .settings-confirm-dialog :is(button, input, select):focus-visible,
+  .keybind-review-dialog :is(button, input, select):focus-visible {
+    outline-color: Highlight;
+  }
+}

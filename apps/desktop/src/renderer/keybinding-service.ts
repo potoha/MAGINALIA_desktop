@@ -90,6 +90,8 @@ const PRINTABLE_PUNCTUATION_KEYS = new Set([
 /** Defaults are immutable application metadata; user overrides are stored separately. */
 export const DEFAULT_KEYBINDINGS: Readonly<Record<string, string>> = Object.freeze({
   "maginalia.document.save": "Mod+S",
+  // Closes the active tab only; the window is closed from the menu, Alt+F4 or the window's close button.
+  "maginalia.document.closeView": "Mod+W",
   "maginalia.workbench.showCommandPalette": "Mod+Shift+P",
   "maginalia.workbench.showQuickOpen": "Mod+P",
   "maginalia.editor.findInDocument": "Mod+F",
@@ -167,7 +169,8 @@ const WINDOWS_RESERVED_KEYBINDINGS = [
   "Meta+ArrowDown", "Meta+ArrowLeft", "Meta+ArrowRight", "Meta+ArrowUp", "Meta+Shift+S"
 ] as const;
 const LINUX_RESERVED_KEYBINDINGS = ["Alt+Tab", "Meta+Tab"] as const;
-const MAC_RESERVED_KEYBINDINGS = ["Mod+Q", "Mod+Space", "Mod+Tab", "Ctrl+ArrowDown", "Ctrl+ArrowLeft", "Ctrl+ArrowRight", "Ctrl+ArrowUp"] as const;
+// Mod+W stays reserved on macOS: Window > Close keeps its native Cmd+W key equivalent there (see application-menu.ts).
+const MAC_RESERVED_KEYBINDINGS = ["Mod+Q", "Mod+W", "Mod+Space", "Mod+Tab", "Ctrl+ArrowDown", "Ctrl+ArrowLeft", "Ctrl+ArrowRight", "Ctrl+ArrowUp"] as const;
 
 function detectPlatform(): KeybindingPlatform {
   const platform = typeof navigator === "undefined" ? "" : navigator.platform;

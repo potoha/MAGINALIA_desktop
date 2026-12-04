@@ -520,7 +520,7 @@ export async function runHSmoke(options: {
     `document.querySelector("#explorer-tree button[aria-current=page]")?.dataset.explorerFileName === "memo.md"`,
     "the Quick Open manuscript in the active Project");
   const tabsAfterFirstQuickOpen = await options.window.webContents.executeJavaScript(
-    `document.querySelectorAll("#document-tabs .document-tab").length`, true
+    `document.querySelectorAll("#document-tabs .document-tab:not([data-settings-panel-tab])").length`, true
   ) as number;
   await openPaletteShortcut(options.window, "files");
   await searchPalette(options.window, "file: memo.md");
@@ -529,7 +529,7 @@ export async function runHSmoke(options: {
     `document.querySelector("#explorer-tree button[aria-current=page]")?.dataset.explorerFileName === "memo.md"`,
     "the already-open Quick Open manuscript");
   const tabsAfterRepeatedQuickOpen = await options.window.webContents.executeJavaScript(
-    `document.querySelectorAll("#document-tabs .document-tab").length`, true
+    `document.querySelectorAll("#document-tabs .document-tab:not([data-settings-panel-tab])").length`, true
   ) as number;
   if (tabsAfterRepeatedQuickOpen !== tabsAfterFirstQuickOpen
     || !(await readFile(memoPath)).equals(memoBytesBeforeQuickOpen)) {

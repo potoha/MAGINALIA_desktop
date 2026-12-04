@@ -217,6 +217,7 @@ import {
   type ApplicationMenuCommandId,
   type ApplicationMenuCommandState
 } from "./application-menu-contract";
+import { createSettingsPanelPreloadApi, type SettingsPanelPreloadApi } from "./features/settings-panel/shared/preload-api";
 
 export const OPEN_MARKDOWN_CHANNEL = "maginalia:open-markdown";
 export const SAVE_MARKDOWN_CHANNEL = "maginalia:save-markdown";
@@ -529,6 +530,7 @@ export type CompleteMarkdownPreloadApi = MarkdownPreloadApi & {
   openRepositoryDocument(request: RepositoryHandoffRequest): Promise<OpenRepositoryDocumentResult>;
   useRepositoryShelf(request: RepositoryHandoffRequest): Promise<UseRepositoryShelfResult>;
   onAutosaveFlushRequest(callback: AutosaveFlushCallback): EventUnsubscribe;
+  settingsPanel: SettingsPanelPreloadApi;
 };
 
 export type MarkdownInvoke = (channel: string, ...args: readonly unknown[]) => Promise<unknown>;
@@ -728,5 +730,6 @@ export function createMarkdownPreloadApi(
         }).catch(() => undefined);
       });
     },
+    settingsPanel: createSettingsPanelPreloadApi(invoke),
   };
 }
