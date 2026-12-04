@@ -693,6 +693,12 @@ export interface ShelfWriteJournalRecord {
   readonly annotationId: `ann:${string}`;
   readonly bookReused: boolean;
   readonly annotationDigest: string;
+  /**
+   * Optional. The digest this record carried before a provenance supplement repointed it. Recovery
+   * accepts an Annotation that still hashes to it (a crash between the repoint and the file write).
+   * Absent from records written by earlier versions, which stay readable.
+   */
+  readonly previousAnnotationDigest?: string;
   readonly stagedAt: string;
   readonly updatedAt: string;
   readonly writer: { readonly pid: number; readonly process: string };
@@ -748,7 +754,7 @@ const JOURNAL_REQUIRED_KEYS: readonly string[] = [
   "bookId", "annotationId", "bookReused", "annotationDigest",
   "stagedAt", "updatedAt", "writer"
 ];
-const JOURNAL_OPTIONAL_KEYS: readonly string[] = ["committedAt", "abortedReason"];
+const JOURNAL_OPTIONAL_KEYS: readonly string[] = ["committedAt", "abortedReason", "previousAnnotationDigest"];
 const REVIEWER_JOURNAL_REQUIRED_KEYS: readonly string[] = [...JOURNAL_REQUIRED_KEYS, "reviewerEnrichment"];
 const JOURNAL_WRITER_KEYS: readonly string[] = ["pid", "process"];
 const JOURNAL_MAX_BYTES = 8192;
@@ -919,6 +925,16 @@ function parseJournalRecord(
     ? parseReviewerEnrichmentSnapshot(value.reviewerEnrichment)
     : undefined;
 
+  let previousAnnotationDigest: string | undefined;
+  if (value.previousAnnotationDigest !== undefined) {
+    previousAnnotationDigest = journalString(value.previousAnnotationDigest, "previousAnnotationDigest");
+    if (!SHA256_DIGEST_PATTERN.test(previousAnnotationDigest)) {
+      invalidJournal("previousAnnotationDigest is not a SHA-256 digest");
+    }
+    if (state !== "committed" || version !== SHELF_REVIEWER_WRITE_JOURNAL_VERSION) {
+      invalidJournal("only a committed Reviewer record carries a previous Annotation digest");
+    }
+  }
   let committedAt: string | undefined;
   if (value.committedAt !== undefined) {
     committedAt = journalString(value.committedAt, "committedAt");
@@ -948,6 +964,7 @@ function parseJournalRecord(
     annotationId: annotationId as `ann:${string}`,
     bookReused: value.bookReused,
     annotationDigest: annotationDigestRaw,
+    ...(previousAnnotationDigest === undefined ? {} : { previousAnnotationDigest }),
     stagedAt,
     updatedAt,
     writer: Object.freeze({ pid: writerValue.pid, process: writerValue.process }),
@@ -978,6 +995,57 @@ async function readJournalRecord(
     fail("shelf-write-journal-unavailable", "The Shelf write journal record cannot be read.");
   }
   return parseJournalText(text, requestId, layout.shelfId);
+}
+
+/**
+ * Re-point a committed Reviewer journal at a Shelf Annotation that was legitimately replaced
+ * after its commit (a provenance supplement), so the D071 receipt checks keep matching the file.
+ *
+ * Only a committed v2 record is rewritten. Without `expectedAnnotationDigest` the journal's current
+ * digest is replaced (the caller cannot know it: the user may have edited the file since the commit);
+ * with it, the current digest must match (or already be the new one). Returns the digest that was
+ * recorded before the call so the caller can restore it. The caller holds the Shelf write section.
+ */
+export async function updateCommittedShelfAnnotationDigest(
+  options: ResolveShelfWriteLayoutOptions & {
+    readonly requestId: string;
+    readonly expectedAnnotationDigest?: string;
+    readonly annotationDigest: string;
+    /**
+     * Digest a recovery check may also accept: the file that is about to be replaced (or, after a
+     * refused replace, the file that would have been written). `null` clears it.
+     */
+    readonly previousAnnotationDigest: string | null;
+    readonly now?: () => number;
+  }
+): Promise<string> {
+  if (!options.requestId.startsWith("reviewer-")
+    || !/^sha256:[0-9a-f]{64}$/u.test(options.annotationDigest)
+    || (options.previousAnnotationDigest !== null && !/^sha256:[0-9a-f]{64}$/u.test(options.previousAnnotationDigest))) {
+    fail("shelf-write-invalid-request", "The journal update request is invalid.");
+  }
+  const layout = await resolveShelfWriteLayout(options);
+  const current = await readJournalRecord(layout, options.requestId);
+  if (current === undefined
+    || current.state !== "committed"
+    || current.version !== SHELF_REVIEWER_WRITE_JOURNAL_VERSION
+    || (options.expectedAnnotationDigest !== undefined
+      && current.annotationDigest !== options.expectedAnnotationDigest
+      && current.annotationDigest !== options.annotationDigest)) {
+    fail("shelf-write-request-mismatch", "The committed Reviewer journal changed while it was being updated.", options.requestId);
+  }
+  if (current.annotationDigest === options.annotationDigest
+    && current.previousAnnotationDigest === (options.previousAnnotationDigest ?? undefined)) {
+    return current.annotationDigest;
+  }
+  const { previousAnnotationDigest: _replaced, ...rest } = current;
+  await writeJournalRecord(layout, {
+    ...rest,
+    annotationDigest: options.annotationDigest,
+    ...(options.previousAnnotationDigest === null ? {} : { previousAnnotationDigest: options.previousAnnotationDigest }),
+    updatedAt: new Date(options.now?.() ?? Date.now()).toISOString()
+  });
+  return current.annotationDigest;
 }
 
 function parseJournalText(text: string, requestId: string, shelfId: string): ShelfWriteJournalRecord {
@@ -1827,6 +1895,8 @@ export interface ShelfWriteJournalEntry {
   readonly annotationPresent: boolean;
   readonly bookPresent: boolean;
   readonly matchesDisk: boolean;
+  /** The Annotation hashes to `previousAnnotationDigest` instead (a repoint whose file write never happened). */
+  readonly matchesPreviousDigest: boolean;
   /** Existing Book/Annotation source-file references still match files under the Shelf root. */
   readonly sourceAssetsMatch: boolean;
 }
@@ -1887,7 +1957,9 @@ export async function inspectShelfWriteJournal(options: {
       sourceAssetsMatch,
       matchesDisk: record.annotationDigest.length === 0
         ? true
-        : onDisk !== undefined && `sha256:${onDisk}` === record.annotationDigest
+        : onDisk !== undefined && `sha256:${onDisk}` === record.annotationDigest,
+      matchesPreviousDigest: record.previousAnnotationDigest !== undefined
+        && onDisk !== undefined && `sha256:${onDisk}` === record.previousAnnotationDigest
     }));
   }
   return Object.freeze(entries);

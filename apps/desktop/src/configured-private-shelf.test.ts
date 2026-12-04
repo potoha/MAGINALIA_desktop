@@ -4,7 +4,7 @@ import * as path from "node:path";
 import { describe, expect, it } from "vitest";
 import { serializeFolderMarker } from "@maginalia/repository-core";
 import { serializeQuoteRef } from "@maginalia/writing-core";
-import { ConfiguredPrivateShelf } from "./configured-private-shelf";
+import { ConfiguredPrivateShelf, sameShelfRootPath } from "./configured-private-shelf";
 import { LibraryService } from "./library-service";
 import { SHELF_LOCATION_FILE_NAME, ShelfLocationRegistry } from "./shelf-location-registry";
 import { resolveShelfQuoteRefs } from "./shelf-resolution";
@@ -338,5 +338,23 @@ describe("shelf_location.yml", () => {
         message: expect.stringContaining(configPath),
       });
     });
+  });
+});
+
+describe("same Shelf root comparator", () => {
+  it("treats drive-letter and folder case as the same root on win32 only", () => {
+    expect(sameShelfRootPath("D:\\Research\\Private Shelf", "d:\\research\\private shelf", "win32")).toBe(true);
+    expect(sameShelfRootPath("D:/Research/日本語の棚", "d:\\research\\日本語の棚", "win32")).toBe(true);
+    expect(sameShelfRootPath("/data/Shelf", "/data/shelf", "linux")).toBe(false);
+  });
+
+  it("still rejects a genuinely different root on win32", () => {
+    expect(sameShelfRootPath("D:\\Research\\Private Shelf", "D:\\Research\\Other Shelf", "win32")).toBe(false);
+    expect(sameShelfRootPath("D:\\Research\\Private Shelf", "E:\\Research\\Private Shelf", "win32")).toBe(false);
+  });
+
+  it("defaults to the host platform's rule", () => {
+    const sameCase = process.platform === "win32";
+    expect(sameShelfRootPath(path.join(os.tmpdir(), "Shelf"), path.join(os.tmpdir(), "shelf"))).toBe(sameCase);
   });
 });

@@ -10,6 +10,7 @@ import {
   type IpcMainInvokeEvent,
   type LoadFileOptions,
   type MessageBoxOptions,
+  type OpenDialogOptions,
   type OpenDialogReturnValue,
   type WebContents
 } from "electron";
@@ -106,11 +107,32 @@ import { LibraryService } from "./library-service";
 import { inspectFolderMarkers } from "./folder-identity";
 import { createLibraryHandlers } from "./library-ipc";
 import { createShelfHandlers, REFRESH_SHELF_CHANNEL, SEARCH_SHELF_CHANNEL } from "./shelf-ipc";
-import { ConfiguredPrivateShelf } from "./configured-private-shelf";
+import { ConfiguredPrivateShelf, sameShelfRootPath } from "./configured-private-shelf";
+import {
+  createPrivateShelfChanger,
+  inspectPrivateShelfCandidate,
+  isRegisteredPrivateShelf,
+  privateShelfChangeConfirmationText
+} from "./private-shelf-change";
+import {
+  createRendererPrivateShelfHandlers,
+  createReviewerShelfSettingsHandlers
+} from "./private-shelf-settings-ipc";
+import {
+  CHANGE_PRIVATE_SHELF_CHANNEL,
+  PRIVATE_SHELF_CHANGED_EVENT_CHANNEL,
+  PRIVATE_SHELF_CHANGED_EVENT_VALUE,
+  sanitizeDisplayName
+} from "./private-shelf-status";
 import { ShelfLocationRegistry } from "./shelf-location-registry";
 import { resolveDesktopConfigurationPaths, type DesktopConfigurationPaths } from "./desktop-configuration";
 import { createReviewerShelfSyncAdapter } from "./reviewer-shelf-sync";
-import { materializeApprovedReviewerRecords } from "./reviewer-approval-materializer";
+import {
+  describeReviewerApprovalMaterialization,
+  describeReviewerApprovalMaterializationFailure,
+  materializeApprovedReviewerRecords,
+  type ReviewerApprovalMaterializationLog,
+} from "./reviewer-approval-materializer";
 import { createShelfBindingFileStore, removeShelfBindingFile, resolveShelfBindingStoragePaths, type ShelfBindingStoragePaths } from "./shelf-binding-store";
 import { resolveReviewerShelfWriteCoordination } from "./reviewer-shelf-write-binding";
 import { createNativePrivateDirectory, getNativeLocalAppDataPath, inspectNativePathSecurity } from "./shelf-native-mutex";
@@ -148,6 +170,8 @@ import {
   CLOSE_REVIEWER_VIEW_CHANNEL,
   OPEN_REVIEWER_VIEW_CHANNEL,
   REVIEWER_APPROVAL_NOTIFICATION_CHANNEL,
+  REVIEWER_SHELF_CHANGE_CHANNEL,
+  REVIEWER_SHELF_STATUS_CHANNEL,
   SET_REVIEWER_VIEW_BOUNDS_CHANNEL,
   ReviewerViewController
 } from "./reviewer-view-controller";
@@ -568,8 +592,9 @@ async function getReviewerShelfWriteCoordination(shelfRoot: string) {
   } catch {
     throw new Error("The configured Private Shelf is unavailable.");
   }
-  if (path.resolve(canonicalConfiguredRoot) !== path.resolve(active.canonicalRoot)
-    || path.resolve(canonicalRequestedRoot) !== path.resolve(active.canonicalRoot)) {
+  // Same comparator as ConfiguredPrivateShelf.getActive (case-insensitive on Windows).
+  if (!sameShelfRootPath(canonicalConfiguredRoot, active.canonicalRoot)
+    || !sameShelfRootPath(canonicalRequestedRoot, active.canonicalRoot)) {
     throw new Error("The configured Private Shelf changed before Reviewer materialization.");
   }
   const markerInspection = await inspectFolderMarkers(active.canonicalRoot);
@@ -591,15 +616,16 @@ async function getReviewerShelfWriteCoordination(shelfRoot: string) {
     store: storage.store,
     context,
     confirmRebind: async (reason, shelf) => {
+      // Text only: the binding validation and the rebind semantics are unchanged.
       const detail = reason === "binding-missing"
-        ? "MAGINALIA will remember this explicitly selected Private Shelf for Reviewer writes and shared Windows coordination. It will not change Shelf files or its identity marker."
-        : "The configured Shelf path or identity differs from the saved connection. Reconfirm this Shelf to update MAGINALIA's binding. No Shelf files or identity markers will be changed.";
+        ? "選んだ Private Shelf を、Reviewer の書き込みと Windows 上の共有の調整のために、MAGINALIA が記憶します。Shelf のファイルと識別マーカーは変更しません。"
+        : "設定されている Shelf の場所または識別情報が、保存されている接続と異なります。この Shelf を確認し直すと、MAGINALIA の接続情報を更新します。Shelf のファイルと識別マーカーは変更しません。";
       const options: MessageBoxOptions = {
         type: "question",
-        title: "Confirm Private Shelf connection",
-        message: `Use ${shelf.shelfName} for Reviewer writes?`,
+        title: "Private Shelf の接続の確認",
+        message: `Reviewer の書き込み先を「${sanitizeDisplayName(shelf.shelfName) || "（名前なし）"}」にしますか？`,
         detail,
-        buttons: ["Confirm Shelf", "Cancel"],
+        buttons: ["この Shelf にする", "キャンセル"],
         defaultId: 1,
         cancelId: 1,
         noLink: true,
@@ -619,6 +645,93 @@ async function getReviewerShelfWriteCoordination(shelfRoot: string) {
     },
   });
 }
+
+// ----- Private Shelf registry settings (confirm / change) -----------------------------------
+// One main-process implementation behind the Command Registry command and the Reviewer
+// settings dialog. The folder path comes only from the native picker below; the registry is
+// written by ConfiguredPrivateShelf.configureAndOpen after a native confirmation.
+function getLiveMainWindowWebContents(): WebContents | undefined {
+  const owner = mainWindow?.webContents;
+  return owner === undefined || owner.isDestroyed() ? undefined : owner;
+}
+
+async function showPrivateShelfSettingsDialog(options: MessageBoxOptions) {
+  return mainWindow === null || mainWindow.isDestroyed()
+    ? dialog.showMessageBox(options)
+    : dialog.showMessageBox(mainWindow, options);
+}
+
+const changePrivateShelf = createPrivateShelfChanger({
+  getOwner: getLiveMainWindowWebContents,
+  pickFolder: () => {
+    const options: OpenDialogOptions = { title: "登録する Shelf のフォルダーを選択", properties: ["openDirectory"] };
+    return mainWindow === null || mainWindow.isDestroyed()
+      ? dialog.showOpenDialog(options)
+      : dialog.showOpenDialog(mainWindow, options);
+  },
+  inspectCandidate: inspectPrivateShelfCandidate,
+  isRegisteredPrivateShelf,
+  getStatus: (owner) => getConfiguredPrivateShelf().getPrivateShelfStatus(owner),
+  confirm: async (request) => {
+    const text = privateShelfChangeConfirmationText(request);
+    const result = await showPrivateShelfSettingsDialog({
+      type: "question",
+      title: text.title,
+      message: text.message,
+      detail: text.detail,
+      buttons: [text.confirmLabel, text.cancelLabel],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true,
+    });
+    return result.response === 0;
+  },
+  notify: async (notice) => {
+    await showPrivateShelfSettingsDialog({
+      type: notice.type,
+      title: "Shelf の変更",
+      message: notice.message,
+      detail: notice.detail,
+      noLink: true,
+    });
+  },
+  apply: (owner, folder) => getConfiguredPrivateShelf().configureAndOpen(owner, folder),
+  settle: async (owner, changed) => {
+    // Re-align the owner's snapshot with the registry (a no-op after a clean change), then tell the
+    // Desktop renderer to reload its Shelf view; it does not poll.
+    await getConfiguredPrivateShelf().getActive(owner);
+    if (changed) {
+      const window = mainWindow;
+      if (window !== null && !window.isDestroyed() && !window.webContents.isDestroyed()) {
+        window.webContents.send(PRIVATE_SHELF_CHANGED_EVENT_CHANNEL, PRIVATE_SHELF_CHANGED_EVENT_VALUE);
+      }
+    }
+  },
+  // Used only when apply opened something other than the confirmed Shelf: write the old registry back.
+  restore: async (owner, previousRegistry) => {
+    await getConfiguredPrivateShelf().configureAndOpen(owner, previousRegistry);
+  },
+  // Outcome code only: a path must never reach the log.
+  log: (outcome) => console.info(`MAGINALIA_SHELF_CHANGE ${JSON.stringify({ outcome })}`),
+});
+const rendererPrivateShelfHandlers = createRendererPrivateShelfHandlers({
+  isMainWindowSender: isLiveMainWindowSender,
+  change: changePrivateShelf,
+});
+const reviewerShelfSettingsHandlers = createReviewerShelfSettingsHandlers({
+  ownsReviewerWebContents: (sender) => getReviewerViewController().ownsWebContents(sender),
+  // Defense in depth: the request must come from the Reviewer view's top frame, not a child frame.
+  isOwnedReviewerFrame: (event) => {
+    const { senderFrame, sender } = event as unknown as IpcMainInvokeEvent;
+    return senderFrame != null && senderFrame === (sender as WebContents).mainFrame;
+  },
+  getStatus: async () => {
+    const owner = getLiveMainWindowWebContents();
+    return owner === undefined ? { state: "unavailable" } : getConfiguredPrivateShelf().getPrivateShelfStatus(owner);
+  },
+  change: changePrivateShelf,
+});
+
 // The main process is the only owner of the Reviewer process, workspace, and
 // loopback origin.  It is deliberately lazy: ordinary Project/Workdesk work
 // never needs a Python runtime merely to open MAGINALIA.
@@ -1007,11 +1120,31 @@ function handleReviewerCaptureApproved(event: Electron.IpcMainEvent, annotationI
     || !getReviewerViewController().ownsWebContents(event.sender)) return;
   reviewerApprovalMaterialization = reviewerApprovalMaterialization.then(async () => {
     const owner = mainWindow?.webContents;
-    if (owner === undefined || owner.isDestroyed()) return;
-    await materializeApprovedReviewerRecords(owner, getConfiguredPrivateShelf(), reviewerShelfSync);
-  }).catch(() => {
+    if (owner === undefined || owner.isDestroyed()) {
+      logReviewerApprovalMaterialization(() => ({
+        level: "warn",
+        code: "MAGINALIA_REVIEWER_APPROVAL_NO_WINDOW",
+        detail: { annotation: annotationId.slice(0, 8) },
+      }));
+      return;
+    }
+    const result = await materializeApprovedReviewerRecords(owner, getConfiguredPrivateShelf(), reviewerShelfSync);
+    logReviewerApprovalMaterialization(() => describeReviewerApprovalMaterialization(annotationId, result));
+  }).catch((error: unknown) => {
     // Approval is authoritative in Reviewer; Shelf can be retried from Refresh Shelf.
+    // The failure is only recorded (name/code, never the message) so it is no longer silent.
+    logReviewerApprovalMaterialization(() => describeReviewerApprovalMaterializationFailure(annotationId, error));
   });
+}
+function logReviewerApprovalMaterialization(build: () => ReviewerApprovalMaterializationLog): void {
+  try {
+    // Building the entry is inside the try: a logging failure must neither reject the
+    // approval chain nor turn a successful materialization into a logged failure.
+    const entry = build();
+    console[entry.level](`${entry.code} ${JSON.stringify(entry.detail)}`);
+  } catch {
+    // Logging must never affect approval.
+  }
 }
 const shelfHandlers = createShelfHandlers({
   getActivePrivateShelf: (owner) => getActivePrivateShelfForDesktop(owner),
@@ -1674,6 +1807,9 @@ function registerMarkdownIpc(): void {
   ipcMain.handle(RESOLVE_QUOTATION_FOR_INSERT_CHANNEL, libraryHandlers.resolveQuotationForInsert);
   ipcMain.handle(SEARCH_SHELF_CHANNEL, shelfHandlers.searchShelf);
   ipcMain.handle(REFRESH_SHELF_CHANNEL, shelfHandlers.refreshShelf);
+  ipcMain.handle(CHANGE_PRIVATE_SHELF_CHANNEL, rendererPrivateShelfHandlers.changePrivateShelf);
+  ipcMain.handle(REVIEWER_SHELF_STATUS_CHANNEL, reviewerShelfSettingsHandlers.getShelfStatus);
+  ipcMain.handle(REVIEWER_SHELF_CHANGE_CHANNEL, reviewerShelfSettingsHandlers.requestShelfChange);
   ipcMain.handle(OPEN_REVIEWER_VIEW_CHANNEL, () => getReviewerViewController().open());
   ipcMain.handle(CLOSE_REVIEWER_VIEW_CHANNEL, () => getReviewerViewController().close());
   ipcMain.handle(SET_REVIEWER_VIEW_BOUNDS_CHANNEL, (event, bounds: unknown) => {
@@ -1736,6 +1872,9 @@ function unregisterMarkdownIpc(): void {
   ipcMain.removeHandler(RESOLVE_QUOTATION_FOR_INSERT_CHANNEL);
   ipcMain.removeHandler(SEARCH_SHELF_CHANNEL);
   ipcMain.removeHandler(REFRESH_SHELF_CHANNEL);
+  ipcMain.removeHandler(CHANGE_PRIVATE_SHELF_CHANNEL);
+  ipcMain.removeHandler(REVIEWER_SHELF_STATUS_CHANNEL);
+  ipcMain.removeHandler(REVIEWER_SHELF_CHANGE_CHANNEL);
   ipcMain.removeHandler(OPEN_REVIEWER_VIEW_CHANNEL);
   ipcMain.removeHandler(CLOSE_REVIEWER_VIEW_CHANNEL);
   ipcMain.removeHandler(SET_REVIEWER_VIEW_BOUNDS_CHANNEL);

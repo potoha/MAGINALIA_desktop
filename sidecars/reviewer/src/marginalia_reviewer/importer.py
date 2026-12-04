@@ -9,6 +9,7 @@ import sqlite3
 import stat
 import uuid
 import zipfile
+from contextlib import nullcontext
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -17,6 +18,7 @@ from PIL import Image, UnidentifiedImageError
 
 from .db import Workspace, now_iso
 from .schema import ContractValidationError, validate_contract
+from .trash import live_annotation_sql
 
 JPEG_EXTENSIONS = {".jpg", ".jpeg"}
 ISBN13 = re.compile(r"^[0-9]{13}$")
@@ -275,9 +277,10 @@ class BundleImporter:
             if not isinstance(authors, list) or not all(isinstance(item, str) for item in authors):
                 authors = []
             db.execute(
-                "INSERT INTO books(id,import_id,isbn13,title,authors_json,orientation,source_json) VALUES(?,?,?,?,?,?,?)",
+                "INSERT INTO books(id,import_id,isbn13,title,title_source,authors_json,orientation,source_json) VALUES(?,?,?,?,?,?,?,?)",
                 (
                     book_id, import_id, isbn, metadata.get("title") if isinstance(metadata.get("title"), str) else None,
+                    "manifest" if isinstance(metadata.get("title"), str) and metadata["title"].strip() else None,
                     json.dumps(authors, ensure_ascii=False),
                     book.get("orientation") if isinstance(book.get("orientation"), str) else None,
                     json.dumps(book, ensure_ascii=False),
@@ -342,6 +345,34 @@ class BundleImporter:
 def is_magicap_filename(name: str) -> bool:
     lower = Path(name).name.casefold()
     return lower.endswith(".magicap") or lower.endswith(".magicap.zip")
+
+
+class ExtraZipBytesError(zipfile.BadZipFile):
+    """A .magicap has bytes before the first entry or after the ZIP end record."""
+
+
+def reject_extra_zip_bytes(zip_path: Path) -> None:
+    """Reject a ZIP with extra data before its first entry or after its end record.
+
+    A Bundle cut off at the end can still end in a child package's end record, which
+    zipfile would read as a smaller, valid ZIP with leading bytes. Raises BadZipFile
+    (ExtraZipBytesError for extra bytes) and never imports anything.
+    """
+    size = zip_path.stat().st_size
+    with zip_path.open("rb") as handle:
+        tail_start = max(0, size - (65535 + 22))
+        handle.seek(tail_start)
+        tail = handle.read()
+        position = tail.rfind(b"PK\x05\x06")
+        if position < 0 or len(tail) - position < 22:
+            raise zipfile.BadZipFile("end of central directory record not found")
+        comment_length = int.from_bytes(tail[position + 20 : position + 22], "little")
+        if position + 22 + comment_length != len(tail):
+            raise ExtraZipBytesError("data follows the ZIP end record")
+    with zipfile.ZipFile(zip_path) as archive:
+        infos = archive.infolist()
+        if infos and min(info.header_offset for info in infos) != 0:
+            raise ExtraZipBytesError("data precedes the first ZIP entry")
 
 
 class MagicapImporter:
@@ -664,7 +695,8 @@ class MagicapImporter:
                    JOIN books ON books.id=pages.book_id
                    JOIN imports ON imports.id=books.import_id
                    WHERE annotations.id=? AND annotations.review_state='APPROVED'
-                     AND annotations.selected_region_json IS NOT NULL""",
+                     AND annotations.selected_region_json IS NOT NULL
+                     AND """ + live_annotation_sql("annotations"),
                 (annotation_id,),
             ).fetchone()
         if row is None:
@@ -705,7 +737,7 @@ class MagicapImporter:
             return None
         return resolved, media_type
 
-    def _persist(self, import_id: str, source_name: str, root: Path, manifest: dict[str, Any], captures: list[dict[str, Any]]) -> None:
+    def _persist(self, import_id: str, source_name: str, root: Path, manifest: dict[str, Any], captures: list[dict[str, Any]], db: sqlite3.Connection | None = None) -> None:
         version = manifest["version"]
         source = manifest["source"] if version >= 2 else manifest["book"]
         isbn = source.get("isbn13")
@@ -713,14 +745,15 @@ class MagicapImporter:
         authors = source.get("authors", [])
         book_id = str(uuid.uuid4())
         page_ids: dict[str, str] = {}
-        with self.workspace.connect() as db:
+        # A caller-supplied connection joins that caller's transaction (Bundle v3.1 import).
+        with (nullcontext(db) if db is not None else self.workspace.connect()) as db:
             db.execute(
                 "INSERT INTO imports(id,source_name,root_path,manifest_json,imported_at,package_id) VALUES(?,?,?,?,?,?)",
                 (import_id, source_name, str(root.resolve()), json.dumps(manifest, ensure_ascii=False), now_iso(), manifest["packageId"]),
             )
             db.execute(
-                "INSERT INTO books(id,import_id,isbn13,title,authors_json,orientation,source_json) VALUES(?,?,?,?,?,?,?)",
-                (book_id, import_id, isbn, title, json.dumps(authors, ensure_ascii=False), None, json.dumps(source, ensure_ascii=False)),
+                "INSERT INTO books(id,import_id,isbn13,title,title_source,authors_json,orientation,source_json) VALUES(?,?,?,?,?,?,?,?)",
+                (book_id, import_id, isbn, title, "manifest" if isinstance(title, str) and title.strip() else None, json.dumps(authors, ensure_ascii=False), None, json.dumps(source, ensure_ascii=False)),
             )
             for capture in captures:
                 page = capture["pageImage"]

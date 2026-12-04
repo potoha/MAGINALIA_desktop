@@ -15,6 +15,12 @@ export const OPEN_REVIEWER_VIEW_CHANNEL = "maginalia:open-reviewer-view";
 export const CLOSE_REVIEWER_VIEW_CHANNEL = "maginalia:close-reviewer-view";
 export const SET_REVIEWER_VIEW_BOUNDS_CHANNEL = "maginalia:set-reviewer-view-bounds";
 export const REVIEWER_APPROVAL_NOTIFICATION_CHANNEL = "maginalia:reviewer-capture-approved";
+/**
+ * Reviewer page -> main, argument-less. The Reviewer preload keeps literal
+ * copies of these two values (sandboxed preloads cannot share chunks).
+ */
+export const REVIEWER_SHELF_STATUS_CHANNEL = "maginalia:reviewer-get-shelf-status";
+export const REVIEWER_SHELF_CHANGE_CHANNEL = "maginalia:reviewer-request-shelf-change";
 
 export interface ReviewerViewBounds {
   readonly x: number;

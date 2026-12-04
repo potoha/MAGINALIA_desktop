@@ -6,6 +6,7 @@ import secrets
 import threading
 import time
 import uuid
+import zipfile
 from pathlib import Path
 from typing import Callable, Literal
 
@@ -14,6 +15,8 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.base import BaseHTTPMiddleware
 
+from .bookinfo import BookInfoFormatError, BookInfoNetworkError, clean_title, default_fetcher, lookup_title, valid_isbn13
+from .combine import CombineError
 from .config import Settings
 from .db import (
     MAX_SEARCH_BOOK_LENGTH,
@@ -21,17 +24,21 @@ from .db import (
     MAX_SEARCH_LIMIT,
     MAX_SEARCH_OFFSET,
     MAX_SEARCH_QUERY_LENGTH,
+    PageRotationConflict,
     Workspace,
 )
 from .importer import (
     BundleImporter,
     BundleValidationError,
     DuplicateCapturePackageError,
+    ExtraZipBytesError,
     ImportLimits,
     MagicapImporter,
     UnsupportedCapturePackageVersion,
     is_magicap_filename,
+    reject_extra_zip_bytes,
 )
+from .importer_bundle import BundleV31Importer, BundleV31ValidationError, peek_is_bundle_v31
 from .ocr import NdlocrLiteAdapter, OcrConfigurationError
 from .publisher import (
     GitHubContentsClient,
@@ -44,7 +51,9 @@ from .publisher import (
     publication_diff_summary,
     publication_digest,
 )
+from .rotate import normalize_degrees, rotate_image_file
 from .schema import validate_contract
+from .trash import MSG_SHELF_NOTICE, TRASH_KINDS, TrashError
 from .ui import INDEX_HTML
 
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
@@ -116,6 +125,42 @@ class OcrOrientationOverrideUpdate(BaseModel):
     orientation: Literal["AUTO", "VERTICAL", "HORIZONTAL"]
 
 
+class RotateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    degrees: Literal[90, 180, 270, -90]
+
+
+class CombineRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # Ordered source annotation ids. Count/page/book rules are validated in combine.plan_combination
+    # so that every rejection carries a Japanese message.
+    ids: list[str] = Field(max_length=200)
+
+
+class BookTitleUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(min_length=1, max_length=200)
+
+
+class ProvenanceSupplementRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # Untyped on purpose: validate_provenance_supplement rejects every bad value with a Japanese message.
+    sourceKind: object = None
+    acquiredDate: object = None
+
+
+class DeleteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # Required (true) to move APPROVED quotes to the trash. The Shelf is a separate authority and
+    # keeps whatever was already synced to it.
+    confirmApproved: bool = False
+
+
 class PublishRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -138,6 +183,7 @@ def create_app(
     settings.workspace.mkdir(parents=True, exist_ok=True)
     workspace = Workspace(settings.database_path)
     workspace.initialize()
+    workspace.sweep_orphan_imports(settings.imports_path)
     recovered = workspace.recover_interrupted()
     csrf_token = secrets.token_urlsafe(32)
     importer = BundleImporter(
@@ -162,6 +208,7 @@ def create_app(
             settings.max_compression_ratio,
         ),
     )
+    bundle_importer = BundleV31Importer(workspace, settings.imports_path, magicap_importer.limits, magicap_importer)
     ocr_lock = threading.Lock()
     app = FastAPI(title="Digital Marginalia Reviewer", docs_url=None, redoc_url=None)
     app.add_middleware(
@@ -173,6 +220,7 @@ def create_app(
     app.state.recovered_pages = recovered
     app.state.ocr_lock = ocr_lock
     app.state.enable_legacy_github = settings.enable_legacy_github
+    app.state.book_title_fetcher = settings.book_title_fetcher or default_fetcher
 
     def require_legacy_github() -> None:
         if not settings.enable_legacy_github:
@@ -221,7 +269,7 @@ def create_app(
         return response
 
     @app.post("/api/import", status_code=201)
-    async def import_bundle(bundle: UploadFile) -> dict[str, str]:
+    async def import_bundle(bundle: UploadFile) -> dict[str, object]:
         settings.uploads_path.mkdir(parents=True, exist_ok=True)
         temporary = settings.uploads_path / f"{uuid.uuid4()}.zip"
         size = 0
@@ -235,6 +283,12 @@ def create_app(
             source_name = Path(bundle.filename or "upload").name
             try:
                 if is_magicap_filename(source_name):
+                    reject_extra_zip_bytes(temporary)
+                if is_magicap_filename(source_name) and peek_is_bundle_v31(temporary):
+                    # Provisional MAGICAP v3.1 Bundle: all-or-nothing, one book per child.
+                    import_ids = bundle_importer.import_bundle(temporary, source_name)
+                    return {"importId": import_ids[0], "importIds": import_ids, "bookCount": len(import_ids)}
+                if is_magicap_filename(source_name):
                     import_id = magicap_importer.import_magicap(temporary, source_name)
                 elif source_name.casefold().endswith(".zip"):
                     # Legacy Android export remains available, but a generic
@@ -246,6 +300,19 @@ def create_app(
                 raise HTTPException(409, str(exc)) from exc
             except UnsupportedCapturePackageVersion as exc:
                 raise HTTPException(415, str(exc)) from exc
+            except BundleV31ValidationError as exc:
+                raise HTTPException(
+                    400, f"複数の本をまとめたファイル（Bundle）を取り込めませんでした。何も取り込まれていません。詳細: {exc}"
+                ) from exc
+            except ExtraZipBytesError as exc:
+                raise HTTPException(
+                    400, "ファイルの前後に余分なデータがあります。途中で切れたファイルか、壊れたファイルの可能性があります。何も取り込まれていません。"
+                ) from exc
+            except zipfile.BadZipFile as exc:
+                # A damaged or cut-off download is a client error, not a server fault.
+                raise HTTPException(
+                    400, "ZIP ファイルとして読み取れませんでした。ファイルが壊れているか、途中で切れている可能性があります。何も取り込まれていません。"
+                ) from exc
             except (BundleValidationError, OSError, json.JSONDecodeError) as exc:
                 raise HTTPException(400, str(exc)) from exc
             return {"importId": import_id}
@@ -296,11 +363,33 @@ def create_app(
             raise HTTPException(404, "page not found")
         return page
 
+    @app.get("/api/provenance/supplements-needed")
+    def provenance_supplements_needed() -> dict[str, object]:
+        items = workspace.provenance_supplements_needed()
+        return {
+            "items": items,
+            "neededQuotes": sum(item["quoteCount"] for item in items if not item["supplemented"]),
+        }
+
+    @app.put("/api/imports/{import_id}/provenance-supplement")
+    def put_provenance_supplement(import_id: str, update: ProvenanceSupplementRequest) -> dict[str, object]:
+        try:
+            result = workspace.set_provenance_supplement(import_id, update.sourceKind, update.acquiredDate)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        except LookupError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        if result is None:
+            raise HTTPException(404, "取り込みが見つかりません")
+        return result
+
     @app.get("/api/pages/{page_id}")
     def page(page_id: str) -> dict[str, object]:
         result = page_or_404(page_id)
-        result.pop("image_path", None)
-        result["imageUrl"] = f"/api/pages/{page_id}/image"
+        image_path = result.pop("image_path", None)
+        # The revision changes whenever the stored image file changes (e.g. after rotation).
+        revision = Path(str(image_path)).stem if image_path else "0"
+        result["imageUrl"] = f"/api/pages/{page_id}/image?v={revision}"
         return result
 
     @app.get("/api/pages/{page_id}/image")
@@ -309,7 +398,7 @@ def create_app(
         image = Path(str(result["image_path"]))
         if not image.is_file():
             raise HTTPException(404, "page image is unavailable")
-        return FileResponse(image, media_type=str(result.get("image_media_type") or "image/jpeg"), filename=image.name)
+        return FileResponse(image, media_type=str(result.get("image_media_type") or "image/jpeg"), filename=image.name, headers={"Cache-Control": "no-cache"})
 
     @app.post("/api/pages/{page_id}/ocr")
     def run_ocr(page_id: str) -> dict[str, str]:
@@ -350,6 +439,67 @@ def create_app(
                 workspace.fail_ocr(page_id, str(exc))
                 raise HTTPException(502, str(exc)) from exc
         return {"status": "NEEDS_REVIEW"}
+
+    @app.post("/api/pages/{page_id}/rotate")
+    def rotate_page(page_id: str, request: RotateRequest) -> dict[str, object]:
+        """Rotate the stored page image clockwise and transform its geometry; clears OCR results."""
+        if not ocr_lock.acquire(blocking=False):
+            raise HTTPException(409, "OCR 実行中のため回転できません")
+        try:
+            result = workspace.rotate_page(
+                page_id,
+                normalize_degrees(request.degrees),
+                lambda path: rotate_image_file(path, request.degrees),
+            )
+        except PageRotationConflict as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except (OSError, ValueError) as exc:
+            raise HTTPException(422, f"page image could not be rotated: {exc}") from exc
+        finally:
+            ocr_lock.release()
+        if result is None:
+            raise HTTPException(404, "page not found")
+        return {"rotated": True, "ocrInvalidated": True, **result}
+
+    def book_title_state_or_404(isbn13: str) -> list[dict[str, object]]:
+        state = workspace.book_title_state(isbn13) if valid_isbn13(isbn13) else None
+        if state is None:
+            raise HTTPException(404, "本が見つかりません")
+        return state
+
+    @app.post("/api/books/{isbn13}/title/lookup")
+    def lookup_book_title(isbn13: str) -> dict[str, str]:
+        """Explicit, user-triggered lookup. The only caller of the title fetcher."""
+        state = book_title_state_or_404(isbn13)
+        if any(row["title_source"] == "manual" for row in state):
+            raise HTTPException(409, "書名は手入力済みです。変更するには書名を入力してください")
+        try:
+            title = lookup_title(isbn13, app.state.book_title_fetcher)
+        except BookInfoNetworkError as exc:
+            raise HTTPException(
+                503, "国立国会図書館サーチに接続できませんでした。書名を入力できます"
+            ) from exc
+        except BookInfoFormatError as exc:
+            raise HTTPException(
+                502, "国立国会図書館サーチから書名を読み取れませんでした。書名を入力できます"
+            ) from exc
+        if title is None:
+            raise HTTPException(404, "書名が見つかりませんでした。書名を入力できます")
+        if not workspace.set_book_title(isbn13, title, "lookup"):
+            raise HTTPException(409, "書名は手入力済みです。変更するには書名を入力してください")
+        return {"title": title, "source": "lookup"}
+
+    @app.put("/api/books/{isbn13}/title")
+    def put_book_title(isbn13: str, update: BookTitleUpdate) -> dict[str, str]:
+        book_title_state_or_404(isbn13)
+        try:
+            title = clean_title(update.title)
+        except BookInfoFormatError:
+            title = None
+        if not title:
+            raise HTTPException(422, "書名を入力してください（使えない文字が含まれています）")
+        workspace.set_book_title(isbn13, title, "manual")
+        return {"title": title, "source": "manual"}
 
     @app.put("/api/pages/{page_id}/regions")
     def update_regions(page_id: str, update: RegionSetUpdate) -> dict[str, bool]:
@@ -405,6 +555,83 @@ def create_app(
         if not approved:
             raise HTTPException(404, "capture not found")
         return {"approved": True}
+
+    @app.get("/api/combine-candidates")
+    def combine_candidates() -> dict[str, object]:
+        return {"groups": workspace.combine_candidates()}
+
+    @app.post("/api/captures/combine", status_code=201)
+    def combine_captures(request: CombineRequest) -> dict[str, object]:
+        try:
+            return workspace.combine_captures(request.ids)
+        except CombineError as exc:
+            raise HTTPException(exc.status, exc.message) from exc
+
+    @app.post("/api/captures/{annotation_id}/uncombine")
+    def uncombine_capture(annotation_id: str) -> dict[str, object]:
+        try:
+            result = workspace.uncombine_capture(annotation_id)
+        except CombineError as exc:
+            raise HTTPException(exc.status, exc.message) from exc
+        if result is None:
+            raise HTTPException(404, "引用が見つかりません")
+        return result
+
+    def trash_kind_or_404(kind: str) -> str:
+        if kind not in TRASH_KINDS:
+            raise HTTPException(404, "削除する項目が見つかりません")
+        return kind
+
+    def soft_delete(
+        kind: str, item_id: str, body: DeleteRequest | None, confirm_query: bool
+    ) -> dict[str, object]:
+        confirmed = confirm_query or bool(body and body.confirmApproved)
+        try:
+            result = workspace.soft_delete(kind, item_id, int(time.time() * 1000), confirmed)
+        except TrashError as exc:
+            raise HTTPException(exc.status, exc.message) from exc
+        notice = MSG_SHELF_NOTICE if result["counts"]["approvedAnnotations"] else None  # type: ignore[index]
+        return {"deleted": True, **result, "shelfNotice": notice}
+
+    @app.delete("/api/annotations/{annotation_id}")
+    def delete_annotation(
+        annotation_id: str, body: DeleteRequest | None = None, confirmApproved: bool = Query(default=False)
+    ) -> dict[str, object]:
+        return soft_delete("annotation", annotation_id, body, confirmApproved)
+
+    @app.delete("/api/pages/{page_id}")
+    def delete_page(
+        page_id: str, body: DeleteRequest | None = None, confirmApproved: bool = Query(default=False)
+    ) -> dict[str, object]:
+        return soft_delete("page", page_id, body, confirmApproved)
+
+    @app.delete("/api/imports/{import_id}")
+    def delete_import(
+        import_id: str, body: DeleteRequest | None = None, confirmApproved: bool = Query(default=False)
+    ) -> dict[str, object]:
+        return soft_delete("import", import_id, body, confirmApproved)
+
+    @app.get("/api/trash")
+    def trash() -> dict[str, object]:
+        items = workspace.list_trash()
+        return {"items": items, "total": len(items)}
+
+    @app.post("/api/trash/{kind}/{item_id}/restore")
+    def restore_trash(kind: str, item_id: str) -> dict[str, object]:
+        try:
+            result = workspace.restore_trash(trash_kind_or_404(kind), item_id)
+        except TrashError as exc:
+            raise HTTPException(exc.status, exc.message) from exc
+        return {"restored": True, **result}
+
+    @app.delete("/api/trash/{kind}/{item_id}")
+    def purge_trash(kind: str, item_id: str) -> dict[str, object]:
+        """Permanently delete an item that is already in the trash (rows and files inside the workspace)."""
+        try:
+            result = workspace.purge_trash(trash_kind_or_404(kind), item_id, settings.imports_path)
+        except TrashError as exc:
+            raise HTTPException(exc.status, exc.message) from exc
+        return {"purged": True, **result}
 
     @app.get("/api/books/{isbn13}/publication")
     def publication(isbn13: str) -> dict[str, object]:

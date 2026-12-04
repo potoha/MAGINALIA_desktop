@@ -15,7 +15,7 @@ import * as path from "node:path";
 import * as zlib from "node:zlib";
 
 /** One Desktop release ships one Host payload; it equals `apps/desktop/package.json` `version`. */
-export const PAYLOAD_VERSION = "0.2.0";
+export const PAYLOAD_VERSION = "0.2.1";
 export const PAYLOAD_PROTOCOL = "maginalia.collector.experimental.v1";
 export const DESCRIPTOR_VERSION = 1;
 export const HOST_EXECUTABLE = "MAGINALIA-Collector-Host.exe";
