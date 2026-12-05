@@ -57,7 +57,7 @@ describe("settings panel host and panel share one surface (U9)", () => {
     const host = readFileSync(path.join(rendererRoot, "host", "central-tab-host.ts"), "utf8");
     expect(host).toContain("background: var(--color-surface, #fffdf8)");
     expect(host).not.toMatch(/panel-host \{[^}]*background: #fff;/u);
-    expect(css).toContain("--sp-surface: var(--color-surface, #fffdf8)");
+    expect(css).toContain("--sp-surface: var(--color-surface);");
   });
 
   it("the stylesheet is imported by the module's registration, so no entry file has to load it", () => {
