@@ -2,9 +2,9 @@
  * Settings panel styles (U8, SET-11).
  *
  * Loaded by renderer/register.ts (`import "./settings-panel.css"`), so renderer/style.css is not touched.
- * No external fonts, images or CDNs. Colours come from the app tokens defined on :root in
- * renderer/style.css (the app has no dark theme yet); the fallbacks below are the same values,
- * so the file also renders correctly on its own.
+ * No external fonts, images or CDNs. Colours come from the design tokens (renderer/tokens.generated.css,
+ * 0.2.3); every theme sets them, so the panel follows the active theme. The ratios below are for the
+ * default (paper) theme; other themes are checked by the theme editor's contrast report.
  *
  * Accessibility rules applied throughout:
  * - every control has a visible 3px focus outline (:focus-visible) with a 2px offset;
@@ -21,17 +21,17 @@
 .settings-panel,
 .settings-confirm-dialog,
 .keybind-review-dialog {
-  --sp-surface: var(--color-surface, #fffdf8);
-  --sp-input: var(--color-surface-input, #ffffff);
-  --sp-subtle: var(--color-surface-subtle, #f4f1eb);
-  --sp-ink: var(--color-ink-primary, #24313d);
-  --sp-muted: var(--color-ink-secondary, #4e5b65);
-  --sp-border: var(--color-border-default, #d5cec3);
-  --sp-border-strong: var(--color-border-strong, #75675a);
-  --sp-selection: var(--color-selection, #dceaf7);
-  --sp-focus: var(--color-focus, #273f59);
-  --sp-danger: #8d2929;
-  --sp-warning: #fff8ec;
+  --sp-surface: var(--color-surface);
+  --sp-input: var(--color-surface-input);
+  --sp-subtle: var(--color-surface-subtle);
+  --sp-ink: var(--color-ink-primary);
+  --sp-muted: var(--color-ink-secondary);
+  --sp-border: var(--color-border-default);
+  --sp-border-strong: var(--color-border-strong);
+  --sp-selection: var(--color-selection);
+  --sp-focus: var(--color-focus);
+  --sp-danger: var(--color-danger);
+  --sp-warning: var(--color-warning);
   --sp-target: 2rem;
   color: var(--sp-ink);
   font-family: inherit;
@@ -345,7 +345,7 @@
 
 .settings-panel-switch[aria-checked="true"]::after {
   left: calc(var(--switch-track-width) - (var(--switch-track-height) - var(--switch-thumb)) / 2 - var(--switch-thumb));
-  background: #ffffff;
+  background: var(--color-surface-input);
 }
 
 .settings-panel-switch[aria-invalid="true"]::before {
@@ -415,19 +415,19 @@
 /* Destructive confirmation (SET-05 / SET-06 / category reset / Reviewer warning). White on #8d2929 >= 8:1. */
 .settings-confirm-accept[data-destructive="true"] {
   border-color: var(--sp-danger);
-  color: #ffffff;
+  color: var(--color-on-emphasis);
   background: var(--sp-danger);
   font-weight: 700;
 }
 
 .settings-confirm-accept[data-destructive="true"]:hover {
-  background: #6f1f1f;
+  background: var(--color-danger-hover);
 }
 
 .settings-confirm-accept:not([data-destructive]),
 .keybind-review-apply:not(:disabled) {
   border-color: var(--sp-focus);
-  color: #ffffff;
+  color: var(--color-on-emphasis);
   background: var(--sp-focus);
   font-weight: 700;
 }
@@ -579,7 +579,7 @@
   border: 1px solid var(--sp-border-strong);
   border-radius: 0.75rem;
   background: var(--sp-surface);
-  box-shadow: 0 1rem 3rem rgb(36 49 61 / 24%);
+  box-shadow: 0 1rem 3rem var(--color-shadow-dialog);
 }
 
 .settings-confirm-dialog {
@@ -589,7 +589,7 @@
 
 .settings-confirm-dialog::backdrop,
 .keybind-review-dialog::backdrop {
-  background: rgb(27 31 35 / 48%);
+  background: var(--color-backdrop);
 }
 
 .settings-confirm-title,

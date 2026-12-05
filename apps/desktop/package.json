@@ -23,6 +23,8 @@
     "build:preload": "vite build --mode preload",
     "build:renderer": "npm run build:brand-assets && vite build",
     "build:brand-assets": "node scripts/build-brand-assets.mjs",
+    "tokens:build": "node scripts/build-tokens.mjs",
+    "tokens:check": "node scripts/build-tokens.mjs --check",
     "test": "vitest run --config vitest.config.mts",
     "test:collector-host": "npm run build:main && npm run build:native && vitest run --config vitest.config.mts src/collector-native-host.test.ts && node --test test/collector-native-host.test.mjs",
     "test:collector-product-host": "npm run build:main && npm run build:native && vitest run --config vitest.config.mts src/collector-native-host-product.test.ts src/collector-contact-record.test.ts src/collector-shelf-configuration.test.ts src/collector-path-security.test.ts src/collector-save-destination.test.ts && node --test test/collector-product-host.test.mjs",

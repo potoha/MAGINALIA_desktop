@@ -43,6 +43,7 @@ import { createKeybindIo, type KeybindFilePort, type KeybindPersistConfirmation 
 import { createKeybindReviewDialog, type KeybindReviewDialog } from "./keybind-io/keybind-review-dialog";
 import { createSettingsPanelKeybindingService } from "./keybinding-service-factory";
 import { createActionsBar, type ActionsBar } from "./panel/actions-bar";
+import type { PanelCategoryProvider } from "./panel/category-provider";
 import { createSettingsPanelView, type SettingsPanelView } from "./panel/panel-view";
 import { createProjectSettingsAdapter } from "./project-settings-adapter";
 import { createNoticeLog, describeProjectSyncNotices, describeUserSyncNotices, type PanelNotice } from "./settings-notices";
@@ -85,6 +86,11 @@ export interface RegisterSettingsPanelDeps {
   readonly window?: Pick<Window, "addEventListener" | "removeEventListener"> | null;
   /** Only for tests; defaults to the platform detected from `navigator.platform`. */
   readonly platform?: KeybindingPlatform;
+  /**
+   * Categories contributed by other feature modules (0.2.3: the theme category, features/theme). They are placed
+   * before the shortcuts categories. A provider with id "theme" replaces the disabled theme placeholder (SET-13).
+   */
+  readonly extraCategories?: readonly PanelCategoryProvider[];
 }
 
 export interface SettingsPanelRegistration {
@@ -101,6 +107,8 @@ export interface SettingsPanelRegistration {
   closeIfSelected(): boolean;
   /** Resolves when the startup hydrate (and the legacy-keybinding question) has finished. */
   readonly ready: Promise<void>;
+  /** Opens the settings tab at a category (a registered category name or a provider id), like `maginalia.settings.open`. */
+  openCategory(category: string): Promise<void>;
   dispose(): void;
 }
 
@@ -337,7 +345,7 @@ export function registerSettingsPanel(deps: RegisterSettingsPanelDeps): Settings
         registry: deps.settingsRegistry,
         onResetSetting: (settingId) => { void commands.resetSetting(settingId); },
         onResetCategory: (category) => { void commands.resetCategory(category); },
-        categoryProviders: [shortcuts.provider, cheatsheet],
+        categoryProviders: [...(deps.extraCategories ?? []), shortcuts.provider, cheatsheet],
         toolbar: bar.element
       });
     } catch (error) {
@@ -511,6 +519,9 @@ export function registerSettingsPanel(deps: RegisterSettingsPanelDeps): Settings
       return true;
     },
     ready,
+    async openCategory(category: string): Promise<void> {
+      await commands.openSettings({ category });
+    },
     dispose(): void {
       for (const dispose of disposers.splice(0).reverse()) {
         try { dispose(); } catch { /* disposal is best effort */ }

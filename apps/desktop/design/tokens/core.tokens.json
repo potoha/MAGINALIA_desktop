@@ -1,0 +1,221 @@
+{
+  "$description": "MAGINALIA Desktop core tokens. Source: Figma file UAsUl5Yj1TuXJTPr4H1PwZ (page Foundations), read with get_variable_defs (D-04 = B) on 2026-12-05. success / on-emphasis / shadow were added for 0.2.3 from existing CSS values.",
+  "color": {
+    "canvas": {
+      "$type": "color",
+      "$value": "#f4f1eb",
+      "$description": "アプリの背景"
+    },
+    "surface": {
+      "$type": "color",
+      "$value": "#fffdf8",
+      "$description": "パネル・ツールバーの面"
+    },
+    "surface-input": {
+      "$type": "color",
+      "$value": "#ffffff",
+      "$description": "入力欄の面"
+    },
+    "surface-subtle": {
+      "$type": "color",
+      "$value": "#f4f1eb",
+      "$description": "控えめな面"
+    },
+    "ink-primary": {
+      "$type": "color",
+      "$value": "#24313d",
+      "$description": "本文の文字"
+    },
+    "ink-secondary": {
+      "$type": "color",
+      "$value": "#4e5b65",
+      "$description": "補足の文字"
+    },
+    "border-default": {
+      "$type": "color",
+      "$value": "#d5cec3",
+      "$description": "通常の罫線"
+    },
+    "border-strong": {
+      "$type": "color",
+      "$value": "#75675a",
+      "$description": "強い罫線"
+    },
+    "selection": {
+      "$type": "color",
+      "$value": "#dceaf7",
+      "$description": "選択の背景"
+    },
+    "focus": {
+      "$type": "color",
+      "$value": "#273f59",
+      "$description": "フォーカスの輪郭"
+    },
+    "highlight": {
+      "$type": "color",
+      "$value": "#ffe59a",
+      "$description": "一致・強調の背景"
+    },
+    "accent": {
+      "$type": "color",
+      "$value": "#9b4b36",
+      "$description": "アクセント"
+    },
+    "danger": {
+      "$type": "color",
+      "$value": "#8d2929",
+      "$description": "危険・エラー"
+    },
+    "warning": {
+      "$type": "color",
+      "$value": "#fff8ec",
+      "$description": "注意の面"
+    },
+    "success": {
+      "$type": "color",
+      "$value": "#2f6d4a",
+      "$description": "成功"
+    },
+    "on-emphasis": {
+      "$type": "color",
+      "$value": "#ffffff",
+      "$description": "強調色の上の文字"
+    },
+    "shadow": {
+      "$type": "color",
+      "$value": "#24313d",
+      "$description": "影の色"
+    }
+  },
+  "radius": {
+    "sm": {
+      "$type": "dimension",
+      "$value": "6px"
+    },
+    "md": {
+      "$type": "dimension",
+      "$value": "6px"
+    },
+    "lg": {
+      "$type": "dimension",
+      "$value": "8px"
+    },
+    "xl": {
+      "$type": "dimension",
+      "$value": "12px"
+    }
+  },
+  "space": {
+    "1": {
+      "$type": "dimension",
+      "$value": "4px"
+    },
+    "2": {
+      "$type": "dimension",
+      "$value": "8px"
+    },
+    "3": {
+      "$type": "dimension",
+      "$value": "12px"
+    },
+    "4": {
+      "$type": "dimension",
+      "$value": "16px"
+    },
+    "5": {
+      "$type": "dimension",
+      "$value": "24px"
+    },
+    "6": {
+      "$type": "dimension",
+      "$value": "32px"
+    }
+  },
+  "size": {
+    "target-min": {
+      "$type": "dimension",
+      "$value": "24px"
+    },
+    "control-height": {
+      "$type": "dimension",
+      "$value": "36px"
+    },
+    "focus-ring": {
+      "$type": "dimension",
+      "$value": "3px",
+      "$extensions": {
+        "maginalia": {
+          "unit": "px"
+        }
+      }
+    }
+  },
+  "font": {
+    "family-ui": {
+      "$type": "fontFamily",
+      "$value": [
+        "Noto Sans JP",
+        "system-ui",
+        "sans-serif"
+      ]
+    },
+    "family-code": {
+      "$type": "fontFamily",
+      "$value": [
+        "Cascadia Code",
+        "Consolas",
+        "monospace"
+      ]
+    }
+  },
+  "typography": {
+    "title": {
+      "$type": "typography",
+      "$value": {
+        "fontSize": "20px",
+        "fontWeight": 700,
+        "lineHeight": 1.5
+      }
+    },
+    "heading": {
+      "$type": "typography",
+      "$value": {
+        "fontSize": "16px",
+        "fontWeight": 700,
+        "lineHeight": 1.5
+      }
+    },
+    "body": {
+      "$type": "typography",
+      "$value": {
+        "fontSize": "14px",
+        "fontWeight": 400,
+        "lineHeight": 1.5714
+      }
+    },
+    "label": {
+      "$type": "typography",
+      "$value": {
+        "fontSize": "14px",
+        "fontWeight": 500,
+        "lineHeight": 1.5714
+      }
+    },
+    "caption": {
+      "$type": "typography",
+      "$value": {
+        "fontSize": "12px",
+        "fontWeight": 400,
+        "lineHeight": 1.5
+      }
+    },
+    "code": {
+      "$type": "typography",
+      "$value": {
+        "fontSize": "13px",
+        "fontWeight": 400,
+        "lineHeight": 1.5385
+      }
+    }
+  }
+}
