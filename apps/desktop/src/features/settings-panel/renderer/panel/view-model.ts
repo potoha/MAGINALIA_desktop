@@ -16,6 +16,8 @@ import type {
 /** Id prefix reserved for category-nav items; the placeholder id can never collide with a real category index. */
 export const THEME_PLACEHOLDER_ID = "theme-placeholder";
 export const THEME_PLACEHOLDER_LABEL = "テーマ（0.2.2予定）";
+/** Id of the theme category provider (features/theme, 0.2.3). When it is given, the placeholder is not shown. */
+export const THEME_CATEGORY_PROVIDER_ID = "theme";
 export const EMPTY_SEARCH_TEXT = "一致する設定はありません。";
 
 /** Read access the view model needs; satisfied by SettingsRegistry. */
@@ -244,7 +246,8 @@ export function buildPanelView(input: PanelViewInput): PanelView {
   });
 
   // SET-13: always last, never selectable, never focusable (the DOM adapter renders it as a disabled button).
-  nav.push({
+  // THM-05 (0.2.3): a provider with id THEME_CATEGORY_PROVIDER_ID is the real theme category and replaces it.
+  if (!providers.some((provider) => provider.id === THEME_CATEGORY_PROVIDER_ID)) nav.push({
     id: THEME_PLACEHOLDER_ID,
     label: THEME_PLACEHOLDER_LABEL,
     anchorId: null,

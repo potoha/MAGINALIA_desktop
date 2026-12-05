@@ -1,0 +1,257 @@
+/*
+ * Theme category of the settings panel (THM-05, THM-07). Only tokens: the category follows the theme it edits.
+ * Uses the settings panel's --sp-* aliases where they exist.
+ */
+.theme-category {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-3);
+  max-width: 52rem;
+}
+
+.theme-intro,
+.theme-editor-base,
+.theme-field-help {
+  margin: 0;
+  color: var(--color-ink-secondary);
+}
+
+.theme-readonly:not([hidden]) {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-warning-border);
+  border-radius: var(--radius-md);
+  background: var(--color-warning);
+}
+
+.theme-subheading {
+  margin: var(--space-3) 0 0;
+  font-size: var(--font-size-heading);
+  font-weight: var(--font-weight-heading);
+}
+
+.theme-subheading-minor {
+  margin: var(--space-2) 0 0;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-label);
+}
+
+.theme-presets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: var(--space-2);
+}
+
+.theme-preset {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas: "swatches swatches" "name kind";
+  gap: var(--space-1) var(--space-2);
+  min-height: var(--size-control-height);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-lg);
+  color: var(--color-ink-primary);
+  background: var(--color-surface-input);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.theme-preset:hover {
+  border-color: var(--color-border-strong);
+}
+
+.theme-preset[aria-checked="true"] {
+  border: 2px solid var(--color-accent);
+  background: var(--color-accent-surface);
+}
+
+.theme-preset:focus-visible,
+.theme-button:focus-visible,
+.theme-input:focus-visible,
+.theme-color-picker:focus-visible {
+  outline: var(--size-focus-ring) solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.theme-preset-swatches {
+  grid-area: swatches;
+  display: flex;
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+}
+
+.theme-preset-swatch {
+  flex: 1 1 0;
+  height: 1.25rem;
+}
+
+.theme-preset-name {
+  grid-area: name;
+  font-weight: var(--font-weight-label);
+}
+
+.theme-preset-kind {
+  grid-area: kind;
+  color: var(--color-ink-secondary);
+  font-size: var(--font-size-caption);
+}
+
+.theme-editor {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.theme-field {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.theme-field-label {
+  font-weight: var(--font-weight-label);
+}
+
+.theme-input {
+  min-height: var(--size-target-min);
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-ink-primary);
+  background: var(--color-surface-input);
+  font: inherit;
+}
+
+.theme-colors {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.theme-color-row {
+  display: grid;
+  grid-template-columns: 2.5rem 6.5rem minmax(0, 1fr);
+  grid-template-areas: "label label label" "picker hex token" "error error error";
+  align-items: center;
+  gap: 0.125rem var(--space-2);
+  min-width: 0;
+}
+
+.theme-color-label { grid-area: label; }
+.theme-color-picker {
+  grid-area: picker;
+  width: 2.5rem;
+  min-height: var(--size-target-min);
+  padding: 0;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: pointer;
+}
+.theme-color-hex {
+  grid-area: hex;
+  font-family: var(--font-family-code);
+  font-size: var(--font-size-code);
+}
+.theme-color-token {
+  grid-area: token;
+  overflow: hidden;
+  color: var(--color-ink-secondary);
+  font-family: var(--font-family-code);
+  font-size: var(--font-size-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.theme-color-error {
+  grid-area: error;
+  color: var(--color-danger);
+  font-size: var(--font-size-caption);
+}
+.theme-color-error:empty { display: none; }
+.theme-color-hex[aria-invalid="true"] { border-color: var(--color-danger); }
+
+.theme-contrast {
+  display: grid;
+  gap: 0.125rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--font-size-caption);
+}
+
+.theme-contrast-item[data-pass="false"] {
+  color: var(--color-danger);
+  font-weight: var(--font-weight-label);
+}
+
+.theme-css {
+  min-height: 6rem;
+  font-family: var(--font-family-code);
+  font-size: var(--font-size-code);
+  resize: vertical;
+}
+
+.theme-actions,
+.theme-delete-confirm:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.theme-button {
+  min-height: var(--size-target-min);
+  padding: 0.3rem 0.85rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-ink-primary);
+  background: var(--color-surface-input);
+  font: inherit;
+  cursor: pointer;
+}
+
+.theme-button:hover:not(:disabled) {
+  background: var(--color-surface-subtle);
+}
+
+.theme-button:disabled {
+  border-style: dashed;
+  color: var(--color-ink-secondary);
+  background: transparent;
+  cursor: not-allowed;
+}
+
+.theme-save-new:not(:disabled) {
+  border-color: var(--color-accent);
+  color: var(--color-on-emphasis);
+  background: var(--color-accent);
+}
+
+.theme-save-new:hover:not(:disabled) {
+  background: var(--color-accent-hover);
+}
+
+.theme-delete-accept {
+  border-color: var(--color-danger);
+  color: var(--color-on-emphasis);
+  background: var(--color-danger);
+}
+
+.theme-delete-accept:hover {
+  background: var(--color-danger-hover);
+}
+
+.theme-status {
+  min-height: 1.5em;
+  margin: 0;
+  color: var(--color-ink-secondary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-preset { transition: none; }
+}
