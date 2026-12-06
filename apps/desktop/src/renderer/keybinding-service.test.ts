@@ -71,6 +71,7 @@ describe("KeybindingService", () => {
     });
     expect(service.getBinding("maginalia.document.save")).toBe("Mod+Shift+K");
     expect(DEFAULT_KEYBINDINGS["maginalia.document.save"]).toBe("Mod+S");
+    expect(DEFAULT_KEYBINDINGS["maginalia.document.closeView"]).toBe("Mod+W");
 
     const reloaded = new KeybindingService(registry, { platform: "windows", storage });
     expect(reloaded.getBinding("maginalia.document.save")).toBe("Mod+Shift+K");
