@@ -9,7 +9,6 @@
     "@maginalia/repository-core": "0.0.0",
     "@maginalia/source-core": "0.0.0",
     "@maginalia/writing-core": "0.0.0",
-    "@vivliostyle/core": "2.47.2",
     "fflate": "^0.8.3",
     "isomorphic-git": "1.41.9",
     "monaco-editor": "0.53.0",
@@ -69,6 +68,7 @@
   },
   "devDependencies": {
     "@types/node": "22.20.2",
+    "@vivliostyle/core": "2.47.2",
     "electron": "44.3.0",
     "electron-builder": "^26.15.3",
     "node-gyp": "12.4.0",
