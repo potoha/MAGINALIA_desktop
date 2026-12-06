@@ -35,6 +35,9 @@ function start(): void {
     return;
   }
   const documentObject = new DOMParser().parseFromString(input, "text/html");
+  // printToPDF writes this page's title as the PDF's Title (otherwise it would be the temporary host file name).
+  const heading = documentObject.querySelector("h1, h2, h3")?.textContent?.replace(/\s+/gu, " ").trim();
+  document.title = documentObject.title.trim() || heading || "MAGINALIA";
   const viewer = new CoreViewer({ viewportElement: viewport, window }, {
     renderAllPages: true,
     autoResize: false,
