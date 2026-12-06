@@ -222,7 +222,7 @@ reviewer は U2、U3、U5、U7、U9 の後に入れる。
 - 関連コード：apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts（`THEME_PLACEHOLDER_ID`）、apps/desktop/src/features/settings-panel/renderer/panel/panel-view.ts
 - テスト：apps/desktop/src/features/settings-panel/renderer/panel/view-model.test.ts、apps/desktop/src/features/settings-panel/renderer/panel/panel-view.test.ts
 - 状態：検証済み
-- 備考：
+- 備考：v0.2.3 で、id が `theme` のカテゴリ（specs/theme.md の THM-05）が渡されたときはプレースホルダを出さないようにした。プレースホルダの表示ロジックとテストはそのまま残る（テーマのカテゴリが無い構成のため）。
 
 ### SET-14 既存の挙動の維持
 - 受け入れ条件：既存の `settings-smoke` と設定まわりの単体テストが、0.2.2 の変更後も通る（モーダル前提のセレクタは、新しい契約に合わせて更新してよいが、検証する挙動は減らさない）。

@@ -79,6 +79,7 @@ import { buildApplicationMenuSnapshot } from "./application-menu-snapshot";
 import { CommandPalette } from "./command-palette";
 import { searchCurrentProjectDocuments, searchRegisteredWorkdeskProjects } from "./quick-open-search";
 import { registerSettingsPanel } from "../features/settings-panel/renderer/register";
+import { registerTheme } from "../features/theme/renderer/register";
 import { SettingsRegistry } from "./settings-registry";
 import { formatKeybinding, parseKeyboardEvent, toPlatformKeybinding } from "./keybinding-service";
 import { decideNativeInputKeybinding } from "./native-input-keybinding";
@@ -2379,7 +2380,9 @@ for (const action of [
 // Settings panel module (SET-12): one registration replaces the 0.2.0 settings dialog block. It registers the
 // settings commands, builds the KeybindingService (storage: null; the user settings file is the store) and starts
 // the startup hydrate. The buttons below dispatch the same command ids as the palette.
+const themeFeature = registerTheme({ document, commandRegistry, api: window.maginalia.theme, openSettingsCategory: (category) => settingsPanel.openCategory(category), reportStatus: ({ level, message }) => { if (level !== "info") documentStatus.dataset.state = "error"; documentStatus.textContent = message; } });
 const settingsPanel = registerSettingsPanel({
+  extraCategories: [themeFeature.category],
   document,
   commandRegistry,
   settingsRegistry,
