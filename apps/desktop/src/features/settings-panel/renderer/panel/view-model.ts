@@ -114,7 +114,8 @@ const VALUE_LABELS: Readonly<Record<string, Readonly<Record<string, string>>>> =
   "maginalia.renderer.default-writing-direction": { horizontal: "横書き", vertical: "縦書き" },
   "maginalia.export.orientation": { portrait: "縦向き", landscape: "横向き" },
   "maginalia.export.body-font": EXPORT_FONT_FAMILY_LABELS,
-  "maginalia.export.heading-font": EXPORT_FONT_FAMILY_LABELS
+  "maginalia.export.heading-font": EXPORT_FONT_FAMILY_LABELS,
+  "maginalia.export.writing-mode": { horizontal: "横書き", vertical: "縦書き" }
 };
 
 const MARGIN_CONSTRAINTS: NumberConstraints = { min: EXPORT_MARGIN_RANGE_MM.min, max: EXPORT_MARGIN_RANGE_MM.max, step: 1 };
@@ -126,7 +127,8 @@ const NUMBER_CONSTRAINTS: Readonly<Record<string, NumberConstraints>> = {
   "maginalia.export.margin-bottom": MARGIN_CONSTRAINTS,
   "maginalia.export.margin-left": MARGIN_CONSTRAINTS,
   "maginalia.export.font-size": { min: EXPORT_FONT_SIZE_RANGE_PT.min, max: EXPORT_FONT_SIZE_RANGE_PT.max, step: 0.5 },
-  "maginalia.export.line-height": { min: EXPORT_LINE_HEIGHT_RANGE.min, max: EXPORT_LINE_HEIGHT_RANGE.max, step: 0.05 }
+  "maginalia.export.line-height": { min: EXPORT_LINE_HEIGHT_RANGE.min, max: EXPORT_LINE_HEIGHT_RANGE.max, step: 0.05 },
+  "maginalia.export.columns": { min: 1, max: 3, step: 1 }
 };
 
 export function defaultNumberConstraints(setting: SettingMetadata): NumberConstraints | undefined {

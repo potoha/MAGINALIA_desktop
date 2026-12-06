@@ -64,12 +64,23 @@ function inline(value: string, images: ExportImageAssets): string {
   return renderInlines(parseMarkdownInlines(value), images);
 }
 
+const SHORT_TABLE_CELL_LENGTH = 6;
+
+/**
+ * Tables (EXP-12): on vertical pages a table inherits vertical-rl, so the Markdown rows become columns read
+ * right to left (the header row is the rightmost column) without any authoring change. In both directions the
+ * table is limited to the line length, every cell wraps instead of overflowing, the header repeats on each page
+ * and a long table continues on the next page, so no row, column or cell is cut off.
+ */
 function tableHtml(table: ExportDocumentTable | undefined, images: ExportImageAssets): string {
   // Tables are parsed once while constructing ExportDocumentModel. The PDF
   // adapter consumes that typed projection and must not parse table grammar.
   if (table === undefined) throw new Error("PDF export received a table block without its Export Document Model projection.");
+  // Short cells (numbers, years, codes) stay on one line so a long neighbour cannot squeeze them into
+  // fragments; every other cell may wrap anywhere, which keeps the table within the line length.
+  const shortCell = (cell: string): boolean => Array.from(cell.trim()).length <= SHORT_TABLE_CELL_LENGTH && !/!\[/u.test(cell);
   const row = (cells: readonly string[], tag: "th" | "td"): string =>
-    `<tr>${cells.map((cell) => `<${tag}>${inline(cell, images)}</${tag}>`).join("")}</tr>`;
+    `<tr>${cells.map((cell) => `<${tag}${shortCell(cell) ? ' class="cell-short"' : ""}>${inline(cell, images)}</${tag}>`).join("")}</tr>`;
   return `<table><thead>${row(table.header, "th")}</thead><tbody>${table.rows.map((cells) => row(cells, "td")).join("")}</tbody></table>`;
 }
 
@@ -168,21 +179,28 @@ export function renderExportDocumentHtml(
   const printableImageHeight = Math.max(50, pageHeight - margins.top - margins.bottom);
   const bodyFont = EXPORT_FONT_STACKS[settings.bodyFont];
   const headingFont = EXPORT_FONT_STACKS[settings.headingFont];
+  const vertical = settings.writingMode === "vertical";
+  // Running headers and page numbers stay horizontal, also on vertical pages.
+  const marginBox = `font-family: ${bodyFont}; font-size: 9pt; writing-mode: horizontal-tb;`;
   return `<!doctype html><html lang="ja"><head><meta charset="utf-8"><style>
 @page { size: ${pageSize(settings)}; margin: ${margins.top}mm ${margins.right}mm ${margins.bottom}mm ${margins.left}mm; ${headerCss} }
-@page { @top-left { font-family: ${bodyFont}; font-size: 9pt; } @top-center { font-family: ${bodyFont}; font-size: 9pt; } @top-right { font-family: ${bodyFont}; font-size: 9pt; } @bottom-center { font-family: ${bodyFont}; font-size: 9pt; } }
-html { font-family: ${bodyFont}; font-size: ${settings.fontSize}pt; }
-body { color: #111; line-height: ${settings.lineHeight}; margin: 0; }
+@page { @top-left { ${marginBox} } @top-center { ${marginBox} } @top-right { ${marginBox} } @bottom-center { ${marginBox} } }
+html { font-family: ${bodyFont}; font-size: ${settings.fontSize}pt;${vertical ? " writing-mode: vertical-rl; text-orientation: mixed;" : ""} }
+body { color: #111; line-height: ${settings.lineHeight}; margin: 0;${settings.columns > 1 ? ` column-count: ${settings.columns}; column-gap: 2em;` : ""} }
 p { margin: 0 0 0.5em; }
 .body-paragraph { white-space: pre-wrap; ${settings.paragraphIndent ? "text-indent: 1em;" : ""} }
 h1, h2, h3, h4, h5, h6 { font-family: ${headingFont}; line-height: 1.4; break-after: avoid; }
 h1 { font-size: 1.6em; } h2 { font-size: 1.35em; } h3 { font-size: 1.15em; } h4, h5, h6 { font-size: 1em; }
-blockquote { margin: 1em 2em; border-left: 0.2em solid #888; padding-left: 1em; }
+blockquote { margin-block: 1em; margin-inline: 2em; border-inline-start: 0.2em solid #888; padding-inline-start: 1em; }
 pre { white-space: pre-wrap; font-family: monospace; font-size: 0.9em; line-height: 1.5; background: #f5f5f5; padding: 0.7em; }
-table { border-collapse: collapse; width: 100%; line-height: 1.5; }
-th, td { border: 1px solid #888; padding: 0.25em 0.5em; vertical-align: top; }
+table { border-collapse: collapse; inline-size: 100%; max-inline-size: 100%; table-layout: auto; line-height: 1.5; }
+thead { display: table-header-group; }
+tr { break-inside: avoid; }
+th, td { border: 1px solid #888; padding: 0.25em 0.5em; vertical-align: top; overflow-wrap: anywhere; word-break: normal; line-break: strict; }
 th { background: #eee; }
-img { max-width: 100%; max-height: ${printableImageHeight}mm; width: auto; height: auto; object-fit: contain; vertical-align: middle; break-inside: avoid; }
+.cell-short { white-space: nowrap; overflow-wrap: normal; }
+td img, th img { max-inline-size: 100%; }
+${vertical ? "pre { writing-mode: horizontal-tb; }\n" : ""}img { max-width: 100%; max-height: ${printableImageHeight}mm; width: auto; height: auto; object-fit: contain; vertical-align: middle; break-inside: avoid; }
 </style></head><body>${body}</body></html>`;
 }
 

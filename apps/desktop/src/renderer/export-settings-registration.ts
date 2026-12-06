@@ -4,6 +4,7 @@ import {
   EXPORT_FONT_SIZE_RANGE_PT,
   EXPORT_LINE_HEIGHT_RANGE,
   EXPORT_MARGIN_RANGE_MM,
+  EXPORT_WRITING_MODES,
   EXPORT_PAPER_SIZES,
   type ExportPresentationMargins,
   type ExportPresentationSettings
@@ -25,7 +26,9 @@ export const EXPORT_SETTING_IDS = Object.freeze({
   bodyFont: "maginalia.export.body-font",
   headingFont: "maginalia.export.heading-font",
   fontSize: "maginalia.export.font-size",
-  lineHeight: "maginalia.export.line-height"
+  lineHeight: "maginalia.export.line-height",
+  writingMode: "maginalia.export.writing-mode",
+  columns: "maginalia.export.columns"
 } as const);
 
 export type ExportSettingId = typeof EXPORT_SETTING_IDS[keyof typeof EXPORT_SETTING_IDS];
@@ -41,6 +44,8 @@ export interface ExportPresentationPatch {
   readonly headingFont?: string;
   readonly fontSize?: number;
   readonly lineHeight?: number;
+  readonly writingMode?: string;
+  readonly columns?: number;
 }
 
 export interface ExportPresentationSettingsStore {
@@ -200,6 +205,30 @@ function registerExtendedExportSettings(
   }, {
     getValue: () => store.get().lineHeight,
     setValue: (value: number) => store.update({ lineHeight: value })
+  });
+  registry.register({
+    id: EXPORT_SETTING_IDS.writingMode,
+    title: "組み方向",
+    description: "PDF を横書きで組むか、縦書き（右から左へ読み進める）で組むかを選びます。",
+    type: "enum",
+    options: EXPORT_WRITING_MODES,
+    defaultValue: DEFAULT_EXPORT_PRESENTATION_SETTINGS.writingMode,
+    ...common
+  }, {
+    getValue: () => store.get().writingMode,
+    setValue: (value: string) => store.update({ writingMode: value })
+  });
+  registry.register({
+    id: EXPORT_SETTING_IDS.columns,
+    title: "段組",
+    description: "PDF の本文を何段に組むかを指定します（1〜3）。縦書きでは段が上下に並びます。",
+    type: "number",
+    defaultValue: DEFAULT_EXPORT_PRESENTATION_SETTINGS.columns,
+    validate: (value) => value === 1 || value === 2 || value === 3 ? null : "1、2、3 のいずれかを入力してください。",
+    ...common
+  }, {
+    getValue: () => store.get().columns,
+    setValue: (value: number) => store.update({ columns: value })
   });
 }
 

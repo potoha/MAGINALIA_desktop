@@ -387,6 +387,29 @@ describe("Export presentation CSS (0.2.4)", () => {
     expect(html).not.toMatch(/[A-Z]:[\\/]|\.ttf|\.otf/u);
   });
 
+  it("typesets vertically and in columns (EXP-10, EXP-11)", () => {
+    const vertical = renderExportDocumentHtml(model("本文\n"), createExportPresentationSettings({ writingMode: "vertical", columns: 2 }));
+    expect(vertical).toContain("writing-mode: vertical-rl;");
+    expect(vertical).toContain("column-count: 2;");
+    expect(vertical).toContain("pre { writing-mode: horizontal-tb; }");
+    const plain = renderExportDocumentHtml(model("本文\n"), createExportPresentationSettings({}));
+    expect(plain).not.toContain("vertical-rl");
+    expect(plain).not.toContain("column-count");
+  });
+
+  it("keeps tables within the line and readable in both directions (EXP-12)", () => {
+    const source = "| 番号 | 備考 |\n| --- | --- |\n| 1905 | とても長い備考の文字列です。とても長い備考の文字列です。 |\n";
+    const html = renderExportDocumentHtml(model(source), createExportPresentationSettings({ writingMode: "vertical" }));
+    expect(html).toContain("thead { display: table-header-group; }");
+    expect(html).toContain("inline-size: 100%;");
+    expect(html).toContain("overflow-wrap: anywhere;");
+    expect(html).toContain('<td class="cell-short">1905</td>');
+    expect(html).toMatch(/<td>とても長い/u);
+    // Vertical tables are not forced back to horizontal: rows become columns.
+    expect(html).not.toContain("table { writing-mode: horizontal-tb");
+    expect(html).toContain("writing-mode: horizontal-tb;"); // running headers only
+  });
+
   it("keeps the pre-0.2.4 face available as the system sans-serif choice", () => {
     const html = renderExportDocumentHtml(model("本文\n"), createExportPresentationSettings({ bodyFont: "sans-serif" }));
     expect(html).toContain("html { font-family: sans-serif;");

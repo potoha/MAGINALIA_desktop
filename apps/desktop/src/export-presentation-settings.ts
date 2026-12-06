@@ -50,6 +50,23 @@ export interface ExportPresentationSettings {
   readonly fontSize: number;
   /** Unitless CSS line-height of body text. */
   readonly lineHeight: number;
+  /** 縦書き / 横書き (0.2.4, EXP-10). Vertical pages progress right to left. */
+  readonly writingMode: ExportWritingMode;
+  /** 段組 (0.2.4, EXP-11): 1 to 3 columns (縦書きでは段は上下に並ぶ). */
+  readonly columns: ExportColumnCount;
+}
+
+export type ExportWritingMode = "horizontal" | "vertical";
+export type ExportColumnCount = 1 | 2 | 3;
+export const EXPORT_WRITING_MODES: readonly ExportWritingMode[] = Object.freeze(["horizontal", "vertical"]);
+export const EXPORT_COLUMN_COUNTS: readonly ExportColumnCount[] = Object.freeze([1, 2, 3]);
+
+export function isExportWritingMode(value: unknown): value is ExportWritingMode {
+  return value === "horizontal" || value === "vertical";
+}
+
+export function isExportColumnCount(value: unknown): value is ExportColumnCount {
+  return value === 1 || value === 2 || value === 3;
 }
 
 /** Ordered values are part of the small shared contract (B values are JIS). */
@@ -110,7 +127,9 @@ export const DEFAULT_EXPORT_PRESENTATION_SETTINGS: ExportPresentationSettings = 
   bodyFont: "mincho",
   headingFont: "gothic",
   fontSize: 10.5,
-  lineHeight: 1.7
+  lineHeight: 1.7,
+  writingMode: "horizontal",
+  columns: 1
 });
 
 export function isExportFontFamily(value: unknown): value is ExportFontFamily {
@@ -175,7 +194,9 @@ export function isExportPresentationSettings(value: unknown): value is ExportPre
     && (value.bodyFont === undefined || isExportFontFamily(value.bodyFont))
     && (value.headingFont === undefined || isExportFontFamily(value.headingFont))
     && (value.fontSize === undefined || isExportFontSizePt(value.fontSize))
-    && (value.lineHeight === undefined || isExportLineHeight(value.lineHeight));
+    && (value.lineHeight === undefined || isExportLineHeight(value.lineHeight))
+    && (value.writingMode === undefined || isExportWritingMode(value.writingMode))
+    && (value.columns === undefined || isExportColumnCount(value.columns));
 }
 
 export interface ExportPresentationSettingsInput {
@@ -198,6 +219,8 @@ export interface ExportPresentationSettingsInput {
   readonly headingFont?: unknown;
   readonly fontSize?: unknown;
   readonly lineHeight?: unknown;
+  readonly writingMode?: unknown;
+  readonly columns?: unknown;
 }
 
 function text(value: unknown, fallback: string): string {
@@ -241,6 +264,10 @@ export function createExportPresentationSettings(
   if (!isExportLineHeight(lineHeight)) {
     throw new RangeError(`Export line height must be between ${EXPORT_LINE_HEIGHT_RANGE.min} and ${EXPORT_LINE_HEIGHT_RANGE.max}.`);
   }
+  const writingMode = input.writingMode ?? DEFAULT_EXPORT_PRESENTATION_SETTINGS.writingMode;
+  if (!isExportWritingMode(writingMode)) throw new RangeError("Unsupported export writing mode.");
+  const columns = input.columns ?? DEFAULT_EXPORT_PRESENTATION_SETTINGS.columns;
+  if (!isExportColumnCount(columns)) throw new RangeError("Export columns must be 1, 2 or 3.");
 
   const sourceHeader = input.header ?? {};
   const header = Object.freeze({
@@ -258,6 +285,8 @@ export function createExportPresentationSettings(
     bodyFont,
     headingFont,
     fontSize,
-    lineHeight
+    lineHeight,
+    writingMode,
+    columns
   });
 }

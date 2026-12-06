@@ -31,7 +31,9 @@ function entries(settings: ExportPresentationSettings): ReadonlyArray<readonly [
     [EXPORT_SETTING_IDS.bodyFont, settings.bodyFont],
     [EXPORT_SETTING_IDS.headingFont, settings.headingFont],
     [EXPORT_SETTING_IDS.fontSize, settings.fontSize],
-    [EXPORT_SETTING_IDS.lineHeight, settings.lineHeight]
+    [EXPORT_SETTING_IDS.lineHeight, settings.lineHeight],
+    [EXPORT_SETTING_IDS.writingMode, settings.writingMode],
+    [EXPORT_SETTING_IDS.columns, settings.columns]
   ];
 }
 
@@ -61,7 +63,9 @@ export function createRegistryExportSettingsPort(registry: Pick<SettingsRegistry
         bodyFont: value(EXPORT_SETTING_IDS.bodyFont),
         headingFont: value(EXPORT_SETTING_IDS.headingFont),
         fontSize: value(EXPORT_SETTING_IDS.fontSize),
-        lineHeight: value(EXPORT_SETTING_IDS.lineHeight)
+        lineHeight: value(EXPORT_SETTING_IDS.lineHeight),
+        writingMode: value(EXPORT_SETTING_IDS.writingMode),
+        columns: value(EXPORT_SETTING_IDS.columns)
       });
     },
     apply(settings) {

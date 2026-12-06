@@ -48,7 +48,8 @@ describe("export settings port", () => {
     expect(port.read()).toEqual(DEFAULT_EXPORT_PRESENTATION_SETTINGS);
     const target = createExportPresentationSettings({
       paperSize: "B5", orientation: "landscape", paragraphIndent: false, header: { left: "左", center: "中", right: "右" },
-      pageNumber: false, margins: { top: 30, right: 15, bottom: 28, left: 35 }, bodyFont: "biz-ud-mincho", headingFont: "mincho", fontSize: 12, lineHeight: 2.1
+      pageNumber: false, margins: { top: 30, right: 15, bottom: 28, left: 35 }, bodyFont: "biz-ud-mincho", headingFont: "mincho", fontSize: 12, lineHeight: 2.1,
+      writingMode: "vertical", columns: 2
     });
     expect(port.apply(target)).toEqual([]);
     expect(current()).toEqual(target);
@@ -128,7 +129,7 @@ describe("export presets service (EXP-06, EXP-07)", () => {
   });
 
   it("summarises a preset in one line", () => {
-    expect(summarizeExportSettings(DEFAULT_EXPORT_PRESENTATION_SETTINGS)).toBe("A4 縦、明朝体 10.5pt、行間 1.7、余白 上25・下25・左22・右22mm");
+    expect(summarizeExportSettings(DEFAULT_EXPORT_PRESENTATION_SETTINGS)).toBe("A4 縦、横書き、明朝体 10.5pt、行間 1.7、余白 上25・下25・左22・右22mm");
     expect(summarizeExportSettings(createExportPresentationSettings({ margins: { top: 20, right: 20, bottom: 20, left: 20 } }))).toContain("余白 20mm");
   });
 });
@@ -166,12 +167,12 @@ describe("registerExportPresets (EXP-08)", () => {
     listeners.forEach((listener) => listener()); // same project: not applied again
     expect(current().lineHeight).toBe(1.5);
 
-    await commands.execute("maginalia.exportPreset.saveCurrent");
+    await commands.execute("maginalia.exportPreset.saveCurrent", {});
     expect(files.get("p1")?.presets.map((entry) => entry.name)).toEqual(["既定", "プリセット 2"]);
-    await commands.execute("maginalia.exportPreset.applyDefault");
+    await commands.execute("maginalia.exportPreset.applyDefault", {});
     expect(current().lineHeight).toBe(2.5);
-    await commands.execute("maginalia.export.openSettings");
-    await commands.execute("maginalia.exportPreset.open");
+    await commands.execute("maginalia.export.openSettings", {});
+    await commands.execute("maginalia.exportPreset.open", {});
     expect(opened).toEqual(["書き出し", "export-presets"]);
     expect(statuses.some((message) => message.includes("プリセット 2"))).toBe(true);
   });

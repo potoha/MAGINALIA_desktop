@@ -21,7 +21,8 @@ export function summarizeExportSettings(settings: ExportPresentationSettings): s
   const marginText = margins.top === margins.bottom && margins.left === margins.right && margins.top === margins.left
     ? `余白 ${margins.top}mm`
     : `余白 上${margins.top}・下${margins.bottom}・左${margins.left}・右${margins.right}mm`;
-  return `${settings.paperSize} ${orientation}、${EXPORT_FONT_FAMILY_LABELS[settings.bodyFont]} ${settings.fontSize}pt、行間 ${settings.lineHeight}、${marginText}`;
+  const layout = `${settings.writingMode === "vertical" ? "縦書き" : "横書き"}${settings.columns > 1 ? `・${settings.columns}段` : ""}`;
+  return `${settings.paperSize} ${orientation}、${layout}、${EXPORT_FONT_FAMILY_LABELS[settings.bodyFont]} ${settings.fontSize}pt、行間 ${settings.lineHeight}、${marginText}`;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {

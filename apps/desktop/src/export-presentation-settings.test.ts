@@ -23,8 +23,17 @@ describe("ExportPresentationSettings", () => {
       bodyFont: "mincho",
       headingFont: "gothic",
       fontSize: 10.5,
-      lineHeight: 1.7
+      lineHeight: 1.7,
+      writingMode: "horizontal",
+      columns: 1
     });
+  });
+
+  it("accepts vertical writing and 1 to 3 columns only (EXP-10, EXP-11)", () => {
+    expect(createExportPresentationSettings({ writingMode: "vertical", columns: 2 })).toMatchObject({ writingMode: "vertical", columns: 2 });
+    expect(() => createExportPresentationSettings({ writingMode: "tategaki" })).toThrow(RangeError);
+    expect(() => createExportPresentationSettings({ columns: 4 })).toThrow(RangeError);
+    expect(() => createExportPresentationSettings({ columns: 1.5 })).toThrow(RangeError);
   });
 
   it("accepts settings saved before 0.2.4 and fills the new fields with defaults", () => {
