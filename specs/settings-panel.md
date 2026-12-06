@@ -182,8 +182,9 @@ reviewer は U2、U3、U5、U7、U9 の後に入れる。
 - 受け入れ条件：新しい版への更新後の初回起動で、旧版が保存していたキーバインド上書きが残っている（0.2.0 の localStorage にある）場合、自動では適用せず、読み込むかどうかをユーザーに尋ねる。「読み込む」を選ぶと SET-15 と同じ差分確認を経て適用され、「読み込まない」を選ぶと既定値のまま、再度は尋ねない。
 - 関連コード：apps/desktop/src/features/settings-panel/renderer/keybind-io/legacy-keybindings.ts、apps/desktop/src/features/settings-panel/renderer/register.ts（旧データを KeybindingService の作成前に控え、hydrate 後に 1 回だけ尋ねる。サービスは `storage: null`）、apps/desktop/src/features/settings-panel/renderer/keybinding-service-factory.ts
 - テスト：apps/desktop/src/features/settings-panel/renderer/keybind-io/legacy-keybindings.test.ts、apps/desktop/src/features/settings-panel/renderer/register.test.ts
-- 状態：実装済み
+- 状態：検証済み
 - 備考：Product Owner 決定（2026-11-29）。「関連レジストリ内」は、旧版の保存領域（0.2.0 の localStorage にあるキーバインド上書き。実コードのキーは `maginalia.keybindings.v1`、`maginalia.renderer.preferences.v1` ではない）と解釈した。「読み込まない」の決定は、同じ localStorage の小さなマーカー `maginalia.settings.legacyKeybindingsPrompt.v1` に保存する（設定の正本ではない）。U9 は KeybindingService を作る前に旧データを検出し、service は `storage: null` で作る（旧上書きの自動適用と、U3 の初回移行へのコピーを防ぐ）。**要確認**：Windows のレジストリや別の保存先を指していた場合は訂正が必要。初回移行（SET-08）が通常の値を移すのとは別に、キーバインドは確認つきで引き継ぐ。U7 の範囲。**既知の制限（0.2.2）**：Mod など、起動後に遅れて登録されるコマンド向けの旧上書きは、検出の時点で未登録のため「未知のコマンド」として扱われ、引き継ぎの対象にならない。
+- 実機確認（Product Owner、2026-12-07）：`docs/handoff/0.2.1-human-notes-v5.ipynb` を実行し、18 項目すべて PASS（総合 PASS）。隔離した userData で Electron を起動し、0.2.0 形式の合成データを localStorage に注入して、質問の表示・未適用・「読み込む」→差分確認→適用と再起動後の保持・「読み込まない」→再質問なし・Esc と差分キャンセルは決定扱いにしない、を確認。文言・差分確認・適用後の表示（h1〜h3）と、本物の 0.2.0 の値での確認（h4）も PASS。本物のプロファイルに変化なし。
 
 ### SET-10 すべての操作がコマンドパレットから実行できる
 - 受け入れ条件：SET-01、04、05、06、07 の操作は、それぞれ安定した名前空間つきコマンド ID を持ち、コマンドパレットから実行できる。ボタン・メニュー・ショートカットは同じコマンドを呼び出し、機能ロジックを重複して持たない。
@@ -228,5 +229,5 @@ reviewer は U2、U3、U5、U7、U9 の後に入れる。
 - 関連コード：apps/desktop/src/settings-smoke.ts（新しい契約に更新）、apps/desktop/test/workbench-ui-smoke.mjs、apps/desktop/src/h-smoke.ts（タブ数のセレクタ）
 - テスト：apps/desktop/src/renderer/*（keybinding・command-coverage・command-surface-dispatch など既存の単体テスト）と上の各テスト。smoke は更新済みで、Electron で実行して通った（2026-12-01、runner。下の備考）
 - 状態：検証済み
-- 備考：単体テストは通る（U9）。`settings-smoke` と `workbench-ui-smoke` は新しい契約（タブ、`#settings-panel-host`、`input[data-shortcut-recorder]`）に更新した。実行結果（runner、2026-12-01）：`npm run smoke:settings`、`npm run smoke:h`、`npm run build && node test/workbench-ui-smoke.mjs`、`npm run typecheck` はすべて終了コード 0。実機での人間による確認（SET-16）は別で、NOT VERIFIED のまま。
+- 備考：単体テストは通る（U9）。`settings-smoke` と `workbench-ui-smoke` は新しい契約（タブ、`#settings-panel-host`、`input[data-shortcut-recorder]`）に更新した。実行結果（runner、2026-12-01）：`npm run smoke:settings`、`npm run smoke:h`、`npm run build && node test/workbench-ui-smoke.mjs`、`npm run typecheck` はすべて終了コード 0。実機での人間による確認（SET-16）は 2026-12-07 に PASS（SET-16 の備考）。
 - 解消済み（コミット 71126b0。0.2.0 の挙動のうち、新しい仕様では同じ形で検証できなくなったものを、SET-08 に合う別の形で復活した）：(1) 解除状態のグローバルキー処理は、`settings-smoke.ts` の `exerciseRuntimeUnboundDefault` が、実行時にだけ Save を解除状態にして（保存しない）Ctrl+S のグローバルキー処理を検証する。(2) ショートカット保存失敗の表示は、`exerciseSettingsFileFailure` が `user-settings.json` の場所にディレクトリを置いて本物の保存失敗を起こし、通知 `user:write-failed` と `#document-status` を検証し、復旧後の再保存も検証する。(3) 純粋な解除状態（誰も持たない状態）の Quick Open 退避は、`workbench-ui-smoke.mjs` の `checkQuickOpenNativeFallback` が、`toggleBold` を実キーで `Ctrl+Shift+F9` に記録して `Mod+P` を持つ者をなくし、Quick Open の退避を検証する。ショートカット一覧（cheatsheet）をキーの組み合わせ（`Ctrl+Shift+F9`）で検索する挙動は、決定済み（Product Owner、2026-11-29）：0.2.0 の挙動を引き継ぎ、検索対象に現在のキー文字列を加えた（表示形式 `Ctrl+Shift+F9` と正規化形式 `Mod+Shift+F9` の両方で一致。既定のキーは対象外）。「ショートカット」カテゴリの検索にも同じ規則を適用した（一貫させるため）。smoke はキー文字列での検索に戻した。
