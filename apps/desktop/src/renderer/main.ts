@@ -81,6 +81,7 @@ import { searchCurrentProjectDocuments, searchRegisteredWorkdeskProjects } from 
 import { registerSettingsPanel } from "../features/settings-panel/renderer/register";
 import { registerTheme } from "../features/theme/renderer/register";
 import { registerExportPresets } from "../features/export-presets/renderer/register";
+import { registerKnowledge } from "../features/knowledge/renderer/register";
 import { SettingsRegistry } from "./settings-registry";
 import { formatKeybinding, parseKeyboardEvent, toPlatformKeybinding } from "./keybinding-service";
 import { decideNativeInputKeybinding } from "./native-input-keybinding";
@@ -2384,6 +2385,7 @@ for (const action of [
 // the startup hydrate. The buttons below dispatch the same command ids as the palette.
 const themeFeature = registerTheme({ document, commandRegistry, api: window.maginalia.theme, openSettingsCategory: (category) => settingsPanel.openCategory(category), reportStatus: ({ level, message }) => { if (level !== "info") documentStatus.dataset.state = "error"; documentStatus.textContent = message; } });
 const exportPresetsFeature = registerExportPresets({ commandRegistry, settingsRegistry, api: window.maginalia.exportPresets, getProjectId: () => projectController?.getState().project?.projectId ?? null, subscribeContext: (listener) => commandContext.onDidChange(listener), openSettingsCategory: (category) => settingsPanel.openCategory(category), reportStatus: ({ level, message }) => { if (level !== "info") documentStatus.dataset.state = "error"; documentStatus.textContent = message; } });
+registerKnowledge({ document, commandRegistry, api: window.maginalia.knowledge, getProjectId: () => projectController?.getState().project?.projectId ?? null, reportStatus: ({ level, message }) => { if (level !== "info") documentStatus.dataset.state = "error"; documentStatus.textContent = message; } });
 const settingsPanel = registerSettingsPanel({
   extraCategories: [themeFeature.category, exportPresetsFeature.category],
   document,

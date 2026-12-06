@@ -41,3 +41,8 @@ apps/desktop/dist/vivliostyle/vivliostyle-page.js. Copyright (C) Vivliostyle
 Foundation and contributors (https://github.com/vivliostyle/vivliostyle.js).
 Licensed under the GNU Affero General Public License, version 3 (AGPL-3.0),
 which is compatible with MAGINALIA's AGPL-3.0-or-later.
+
+Runtime dependency: unpdf 2.2.3 (with its bundled PDF.js build)
+From MAGINALIA 0.2.4 the knowledge importer reads the text layer of PDF files
+with unpdf. Copyright (c) 2023-PRESENT Johann Schopplich, MIT License; the
+bundled PDF.js is Copyright Mozilla Foundation, Apache License 2.0.

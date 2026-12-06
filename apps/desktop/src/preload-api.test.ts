@@ -146,7 +146,8 @@ describe("preload boundary", () => {
       "onAutosaveFlushRequest",
       "settingsPanel",
       "theme",
-      "exportPresets"
+      "exportPresets",
+      "knowledge"
     ]);
     await api.getFirstRunStatus();
     await api.runFirstRunSetup({ workdeskMode: "new", privateShelfMode: "existing", registerPublicShelf: false });
