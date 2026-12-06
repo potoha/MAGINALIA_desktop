@@ -50,73 +50,78 @@ apps/desktop/src/features/theme/
 - 受け入れ条件：`npm run tokens:build`（apps/desktop）で、tokens JSON から CSS 変数と TS の一覧が生成される。生成物がずれていると `npm run tokens:check` と単体テストが失敗する。生成はネットワークも外部パッケージも使わない。中核の色は Figma の Foundations の値と一致する。
 - 関連コード：apps/desktop/scripts/build-tokens.mjs、apps/desktop/design/tokens/*.tokens.json、apps/desktop/src/renderer/tokens.generated.css、apps/desktop/src/features/theme/shared/tokens.generated.ts
 - テスト：apps/desktop/src/features/theme/shared/tokens.test.ts
-- 状態：実装済み
+- 状態：検証済み
 
 ### THM-02 既定テーマ（紙）の見た目は 0.2.2 と変わらない
 - 受け入れ条件：直書きの色をトークンに置き換えても、既定の「紙」テーマでは、すべての色の値が 0.2.2 と同じ。
 - 関連コード：apps/desktop/src/renderer/style.css、apps/desktop/src/features/settings-panel/renderer/settings-panel.css
 - テスト：apps/desktop/src/features/theme/shared/tokens.test.ts（使われているトークンがすべて定義されている）、theme-engine.test.ts（紙テーマは上書きを残さない）
-- 状態：実装済み
+- 状態：検証済み
 - 備考：置き換え後の CSS のトークンを紙テーマの値に戻すと、置き換え前の CSS と文字列として一致することを確認した（作業時のスクリプト、2026-12-05）。Electron（Linux、Xvfb）で、ベース `0adc299` と本ブランチのメイン画面のスクリーンショットがピクセル単位で一致し、設定タブの差はナビの「テーマ」項目だけだった。Windows 実機は未確認。
 
 ### THM-03 テーマの切り替えがすぐに反映され、再起動後も保持される
 - 受け入れ条件：テーマを選ぶと、再起動なしで画面全体（ワークベンチ、設定パネル、コマンドパレット、Collector ウィザード、エディタ）に反映される。選んだテーマは再起動後も適用される。
 - 関連コード：apps/desktop/src/features/theme/renderer/theme-service.ts、theme-engine.ts、main/theme-main.ts
 - テスト：theme-service.test.ts、theme-engine.test.ts、main/theme-main.test.ts
-- 状態：実装済み
+- 状態：検証済み
 - 備考：Electron（Linux、Xvfb）で、夜テーマへの切り替え、自作テーマの保存、再起動後の保持を確認した。Windows 実機は未確認。
 
 ### THM-04 同梱のプリセット
 - 受け入れ条件：「紙（既定）」「古書」「夜」（暗い）「墨（高コントラスト）」の 4 つを同梱する。どれも THM-07 のコントラストの組み合わせをすべて満たす。
 - 関連コード：apps/desktop/src/features/theme/shared/builtin-themes.ts
 - テスト：apps/desktop/src/features/theme/shared/theme-schema.test.ts（bundled presets）
-- 状態：実装済み
+- 状態：検証済み
 - 備考：役割色は中核の色から機械的に導くため、紙以外のテーマで一部の部品の色合いが意図と違う可能性がある（実機での目視が必要）。
 
 ### THM-05 設定パネルのテーマカテゴリ
 - 受け入れ条件：設定パネルの左のカテゴリに「テーマ」が選択可能な状態で表示される（SET-13 のプレースホルダは出ない）。プリセットはラジオグループで、クリック・矢印キーで選ぶとすぐ適用される。
 - 関連コード：apps/desktop/src/features/theme/renderer/theme-category.ts、apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts（`THEME_CATEGORY_PROVIDER_ID`）、apps/desktop/src/features/settings-panel/renderer/register.ts（`extraCategories`）
 - テスト：（DOM の単体テストは無い。ビューモデルの既存テストは維持）
-- 状態：実装済み
+- 状態：検証済み
 - 備考：Electron（Linux、Xvfb）でクリックによる選択を確認した。矢印キー、スクリーンリーダーの読み上げは未確認。
 
 ### THM-06 テーマの追加 CSS
 - 受け入れ条件：テーマに任意の CSS を書け、アプリの CSS の後ろに適用される（トークンや任意のセレクタを上書きできる）。`@import`、`data:` 以外の `url()`、CSS のエスケープ（`\72` など）、`data:` 以外を含む `image-set()` は無効化され、その旨が通知される。64 KiB を超える部分は切り捨てる。
 - 関連コード：apps/desktop/src/features/theme/shared/theme-css.ts、theme-engine.ts
 - テスト：theme-schema.test.ts（sanitizer）、theme-engine.test.ts
-- 状態：実装済み
+- 状態：検証済み
 - 備考：エスケープを一律に無効化するため、`content: "\2014"` のような正当な書き方も効かなくなる（制限）。
 
 ### THM-07 テーマエディタ
 - 受け入れ条件：テーマカテゴリで、現在のテーマを元に、テーマ名、明暗、中核の色 17 個（カラーピッカーと #rrggbb の入力）、追加 CSS を編集できる。編集はその場で画面全体にプレビューされ、保存するまで残らない。「編集を破棄」で元に戻る。読みやすさ（コントラスト比）の一覧が、基準（文字 4.5:1、UI 部品 3:1）を下回る組み合わせを示す。「新しいテーマとして保存」で自作のテーマとして保存して適用し、自作のテーマは「上書き保存」と「削除」（その場で確認）ができる。同梱のテーマは上書き・削除できない。
 - 関連コード：apps/desktop/src/features/theme/renderer/theme-category.ts、theme-service.ts、shared/contrast.ts
 - テスト：theme-service.test.ts（保存・上書き・削除・プレビュー、エディタの補助関数）、theme-schema.test.ts（コントラスト）
-- 状態：実装済み
+- 状態：検証済み
 - 備考：Electron（Linux、Xvfb）で、色の変更のプレビューと「新しいテーマとして保存」を確認した。
 
 ### THM-08 保存ファイルの扱い
 - 受け入れ条件：テーマの設定は `userData/themes/themes.json` に保存され、絶対パスを含まない。壊れたファイルは退避して既定で起動し、通知する。読めないテーマだけを除いて読み込み、通知する。新しい版のファイルは上書きしない。保存の失敗は通知し、画面のテーマは維持する。
 - 関連コード：apps/desktop/src/features/theme/main/theme-main.ts、shared/theme-schema.ts
 - テスト：main/theme-main.test.ts、theme-schema.test.ts、theme-service.test.ts
-- 状態：実装済み
+- 状態：検証済み
 
 ### THM-09 テーマの書き出しと読み込み
 - 受け入れ条件：テーマを `*.maginalia-theme.json` に書き出せる。読み込むと自作のテーマとして追加され、適用される。パスはレンダラーに渡らない。ファイル名はテーマ名から main 側で作る。4 MiB を超えるファイル、フォルダ、別形式のファイル、新しい版のファイルは読み込まない。
 - 関連コード：apps/desktop/src/features/theme/main/theme-main.ts（`createThemeFileHandlers`）、theme-service.ts
 - テスト：main/theme-main.test.ts、theme-service.test.ts
-- 状態：実装済み
+- 状態：検証済み
 - 備考：OS のファイルダイアログは実機未確認。
 
 ### THM-10 コマンドと独立モジュール
 - 受け入れ条件：テーマの操作はすべてコマンド ID を持ち、コマンドパレットから実行できる（`maginalia.theme.open`、`maginalia.theme.next`、`maginalia.theme.use-paper` / `use-old-book` / `use-night` / `use-ink`、`maginalia.theme.export`、`maginalia.theme.import`）。機能は `features/theme/` に閉じ、既存ファイルへの追加は登録の呼び出しだけ（上の「モジュール境界」）。
 - 関連コード：apps/desktop/src/features/theme/manifest.ts、renderer/register.ts
 - テスト：apps/desktop/src/features/theme/boundary.test.ts、apps/desktop/src/preload-api.test.ts
-- 状態：実装済み
+- 状態：検証済み
 - 備考：自作テーマごとのコマンドは作っていない（`maginalia.theme.next` とテーマカテゴリで選ぶ）。
 
-## 未決事項（Product Owner の判断待ち）
-1. 暗いテーマ（D-06）：Phase 0 の推奨は「トークンは mode 付きで設計し、まず明るいテーマだけ出す」だった。0.2.3 では「夜」を同梱した。外すか残すか。
-2. テーマ画面の Figma 設計は作っていない（AGENTS.md の Figma 手順の 3〜5 を飛ばした）。実装を見てから Figma に起こすか、このまま進めるか。
-3. 文字（本文・UI のフォント、文字サイズ）はテーマに含めていない。#56 と plan/23 Phase E の範囲で、D-05（本文の書体）が未決のため。
-4. 初回セットアップ画面は紙テーマ固定のまま。
-5. Reviewer（別の WebContentsView）はテーマに追従しない。
+## 実機確認（2026-12-07）
+Product Owner が Windows 実機で `docs/handoff/0.2.3-theme-human-notes.ipynb` を実行し、ビルド `c948abe` で全項目 PASS（自動 T1〜T5・Z1・Z2、人間 h1〜h5）。隔離した userData で起動し、本物のプロファイルに変化は無かった。
+
+## 決定事項（Product Owner、2026-12-07）
+1. 暗いテーマ（D-06）：「夜」を 0.2.3 に同梱する（keep）。
+2. テーマ画面の Figma 設計：実装を基準に後で Figma に起こす（later）。
+3. 文字（本文・UI のフォント、文字サイズ）：テーマには入れず、D-05 の決定後に #56 で扱う（later）。
+
+## 残る制限
+1. 初回セットアップ画面は紙テーマ固定のまま。
+2. Reviewer（別の WebContentsView）はテーマに追従しない。

@@ -122,18 +122,18 @@
 | SET-14 | 既存の挙動の維持 | specs/settings-panel.md | 検証済み |
 | SET-15 | キーバインドのファイル書き出しと読み込み | specs/settings-panel.md | 検証済み |
 | SET-16 | 更新時の旧キーバインドの引き継ぎ確認 | specs/settings-panel.md | 検証済み |
-| THM-01 | トークンを 1 コマンドで再生成できる | specs/theme.md | 実装済み |
-| THM-02 | 既定テーマ（紙）の見た目は 0.2.2 と変わらない | specs/theme.md | 実装済み |
-| THM-03 | テーマの切り替えがすぐに反映され、再起動後も保持される | specs/theme.md | 実装済み |
-| THM-04 | 同梱のプリセット | specs/theme.md | 実装済み |
-| THM-05 | 設定パネルのテーマカテゴリ | specs/theme.md | 実装済み |
-| THM-06 | テーマの追加 CSS | specs/theme.md | 実装済み |
-| THM-07 | テーマエディタ | specs/theme.md | 実装済み |
-| THM-08 | 保存ファイルの扱い | specs/theme.md | 実装済み |
-| THM-09 | テーマの書き出しと読み込み | specs/theme.md | 実装済み |
-| THM-10 | コマンドと独立モジュール | specs/theme.md | 実装済み |
+| THM-01 | トークンを 1 コマンドで再生成できる | specs/theme.md | 検証済み |
+| THM-02 | 既定テーマ（紙）の見た目は 0.2.2 と変わらない | specs/theme.md | 検証済み |
+| THM-03 | テーマの切り替えがすぐに反映され、再起動後も保持される | specs/theme.md | 検証済み |
+| THM-04 | 同梱のプリセット | specs/theme.md | 検証済み |
+| THM-05 | 設定パネルのテーマカテゴリ | specs/theme.md | 検証済み |
+| THM-06 | テーマの追加 CSS | specs/theme.md | 検証済み |
+| THM-07 | テーマエディタ | specs/theme.md | 検証済み |
+| THM-08 | 保存ファイルの扱い | specs/theme.md | 検証済み |
+| THM-09 | テーマの書き出しと読み込み | specs/theme.md | 検証済み |
+| THM-10 | コマンドと独立モジュール | specs/theme.md | 検証済み |
 
-合計 123 要件（COL 17、WIZ 13、INS 6、LIC 4、REV 57、SET 16、THM 10）。実装済み 82、未着手 1、検証済み 40、廃止 0。REV（Reviewer、v0.2.1）の REV-01〜39 は specs/reviewer.md で、すべて実装済み止まり。2026-12-04 の最終チェック（Opus 判定、HEAD da9e4ed）で、REV-40〜48・50・52・53・55 を検証済みにした。REV-54・56 は、実 Collector 出力の .magicap を da9e4ed のビルドで取り込む実機確認（条件 C2）を PO が 2026-12-04 に PASS したため、検証済みにした。現状は、REV-40〜48・50・52〜56 が検証済み、REV-49・51（native の実排他・2 プロセス・本物のクラッシュが NOT VERIFIED）と REV-57（一度でも承認された結合引用は解除を拒否する、PO 決定 2026-12-04。実機は NOT VERIFIED）が実装済み。REV-42〜51 は specs/reviewer-supplement.md（REV-48〜51 は Desktop の自動テストのみ。ネイティブの書き込み調整の経路と実機は NOT VERIFIED）。実機確認：REV-40・41・52 と、REV-42〜51 の補足の適用・再補足・同期は、PO が 2026-12-03 にビルド 3ae45e8 で PASS（引用ライブラリ・Bundle 取り込み・ローカル日付を含む）。native の実排他・2 プロセス・OneDrive/日本語パスの rename と、REV-01〜39、REV-53・55 の実機は NOT VERIFIED（REV-54・56 は C2 で実 Collector 出力の取り込みを PASS。余分なバイトの拒否を実機で断らせた確認は無い）（自動テストのみ）。SET（v0.2.2 設定パネル。旧表記 v0.2.1、hotfix が 0.2.1 になったため繰り下げ）は SET-01〜16 がすべて検証済み（SET-01〜15 は最終チェック 2026-12-01、smoke は Electron で実行済み。SET-16 は Product Owner の実機確認 2026-12-07 で PASS）。THM（v0.2.3 トークン基盤とテーマ、specs/theme.md）は THM-01〜10 が実装済み（単体テストと Linux の Electron で確認。Windows 実機は NOT VERIFIED）。
+合計 123 要件（COL 17、WIZ 13、INS 6、LIC 4、REV 57、SET 16、THM 10）。実装済み 72、未着手 1、検証済み 50、廃止 0。REV（Reviewer、v0.2.1）の REV-01〜39 は specs/reviewer.md で、すべて実装済み止まり。2026-12-04 の最終チェック（Opus 判定、HEAD da9e4ed）で、REV-40〜48・50・52・53・55 を検証済みにした。REV-54・56 は、実 Collector 出力の .magicap を da9e4ed のビルドで取り込む実機確認（条件 C2）を PO が 2026-12-04 に PASS したため、検証済みにした。現状は、REV-40〜48・50・52〜56 が検証済み、REV-49・51（native の実排他・2 プロセス・本物のクラッシュが NOT VERIFIED）と REV-57（一度でも承認された結合引用は解除を拒否する、PO 決定 2026-12-04。実機は NOT VERIFIED）が実装済み。REV-42〜51 は specs/reviewer-supplement.md（REV-48〜51 は Desktop の自動テストのみ。ネイティブの書き込み調整の経路と実機は NOT VERIFIED）。実機確認：REV-40・41・52 と、REV-42〜51 の補足の適用・再補足・同期は、PO が 2026-12-03 にビルド 3ae45e8 で PASS（引用ライブラリ・Bundle 取り込み・ローカル日付を含む）。native の実排他・2 プロセス・OneDrive/日本語パスの rename と、REV-01〜39、REV-53・55 の実機は NOT VERIFIED（REV-54・56 は C2 で実 Collector 出力の取り込みを PASS。余分なバイトの拒否を実機で断らせた確認は無い）（自動テストのみ）。SET（v0.2.2 設定パネル。旧表記 v0.2.1、hotfix が 0.2.1 になったため繰り下げ）は SET-01〜16 がすべて検証済み（SET-01〜15 は最終チェック 2026-12-01、smoke は Electron で実行済み。SET-16 は Product Owner の実機確認 2026-12-07 で PASS）。THM（v0.2.3 トークン基盤とテーマ、specs/theme.md）は THM-01〜10 がすべて検証済み（Product Owner の Windows 実機確認 2026-12-07、ビルド c948abe で全項目 PASS）。
 
 ## テストが無い要件
 - INS-02（未署名）、LIC-01〜LIC-04：テストなし。
@@ -148,4 +148,4 @@
 6. 未署名・SmartScreen の注意書きは README.md:43 にある。導入ガイドに実行手順まで書くかは未決定（installer.md #3）。
 7. REV：結合引用は開始ページだけが Shelf に届く、Shelf 同期済みの結合引用の解除が Shelf に及ばない問題（解決：PO 決定 2026-12-04 で承認歴のある結合引用の解除を拒否、REV-57。Shelf の取り下げ契約は別スライス）、画面操作に Command Registry の ID が無い、MAGINALIA_IDE/plan への書き戻しが未了（reviewer.md「未解決の判断」）。
 8. SET（設定パネル）：Ctrl+W のフック 1 行を SET-12 の例外として認めるか、文書が無いときの Ctrl+W、smoke で検証できなくなった 3 件、実機未確認の項目（settings-panel.md の SET-01・SET-12・SET-14 の備考）。
-9. THM（テーマ）：暗いテーマ（D-06）を 0.2.3 に含めるか、テーマ画面の Figma 設計の要否、文字（フォント）をテーマに含めるか（theme.md「未決事項」）。
+9. 解決：PO 判断（2026-12-07）で、THM（テーマ）は夜テーマを 0.2.3 に同梱、テーマ画面の Figma 設計は後で、文字（フォント）は D-05 決定後に #56 で扱う（theme.md「決定事項」）。
