@@ -5,6 +5,12 @@
  * a plain description of what to draw out. No DOM, no storage. The DOM adapter
  * (panel-view.ts) only turns this into elements and routes events back.
  */
+import {
+  EXPORT_FONT_FAMILY_LABELS,
+  EXPORT_FONT_SIZE_RANGE_PT,
+  EXPORT_LINE_HEIGHT_RANGE,
+  EXPORT_MARGIN_RANGE_MM
+} from "../../../../export-presentation-settings";
 import type {
   SettingMetadata,
   SettingReadResult,
@@ -106,8 +112,26 @@ export interface PanelView {
 
 const VALUE_LABELS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "maginalia.renderer.default-writing-direction": { horizontal: "横書き", vertical: "縦書き" },
-  "maginalia.export.orientation": { portrait: "縦向き", landscape: "横向き" }
+  "maginalia.export.orientation": { portrait: "縦向き", landscape: "横向き" },
+  "maginalia.export.body-font": EXPORT_FONT_FAMILY_LABELS,
+  "maginalia.export.heading-font": EXPORT_FONT_FAMILY_LABELS
 };
+
+const MARGIN_CONSTRAINTS: NumberConstraints = { min: EXPORT_MARGIN_RANGE_MM.min, max: EXPORT_MARGIN_RANGE_MM.max, step: 1 };
+
+/** Bounds of the registered number settings (0.2.4 export settings), used when the caller injects none. */
+const NUMBER_CONSTRAINTS: Readonly<Record<string, NumberConstraints>> = {
+  "maginalia.export.margin-top": MARGIN_CONSTRAINTS,
+  "maginalia.export.margin-right": MARGIN_CONSTRAINTS,
+  "maginalia.export.margin-bottom": MARGIN_CONSTRAINTS,
+  "maginalia.export.margin-left": MARGIN_CONSTRAINTS,
+  "maginalia.export.font-size": { min: EXPORT_FONT_SIZE_RANGE_PT.min, max: EXPORT_FONT_SIZE_RANGE_PT.max, step: 0.5 },
+  "maginalia.export.line-height": { min: EXPORT_LINE_HEIGHT_RANGE.min, max: EXPORT_LINE_HEIGHT_RANGE.max, step: 0.05 }
+};
+
+export function defaultNumberConstraints(setting: SettingMetadata): NumberConstraints | undefined {
+  return NUMBER_CONSTRAINTS[setting.id];
+}
 
 export function defaultValueLabel(setting: SettingMetadata, value: SettingValue): string | undefined {
   return VALUE_LABELS[setting.id]?.[String(value)];
@@ -180,7 +204,7 @@ function buildControl(
         options: setting.options.map((value) => ({ value, label: valueText(setting, value, input.valueLabel) }))
       };
     case "number":
-      return { kind: "number", value: draft ?? String(current), ...(input.numberConstraints?.(setting) ?? {}) };
+      return { kind: "number", value: draft ?? String(current), ...((input.numberConstraints ?? defaultNumberConstraints)(setting) ?? {}) };
     case "string":
       return { kind: "text", value: draft ?? String(current) };
   }

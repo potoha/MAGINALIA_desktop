@@ -4,20 +4,66 @@ import {
   DEFAULT_EXPORT_PRESENTATION_SETTINGS,
   EXPORT_ORIENTATIONS,
   EXPORT_PAPER_SIZES,
+  EXPORT_FONT_FAMILIES,
   createExportPresentationSettings,
+  isExportPresentationSettings,
   isExportOrientation,
   isExportPaperSize
 } from "./export-presentation-settings";
 
 describe("ExportPresentationSettings", () => {
-  it("provides the alpha defaults", () => {
+  it("provides the 0.2.4 defaults (EXP-05)", () => {
     expect(DEFAULT_EXPORT_PRESENTATION_SETTINGS).toEqual({
       paperSize: "A4",
       orientation: "portrait",
       paragraphIndent: true,
       header: { left: "", center: "", right: "" },
-      pageNumber: true
+      pageNumber: true,
+      margins: { top: 25, right: 22, bottom: 25, left: 22 },
+      bodyFont: "mincho",
+      headingFont: "gothic",
+      fontSize: 10.5,
+      lineHeight: 1.7
     });
+  });
+
+  it("accepts settings saved before 0.2.4 and fills the new fields with defaults", () => {
+    const legacy = {
+      paperSize: "B5",
+      orientation: "portrait",
+      paragraphIndent: false,
+      header: { left: "旧", center: "", right: "" },
+      pageNumber: true
+    };
+    expect(isExportPresentationSettings(legacy)).toBe(true);
+    const settings = createExportPresentationSettings(legacy);
+    expect(settings.paperSize).toBe("B5");
+    expect(settings.margins).toEqual(DEFAULT_EXPORT_PRESENTATION_SETTINGS.margins);
+    expect(settings.bodyFont).toBe("mincho");
+    expect(settings.fontSize).toBe(10.5);
+  });
+
+  it("validates margins, fonts, size and line height (EXP-01, EXP-02, EXP-03)", () => {
+    const settings = createExportPresentationSettings({
+      margins: { top: 30, left: 35 },
+      bodyFont: "biz-ud-mincho",
+      headingFont: "biz-ud-gothic",
+      fontSize: 12,
+      lineHeight: 2
+    });
+    expect(settings.margins).toEqual({ top: 30, right: 22, bottom: 25, left: 35 });
+    expect(Object.isFrozen(settings.margins)).toBe(true);
+    expect(settings.bodyFont).toBe("biz-ud-mincho");
+    expect(EXPORT_FONT_FAMILIES).toContain(settings.headingFont);
+    expect(() => createExportPresentationSettings({ margins: { top: 4 } })).toThrow(RangeError);
+    expect(() => createExportPresentationSettings({ margins: { right: 61 } })).toThrow(RangeError);
+    expect(() => createExportPresentationSettings({ margins: { left: Number.NaN } })).toThrow(RangeError);
+    expect(() => createExportPresentationSettings({ bodyFont: "C:/Windows/Fonts/yumin.ttf" })).toThrow(RangeError);
+    expect(() => createExportPresentationSettings({ fontSize: 6.5 })).toThrow(RangeError);
+    expect(() => createExportPresentationSettings({ fontSize: "12" })).toThrow(RangeError);
+    expect(() => createExportPresentationSettings({ lineHeight: 3.5 })).toThrow(RangeError);
+    expect(isExportPresentationSettings({ ...DEFAULT_EXPORT_PRESENTATION_SETTINGS, fontSize: 99 })).toBe(false);
+    expect(isExportPresentationSettings({ ...DEFAULT_EXPORT_PRESENTATION_SETTINGS, bodyFont: "comic" })).toBe(false);
   });
 
   it("accepts only the shared paper sizes and orientations", () => {

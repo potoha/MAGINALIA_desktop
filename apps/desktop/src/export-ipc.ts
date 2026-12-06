@@ -12,6 +12,7 @@ import {
   type ExportImageAssets
 } from "./export-project-images";
 import {
+  createExportPresentationSettings,
   DEFAULT_EXPORT_PRESENTATION_SETTINGS,
   isExportPresentationSettings,
   type ExportPresentationSettings
@@ -401,7 +402,8 @@ export class ExportService {
     if (session === null || session.filePath !== pending.session.filePath) return SESSION_NOT_OWNED_WRITE;
     if (bytesTooLarge(request.text)) return CONTENT_TOO_LARGE_WRITE;
     const format = request.format ?? "markdown";
-    const settings = request.settings ?? DEFAULT_EXPORT_PRESENTATION_SETTINGS;
+    // Normalise: a value saved before 0.2.4 lacks the new fields (EXP-05 defaults fill them).
+    const settings = request.settings === undefined ? DEFAULT_EXPORT_PRESENTATION_SETTINGS : createExportPresentationSettings(request.settings);
 
     let dialogResult: ExportSaveDialogResult;
     try {

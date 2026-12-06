@@ -8,7 +8,7 @@ import {
   EXPORT_PAPER_SIZES,
   createExportPresentationSettings
 } from "./export-presentation-settings";
-import { commitPdf, renderExportDocumentHtml, writePdfWithElectron, writePdfWithVivliostyle, type ElectronPdfWindow } from "./export-pdf";
+import { commitPdf, renderExportDocumentHtml, renderVivliostyleHostHtml, writePdfWithVivliostyle, writePdfWithVivliostyleEngine, type ElectronPdfWindow } from "./export-pdf";
 import { createExportDocumentModel } from "./renderer/export-document-model";
 import type { ExportImageAssets } from "./export-project-images";
 
@@ -44,7 +44,7 @@ describe("Vivliostyle PDF adapter", () => {
     expect(html).toContain('<img src="data:image/webp;base64,UklGRg==" alt="図版 資料.webp">');
     expect(html.indexOf("本文の前")).toBeLessThan(html.indexOf("data:image/png"));
     expect(html.indexOf("data:image/png")).toBeLessThan(html.indexOf("の後"));
-    expect(html).toContain("max-width: 100%; max-height: 172mm;");
+    expect(html).toContain("max-width: 100%; max-height: 160mm;");
     expect(html).not.toContain("assets/figure.png");
   });
 
@@ -261,13 +261,14 @@ describe("Electron PDF adapter", () => {
     let destroyed = false;
     let loadedHtml = "";
     let readyScript = "";
+    const pageScript = path.join(root, "vivliostyle-page.js");
     let printOptions: Parameters<ElectronPdfWindow["webContents"]["printToPDF"]>[0] | undefined;
     const window: ElectronPdfWindow = {
       loadFile: async (filePath) => { loadedHtml = await readFile(filePath, "utf8"); },
       isDestroyed: () => destroyed,
       destroy: () => { destroyed = true; },
       webContents: {
-        executeJavaScript: async (code) => { readyScript = code; return true; },
+        executeJavaScript: async (code) => { readyScript = code; return { state: "complete", pages: 2 }; },
         printToPDF: async (options) => {
           printOptions = options;
           return Buffer.from("%PDF-1.7\nElectron fixture");
@@ -275,15 +276,19 @@ describe("Electron PDF adapter", () => {
       },
     };
 
-    await writePdfWithElectron(
+    await writePdfWithVivliostyleEngine(
       output,
       model("# 日本語の本文\n\n段落です。"),
       createExportPresentationSettings({ paperSize: "B4", orientation: "landscape", pageNumber: true }),
       () => window,
+      pageScript,
     );
 
     expect(loadedHtml).toContain("日本語の本文");
     expect(loadedHtml).toContain("364mm 257mm");
+    expect(loadedHtml).toContain("vivliostyle-viewport");
+    expect(loadedHtml).toContain("vivliostyle-page.js");
+    expect(readyScript).toContain("__MAGINALIA_VIVLIOSTYLE_STATUS__");
     expect(readyScript).toContain("document.fonts.ready");
     expect(printOptions).toMatchObject({
       displayHeaderFooter: false,
@@ -307,11 +312,11 @@ describe("Electron PDF adapter", () => {
       isDestroyed: () => destroyed,
       destroy: () => { destroyed = true; },
       webContents: {
-        executeJavaScript: async () => true,
+        executeJavaScript: async () => ({ state: "complete", pages: 1 }),
         printToPDF: async () => { throw new Error("simulated print failure"); },
       },
     };
-    await expect(writePdfWithElectron(output, model("本文"), createExportPresentationSettings({}), () => window))
+    await expect(writePdfWithVivliostyleEngine(output, model("本文"), createExportPresentationSettings({}), () => window, "/page.js"))
       .rejects.toThrow("simulated print failure");
     expect(destroyed).toBe(true);
     expect(await readFile(output, "utf8")).toBe("previous PDF");
@@ -326,13 +331,64 @@ describe("Electron PDF adapter", () => {
       isDestroyed: () => destroyed,
       destroy: () => { destroyed = true; },
       webContents: {
-        executeJavaScript: async () => true,
+        executeJavaScript: async () => ({ state: "complete", pages: 1 }),
         printToPDF: async () => Buffer.from("%PDF-1.7\n"),
       },
     };
-    await expect(writePdfWithElectron(output, model("本文"), createExportPresentationSettings({}), () => window, 5))
+    await expect(writePdfWithVivliostyleEngine(output, model("本文"), createExportPresentationSettings({}), () => window, "/page.js", 5))
       .rejects.toThrow("PDFの準備に時間がかかっています");
     expect(destroyed).toBe(true);
     expect(await readdir(root)).toEqual([]);
+  });
+  it("refuses to print when Vivliostyle reports a layout error, keeping the existing destination", async () => {
+    const { root, output } = await fixture();
+    await writeFile(output, "previous PDF", "utf8");
+    let printed = false;
+    let destroyed = false;
+    const window: ElectronPdfWindow = {
+      loadFile: async () => undefined,
+      isDestroyed: () => destroyed,
+      destroy: () => { destroyed = true; },
+      webContents: {
+        executeJavaScript: async () => ({ state: "error", message: "layout failed" }),
+        printToPDF: async () => { printed = true; return Buffer.from("%PDF-1.7\n"); },
+      },
+    };
+    await expect(writePdfWithVivliostyleEngine(output, model("本文"), createExportPresentationSettings({}), () => window, "/page.js"))
+      .rejects.toThrow("PDFを組版できませんでした（layout failed）");
+    expect(printed).toBe(false);
+    expect(destroyed).toBe(true);
+    expect(await readFile(output, "utf8")).toBe("previous PDF");
+    expect((await readdir(root)).sort()).toEqual(["文書.pdf"]);
+  });
+
+  it("embeds the document as inert data so authored text cannot close the host script", () => {
+    const host = renderVivliostyleHostHtml("<p></script><script>alert(1)</script></p>", "file:///app/vivliostyle-page.js");
+    expect(host).not.toContain("</script><script>alert(1)");
+    expect(host).toContain("\\u003c/script>");
+    expect(host).toContain('<script src="file:///app/vivliostyle-page.js"></script>');
+    expect(host).toContain("Content-Security-Policy");
+  });
+});
+
+describe("Export presentation CSS (0.2.4)", () => {
+  it("applies margins, font roles, size and line height to the typeset document (EXP-01..03)", () => {
+    const html = renderExportDocumentHtml(model("# 見出し\n\n本文\n"), createExportPresentationSettings({
+      margins: { top: 30, right: 20, bottom: 28, left: 35 },
+      bodyFont: "gothic",
+      headingFont: "mincho",
+      fontSize: 12,
+      lineHeight: 2
+    }));
+    expect(html).toContain("margin: 30mm 20mm 28mm 35mm;");
+    expect(html).toMatch(/html \{ font-family: "Yu Gothic"[^}]*font-size: 12pt; \}/u);
+    expect(html).toMatch(/h1, h2, h3, h4, h5, h6 \{ font-family: "Yu Mincho"/u);
+    expect(html).toContain("line-height: 2;");
+    expect(html).not.toMatch(/[A-Z]:[\\/]|\.ttf|\.otf/u);
+  });
+
+  it("keeps the pre-0.2.4 face available as the system sans-serif choice", () => {
+    const html = renderExportDocumentHtml(model("本文\n"), createExportPresentationSettings({ bodyFont: "sans-serif" }));
+    expect(html).toContain("html { font-family: sans-serif;");
   });
 });

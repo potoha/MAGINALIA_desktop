@@ -22,12 +22,34 @@ export interface ExportPresentationHeader {
   readonly right: string;
 }
 
+/** Page margins in millimetres (0.2.4, EXP-01). */
+export interface ExportPresentationMargins {
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly left: number;
+}
+
+/**
+ * Font choices for PDF output (0.2.4, EXP-02). Each choice is a portable font
+ * *role* mapped to a CSS font stack, never a machine-specific font file path,
+ * so a preset copied to another computer still resolves to a sensible face.
+ */
+export type ExportFontFamily = "mincho" | "gothic" | "biz-ud-mincho" | "biz-ud-gothic" | "sans-serif";
+
 export interface ExportPresentationSettings {
   readonly paperSize: ExportPaperSize;
   readonly orientation: ExportOrientation;
   readonly paragraphIndent: boolean;
   readonly header: ExportPresentationHeader;
   readonly pageNumber: boolean;
+  readonly margins: ExportPresentationMargins;
+  readonly bodyFont: ExportFontFamily;
+  readonly headingFont: ExportFontFamily;
+  /** Body text size in points. */
+  readonly fontSize: number;
+  /** Unitless CSS line-height of body text. */
+  readonly lineHeight: number;
 }
 
 /** Ordered values are part of the small shared contract (B values are JIS). */
@@ -39,15 +61,85 @@ export const EXPORT_ORIENTATIONS: readonly ExportOrientation[] = Object.freeze([
   "portrait", "landscape"
 ]);
 
+export const EXPORT_FONT_FAMILIES: readonly ExportFontFamily[] = Object.freeze([
+  "mincho", "gothic", "biz-ud-mincho", "biz-ud-gothic", "sans-serif"
+]);
+
+/** Japanese labels for the font roles (settings panel and presets). */
+export const EXPORT_FONT_FAMILY_LABELS: Readonly<Record<ExportFontFamily, string>> = Object.freeze({
+  mincho: "明朝体",
+  gothic: "ゴシック体",
+  "biz-ud-mincho": "BIZ UD明朝",
+  "biz-ud-gothic": "BIZ UDゴシック",
+  "sans-serif": "システムの標準（0.2.3 までの書体）"
+});
+
+/**
+ * CSS font stacks. Windows faces come first (the supported platform), then
+ * macOS and the Noto CJK faces, then the generic family. `"sans-serif"` keeps
+ * the pre-0.2.4 output for users who want the old look.
+ */
+export const EXPORT_FONT_STACKS: Readonly<Record<ExportFontFamily, string>> = Object.freeze({
+  mincho: '"Yu Mincho", "YuMincho", "BIZ UDPMincho", "MS PMincho", "Hiragino Mincho ProN", "Noto Serif CJK JP", "Noto Serif JP", serif',
+  gothic: '"Yu Gothic", "YuGothic", "BIZ UDPGothic", "Meiryo", "Hiragino Sans", "Noto Sans CJK JP", "Noto Sans JP", sans-serif',
+  "biz-ud-mincho": '"BIZ UDPMincho", "BIZ UDMincho", "Yu Mincho", "YuMincho", "Noto Serif CJK JP", serif',
+  "biz-ud-gothic": '"BIZ UDPGothic", "BIZ UDGothic", "Yu Gothic", "YuGothic", "Noto Sans CJK JP", sans-serif',
+  "sans-serif": "sans-serif"
+});
+
+/** Inclusive ranges, shared by the runtime guard, the settings rows and presets. */
+export const EXPORT_MARGIN_RANGE_MM = Object.freeze({ min: 5, max: 60 });
+export const EXPORT_FONT_SIZE_RANGE_PT = Object.freeze({ min: 7, max: 20 });
+export const EXPORT_LINE_HEIGHT_RANGE = Object.freeze({ min: 1, max: 3 });
+
 const DEFAULT_HEADER: ExportPresentationHeader = Object.freeze({ left: "", center: "", right: "" });
+
+/**
+ * Defaults (0.2.4, EXP-05): a Japanese humanities report reads well with Mincho
+ * body text at 10.5pt, Gothic headings, a 1.7 line height and generous margins.
+ */
+export const DEFAULT_EXPORT_MARGINS: ExportPresentationMargins = Object.freeze({ top: 25, right: 22, bottom: 25, left: 22 });
 
 export const DEFAULT_EXPORT_PRESENTATION_SETTINGS: ExportPresentationSettings = Object.freeze({
   paperSize: "A4",
   orientation: "portrait",
   paragraphIndent: true,
   header: DEFAULT_HEADER,
-  pageNumber: true
+  pageNumber: true,
+  margins: DEFAULT_EXPORT_MARGINS,
+  bodyFont: "mincho",
+  headingFont: "gothic",
+  fontSize: 10.5,
+  lineHeight: 1.7
 });
+
+export function isExportFontFamily(value: unknown): value is ExportFontFamily {
+  return typeof value === "string" && (EXPORT_FONT_FAMILIES as readonly string[]).includes(value);
+}
+
+function inRange(value: unknown, range: { readonly min: number; readonly max: number }): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= range.min && value <= range.max;
+}
+
+export function isExportMarginMm(value: unknown): value is number {
+  return inRange(value, EXPORT_MARGIN_RANGE_MM);
+}
+
+export function isExportFontSizePt(value: unknown): value is number {
+  return inRange(value, EXPORT_FONT_SIZE_RANGE_PT);
+}
+
+export function isExportLineHeight(value: unknown): value is number {
+  return inRange(value, EXPORT_LINE_HEIGHT_RANGE);
+}
+
+function isMargins(value: unknown): value is ExportPresentationMargins {
+  return isPlainRecord(value)
+    && isExportMarginMm(value.top)
+    && isExportMarginMm(value.right)
+    && isExportMarginMm(value.bottom)
+    && isExportMarginMm(value.left);
+}
 
 export function isExportPaperSize(value: unknown): value is ExportPaperSize {
   return typeof value === "string" && (EXPORT_PAPER_SIZES as readonly string[]).includes(value);
@@ -62,7 +154,12 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   try { return Object.getPrototypeOf(value) === Object.prototype; } catch { return false; }
 }
 
-/** Runtime guard for values crossing the renderer/main export boundary. */
+/**
+ * Runtime guard for values crossing the renderer/main export boundary and for
+ * stored preferences. The 0.2.4 fields are optional so values saved by 0.2.3
+ * and earlier stay valid (`createExportPresentationSettings` fills defaults),
+ * but when present they must be valid.
+ */
 export function isExportPresentationSettings(value: unknown): value is ExportPresentationSettings {
   if (!isPlainRecord(value)) return false;
   const header = value.header;
@@ -73,7 +170,12 @@ export function isExportPresentationSettings(value: unknown): value is ExportPre
     && isPlainRecord(header)
     && typeof header.left === "string"
     && typeof header.center === "string"
-    && typeof header.right === "string";
+    && typeof header.right === "string"
+    && (value.margins === undefined || isMargins(value.margins))
+    && (value.bodyFont === undefined || isExportFontFamily(value.bodyFont))
+    && (value.headingFont === undefined || isExportFontFamily(value.headingFont))
+    && (value.fontSize === undefined || isExportFontSizePt(value.fontSize))
+    && (value.lineHeight === undefined || isExportLineHeight(value.lineHeight));
 }
 
 export interface ExportPresentationSettingsInput {
@@ -86,6 +188,16 @@ export interface ExportPresentationSettingsInput {
     readonly right?: unknown;
   };
   readonly pageNumber?: unknown;
+  readonly margins?: {
+    readonly top?: unknown;
+    readonly right?: unknown;
+    readonly bottom?: unknown;
+    readonly left?: unknown;
+  };
+  readonly bodyFont?: unknown;
+  readonly headingFont?: unknown;
+  readonly fontSize?: unknown;
+  readonly lineHeight?: unknown;
 }
 
 function text(value: unknown, fallback: string): string {
@@ -108,6 +220,27 @@ export function createExportPresentationSettings(
   if (!isExportOrientation(orientation)) throw new RangeError("Unsupported export orientation.");
   if (typeof paragraphIndent !== "boolean") throw new TypeError("Export paragraphIndent must be boolean.");
   if (typeof pageNumber !== "boolean") throw new TypeError("Export pageNumber must be boolean.");
+  const sourceMargins = input.margins ?? {};
+  const margins = Object.freeze({
+    top: sourceMargins.top ?? DEFAULT_EXPORT_MARGINS.top,
+    right: sourceMargins.right ?? DEFAULT_EXPORT_MARGINS.right,
+    bottom: sourceMargins.bottom ?? DEFAULT_EXPORT_MARGINS.bottom,
+    left: sourceMargins.left ?? DEFAULT_EXPORT_MARGINS.left
+  });
+  if (!isMargins(margins)) {
+    throw new RangeError(`Export margins must be between ${EXPORT_MARGIN_RANGE_MM.min} and ${EXPORT_MARGIN_RANGE_MM.max} mm.`);
+  }
+  const bodyFont = input.bodyFont ?? DEFAULT_EXPORT_PRESENTATION_SETTINGS.bodyFont;
+  const headingFont = input.headingFont ?? DEFAULT_EXPORT_PRESENTATION_SETTINGS.headingFont;
+  if (!isExportFontFamily(bodyFont) || !isExportFontFamily(headingFont)) throw new RangeError("Unsupported export font.");
+  const fontSize = input.fontSize ?? DEFAULT_EXPORT_PRESENTATION_SETTINGS.fontSize;
+  if (!isExportFontSizePt(fontSize)) {
+    throw new RangeError(`Export font size must be between ${EXPORT_FONT_SIZE_RANGE_PT.min} and ${EXPORT_FONT_SIZE_RANGE_PT.max} pt.`);
+  }
+  const lineHeight = input.lineHeight ?? DEFAULT_EXPORT_PRESENTATION_SETTINGS.lineHeight;
+  if (!isExportLineHeight(lineHeight)) {
+    throw new RangeError(`Export line height must be between ${EXPORT_LINE_HEIGHT_RANGE.min} and ${EXPORT_LINE_HEIGHT_RANGE.max}.`);
+  }
 
   const sourceHeader = input.header ?? {};
   const header = Object.freeze({
@@ -120,6 +253,11 @@ export function createExportPresentationSettings(
     orientation,
     paragraphIndent,
     header,
-    pageNumber
+    pageNumber,
+    margins,
+    bodyFont,
+    headingFont,
+    fontSize,
+    lineHeight
   });
 }
