@@ -152,8 +152,23 @@
 | KNW-06 | 取り込みの安全（形式の確認・上限・パスを渡さない） | specs/knowledge-importer.md | 実装済み |
 | KNW-07 | 取り込んだ資料の検索 | specs/knowledge-importer.md | 実装済み |
 | KNW-08 | 「資料」ダイアログとコマンド、IPC | specs/knowledge-importer.md | 実装済み |
+| SYN-01 | 記法の解釈（%%・注・ルビ） | specs/special-syntax.md | 実装済み |
+| SYN-02 | 退避・メモは書き出しに出ない | specs/special-syntax.md | 実装済み |
+| SYN-03 | 注とルビの PDF 組版 | specs/special-syntax.md | 実装済み |
+| SYN-04 | DOCX での注とルビ | specs/special-syntax.md | 実装済み |
+| SYN-05 | 退避・メモの切り替えコマンド（Ctrl+Shift+5） | specs/special-syntax.md | 実装済み |
+| SYN-06 | 半角化コマンド | specs/special-syntax.md | 実装済み |
+| SYN-07 | エディタでの特殊記法の表示 | specs/special-syntax.md | 実装済み |
+| EDT-01 | WritingSurface 契約（バイト一致） | specs/cm6-editor.md | 実装済み |
+| EDT-02 | エンジンの切り替え（Monaco／CodeMirror） | specs/cm6-editor.md | 実装済み |
+| EDT-03 | ライブプレビュー | specs/cm6-editor.md | 実装済み |
+| EDT-04 | MAGINALIA の記法の表示と編集単位 | specs/cm6-editor.md | 実装済み |
+| EDT-05 | 括弧の自動補完と日本語 IME | specs/cm6-editor.md | 実装済み |
+| EDT-06 | アウトラインの字下げ | specs/cm6-editor.md | 実装済み |
+| EDT-07 | 検索・置換と元に戻す | specs/cm6-editor.md | 実装済み |
+| EDT-08 | 独立モジュール | specs/cm6-editor.md | 実装済み |
 
-合計 143 要件（COL 17、WIZ 13、INS 6、LIC 4、REV 57、SET 16、THM 10、EXP 12、KNW 8）。実装済み 92、未着手 1、検証済み 50、廃止 0。REV（Reviewer、v0.2.1）の REV-01〜39 は specs/reviewer.md で、すべて実装済み止まり。2026-12-04 の最終チェック（Opus 判定、HEAD da9e4ed）で、REV-40〜48・50・52・53・55 を検証済みにした。REV-54・56 は、実 Collector 出力の .magicap を da9e4ed のビルドで取り込む実機確認（条件 C2）を PO が 2026-12-04 に PASS したため、検証済みにした。現状は、REV-40〜48・50・52〜56 が検証済み、REV-49・51（native の実排他・2 プロセス・本物のクラッシュが NOT VERIFIED）と REV-57（一度でも承認された結合引用は解除を拒否する、PO 決定 2026-12-04。実機は NOT VERIFIED）が実装済み。REV-42〜51 は specs/reviewer-supplement.md（REV-48〜51 は Desktop の自動テストのみ。ネイティブの書き込み調整の経路と実機は NOT VERIFIED）。実機確認：REV-40・41・52 と、REV-42〜51 の補足の適用・再補足・同期は、PO が 2026-12-03 にビルド 3ae45e8 で PASS（引用ライブラリ・Bundle 取り込み・ローカル日付を含む）。native の実排他・2 プロセス・OneDrive/日本語パスの rename と、REV-01〜39、REV-53・55 の実機は NOT VERIFIED（REV-54・56 は C2 で実 Collector 出力の取り込みを PASS。余分なバイトの拒否を実機で断らせた確認は無い）（自動テストのみ）。SET（v0.2.2 設定パネル。旧表記 v0.2.1、hotfix が 0.2.1 になったため繰り下げ）は SET-01〜16 がすべて検証済み（SET-01〜15 は最終チェック 2026-12-01、smoke は Electron で実行済み。SET-16 は Product Owner の実機確認 2026-12-07 で PASS）。THM（v0.2.3 トークン基盤とテーマ、specs/theme.md）は THM-01〜10 がすべて検証済み（Product Owner の Windows 実機確認 2026-12-07、ビルド c948abe で全項目 PASS）。EXP（v0.2.4 書き出し設定の拡張とプリセット、specs/export-settings.md）は EXP-01〜12 が実装済み（Windows 実機は未確認）。KNW（v0.2.4 資料の取り込み、specs/knowledge-importer.md）は KNW-01〜08 が実装済み（Windows 実機は未確認）。
+合計 158 要件（COL 17、WIZ 13、INS 6、LIC 4、REV 57、SET 16、THM 10、EXP 12、KNW 8、SYN 7、EDT 8）。実装済み 107、未着手 1、検証済み 50、廃止 0。REV（Reviewer、v0.2.1）の REV-01〜39 は specs/reviewer.md で、すべて実装済み止まり。2026-12-04 の最終チェック（Opus 判定、HEAD da9e4ed）で、REV-40〜48・50・52・53・55 を検証済みにした。REV-54・56 は、実 Collector 出力の .magicap を da9e4ed のビルドで取り込む実機確認（条件 C2）を PO が 2026-12-04 に PASS したため、検証済みにした。現状は、REV-40〜48・50・52〜56 が検証済み、REV-49・51（native の実排他・2 プロセス・本物のクラッシュが NOT VERIFIED）と REV-57（一度でも承認された結合引用は解除を拒否する、PO 決定 2026-12-04。実機は NOT VERIFIED）が実装済み。REV-42〜51 は specs/reviewer-supplement.md（REV-48〜51 は Desktop の自動テストのみ。ネイティブの書き込み調整の経路と実機は NOT VERIFIED）。実機確認：REV-40・41・52 と、REV-42〜51 の補足の適用・再補足・同期は、PO が 2026-12-03 にビルド 3ae45e8 で PASS（引用ライブラリ・Bundle 取り込み・ローカル日付を含む）。native の実排他・2 プロセス・OneDrive/日本語パスの rename と、REV-01〜39、REV-53・55 の実機は NOT VERIFIED（REV-54・56 は C2 で実 Collector 出力の取り込みを PASS。余分なバイトの拒否を実機で断らせた確認は無い）（自動テストのみ）。SET（v0.2.2 設定パネル。旧表記 v0.2.1、hotfix が 0.2.1 になったため繰り下げ）は SET-01〜16 がすべて検証済み（SET-01〜15 は最終チェック 2026-12-01、smoke は Electron で実行済み。SET-16 は Product Owner の実機確認 2026-12-07 で PASS）。THM（v0.2.3 トークン基盤とテーマ、specs/theme.md）は THM-01〜10 がすべて検証済み（Product Owner の Windows 実機確認 2026-12-07、ビルド c948abe で全項目 PASS）。EXP（v0.2.4 書き出し設定の拡張とプリセット、specs/export-settings.md）は EXP-01〜12 が実装済み（Windows 実機は未確認）。KNW（v0.2.4 資料の取り込み、specs/knowledge-importer.md）は KNW-01〜08 が実装済み（Windows 実機は未確認）。SYN（v0.2.5 特殊記法、specs/special-syntax.md）は SYN-01〜07、EDT（v0.2.5 CodeMirror エディタ、specs/cm6-editor.md）は EDT-01〜08 が実装済み（Linux の Electron スモーク 22/22 PASS、Windows 実機と日本語 IME の実機は未確認）。
 
 ## テストが無い要件
 - INS-02（未署名）、LIC-01〜LIC-04：テストなし。
