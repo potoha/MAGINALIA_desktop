@@ -95,6 +95,7 @@ import { createBibliographyService } from "../features/bibliography/renderer/bib
 import { registerWritingStats, type WritingStatsRegistration } from "../features/writing-stats/renderer/register";
 import { createWritingStatsStore } from "../features/writing-stats/renderer/stats-store";
 import { INLINE_QUOTE_LIMIT, displayedQuoteLength } from "../features/quote-insertion/shared/plan";
+import { serializeQuoteRef } from "@maginalia/writing-core";
 import { SettingsRegistry } from "./settings-registry";
 import { formatKeybinding, parseKeyboardEvent, toPlatformKeybinding } from "./keybinding-service";
 import { decideNativeInputKeybinding } from "./native-input-keybinding";
@@ -2569,6 +2570,22 @@ registerQuoteInsertion({
         return shelf.getSelectedResult();
       },
       insert: (annotationId, shape) => shelf.insertResult(annotationId, shape)
+    };
+  },
+  // 0.2.15: the whole quotation behind a QuoteRef already in the manuscript (to cut a part out of it).
+  resolveQuote: async (quoteId) => {
+    if (typeof window.maginalia.resolveReferences !== "function") return "unavailable";
+    const result = await window.maginalia.resolveReferences({ text: serializeQuoteRef({ quoteId, mode: "normal" }) });
+    if (result.kind === "error") return "unavailable";
+    const item = result.resolved.find((entry) => entry.quoteRef.quoteId === quoteId);
+    if (item === undefined) return null;
+    const page = Number(item.quotation.pageLabel);
+    return {
+      annotationId: quoteId,
+      quote: item.quotation.quote,
+      title: item.source.title ?? item.quotation.title ?? "",
+      authors: item.source.authors.length > 0 ? item.source.authors : item.quotation.authors,
+      ...(Number.isSafeInteger(page) && page > 0 ? { page } : {})
     };
   }
 });

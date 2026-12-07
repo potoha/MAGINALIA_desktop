@@ -15,6 +15,20 @@ export interface PartDialogQuotation {
   readonly page?: number;
 }
 
+/** 0.2.15: re-cut a quotation already in the manuscript (the same dialog, prefilled). */
+export interface PartDialogOptions {
+  readonly heading?: string;
+  readonly confirmLabel?: string;
+  readonly initialRanges?: readonly (readonly [number, number])[];
+  readonly initialLead?: boolean;
+  readonly initialTail?: boolean;
+  readonly initialDisplay?: QuoteRefDisplay;
+  /** Show「全文に戻す」, which resolves with the whole quotation (excerpt undefined). */
+  readonly allowWhole?: boolean;
+  /** A line shown above the quotation, e.g. why the earlier ranges could not be kept. */
+  readonly note?: string;
+}
+
 export interface PartDialogResult {
   readonly display: QuoteRefDisplay;
   readonly excerpt: QuoteRefExcerpt | undefined;
@@ -28,10 +42,10 @@ function el<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, classN
 }
 
 /** Open the dialog; resolves with the chosen shape, or null when cancelled. */
-export function openPartDialog(doc: Document, quotation: PartDialogQuotation): Promise<PartDialogResult | null> {
+export function openPartDialog(doc: Document, quotation: PartDialogQuotation, dialogOptions: PartDialogOptions = {}): Promise<PartDialogResult | null> {
   const dialog = el(doc, "dialog", "quote-part-dialog");
   dialog.setAttribute("aria-labelledby", "quote-part-title");
-  const title = el(doc, "h2", "quote-part-title", "引用の一部を挿入");
+  const title = el(doc, "h2", "quote-part-title", dialogOptions.heading ?? "引用の一部を挿入");
   title.id = "quote-part-title";
   const meta = el(doc, "p", "quote-part-meta", [quotation.authors.join("、"), `『${quotation.title}』`, quotation.page === undefined ? "" : `p.${quotation.page}`].filter(Boolean).join("、"));
   const help = el(doc, "p", "quote-part-help", "引用文の中を選んで「選んだ範囲を加える」を押します。いくつでも加えられ、範囲の間には（中略）が入ります。");
@@ -64,16 +78,23 @@ export function openPartDialog(doc: Document, quotation: PartDialogQuotation): P
   error.setAttribute("role", "alert");
   error.hidden = true;
   const actions = el(doc, "div", "quote-part-actions");
-  const insert = el(doc, "button", "quote-part-button quote-part-insert", "挿入");
+  const insert = el(doc, "button", "quote-part-button quote-part-insert", dialogOptions.confirmLabel ?? "挿入");
   insert.type = "button";
   const cancel = el(doc, "button", "quote-part-button", "キャンセル");
   cancel.type = "button";
-  actions.append(insert, cancel);
-  dialog.append(title, meta, help, sourceLabel, source, add, list, options, previewLabel, preview, error, actions);
+  const whole = el(doc, "button", "quote-part-button quote-part-whole", "全文に戻す");
+  whole.type = "button";
+  actions.append(insert, ...(dialogOptions.allowWhole === true ? [whole] : []), cancel);
+  const note = el(doc, "p", "quote-part-note", dialogOptions.note ?? "");
+  note.hidden = dialogOptions.note === undefined;
+  dialog.append(title, meta, note, help, sourceLabel, source, add, list, options, previewLabel, preview, error, actions);
 
-  const ranges: [number, number][] = [];
-  let touchedLead = false;
-  let touchedTail = false;
+  const ranges: [number, number][] = (dialogOptions.initialRanges ?? []).map(([start, end]) => [start, end]);
+  if (dialogOptions.initialDisplay !== undefined) display.value = dialogOptions.initialDisplay;
+  const prefilled = ranges.length > 0;
+  if (prefilled) { lead.checked = dialogOptions.initialLead === true; tail.checked = dialogOptions.initialTail === true; }
+  let touchedLead = prefilled;
+  let touchedTail = prefilled;
   const excerpt = (): QuoteRefExcerpt | null => createQuoteExcerpt(quotation.quote, ranges, { lead: lead.checked, tail: tail.checked });
   const refresh = (): void => {
     list.replaceChildren();
@@ -138,6 +159,7 @@ export function openPartDialog(doc: Document, quotation: PartDialogQuotation): P
       }
       finish({ display: display.value === "inline" ? "inline" : "block", excerpt: chosen ?? undefined });
     });
+    whole.addEventListener("click", () => finish({ display: display.value === "inline" ? "inline" : "block", excerpt: undefined }));
     cancel.addEventListener("click", () => finish(null));
     dialog.addEventListener("cancel", (event) => { event.preventDefault(); finish(null); });
     dialog.addEventListener("keydown", (event) => {

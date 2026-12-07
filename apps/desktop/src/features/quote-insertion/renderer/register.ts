@@ -8,7 +8,7 @@ import type { ContextMenuRegistry } from "../../../renderer/context-menu-registr
 import type { CapturedInsertionTarget, WritingSourceEditResult, WritingSourceEditTarget, WritingTextRange } from "../../../renderer/controller";
 import type { ShelfInsertShape } from "../../../renderer/shelf-controller";
 import { QUOTE_INSERTION_CATEGORY, QUOTE_INSERTION_COMMANDS, QUOTE_INSERTION_MENU } from "../manifest";
-import { INLINE_QUOTE_LIMIT, displayedQuoteLength, isTooLongForInline, planToggleDisplay } from "../shared/plan";
+import { INLINE_QUOTE_LIMIT, displayedQuoteLength, excerptedQuoteRef, findQuoteRefAt, initialRanges, isTooLongForInline, planReplaceQuoteRef, planToggleDisplay } from "../shared/plan";
 import { openPartDialog, type PartDialogQuotation } from "./part-dialog";
 import "./quote-insertion.css";
 
@@ -31,6 +31,11 @@ export interface RegisterQuoteInsertionDeps {
   readonly contextMenuRegistry: ContextMenuRegistry;
   readonly shelf: () => QuoteInsertionShelfPort | null;
   readonly writing: QuoteInsertionWritingPort;
+  /**
+   * 0.2.15: the whole Shelf quotation behind a QuoteRef id (through the same resolver as Preview and export),
+   * "unavailable" when the resolver cannot run, or null when the quotation is not found.
+   */
+  readonly resolveQuote?: (quoteId: string) => Promise<PartDialogQuotation | null | "unavailable">;
 }
 
 const NO_SELECTION = "本棚で引用を選んでから実行してください。";
@@ -83,6 +88,36 @@ export function registerQuoteInsertion(deps: RegisterQuoteInsertionDeps): () => 
       deps.writing.focus?.();
       if (result === null) return;
       await port.insert(quotation.annotationId, { display: result.display, ...(result.excerpt === undefined ? {} : { excerpt: result.excerpt }) });
+    },
+    "maginalia.quote.excerptAtCursor": async () => {
+      const state = deps.writing.getDocumentState();
+      const target = deps.writing.captureInsertionTarget();
+      if (state === null || target === null) throw new Error("原稿を開いてから実行してください。");
+      const found = findQuoteRefAt(state.currentText, target.range.start);
+      if (found === null) throw new Error("カーソルの位置に引用がありません。原稿の引用の行にカーソルを置いてから実行してください。");
+      const resolved = deps.resolveQuote === undefined ? "unavailable" : await deps.resolveQuote(found.quoteRef.quoteId);
+      if (resolved === "unavailable") throw new Error("引用文を読めませんでした（本棚の場所が設定されていないか、Reviewer を使えません）。");
+      if (resolved === null) throw new Error("本棚にこの引用が見つかりません。");
+      const ranges = initialRanges(resolved.quote, found.quoteRef);
+      const stale = found.quoteRef.excerpt !== undefined && ranges.length === 0;
+      const result = await openPartDialog(deps.document, resolved, {
+        heading: "引用から一部を切り出す",
+        confirmLabel: "切り出す",
+        allowWhole: true,
+        initialRanges: ranges,
+        initialLead: found.quoteRef.excerpt?.lead ?? false,
+        initialTail: found.quoteRef.excerpt?.tail ?? false,
+        initialDisplay: found.quoteRef.display === "inline" ? "inline" : "block",
+        ...(stale ? { note: "本棚の引用文が変わったため、前に選んだ範囲は使えません。選び直してください。" } : {})
+      });
+      deps.writing.focus?.();
+      if (result === null) return;
+      const latest = deps.writing.getDocumentState();
+      if (latest === null || latest.currentText !== state.currentText) throw new Error("切り出している間に原稿が変わったため、書き換えませんでした。もう一度実行してください。");
+      const plan = planReplaceQuoteRef(state.currentText, found, excerptedQuoteRef(found.quoteRef.quoteId, result.display, result.excerpt));
+      if (plan === null) throw new Error("引用を書き換えられませんでした。");
+      const applied = deps.writing.applyCommandEdit({ ...target, range: plan.range, replacement: plan.replacement }, plan.selection);
+      if (applied.kind !== "applied") throw new Error(applied.message);
     },
     "maginalia.quote.toggleDisplay": () => {
       const state = deps.writing.getDocumentState();

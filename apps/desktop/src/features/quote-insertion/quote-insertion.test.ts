@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { createQuoteExcerpt, serializeQuoteRef } from "@maginalia/writing-core";
 import { QUOTE_INSERTION_COMMANDS, QUOTE_INSERTION_MENU } from "./manifest";
-import { INLINE_QUOTE_LIMIT, displayedQuoteLength, findQuoteRefAt, isTooLongForInline, planToggleDisplay, previewExcerptText } from "./shared/plan";
+import { INLINE_QUOTE_LIMIT, displayedQuoteLength, excerptedQuoteRef, findQuoteRefAt, initialRanges, isTooLongForInline, planReplaceQuoteRef, planToggleDisplay, previewExcerptText } from "./shared/plan";
 import { renderResolvedQuote } from "../../renderer/export-renderer";
 import { createPreviewQuoteMap } from "../../renderer/markdown-renderer";
 
@@ -117,5 +117,41 @@ describe("length-based inline to block (0.2.9, D-QIN-06)", () => {
   it("the one-click inline command checks the length before inserting", () => {
     const source = readFileSync(path.resolve(__dirname, "renderer/register.ts"), "utf8");
     expect(source).toContain("isTooLongForInline(quotation.quote");
+  });
+});
+
+describe("cutting a part out of a quotation already in the manuscript (0.2.15, QIN-08)", () => {
+  it("rewrites a whole block quotation to an inline excerpt and back to the plain v1 marker", () => {
+    const text = `本文。\n\n${block}\n\n続き。\n`;
+    const found = findQuoteRefAt(text, text.indexOf(block) + 3)!;
+    const excerpt = createQuoteExcerpt(QUOTE, [[0, 5]], { lead: false, tail: true })!;
+    const toInline = planReplaceQuoteRef(text, found, excerptedQuoteRef("ann:1", "inline", excerpt))!;
+    const next = text.slice(0, toInline.range.start) + toInline.replacement + text.slice(toInline.range.end);
+    const marker = findQuoteRefAt(next, toInline.range.start)!;
+    expect(marker.quoteRef).toEqual({ quoteId: "ann:1", mode: "normal", display: "inline", excerpt });
+    expect(previewExcerptText(QUOTE, marker.quoteRef)).toBe("思想は時代（後略）");
+    const back = planReplaceQuoteRef(next, marker, excerptedQuoteRef("ann:1", "block", undefined))!;
+    expect(back.replacement).toContain(block);
+  });
+
+  it("never rewrites a different quotation", () => {
+    const found = findQuoteRefAt(block, 0)!;
+    expect(planReplaceQuoteRef(block, found, excerptedQuoteRef("ann:2", "block", undefined))).toBeNull();
+  });
+
+  it("prefills the earlier ranges only while the Shelf text is the same", () => {
+    const excerpt = createQuoteExcerpt(QUOTE, [[0, 5], [11, 16]], { lead: false, tail: true })!;
+    const ref = excerptedQuoteRef("ann:1", "block", excerpt);
+    expect(initialRanges(QUOTE, ref)).toEqual([[0, 5], [11, 16]]);
+    expect(initialRanges(`${QUOTE}追記`, ref)).toEqual([]);
+    expect(initialRanges(QUOTE, excerptedQuoteRef("ann:1", "block", undefined))).toEqual([]);
+  });
+
+  it("is a palette command and a quotation context-menu entry", () => {
+    const command = QUOTE_INSERTION_COMMANDS.find((entry) => entry.id === "maginalia.quote.excerptAtCursor")!;
+    expect(command.title).toBe("この引用から一部を切り出す…");
+    expect(command.keywords).toContain("切り出す");
+    expect(command.when).toBe("editor.hasQuoteRef");
+    expect(QUOTE_INSERTION_MENU.some((entry) => entry.command === command.id && entry.location === "editor.quote-ref")).toBe(true);
   });
 });

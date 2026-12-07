@@ -1,7 +1,7 @@
 /**
  * Pure planning for the quotation insertion commands (0.2.7, #126). No DOM, no editor, no Electron.
  */
-import { insertQuoteRef, openDocument, parseQuoteRef, quoteTextFor, type QuoteRef } from "@maginalia/writing-core";
+import { insertQuoteRef, openDocument, parseQuoteRef, quoteBasis, quoteTextFor, type QuoteRef } from "@maginalia/writing-core";
 
 export interface TextRange { readonly start: number; readonly end: number }
 
@@ -46,11 +46,39 @@ export function planToggleDisplay(text: string, cursor: number): EditPlan | null
   const next: QuoteRef = found.quoteRef.display === "inline"
     ? { quoteId: found.quoteRef.quoteId, mode: "normal", ...(found.quoteRef.excerpt === undefined ? {} : { excerpt: found.quoteRef.excerpt }) }
     : { ...found.quoteRef, display: "inline" };
+  return planReplaceQuoteRef(text, found, next);
+}
+
+/**
+ * Rewrite one QuoteRef marker found in the text (0.2.15, 長い引用から一部を切り出す). Block display gets its own
+ * paragraph (the same separators as a block insertion); inline only rewrites the marker.
+ */
+export function planReplaceQuoteRef(text: string, found: MarkerAt, next: QuoteRef): EditPlan | null {
+  if (found.quoteRef.quoteId !== next.quoteId) return null;
   const state = openDocument({ documentId: "plan", displayName: "plan", text });
   const result = insertQuoteRef(state, { documentId: "plan", start: found.range.start, end: found.range.end }, next);
   if (result.kind !== "inserted") return null;
   const end = found.range.start + result.insertedText.length;
   return { range: found.range, replacement: result.insertedText, selection: { start: end, end } };
+}
+
+/**
+ * The QuoteRef after cutting a part out of it: the chosen display and excerpt, or the whole quotation when the
+ * excerpt is undefined. Block without an excerpt goes back to the plain v1 marker.
+ */
+export function excerptedQuoteRef(quoteId: string, display: "block" | "inline", excerpt: QuoteRef["excerpt"]): QuoteRef {
+  return {
+    quoteId,
+    mode: "normal",
+    ...(display === "inline" ? { display: "inline" as const } : {}),
+    ...(excerpt === undefined ? {} : { excerpt })
+  };
+}
+
+/** The ranges of an existing excerpt that still fit the quotation text, or [] when the Shelf text changed. */
+export function initialRanges(quote: string, ref: QuoteRef): [number, number][] {
+  if (ref.excerpt === undefined || quoteBasis(quote) !== ref.excerpt.basis) return [];
+  return ref.excerpt.ranges.map(([start, end]) => [start, end]);
 }
 
 /** What the excerpt will read as, for the dialog preview. */
