@@ -90,6 +90,8 @@ import { registerPreflight } from "../features/preflight/renderer/register";
 import { registerShelfCapture } from "../features/shelf-capture/renderer/register";
 import { registerProjectExcerpt } from "../features/project-excerpt/renderer/register";
 import { registerCitationUses } from "../features/citation-uses/renderer/register";
+import { registerBibliography } from "../features/bibliography/renderer/register";
+import { createBibliographyService } from "../features/bibliography/renderer/bibliography-service";
 import { INLINE_QUOTE_LIMIT, displayedQuoteLength } from "../features/quote-insertion/shared/plan";
 import { SettingsRegistry } from "./settings-registry";
 import { formatKeybinding, parseKeyboardEvent, toPlatformKeybinding } from "./keybinding-service";
@@ -1233,8 +1235,24 @@ function requestSyncedBlockInsertion(candidate: { readonly projectId: string; re
   });
 }
 
+// 0.2.13 (#57): the Project bibliography (corrections and manual entries) is applied to every quotation
+// resolution the preview, 「Refresh References」 and export use, so they stay one path.
+const bibliographyService = createBibliographyService(window.maginalia.bibliography);
+/**
+ * A document without any QuoteRef needs no Reviewer: the export renderer already treats a resolution error as
+ * "nothing to resolve" there. Doing the same before the bibliography is applied lets manual entries reach the
+ * reference list of such a document too.
+ */
+function withoutQuotesResolved<R extends { readonly kind: string }>(text: string, resolution: R): R | { readonly kind: "resolved"; readonly sources: readonly never[]; readonly resolved: readonly never[]; readonly unresolved: readonly never[] } {
+  return resolution.kind === "error" && !text.includes("<!-- maginalia:quote-ref ")
+    ? { kind: "resolved", sources: [], resolved: [], unresolved: [] }
+    : resolution;
+}
+function currentProjectIdForBibliography(): string | null {
+  return projectController?.getState().project?.projectId ?? null;
+}
 const previewApi = typeof window.maginalia.resolveReferences === "function"
-  ? { resolveReferences: (request: { readonly text: string }) => window.maginalia.resolveReferences(request) }
+  ? { resolveReferences: async (request: { readonly text: string }) => bibliographyService.apply(currentProjectIdForBibliography(), await window.maginalia.resolveReferences(request)) }
   : null;
 
 function projectSyncedSourceResolver(
@@ -2582,6 +2600,20 @@ registerProjectExcerpt({
       }
     };
   }
+});
+// 0.2.13 (#57): check, correct and add reference-list entries (Project-local; the Shelf is never written).
+registerBibliography({
+  document,
+  commandRegistry,
+  service: bibliographyService,
+  getProjectId: currentProjectIdForBibliography,
+  getDocumentText: () => controller.getDocumentState()?.currentText ?? null,
+  resolveSources: async (text) => {
+    if (typeof window.maginalia.resolveReferences !== "function") return "unavailable";
+    const result = await window.maginalia.resolveReferences({ text });
+    return result.kind === "error" ? "unavailable" : result.sources;
+  },
+  reportStatus: ({ level, message }) => { if (level !== "info") documentStatus.dataset.state = "error"; documentStatus.textContent = message; }
 });
 // 0.2.12 (#46): where a quotation is used, and the Project's citations by source (same reader as Synced Blocks).
 registerCitationUses({
@@ -4208,7 +4240,7 @@ function getReferencesApi(): ReferencesControllerApi | null {
   if (!api || typeof api.resolveReferences !== "function") return null;
   const resolveReferences = api.resolveReferences;
   return {
-    resolveReferences: (request) => resolveReferences(request)
+    resolveReferences: async (request) => bibliographyService.apply(currentProjectIdForBibliography(), withoutQuotesResolved(request.text, await resolveReferences(request)))
   };
 }
 
@@ -4218,7 +4250,10 @@ function getExportApi(): ExportControllerApi | null {
   const resolveExport = api.resolveExport;
   const writeExport = api.writeExport;
   return {
-    resolveExport: (request) => resolveExport(request),
+    resolveExport: async (request) => {
+      const result = await resolveExport(request);
+      return result.kind === "resolved" ? { ...result, resolution: await bibliographyService.apply(currentProjectIdForBibliography(), withoutQuotesResolved(request.currentText, result.resolution)) } : result;
+    },
     writeExport: (request) => writeExport(request)
   };
 }
