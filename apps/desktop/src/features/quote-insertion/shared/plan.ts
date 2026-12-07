@@ -58,3 +58,21 @@ export function previewExcerptText(quote: string, ref: QuoteRef): string {
   const result = quoteTextFor(quote, ref);
   return result.kind === "text" ? result.text : result.message;
 }
+
+/**
+ * 0.2.9 (#123「長さによるインライン→ブロック自動切り替え」, D-QIN-06): a quotation that reads longer than this
+ * many characters (code points, after 中略 etc.) is too long to run in the sentence and goes in its own paragraph.
+ * Japanese academic style books put the line at roughly two to three lines; 100 characters is the provisional value.
+ */
+export const INLINE_QUOTE_LIMIT = 100;
+
+/** Code points of the text the reader will see for this QuoteRef, or null when it cannot be resolved. */
+export function displayedQuoteLength(quote: string, ref: QuoteRef): number | null {
+  const result = quoteTextFor(quote, ref);
+  return result.kind === "text" ? Array.from(result.text).length : null;
+}
+
+export function isTooLongForInline(quote: string, ref: QuoteRef, limit: number = INLINE_QUOTE_LIMIT): boolean {
+  const length = displayedQuoteLength(quote, ref);
+  return length !== null && length > limit;
+}

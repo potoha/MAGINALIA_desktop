@@ -54,4 +54,12 @@ describe("pre-export check (0.2.9, #123)", () => {
     const main = readFileSync(path.resolve(__dirname, "../../renderer/main.ts"), "utf8");
     expect(main.match(/registerPreflight\(/gu)).toHaveLength(1);
   });
+
+  it("warns about an inline quotation that is too long (D-QIN-06)", () => {
+    const text = "本文<!-- maginalia:quote-ref v2 {} -->続き";
+    const issues = collectPreflightIssues(text, [], [{ offset: 2, length: 34, characters: 180, limit: 100 }]);
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatchObject({ severity: "warning", kind: "quote-inline-long", range: { start: 2, end: 36 } });
+    expect(issues[0]!.message).toContain("180字");
+  });
 });

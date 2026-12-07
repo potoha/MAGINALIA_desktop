@@ -41,6 +41,10 @@
 - 受け入れ条件：`features/preflight/` に閉じる。shared は純粋関数で DOM・IPC に依存しない。`renderer/main.ts` からは登録の 1 か所。コマンドはパレットの「書き出し」に出て、日本語の検索語（チェック・確認・出力前・未解決）で見つかる。
 - テスト：型検査、スモーク
 
+### PRE-07 長すぎる文中の引用
+- 受け入れ条件：解決できた文中の引用（`display: "inline"`）で、読者に見える文が D-QIN-06 の上限を超えるものを「確認」として、字数と上限を添えて出す。
+- テスト：`preflight.test.ts`、`test/quote-length-smoke.mjs`
+
 ## 既知の制限
 - 実機（Windows）は NOT VERIFIED。Linux の Electron スモーク 12/12 PASS。
 - 書き出しコマンドからの自動実行は無い（D-PRE-01）。

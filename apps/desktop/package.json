@@ -50,6 +50,7 @@
     "smoke:quote-insertion": "npm run build && node test/quote-insertion-smoke.mjs",
     "smoke:insertion-ui": "npm run build && node test/insertion-ui-smoke.mjs",
     "smoke:preflight": "npm run build && node test/preflight-smoke.mjs",
+    "smoke:quote-length": "npm run build && node test/quote-length-smoke.mjs",
     "smoke:workspace": "npm run build && node test/workspace-smoke.mjs",
     "smoke:project": "npm run build && node test/project-smoke.mjs",
     "smoke:quotation": "npm run build && node test/quotation-smoke.mjs",

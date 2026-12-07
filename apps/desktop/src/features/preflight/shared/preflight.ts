@@ -16,7 +16,8 @@ export type PreflightKind =
   | "note-unclosed"
   | "footnote-undefined"
   | "footnote-unused"
-  | "link-empty";
+  | "link-empty"
+  | "quote-inline-long";
 
 export interface PreflightRange { readonly start: number; readonly end: number }
 export interface PreflightIssue {
@@ -46,6 +47,14 @@ const QUOTE_MESSAGES: Readonly<Record<string, string>> = Object.freeze({
   "excerpt-stale": "引用元の文が変わったため、引用した部分を確かめられません。引用を挿入し直してください。"
 });
 
+/** A resolved inline QuoteRef whose displayed text is longer than the inline limit (D-QIN-06). */
+export interface LongInlineQuote {
+  readonly offset: number;
+  readonly length: number;
+  readonly characters: number;
+  readonly limit: number;
+}
+
 export function quoteProblemMessage(code: string): string {
   return QUOTE_MESSAGES[code] ?? "引用を確かめられません。";
 }
@@ -69,7 +78,8 @@ function lineOf(text: string, offset: number): number {
 
 export function collectPreflightIssues(
   text: string,
-  quoteProblems: readonly QuoteProblem[] | "unavailable"
+  quoteProblems: readonly QuoteProblem[] | "unavailable",
+  longInlineQuotes: readonly LongInlineQuote[] = []
 ): readonly PreflightIssue[] {
   const spans = parseSpecialSyntax(text);
   const retreats = spans.filter((span) => span.kind === "retreat-paragraph" || span.kind === "retreat-inline");
@@ -86,6 +96,10 @@ export function collectPreflightIssues(
     for (const problem of quoteProblems) {
       push("error", "quote-unresolved", quoteProblemMessage(problem.code), { start: problem.offset, end: problem.offset + problem.length });
     }
+  }
+
+  for (const quote of longInlineQuotes) {
+    push("warning", "quote-inline-long", `文中の引用が長すぎます（${quote.characters}字、文中は${quote.limit}字まで）。段落の引用にすることを考えてください（「引用を文中／段落で切り替え」）。`, { start: quote.offset, end: quote.offset + quote.length });
   }
 
   const masked = maskNonProse(text);

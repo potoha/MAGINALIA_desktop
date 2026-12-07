@@ -8,7 +8,7 @@ import type { ContextMenuRegistry } from "../../../renderer/context-menu-registr
 import type { CapturedInsertionTarget, WritingSourceEditResult, WritingSourceEditTarget, WritingTextRange } from "../../../renderer/controller";
 import type { ShelfInsertShape } from "../../../renderer/shelf-controller";
 import { QUOTE_INSERTION_CATEGORY, QUOTE_INSERTION_COMMANDS, QUOTE_INSERTION_MENU } from "../manifest";
-import { planToggleDisplay } from "../shared/plan";
+import { INLINE_QUOTE_LIMIT, displayedQuoteLength, isTooLongForInline, planToggleDisplay } from "../shared/plan";
 import { openPartDialog, type PartDialogQuotation } from "./part-dialog";
 import "./quote-insertion.css";
 
@@ -35,6 +35,26 @@ export interface RegisterQuoteInsertionDeps {
 
 const NO_SELECTION = "本棚で引用を選んでから実行してください。";
 
+/** A short-lived polite status line; the full notification surface comes with the UI renewal. */
+export function showQuoteInsertionNotice(doc: Document, message: string): HTMLElement {
+  let notice = doc.querySelector<HTMLElement>(".quote-insertion-notice");
+  if (notice === null) {
+    notice = doc.createElement("div");
+    notice.className = "quote-insertion-notice";
+    notice.setAttribute("role", "status");
+    notice.setAttribute("aria-live", "polite");
+    doc.body.append(notice);
+  }
+  notice.textContent = message;
+  notice.hidden = false;
+  const view = doc.defaultView;
+  const shown = notice;
+  const timer = Number(shown.dataset.timer ?? "0");
+  if (timer > 0) view?.clearTimeout(timer);
+  shown.dataset.timer = String(view?.setTimeout(() => { shown.hidden = true; delete shown.dataset.timer; }, 6000) ?? 0);
+  return shown;
+}
+
 export function registerQuoteInsertion(deps: RegisterQuoteInsertionDeps): () => void {
   const selected = (args?: CommandArgs): { port: QuoteInsertionShelfPort; quotation: PartDialogQuotation } => {
     const port = deps.shelf();
@@ -46,6 +66,14 @@ export function registerQuoteInsertion(deps: RegisterQuoteInsertionDeps): () => 
   const handlers: Record<string, (args?: CommandArgs) => void | Promise<void>> = {
     "maginalia.quote.insertSelectedInline": async (args) => {
       const { port, quotation } = selected(args);
+      // D-QIN-06: a quotation too long to run in the sentence goes in its own paragraph instead.
+      const plain = { quoteId: quotation.annotationId, mode: "normal" as const };
+      if (isTooLongForInline(quotation.quote, plain)) {
+        await port.insert(quotation.annotationId, {});
+        deps.writing.focus?.();
+        showQuoteInsertionNotice(deps.document, `引用が長い（${displayedQuoteLength(quotation.quote, plain)}字、文中は${INLINE_QUOTE_LIMIT}字まで）ため、段落として挿入しました。文中にするには「引用を文中／段落で切り替え」を使います。`);
+        return;
+      }
       await port.insert(quotation.annotationId, { display: "inline" });
       deps.writing.focus?.();
     },

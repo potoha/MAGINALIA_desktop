@@ -87,6 +87,7 @@ import { createEditorSurface, registerCm6Editor } from "../features/cm6-editor/r
 import { registerQuoteInsertion } from "../features/quote-insertion/renderer/register";
 import { registerInsertionUi } from "../features/insertion-ui/renderer/register";
 import { registerPreflight } from "../features/preflight/renderer/register";
+import { INLINE_QUOTE_LIMIT, displayedQuoteLength } from "../features/quote-insertion/shared/plan";
 import { SettingsRegistry } from "./settings-registry";
 import { formatKeybinding, parseKeyboardEvent, toPlatformKeybinding } from "./keybinding-service";
 import { decideNativeInputKeybinding } from "./native-input-keybinding";
@@ -2555,7 +2556,16 @@ registerPreflight({
     if (typeof window.maginalia.resolveReferences !== "function") return text.includes("<!-- maginalia:quote-ref ") ? "unavailable" : [];
     const result = await window.maginalia.resolveReferences({ text });
     if (result.kind === "error") return "unavailable";
-    return result.unresolved.map((item) => ({ offset: item.occurrence.offset, length: item.occurrence.marker.length, code: item.code }));
+    return {
+      problems: result.unresolved.map((item) => ({ offset: item.occurrence.offset, length: item.occurrence.marker.length, code: item.code })),
+      longInline: result.resolved.flatMap((item) => {
+        if (item.quoteRef.display !== "inline") return [];
+        const characters = displayedQuoteLength(item.quotation.quote, item.quoteRef);
+        return characters !== null && characters > INLINE_QUOTE_LIMIT
+          ? [{ offset: item.occurrence.offset, length: item.occurrence.marker.length, characters, limit: INLINE_QUOTE_LIMIT }]
+          : [];
+      })
+    };
   }
 });
 registerCm6Editor({

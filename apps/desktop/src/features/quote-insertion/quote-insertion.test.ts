@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { createQuoteExcerpt, serializeQuoteRef } from "@maginalia/writing-core";
 import { QUOTE_INSERTION_COMMANDS, QUOTE_INSERTION_MENU } from "./manifest";
-import { findQuoteRefAt, planToggleDisplay, previewExcerptText } from "./shared/plan";
+import { INLINE_QUOTE_LIMIT, displayedQuoteLength, findQuoteRefAt, isTooLongForInline, planToggleDisplay, previewExcerptText } from "./shared/plan";
 import { renderResolvedQuote } from "../../renderer/export-renderer";
 import { createPreviewQuoteMap } from "../../renderer/markdown-renderer";
 
@@ -92,5 +92,30 @@ describe("showing inline quotations and excerpts (QIN-02, QIN-04)", () => {
     expect(map.get(marker)).toMatchObject({ state: "resolved", display: "inline", text: "（前略）思想は時代" });
     const stale = createPreviewQuoteMap([], [{ occurrence: { offset: 0, marker, quoteRef: ref }, quoteRef: ref, code: "excerpt-stale" } as never]);
     expect(stale.get(marker)?.reason).toContain("引用元の文が変わった");
+  });
+});
+
+describe("length-based inline to block (0.2.9, D-QIN-06)", () => {
+  it("counts the text the reader sees, in code points", () => {
+    expect(displayedQuoteLength("𠮷野家の文", { quoteId: "a", mode: "normal" })).toBe(5);
+  });
+
+  it("keeps short quotations inline and sends long ones to a paragraph", () => {
+    const short = "あ".repeat(INLINE_QUOTE_LIMIT);
+    const long = "あ".repeat(INLINE_QUOTE_LIMIT + 1);
+    expect(isTooLongForInline(short, { quoteId: "a", mode: "normal" })).toBe(false);
+    expect(isTooLongForInline(long, { quoteId: "a", mode: "normal" })).toBe(true);
+  });
+
+  it("measures an excerpt by its own length, not the whole quotation", () => {
+    const quote = "あ".repeat(300);
+    const excerpt = createQuoteExcerpt(quote, [[0, 20]], { lead: false, tail: true });
+    expect(excerpt).not.toBeNull();
+    expect(isTooLongForInline(quote, { quoteId: "a", mode: "normal", display: "inline", excerpt: excerpt! })).toBe(false);
+  });
+
+  it("the one-click inline command checks the length before inserting", () => {
+    const source = readFileSync(path.resolve(__dirname, "renderer/register.ts"), "utf8");
+    expect(source).toContain("isTooLongForInline(quotation.quote");
   });
 });

@@ -5,7 +5,7 @@
  */
 import type { CommandRegistry } from "../../../renderer/command-registry";
 import { PREFLIGHT_CATEGORY, PREFLIGHT_COMMANDS } from "../manifest";
-import { collectPreflightIssues, type PreflightIssue, type QuoteProblem } from "../shared/preflight";
+import { collectPreflightIssues, type LongInlineQuote, type PreflightIssue, type QuoteProblem } from "../shared/preflight";
 import { openPreflightDialog } from "./preflight-dialog";
 import "./preflight.css";
 
@@ -19,7 +19,13 @@ export interface RegisterPreflightDeps {
   readonly commandRegistry: CommandRegistry;
   readonly writing: PreflightWritingPort;
   /** QuoteRef problems in `text`, or "unavailable" when the resolver could not run. */
-  readonly quoteProblems: (text: string) => Promise<readonly QuoteProblem[] | "unavailable">;
+  readonly quoteProblems: (text: string) => Promise<readonly QuoteProblem[] | "unavailable" | QuoteCheck>;
+}
+
+/** The resolver's answer with the resolved inline quotations that are too long (0.2.9, D-QIN-06). */
+export interface QuoteCheck {
+  readonly problems: readonly QuoteProblem[];
+  readonly longInline: readonly LongInlineQuote[];
 }
 
 export function registerPreflight(deps: RegisterPreflightDeps): () => void {
@@ -27,12 +33,19 @@ export function registerPreflight(deps: RegisterPreflightDeps): () => void {
     const state = deps.writing.getDocumentState();
     if (state === null) return null;
     let problems: readonly QuoteProblem[] | "unavailable";
+    let longInline: readonly LongInlineQuote[] = [];
     try {
-      problems = await deps.quoteProblems(state.currentText);
+      const answer = await deps.quoteProblems(state.currentText);
+      if (answer === "unavailable" || Array.isArray(answer)) {
+        problems = answer as readonly QuoteProblem[] | "unavailable";
+      } else {
+        problems = (answer as QuoteCheck).problems;
+        longInline = (answer as QuoteCheck).longInline;
+      }
     } catch {
       problems = "unavailable";
     }
-    const issues = collectPreflightIssues(state.currentText, problems);
+    const issues = collectPreflightIssues(state.currentText, problems, longInline);
     const chosen = await openPreflightDialog(deps.document, issues);
     if (chosen?.range == null) return issues;
     const current = deps.writing.getDocumentState();
