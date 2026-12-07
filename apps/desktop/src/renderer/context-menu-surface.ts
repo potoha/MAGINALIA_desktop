@@ -42,8 +42,19 @@ export class ContextMenuSurface {
     this.root.style.top = `${Math.max(8, y)}px`;
     this.root.hidden = false;
     this.render();
+    this.clampToViewport(x, y);
     const first = this.root.querySelector<HTMLButtonElement>("button:not([disabled])");
     queueMicrotask(() => first?.focus());
+  }
+
+  private clampToViewport(x: number, y: number): void {
+    const rect = this.root.getBoundingClientRect();
+    const view = this.root.ownerDocument.defaultView;
+    if (!view) return;
+    const maxLeft = Math.max(8, view.innerWidth - rect.width - 8);
+    const maxTop = Math.max(8, view.innerHeight - rect.height - 8);
+    this.root.style.left = `${Math.min(Math.max(8, x), maxLeft)}px`;
+    this.root.style.top = `${Math.min(Math.max(8, y), maxTop)}px`;
   }
 
   public close(): void {
