@@ -5,6 +5,7 @@
 - 状態：**下書き**。ユーザー確認前。「検証済み」は最終チェック後のみ付ける。
 - 状態の基準（本ファイル）：その要件の受け入れ条件が、この PR のコードとテストだけで完結していれば「実装済み」。後続スライスの結果が要るものは「未着手」。
 - 要件の正本：#65 のコメント（2026-11-27）。SYNC-01〜03・24〜28 は第1ブロック（#153、S1+S2）、SYNC-04〜23・29〜32 と F/SEC の状態は第2ブロック（S3〜S10、#138〜#145）で追記した。
+- 対象：プロジェクト・Workdesk・書架の3種（2026-12-07 に Workdesk・書架を追加）。
 - 実機の状態：Windows 実機・実 GitHub は未確認（OAuth App の登録が必要で `OAUTH_CLIENT_ID` が空）。コンテナ内の実 Electron で、模擬サーバー（`apps/desktop/test/fake-git-host.mjs`）に向けた通し確認（接続 → 保存先作成 → 編集 → 今すぐ同期）は 2026-12-07 に通った（`apps/desktop/test/backup-sync-electron-probe.mjs`）。
 
 ## 実装方針
@@ -199,7 +200,9 @@
 - 関連コード：`apps/desktop/src/sync/sync-data-boundary.ts:59`（`ensureBackupGitignore`）
 - テスト：`sync-orchestrator.test.ts`（「.gitignore defaults are appended once and existing lines are kept」「files excluded from backup never enter the new History」）
 - 状態：実装済み
-- 備考：除外の既定は、Shelf が `sources/`、`covers/*`（`covers/README.md` は許可）、画像・PDF。Workdesk が `projects/`。Project が `assets/`（要確認 4）。
+- 備考：除外の既定は、Shelf が `sources/`、`covers/*`（`covers/README.md` は許可）、画像・PDF・音声・動画・Office・電子書籍・圧縮ファイル。Workdesk が `projects/`。Project が `assets/`（要確認 4）。
+- 備考（PO 2026-12-07）：Shelf は「データベースだけ」を送る。送るのは記録のテキスト（`json`・`jsonl`・`yaml`・`yml`・`md`・`txt`・`magi`・`csv`・`tsv`・`bib`・`ris`）と `.gitignore` だけで、それ以外は除外扱い（`isExcludedPath`）。`.gitignore` に無い未知のファイルが履歴に入っていたら、送らずに「同期に確認が必要」になる。画像は送らず、記録の側に取得元 URL を持たせ、別の端末ではそこから取り直す（取り直しの機能は未実装）。
+- 備考：Workdesk の子プロジェクト（自分の `.git` を持つ）は、既存の `historyExcludedChildDirectories` で検証したうえで走査から外す（`SyncDeps.historyOptions`）。
 - 備考：フォルダ作成時（Project・Shelf の新規作成）の追記は未実施。保存先作成時だけ。
 
 ### SYNC-30 push 前の検査（除外パターン、100 MiB 超、秘密情報）
@@ -243,6 +246,6 @@
 5. コピーされたフォルダ（同じ UUID が別の場所）は NEEDS_REVIEW（remote-missing）として扱う。
 6. HTTPS の認証は username `x-access-token`、password にトークン（実 GitHub で要確認）。
 7. 定期トリガーの「約200文字」は、保存ごとの本文の長さの差で近似する。
-8. UI は今のところプロジェクト単位だけ。Workdesk・書架のバックアップ UI は未着手。
+8. UI：ダイアログの上部で「プロジェクト / Workdesk / 書架」を切り替える（2026-12-07 追加）。ツールバーの状態ボタンは開いているプロジェクトの状態を表す。Workdesk と書架の場所は main プロセスが決める（`resolveFolderRoot`、`.magi` の種別も確認）。Workdesk・書架の同期の契機は、明示操作と起動時（設定済みのときだけ）。idle・定期・終了時はプロジェクトだけ。書架を fast-forward したら書架を読み直す。
 9. ローカル History の無いフォルダは、保存先作成のときに History を始める（`.gitignore` を書いてから。目印ファイル `MAGINALIA-INCOMPLETE.txt` があれば始めない）。
 10. SYNC-06 の再試行、SYNC-12 のアカウント作成ボタン、SYNC-17 の対応表の無効化、F3 の `Retry-After` は未実装。
