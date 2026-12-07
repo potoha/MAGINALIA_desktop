@@ -54,6 +54,8 @@ import { registerSettingsPanelMain } from "./features/settings-panel/main/regist
 import { registerThemeMain } from "./features/theme/main/theme-main";
 import { registerExportPresetsMain } from "./features/export-presets/main/export-presets-main";
 import { registerKnowledgeMain } from "./features/knowledge/main/knowledge-main";
+import { commitShelfQuoteWithNativeLock } from "./shelf-native-write-lock";
+import { registerShelfCaptureMain, ShelfCaptureTargetError } from "./features/shelf-capture/main/shelf-capture-main";
 import {
   COPY_WORKDESK_FILE_TO_PROJECT_CHANNEL,
   CREATE_WORKDESK_CHANNEL,
@@ -1848,6 +1850,23 @@ function registerMarkdownIpc(): void {
   registerThemeMain({ ipcMain, getUserDataPath: () => userDataPath, electron: { dialog, BrowserWindow }, isTrustedSender: isLiveMainWindowSender });
   registerExportPresetsMain({ ipcMain, resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId), isTrustedSender: isLiveMainWindowSender });
   registerKnowledgeMain({ ipcMain, resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId), electron: { dialog, BrowserWindow }, isTrustedSender: isLiveMainWindowSender });
+  registerShelfCaptureMain({
+    ipcMain,
+    isTrustedSender: isLiveMainWindowSender,
+    // Same Shelf identity checks and write coordination as Reviewer materialization; the write itself is the
+    // Collector's web-quote writer under the native Shelf mutex (no second Shelf writer).
+    resolveTarget: async () => {
+      const owner = mainWindow?.webContents;
+      if (owner === undefined || owner.isDestroyed()) throw new ShelfCaptureTargetError("shelf-unavailable", "The Desktop window is unavailable.");
+      const active = await getConfiguredPrivateShelf().getActive(owner);
+      if (active.kind !== "private-shelf") {
+        throw new ShelfCaptureTargetError(await getConfiguredPrivateShelf().isPrivateShelfUnconfigured() ? "shelf-unconfigured" : "shelf-unavailable", "The Private Shelf is not available.");
+      }
+      const coordination = await getReviewerShelfWriteCoordination(active.canonicalRoot);
+      return { shelfRoot: active.canonicalRoot, expectedShelfId: coordination.expectedShelfId, coordinationRoot: coordination.coordinationRoot };
+    },
+    writeQuote: (request) => commitShelfQuoteWithNativeLock(request)
+  });
 }
 
 function unregisterMarkdownIpc(): void {

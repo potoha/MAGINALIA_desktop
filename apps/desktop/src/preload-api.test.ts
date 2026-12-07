@@ -147,7 +147,8 @@ describe("preload boundary", () => {
       "settingsPanel",
       "theme",
       "exportPresets",
-      "knowledge"
+      "knowledge",
+      "shelfCapture"
     ]);
     await api.getFirstRunStatus();
     await api.runFirstRunSetup({ workdeskMode: "new", privateShelfMode: "existing", registerPublicShelf: false });

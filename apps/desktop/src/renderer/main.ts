@@ -87,6 +87,7 @@ import { createEditorSurface, registerCm6Editor } from "../features/cm6-editor/r
 import { registerQuoteInsertion } from "../features/quote-insertion/renderer/register";
 import { registerInsertionUi } from "../features/insertion-ui/renderer/register";
 import { registerPreflight } from "../features/preflight/renderer/register";
+import { registerShelfCapture } from "../features/shelf-capture/renderer/register";
 import { INLINE_QUOTE_LIMIT, displayedQuoteLength } from "../features/quote-insertion/shared/plan";
 import { SettingsRegistry } from "./settings-registry";
 import { formatKeybinding, parseKeyboardEvent, toPlatformKeybinding } from "./keybinding-service";
@@ -2548,6 +2549,14 @@ registerQuoteInsertion({
   }
 });
 // 0.2.9 (#123): 書き出し前のチェック, through the same resolver as Preview and export.
+registerShelfCapture({
+  document,
+  commandRegistry,
+  contextMenuRegistry,
+  writing: controller,
+  api: () => window.maginalia.shelfCapture ?? null,
+  refreshShelf: () => { void executeCommand("maginalia.shelf.refresh"); }
+});
 registerPreflight({
   document,
   commandRegistry,
