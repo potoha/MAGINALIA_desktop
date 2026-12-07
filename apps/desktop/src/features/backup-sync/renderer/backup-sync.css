@@ -135,3 +135,11 @@
   color: var(--color-ink-primary);
   font-weight: 600;
 }
+
+/* Fine-grained History list (#64 layer 2) reuses the dialog styles. */
+.autosave-history-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.4rem;
+}

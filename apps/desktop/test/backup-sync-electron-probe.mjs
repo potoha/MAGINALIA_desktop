@@ -161,6 +161,30 @@ try {
   check("toolbar button still shows the project", (await status.textContent()) === "同期済み", await status.textContent());
   await dlg.locator('.backup-targets button[data-target="project"]').click();
 
+  // #64 layer 2: fine-grained local History from the Command Palette.
+  await dlg.getByRole("button", { name: "閉じる" }).click();
+  const palette = async (title) => {
+    await page.keyboard.press("Control+Shift+P");
+    const input = page.locator(".command-palette > input");
+    await input.waitFor({ timeout: 10000 });
+    await input.fill(title);
+    await page.waitForTimeout(400);
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(1500);
+  };
+  fs.writeFileSync(path.join(projectDir, "notes", "細かい履歴.md"), "# 途中\n", "utf8");
+  await palette("細かい履歴に今すぐ記録");
+  const autosaveRef = path.join(projectDir, ".git", "refs", "maginalia", "autosave");
+  const autosaveMade = fs.existsSync(autosaveRef);
+  await palette("細かい履歴を見る");
+  const historyDialog = page.locator("#autosave-history-dialog");
+  await historyDialog.waitFor({ timeout: 10000 }).catch(() => undefined);
+  const historyText = (await historyDialog.innerText().catch(() => "")).replace(/\n+/g, " / ");
+  await shot(page, "backup-08-autosave-history.png");
+  const remoteRefs = (await execFileAsync("git", ["--git-dir", repoDir, "for-each-ref", "--format=%(refname)"])).stdout.trim();
+  check("fine-grained history: recorded from the palette, listed, and kept local (not sent)", autosaveMade && historyText.includes("この時点を書き出す") && remoteRefs === "refs/heads/main", `${autosaveMade} | ${historyText.slice(0, 120)} | remote=${remoteRefs}`);
+  await historyDialog.getByRole("button", { name: "閉じる" }).click().catch(() => undefined);
+
   const gitConfig = fs.readFileSync(path.join(projectDir, ".git", "config"), "utf8");
   check("no remote URL or token in the project's .git/config", !/url\s*=|127\.0\.0\.1|token/i.test(gitConfig), gitConfig.replace(/\s+/g, " ").slice(0, 200));
   const leaked = [];

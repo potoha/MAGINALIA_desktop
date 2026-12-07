@@ -5,7 +5,7 @@ import git from "isomorphic-git";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { startFakeGitHost, type FakeGitHost } from "../../test/fake-git-host.mjs";
-import { MAIN_REF, createHistorySnapshot, gitFs } from "../repository-local-history.js";
+import { MAIN_REF, createAutosaveCheckpoint, createHistorySnapshot, gitFs } from "../repository-local-history.js";
 import { MemoryCredentialStore } from "./credential-store.js";
 import type { FetchLike } from "./device-flow.js";
 import { IsomorphicGitTransport, type GitTransport } from "./git-transport.js";
@@ -212,6 +212,19 @@ describe("setup creates a private destination and sends the first backup (S5)", 
     expect(files.some((f) => f.startsWith("projects/"))).toBe(false);
     await writeFile(root, "notes/追記.md", "追記\n");
     expect((await runSync(root, deps, { trigger: "explicit" })).state.state).toBe("SYNCED");
+  });
+
+  it("autosave checkpoints (#64 layer 2) stay on this computer: Sync sends main only", async () => {
+    const { deps, root, bare } = await configured();
+    await writeFile(root, "manuscript.md", "# 下書き\n\n途中の文。\n");
+    const autosave = await createAutosaveCheckpoint(root);
+    expect(autosave.created).toBe(true);
+    const result = await runSync(root, deps, { trigger: "explicit" });
+    expect(result.state.state).toBe("SYNCED");
+    const remoteRefs = await git.listRefs({ fs: gitFs(), gitdir: bare, filepath: "refs" });
+    expect(remoteRefs).toEqual(["heads/main"]);
+    const sent = await git.log({ fs: gitFs(), gitdir: bare, ref: "main" });
+    expect(sent.some((c) => c.oid === autosave.head)).toBe(false);
   });
 
   it("a fresh Shelf can be backed up: covers/README.md is allowed, images are not", async () => {

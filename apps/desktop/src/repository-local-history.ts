@@ -49,6 +49,13 @@ export const MAIN_REF = "refs/heads/main" as const;
  * is never checked out, never pushed, and History never reads or moves it.
  */
 export const SYNC_TRACKING_REF = "refs/remotes/origin/main" as const;
+/**
+ * Fine-grained local checkpoints (#64 layer 2): commits of the saved working
+ * tree every few minutes, chained on this local-only ref. Never pushed (Sync
+ * pushes `refs/heads/main` only) and never moves `main`, the index or files.
+ */
+export const AUTOSAVE_REF = "refs/maginalia/autosave" as const;
+export const AUTOSAVE_MESSAGE = "MAGINALIA autosave" as const;
 export const INCOMPLETE_MARKER = "MAGINALIA-INCOMPLETE.txt" as const;
 const IDENTITY_PATH = ".maginalia/repository.json";
 
@@ -475,7 +482,7 @@ async function assertGitState(
   }
 
   const refs = (await listRefs(rootReal, "refs"))
-    .filter((ref) => !allowedLockPaths.has(ref) && ref !== SYNC_TRACKING_REF);
+    .filter((ref) => !allowedLockPaths.has(ref) && ref !== SYNC_TRACKING_REF && ref !== AUTOSAVE_REF);
   if (refs.length !== 1 || refs[0] !== MAIN_REF) {
     fail("unsupported-state", UNSUPPORTED_MESSAGE);
   }
@@ -2822,6 +2829,148 @@ export async function withLocalHistoryOperation<T>(
     });
   } catch (error) {
     if (workFailure.failed && error === workFailure.error) throw error;
+    throw normalizeUnexpected(error);
+  }
+}
+
+export interface AutosaveCheckpointResult {
+  /** The autosave head after the call. */
+  readonly head: string;
+  readonly created: boolean;
+}
+
+/**
+ * #64 layer 2: record the saved working tree on {@link AUTOSAVE_REF} when it
+ * differs from both the last checkpoint and `main`. Uses the same per-root
+ * queue and operation lock as snapshots; writes only objects and that ref.
+ */
+export async function createAutosaveCheckpoint(
+  root: string,
+  options?: LocalRepositoryOptions,
+): Promise<AutosaveCheckpointResult> {
+  try {
+    const rootReal = await assertFilesystemRoot(root);
+    await rejectMarker(rootReal);
+    return await withRepositoryOperation(rootReal, "autosave", async () => {
+      const identity = await readFilesystemIdentity(rootReal);
+      const head = await resolveMainHeadWithoutValidation(rootReal);
+      if (!head || !SHA1.test(head)) fail("unsupported-state", UNSUPPORTED_MESSAGE);
+      const tree = await readHeadTree(rootReal, head, options?.limits);
+      if (tree.identity.id !== identity.id || tree.identity.kind !== identity.kind) {
+        fail("invalid-identity", INVALID_IDENTITY_MESSAGE);
+      }
+      const captured = await captureWorkingTree(rootReal, {
+        limits: options?.limits,
+        trackedPaths: new Set(tree.files.map((file) => file.path)),
+        modeHints: new Map(tree.files.map((file) => [file.path, file.mode] as const)),
+        isIgnored: makeIgnorePredicate(rootReal),
+        excludedDirectories: options?.excludedDirectories,
+      });
+      const prepared = await prepareSnapshotFiles(rootReal, captured.files);
+      const treeOid = await writeTree(rootReal, prepared);
+      const previous = await resolveAutosaveHead(rootReal);
+      const mainCommit = await git.readCommit({ fs: GIT_FS, dir: rootReal, oid: head });
+      if (treeOid === mainCommit.commit.tree && (!previous || previous.tree === treeOid)) {
+        return Object.freeze({ head: previous?.oid ?? head, created: false });
+      }
+      if (previous && previous.tree === treeOid) return Object.freeze({ head: previous.oid, created: false });
+      const author = commitAuthor();
+      const commit = await git.writeCommit({
+        fs: GIT_FS,
+        dir: rootReal,
+        commit: { tree: treeOid, parent: [previous?.oid ?? head], message: AUTOSAVE_MESSAGE, author, committer: author },
+      });
+      await git.writeRef({ fs: GIT_FS, dir: rootReal, ref: AUTOSAVE_REF, value: commit, force: true });
+      return Object.freeze({ head: commit, created: true });
+    });
+  } catch (error) {
+    throw normalizeUnexpected(error);
+  }
+}
+
+async function resolveAutosaveHead(rootReal: string): Promise<{ oid: string; tree: string } | null> {
+  let oid: string;
+  try {
+    oid = await git.resolveRef({ fs: GIT_FS, dir: rootReal, ref: AUTOSAVE_REF });
+  } catch {
+    return null;
+  }
+  if (!SHA1.test(oid)) fail("unsafe-tree", UNSAFE_TREE_MESSAGE);
+  const read = await git.readCommit({ fs: GIT_FS, dir: rootReal, oid });
+  return { oid, tree: read.commit.tree };
+}
+
+export interface AutosaveCheckpointEntry {
+  readonly oid: string;
+  /** Unix seconds. */
+  readonly timestamp: number;
+  /** True for the checkpoint chain; false for the `main` commit it started from. */
+  readonly autosave: boolean;
+}
+
+/** Newest first: the autosave chain, down to (and including) the first `main` commit it rests on. */
+export async function listAutosaveCheckpoints(root: string, limit = 200): Promise<readonly AutosaveCheckpointEntry[]> {
+  try {
+    const rootReal = await assertFilesystemRoot(root);
+    await assertGitState(rootReal);
+    const start = await resolveAutosaveHead(rootReal);
+    if (!start) return Object.freeze([]);
+    const entries: AutosaveCheckpointEntry[] = [];
+    let cursor: string | undefined = start.oid;
+    const seen = new Set<string>();
+    while (cursor && entries.length < Math.max(1, Math.min(limit, 2000))) {
+      if (seen.has(cursor)) fail("unsupported-state", UNSUPPORTED_MESSAGE);
+      seen.add(cursor);
+      const read = await git.readCommit({ fs: GIT_FS, dir: rootReal, oid: cursor });
+      const autosave = read.commit.message.trim() === AUTOSAVE_MESSAGE;
+      entries.push(Object.freeze({ oid: cursor, timestamp: read.commit.committer.timestamp, autosave }));
+      if (!autosave) break;
+      cursor = read.commit.parent[0];
+    }
+    return Object.freeze(entries);
+  } catch (error) {
+    throw normalizeUnexpected(error);
+  }
+}
+
+/**
+ * Write the files of one checkpoint (from {@link listAutosaveCheckpoints})
+ * into an existing empty folder as ordinary files, without History. Nothing
+ * is deleted or overwritten; a non-empty target is refused.
+ */
+export async function exportAutosaveCheckpoint(root: string, oid: string, destination: string): Promise<{ readonly files: number }> {
+  try {
+    if (typeof oid !== "string" || !SHA1.test(oid)) fail("unsafe-tree", UNSAFE_TREE_MESSAGE);
+    const rootReal = await assertFilesystemRoot(root);
+    const listed = await listAutosaveCheckpoints(rootReal, 2000);
+    if (!listed.some((entry) => entry.oid === oid.toLowerCase())) fail("unsupported-state", UNSUPPORTED_MESSAGE);
+    const destinationReal = await fs.realpath(destination);
+    const stat = await fs.lstat(destinationReal);
+    if (!stat.isDirectory() || stat.isSymbolicLink()) fail("target-exists", TARGET_EXISTS_MESSAGE);
+    if ((await fs.readdir(destinationReal)).length > 0) fail("target-exists", TARGET_EXISTS_MESSAGE);
+    let files = 0;
+    async function writeTreeTo(treeOid: string, prefix: string): Promise<void> {
+      const { tree } = await git.readTree({ fs: GIT_FS, dir: rootReal, oid: treeOid });
+      for (const entry of tree) {
+        const relative = prefix ? `${prefix}/${entry.path}` : entry.path;
+        validateRepositoryPath(relative);
+        const target = join(destinationReal, ...relative.split("/"));
+        if (entry.type === "tree") {
+          await fs.mkdir(target);
+          await writeTreeTo(entry.oid, relative);
+        } else if (entry.type === "blob" && (entry.mode === "100644" || entry.mode === "100755")) {
+          const { blob } = await git.readBlob({ fs: GIT_FS, dir: rootReal, oid: entry.oid });
+          await fs.writeFile(target, blob, { flag: "wx" });
+          files += 1;
+        } else {
+          fail("unsafe-tree", UNSAFE_TREE_MESSAGE);
+        }
+      }
+    }
+    const read = await git.readCommit({ fs: GIT_FS, dir: rootReal, oid: oid.toLowerCase() });
+    await writeTreeTo(read.commit.tree, "");
+    return Object.freeze({ files });
+  } catch (error) {
     throw normalizeUnexpected(error);
   }
 }

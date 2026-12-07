@@ -196,9 +196,9 @@ describe("History stays valid alongside the Sync tracking ref (S7)", () => {
     expect(listing.entries.length).toBe(2);
   });
 
-  it("other refs are still rejected", async () => {
+  it("other refs are still rejected (autosave is allowed separately, #64)", async () => {
     const root = await makeHistoryRoot(temp);
-    await git.writeRef({ fs: gitFs(), dir: root, ref: "refs/maginalia/autosave", value: await readMain(root) });
+    await git.writeRef({ fs: gitFs(), dir: root, ref: "refs/heads/feature", value: await readMain(root) });
     await expect(createHistorySnapshot(root)).rejects.toMatchObject({ code: "unsupported-state" });
   });
 

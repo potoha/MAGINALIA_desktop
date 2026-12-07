@@ -80,6 +80,7 @@ import { CommandPalette } from "./command-palette";
 import { searchCurrentProjectDocuments, searchRegisteredWorkdeskProjects } from "./quick-open-search";
 import { registerSettingsPanel } from "../features/settings-panel/renderer/register";
 import { registerBackupSync } from "../features/backup-sync/renderer/register";
+import { registerAutosaveHistory } from "../features/autosave-history/renderer/register";
 import { registerTheme } from "../features/theme/renderer/register";
 import { SettingsRegistry } from "./settings-registry";
 import { formatKeybinding, parseKeyboardEvent, toPlatformKeybinding } from "./keybinding-service";
@@ -2415,6 +2416,17 @@ const backupSync = registerBackupSync({
     documentStatus.textContent = message;
   }
 });
+// Fine-grained local History (#64 layer 2): checkpoints every few minutes, local only.
+const autosaveHistory = registerAutosaveHistory({
+  document,
+  commandRegistry,
+  api: window.maginalia.autosaveHistory,
+  getProjectId: () => projectController?.getState().project?.projectId ?? null,
+  flushAll: () => autosaveCoordinator.flushAll(),
+  reportStatus: (message) => {
+    documentStatus.textContent = message;
+  }
+});
 {
   // Approximate characters changed per save for the periodic trigger (~200 chars, #74).
   const lastSavedLength = new Map<string, number>();
@@ -2426,6 +2438,7 @@ const backupSync = registerBackupSync({
     lastSavedLength.set(documentId, session.savedText.length);
     const chars = previous === undefined ? 0 : Math.abs(session.savedText.length - previous);
     backupSync.noteSaved(chars === 0 ? 1 : chars, false);
+    autosaveHistory.noteSaved();
   });
   commandContext.onDidChange(() => backupSync.projectChanged());
 }
