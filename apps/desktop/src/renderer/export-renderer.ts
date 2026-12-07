@@ -1,4 +1,4 @@
-import { parseQuoteRef, type QuoteRef } from "@maginalia/writing-core";
+import { parseQuoteRef, quoteTextFor, type QuoteRef } from "@maginalia/writing-core";
 import type { Source } from "@maginalia/source-core";
 import type {
   ResolvedQuoteRef,
@@ -147,10 +147,19 @@ export function renderResolvedQuote(
   resolved: ResolvedQuoteRef,
   eol = "\n"
 ): string {
-  const quote = normalizeEol(normalizeQuoteText(resolved.quotation.quote), eol);
+  // 0.2.7 (QIN-02): an excerpt shows only its parts joined with （中略）. A stale excerpt never reaches
+  // here (the resolvers report it unresolved), but fall back to nothing rather than the whole text.
+  const shown = quoteTextFor(resolved.quotation.quote, resolved.quoteRef);
+  const text = shown.kind === "text" ? shown.text : "";
+  const provenance = renderResolvedProvenance(resolved);
+  if (resolved.quoteRef.display === "inline") {
+    // QIN-04: inside the sentence as 「…」（出典）, on one line.
+    const inline = normalizeQuoteText(text).replace(/\s*(?:\r\n|\r|\n)\s*/gu, " ");
+    return `「${escapeMarkdownLiteral(inline)}」${provenance}`;
+  }
+  const quote = normalizeEol(normalizeQuoteText(text), eol);
   const lines = quote.split(eol).map((line) => `> ${escapeMarkdownLiteral(line)}`);
   const block = lines.join(eol);
-  const provenance = renderResolvedProvenance(resolved);
   return provenance.length === 0 ? block : `${block}${eol}${eol}${provenance}`;
 }
 

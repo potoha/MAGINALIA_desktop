@@ -2136,6 +2136,17 @@ button:focus-visible {
   margin: 0;
 }
 
+/* 0.2.7 (QIN-04): an inline quotation reads inside the sentence. */
+.rendered-quote-ref.inline {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.rendered-quote-ref.inline q { quotes: none; }
+.rendered-quote-ref.inline .quote-provenance { margin: 0; font-size: 0.88em; }
+
 .quote-provenance {
   margin: 0.6rem 0 0;
   color: var(--color-ink-faint);
@@ -2171,7 +2182,7 @@ button:focus-visible {
 
 /* Cards and native media retain their normal orientation; never rotate them. */
 .markdown-preview-document[data-writing-direction="vertical"] pre,
-.markdown-preview-document[data-writing-direction="vertical"] .rendered-quote-ref,
+.markdown-preview-document[data-writing-direction="vertical"] .rendered-quote-ref:not(.inline),
 .markdown-preview-document[data-writing-direction="vertical"] img,
 .markdown-preview-document[data-writing-direction="vertical"] video,
 .markdown-preview-document[data-writing-direction="vertical"] .rendered-local-media.unresolved,

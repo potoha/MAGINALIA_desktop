@@ -84,6 +84,7 @@ import { registerExportPresets } from "../features/export-presets/renderer/regis
 import { registerKnowledge } from "../features/knowledge/renderer/register";
 import { registerSpecialSyntax } from "../features/special-syntax/renderer/register";
 import { createEditorSurface, registerCm6Editor } from "../features/cm6-editor/renderer/register";
+import { registerQuoteInsertion } from "../features/quote-insertion/renderer/register";
 import { SettingsRegistry } from "./settings-registry";
 import { formatKeybinding, parseKeyboardEvent, toPlatformKeybinding } from "./keybinding-service";
 import { decideNativeInputKeybinding } from "./native-input-keybinding";
@@ -2543,6 +2544,23 @@ for (const contribution of [
   { id: "core.menu.media.image", location: "editor.media", command: "maginalia.editor.importImage", group: "media", order: 10 }
 ] as const) contextMenuRegistry.register(contribution);
 registerSpecialSyntax({ commandRegistry, contextMenuRegistry, writing: controller });
+registerQuoteInsertion({
+  document,
+  commandRegistry,
+  contextMenuRegistry,
+  writing: controller,
+  shelf: () => {
+    const shelf = shelfController;
+    if (shelf === undefined) return null;
+    return {
+      selected: (annotationId) => {
+        if (annotationId !== undefined && shelf.getState().results.some((result) => result.annotationId === annotationId)) shelf.selectResult(annotationId);
+        return shelf.getSelectedResult();
+      },
+      insert: (annotationId, shape) => shelf.insertResult(annotationId, shape)
+    };
+  }
+});
 registerCm6Editor({
   commandRegistry,
   settingsRegistry,
@@ -3683,7 +3701,20 @@ function renderShelfState(state: ShelfViewState): void {
           "Open a manuscript before inserting a quotation."
         ));
     });
-    actions.append(select, insert);
+    // 0.2.7 (#126): minimal entry points; the full insertion UI is 0.2.8 (#160).
+    const insertInline = document.createElement("button");
+    insertInline.type = "button";
+    insertInline.textContent = "文中に";
+    insertInline.title = "文中の引用（「…」と出典）として挿入";
+    insertInline.addEventListener("click", () => void executeShelfCommandAsync(SHELF_SELECT_RESULT_COMMAND_ID, { annotationId: reference.annotationId })
+      .then((selected) => selected && executeShelfCommandAsync("maginalia.quote.insertSelectedInline", { annotationId: reference.annotationId }, "Open a manuscript before inserting a quotation.")));
+    const insertPart = document.createElement("button");
+    insertPart.type = "button";
+    insertPart.textContent = "一部…";
+    insertPart.title = "引用の一部を選んで挿入（（中略）が入ります）";
+    insertPart.addEventListener("click", () => void executeShelfCommandAsync(SHELF_SELECT_RESULT_COMMAND_ID, { annotationId: reference.annotationId })
+      .then((selected) => selected && executeShelfCommandAsync("maginalia.quote.insertSelectedPart", { annotationId: reference.annotationId }, "Open a manuscript before inserting a quotation.")));
+    actions.append(select, insert, insertInline, insertPart);
     item.append(details, actions);
     libraryResults.append(item);
   }

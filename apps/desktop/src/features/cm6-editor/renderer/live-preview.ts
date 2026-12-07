@@ -11,6 +11,7 @@ import { parseSpecialSyntax, type SpecialSyntaxSpan } from "../../special-syntax
 
 export interface QuotePreview {
   readonly state: "resolved" | "unresolved";
+  readonly display?: "block" | "inline";
   readonly text?: string;
   readonly provenance?: string;
   readonly reason?: string;
@@ -49,12 +50,15 @@ class QuoteWidget extends WidgetType {
   public constructor(private readonly marker: string, private readonly quote: QuotePreview | undefined) { super(); }
   public override eq(other: QuoteWidget): boolean {
     return other.marker === this.marker && other.quote?.state === this.quote?.state && other.quote?.text === this.quote?.text
-      && other.quote?.provenance === this.quote?.provenance;
+      && other.quote?.provenance === this.quote?.provenance && other.quote?.display === this.quote?.display
+      && other.quote?.reason === this.quote?.reason;
   }
   public toDOM(): HTMLElement {
     const element = document.createElement("span");
     element.className = "cm-mg-quote";
     element.dataset.quoteState = this.quote?.state ?? "pending";
+    // 0.2.7: inline QuoteRefs read inside the sentence; block ones keep the card look.
+    element.dataset.quoteDisplay = this.quote?.display ?? (/maginalia:quote-ref v2 [^\n]*"display":"inline"/u.test(this.marker) ? "inline" : "block");
     if (this.quote?.state === "resolved") {
       element.textContent = `「${this.quote.text ?? ""}」`;
       if (this.quote.provenance !== undefined) {

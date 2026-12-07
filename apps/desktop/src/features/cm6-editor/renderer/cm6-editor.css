@@ -28,6 +28,7 @@
 .maginalia-cm6 .cm-mg-quote { background: var(--color-accent-surface); border-inline-start: 3px solid var(--color-accent-border); padding: 0 0.3em; border-radius: 3px; color: var(--color-ink-quote); }
 .maginalia-cm6 .cm-mg-quote[data-quote-state="unresolved"] { color: var(--color-danger); }
 .maginalia-cm6 .cm-mg-quote-cue { color: var(--color-ink-muted); font-size: 0.85em; }
+.maginalia-cm6 .cm-mg-quote[data-quote-display="inline"] { border-inline-start: 0; border-bottom: 1px dotted var(--color-accent-border); border-radius: 0; padding: 0; background: none; }
 .maginalia-cm6 .cm-mg-synced { background: var(--color-surface-subtle); border: 1px dashed var(--color-border-strong); padding: 0 0.3em; border-radius: 3px; color: var(--color-ink-secondary); }
 .maginalia-cm6 .cm-mg-retreat { color: var(--color-ink-faint); background: var(--color-surface-subtle); }
 .maginalia-cm6 .cm-mg-retreat-mark, .maginalia-cm6 .cm-mg-syntax-mark { color: var(--color-ink-placeholder); }
