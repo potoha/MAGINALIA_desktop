@@ -13,6 +13,7 @@ import {
   type ExportPresentationSettings
 } from "../export-presentation-settings";
 import { renderResolvedMarkdown } from "./export-renderer";
+import { stripRetreatForExport } from "../features/special-syntax/shared/special-syntax";
 import type { ComposedMarkdownProjection } from "./synced-block";
 
 export interface ExportControllerApi {
@@ -167,6 +168,9 @@ export class ExportController {
         return;
       }
     }
+    // Retreated paragraphs and memos (#120) never reach any export format, and quotations inside them are
+    // neither resolved nor counted.
+    composedText = stripRetreatForExport(composedText);
     const composedSnapshot: ResolveExportRequest = Object.freeze({ ...snapshot, currentText: composedText });
 
     let resolved: ResolveExportResult;

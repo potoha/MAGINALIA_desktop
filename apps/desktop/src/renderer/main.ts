@@ -82,6 +82,7 @@ import { registerSettingsPanel } from "../features/settings-panel/renderer/regis
 import { registerTheme } from "../features/theme/renderer/register";
 import { registerExportPresets } from "../features/export-presets/renderer/register";
 import { registerKnowledge } from "../features/knowledge/renderer/register";
+import { registerSpecialSyntax } from "../features/special-syntax/renderer/register";
 import { SettingsRegistry } from "./settings-registry";
 import { formatKeybinding, parseKeyboardEvent, toPlatformKeybinding } from "./keybinding-service";
 import { decideNativeInputKeybinding } from "./native-input-keybinding";
@@ -2539,6 +2540,7 @@ for (const contribution of [
   { id: "core.menu.link.external.redo", location: "editor.link.external", command: "maginalia.editor.redo", group: "history", order: 20 },
   { id: "core.menu.media.image", location: "editor.media", command: "maginalia.editor.importImage", group: "media", order: 10 }
 ] as const) contextMenuRegistry.register(contribution);
+registerSpecialSyntax({ commandRegistry, contextMenuRegistry, writing: controller });
 
 const contextMenuSurface = new ContextMenuSurface({
   menuRegistry: contextMenuRegistry,
