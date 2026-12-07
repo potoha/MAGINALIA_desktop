@@ -33,6 +33,27 @@ export const INSERTION_COMMANDS = Object.freeze([
     description: "選んだ文を脚注にします。^[_…] の記法です。",
     keywords: ["footnote", "脚注", "注"],
     when: "editor.hasDocument"
+  },
+  {
+    id: "maginalia.authoring.insertSupplement",
+    title: "〔 〕で補う",
+    description: "引用の中で引用者が言葉を補うときの〔 〕。選んだ文を〔 〕で囲みます（何も選んでいなければ〔〕を入れて中にカーソルを置きます）。",
+    keywords: ["supplement", "bracket", "補記", "補う", "亀甲", "きっこう", "引用者"],
+    when: "editor.hasDocument"
+  },
+  {
+    id: "maginalia.authoring.insertSic",
+    title: "（ママ）を付ける",
+    description: "原文の誤記をそのまま引くときの（ママ）を、選んだ文（またはカーソル）の直後に付けます。",
+    keywords: ["sic", "まま", "ママ", "誤記", "原文", "引用者"],
+    when: "editor.hasDocument"
+  },
+  {
+    id: "maginalia.authoring.insertEmphasisNote",
+    title: "（傍点引用者）を付ける",
+    description: "引用者が傍点・強調を加えたことを示す（傍点引用者）を、選んだ文（またはカーソル）の直後に付けます。",
+    keywords: ["emphasis added", "傍点", "強調", "引用者"],
+    when: "editor.hasDocument"
   }
 ] as const);
 
@@ -105,6 +126,9 @@ export const INSERTION_MENU = Object.freeze([
   { id: "insertion.menu.selection.note", location: "editor.selection", command: "maginalia.authoring.insertNote", group: "authoring", order: 40 },
   { id: "insertion.menu.selection.headnote", location: "editor.selection", command: "maginalia.authoring.insertHeadNote", group: "authoring", order: 41 },
   { id: "insertion.menu.selection.footnote", location: "editor.selection", command: "maginalia.authoring.insertFootNote", group: "authoring", order: 42 },
+  { id: "insertion.menu.selection.supplement", location: "editor.selection", command: "maginalia.authoring.insertSupplement", group: "editorial", order: 10 },
+  { id: "insertion.menu.selection.sic", location: "editor.selection", command: "maginalia.authoring.insertSic", group: "editorial", order: 20 },
+  { id: "insertion.menu.selection.emphasis", location: "editor.selection", command: "maginalia.authoring.insertEmphasisNote", group: "editorial", order: 30 },
   { id: "insertion.menu.caret.ruby", location: "editor.caret", command: "maginalia.authoring.insertRuby", group: "authoring", order: 30 },
   { id: "insertion.menu.caret.note", location: "editor.caret", command: "maginalia.authoring.insertNote", group: "authoring", order: 40 },
   { id: "insertion.menu.caret.quote-inline", location: "editor.caret", command: "maginalia.quote.insertSelectedInline", group: "quote", order: 10 },

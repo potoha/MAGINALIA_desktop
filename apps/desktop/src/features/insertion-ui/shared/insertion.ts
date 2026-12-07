@@ -72,3 +72,34 @@ export function planNote(text: string, range: TextRange, placement: NotePlacemen
   const end = range.start + replacement.length;
   return { range, replacement, selection: { start: end, end } };
 }
+
+/**
+ * 0.2.9 (#123): quoter's editorial marks in plain manuscript text. `〔…〕` supplements the selection (an empty
+ * selection inserts `〔〕` with the cursor inside); a suffix mark such as `（ママ）` goes right after the selection.
+ * Marks never cross a blank line.
+ */
+export const EDITORIAL_MARKS = Object.freeze({ sic: "（ママ）", emphasis: "（傍点引用者）" });
+export type EditorialMark = keyof typeof EDITORIAL_MARKS;
+
+export function planSupplement(text: string, range: TextRange): InsertionPlan | null {
+  const body = text.slice(range.start, range.end);
+  if (/\r?\n/u.test(body)) return null;
+  if (body.length === 0) {
+    const cursor = range.start + 1;
+    return { range, replacement: "〔〕", selection: { start: cursor, end: cursor } };
+  }
+  const replacement = `〔${body}〕`;
+  const end = range.start + replacement.length;
+  return { range, replacement, selection: { start: end, end } };
+}
+
+export function planEditorialMark(text: string, range: TextRange, mark: EditorialMark): InsertionPlan | null {
+  const body = text.slice(range.start, range.end);
+  if (/\r?\n\s*\r?\n/u.test(body)) return null;
+  const suffix = EDITORIAL_MARKS[mark];
+  // Do not double a mark that is already there.
+  if (text.startsWith(suffix, range.end)) return null;
+  const at = { start: range.end, end: range.end };
+  const end = range.end + suffix.length;
+  return { range: at, replacement: suffix, selection: { start: end, end } };
+}

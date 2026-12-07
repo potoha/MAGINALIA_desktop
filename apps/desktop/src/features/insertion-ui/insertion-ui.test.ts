@@ -2,7 +2,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { INSERTION_COMMANDS, INSERTION_MENU, TOOLBAR_ENTRIES, TOOLBAR_GROUP_LABELS } from "./manifest";
-import { normaliseReading, planNote, planRuby, validateRuby } from "./shared/insertion";
+import { normaliseReading, planEditorialMark, planNote, planRuby, planSupplement, validateRuby } from "./shared/insertion";
 import { parseSpecialSyntax } from "../special-syntax/shared/special-syntax";
 
 const srcRoot = path.resolve(__dirname, "../..");
@@ -53,6 +53,22 @@ describe("note insertion (INS-03)", () => {
     expect(empty.replacement).toBe("^[_]");
     expect(empty.selection).toEqual({ start: 5, end: 5 });
     expect(planNote("一\n\n二", { start: 0, end: 4 }, "default")).toBeNull();
+  });
+});
+
+describe("editorial marks (0.2.9, #123)", () => {
+  it("wraps a supplement in 〔〕 or leaves the caret inside an empty one", () => {
+    const text = "彼はそう言った。";
+    expect(planSupplement(text, { start: 0, end: 1 })).toEqual({ range: { start: 0, end: 1 }, replacement: "〔彼〕", selection: { start: 3, end: 3 } });
+    expect(planSupplement(text, { start: 2, end: 2 })).toEqual({ range: { start: 2, end: 2 }, replacement: "〔〕", selection: { start: 3, end: 3 } });
+    expect(planSupplement("a\nb", { start: 0, end: 3 })).toBeNull();
+  });
+  it("puts （ママ） or （傍点引用者） right after the selection, never twice", () => {
+    const text = "誤記の文。";
+    expect(planEditorialMark(text, { start: 0, end: 2 }, "sic")).toEqual({ range: { start: 2, end: 2 }, replacement: "（ママ）", selection: { start: 6, end: 6 } });
+    expect(planEditorialMark(text, { start: 4, end: 4 }, "emphasis")?.replacement).toBe("（傍点引用者）");
+    expect(planEditorialMark("誤記（ママ）", { start: 0, end: 2 }, "sic")).toBeNull();
+    expect(planEditorialMark("a\n\nb", { start: 0, end: 4 }, "sic")).toBeNull();
   });
 });
 

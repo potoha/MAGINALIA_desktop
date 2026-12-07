@@ -8,7 +8,7 @@ import type { ContextMenuRegistry } from "../../../renderer/context-menu-registr
 import type { CapturedInsertionTarget, WritingSourceEditResult, WritingSourceEditTarget, WritingTextRange } from "../../../renderer/controller";
 import type { UtilityBar } from "../../../renderer/utility-bar";
 import { CORE_COMMAND_KEYWORDS, INSERTION_COMMANDS, INSERTION_MENU, INSERTION_UI_CATEGORY, TOOLBAR_ENTRIES, TOOLBAR_GROUP_LABELS } from "../manifest";
-import { planNote, planRuby, type InsertionPlan, type NotePlacement } from "../shared/insertion";
+import { planEditorialMark, planNote, planRuby, planSupplement, type EditorialMark, type InsertionPlan, type NotePlacement } from "../shared/insertion";
 import { openRubyDialog } from "./ruby-dialog";
 import "./insertion-ui.css";
 
@@ -43,7 +43,20 @@ export function registerInsertionUi(deps: RegisterInsertionUiDeps): () => void {
     if (plan === null) throw new Error("空行をまたぐ範囲は注にできません。一つの段落の中で選んでください。");
     apply(target, plan);
   };
+  const editorial = (mark: EditorialMark | "supplement"): void => {
+    const state = deps.writing.getDocumentState();
+    const target = deps.writing.captureInsertionTarget();
+    if (state === null || target === null) return;
+    const plan = mark === "supplement" ? planSupplement(state.currentText, target.range) : planEditorialMark(state.currentText, target.range, mark);
+    if (plan === null) {
+      throw new Error(mark === "supplement" ? "〔 〕は一行の中で選んでください。" : "ここにはもう付いているか、空行をまたいでいます。");
+    }
+    apply(target, plan);
+  };
   const handlers: Record<string, () => void | Promise<void>> = {
+    "maginalia.authoring.insertSupplement": () => editorial("supplement"),
+    "maginalia.authoring.insertSic": () => editorial("sic"),
+    "maginalia.authoring.insertEmphasisNote": () => editorial("emphasis"),
     "maginalia.authoring.insertRuby": async () => {
       const state = deps.writing.getDocumentState();
       const target = deps.writing.captureInsertionTarget();

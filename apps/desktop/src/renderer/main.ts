@@ -86,6 +86,7 @@ import { registerSpecialSyntax } from "../features/special-syntax/renderer/regis
 import { createEditorSurface, registerCm6Editor } from "../features/cm6-editor/renderer/register";
 import { registerQuoteInsertion } from "../features/quote-insertion/renderer/register";
 import { registerInsertionUi } from "../features/insertion-ui/renderer/register";
+import { registerPreflight } from "../features/preflight/renderer/register";
 import { SettingsRegistry } from "./settings-registry";
 import { formatKeybinding, parseKeyboardEvent, toPlatformKeybinding } from "./keybinding-service";
 import { decideNativeInputKeybinding } from "./native-input-keybinding";
@@ -2543,6 +2544,18 @@ registerQuoteInsertion({
       },
       insert: (annotationId, shape) => shelf.insertResult(annotationId, shape)
     };
+  }
+});
+// 0.2.9 (#123): 書き出し前のチェック, through the same resolver as Preview and export.
+registerPreflight({
+  document,
+  commandRegistry,
+  writing: controller,
+  quoteProblems: async (text) => {
+    if (typeof window.maginalia.resolveReferences !== "function") return text.includes("<!-- maginalia:quote-ref ") ? "unavailable" : [];
+    const result = await window.maginalia.resolveReferences({ text });
+    if (result.kind === "error") return "unavailable";
+    return result.unresolved.map((item) => ({ offset: item.occurrence.offset, length: item.occurrence.marker.length, code: item.code }));
   }
 });
 registerCm6Editor({

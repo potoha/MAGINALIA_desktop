@@ -411,6 +411,24 @@ export class WritingController {
     return { kind: "applied", revision: updated.revision, range: { start, end: start + target.replacement.length } };
   }
 
+  /**
+   * Move the cursor to `range` in the active document and focus the editor (0.2.9 pre-export check).
+   * A zero-length edit only places the selection, as when the editor engine is switched.
+   */
+  public revealRange(range: WritingTextRange): boolean {
+    const current = this.getActiveSession();
+    if (current === null) return false;
+    const length = current.currentText.length;
+    if (!Number.isInteger(range.start) || !Number.isInteger(range.end) || range.start < 0 || range.end < range.start || range.end > length) return false;
+    try {
+      this.surface.applyEdit({ start: range.start, end: range.start }, "", range);
+    } catch {
+      return false;
+    }
+    this.surface.focus();
+    return true;
+  }
+
   /** Monaco remains behind WritingSurface; undo follows its normal edit stack. */
   public undo(): boolean {
     if (this.getActiveSession() === null || this.surface.undo === undefined) return false;
