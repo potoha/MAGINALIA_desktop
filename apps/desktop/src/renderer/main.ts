@@ -89,6 +89,7 @@ import { registerInsertionUi } from "../features/insertion-ui/renderer/register"
 import { registerPreflight } from "../features/preflight/renderer/register";
 import { registerShelfCapture } from "../features/shelf-capture/renderer/register";
 import { registerProjectExcerpt } from "../features/project-excerpt/renderer/register";
+import { registerCitationUses } from "../features/citation-uses/renderer/register";
 import { INLINE_QUOTE_LIMIT, displayedQuoteLength } from "../features/quote-insertion/shared/plan";
 import { SettingsRegistry } from "./settings-registry";
 import { formatKeybinding, parseKeyboardEvent, toPlatformKeybinding } from "./keybinding-service";
@@ -2581,6 +2582,45 @@ registerProjectExcerpt({
       }
     };
   }
+});
+// 0.2.12 (#46): where a quotation is used, and the Project's citations by source (same reader as Synced Blocks).
+registerCitationUses({
+  document,
+  commandRegistry,
+  contextMenuRegistry,
+  writing: controller,
+  project: () => {
+    const navigation = projectController;
+    const project = navigation?.getState().project;
+    if (navigation === undefined || project === null || project === undefined) return null;
+    const resolve = projectSyncedSourceResolver(project.projectId);
+    if (resolve === null) return null;
+    return {
+      documents: () => navigation.getState().files.filter((file) => /\.md$/iu.test(file.displayName)).map((file) => ({ fileId: file.fileId, displayName: file.displayName })),
+      read: async (file) => {
+        const result = await resolve(file.displayName);
+        return result.kind === "resolved" ? { kind: "ok" as const, text: result.text } : { kind: "error" as const };
+      },
+      open: async (fileId) => {
+        await navigation.openFile(fileId);
+        const active = controller.getDocumentState();
+        return active !== null && navigation.getFileIdForSession(active.documentId) === fileId;
+      }
+    };
+  },
+  resolve: async (text) => {
+    if (typeof window.maginalia.resolveReferences !== "function") return "unavailable";
+    const result = await window.maginalia.resolveReferences({ text });
+    if (result.kind === "error") return "unavailable";
+    return new Map(result.resolved.map((item) => [item.quoteRef.quoteId, {
+      sourceKey: item.source.id,
+      sourceTitle: item.source.title ?? item.quotation.title ?? "",
+      authors: item.source.authors.length > 0 ? item.source.authors : item.quotation.authors,
+      quote: item.quotation.quote,
+      ...(item.quotation.pageLabel ? { page: item.quotation.pageLabel } : {})
+    }] as const));
+  },
+  reportStatus: ({ level, message }) => { if (level !== "info") documentStatus.dataset.state = "error"; documentStatus.textContent = message; }
 });
 registerPreflight({
   document,

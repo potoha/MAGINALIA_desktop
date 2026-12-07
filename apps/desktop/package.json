@@ -54,6 +54,7 @@
     "smoke:shelf-capture": "npm run build && node test/shelf-capture-smoke.mjs",
     "smoke:project-excerpt": "npm run build && node test/project-excerpt-smoke.mjs",
     "smoke:knowledge-ocr": "npm run build && node test/knowledge-ocr-smoke.mjs",
+    "smoke:citation-uses": "npm run build && node test/citation-uses-smoke.mjs",
     "smoke:workspace": "npm run build && node test/workspace-smoke.mjs",
     "smoke:project": "npm run build && node test/project-smoke.mjs",
     "smoke:quotation": "npm run build && node test/quotation-smoke.mjs",
