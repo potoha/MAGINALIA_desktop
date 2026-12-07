@@ -1,6 +1,6 @@
 // Real Electron smoke for the CodeMirror editor (0.2.5). Driven by Playwright's Electron support so that real
 // keyboard events and Chromium IME composition (CDP Input.imeSetComposition) reach the editor.
-// Usage: npm run build && node test/editor-cm6-smoke.mjs [--shots <dir>]
+// Usage: npm run build && node test/editor-cm6-smoke.mjs [--shots <dir>] [--json <file>] [--keep]
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -8,7 +8,15 @@ import { createRequire } from "node:module";
 import { electronExecutable, mainPath, desktopRoot } from "./electron-smoke-launcher.mjs";
 
 const require = createRequire(import.meta.url);
-const { _electron } = require("playwright");
+// Playwright is not a dependency of the app: the container has it globally; elsewhere install
+// playwright-core next to the clone (`npm install --no-save playwright-core`), no browser download needed.
+function loadPlaywright() {
+  for (const name of ["playwright", "playwright-core"]) {
+    try { return require(name); } catch { /* try the next one */ }
+  }
+  throw new Error("playwright or playwright-core is required: npm install --no-save playwright-core");
+}
+const { _electron } = loadPlaywright();
 
 const shotsIndex = process.argv.indexOf("--shots");
 const shotsDir = shotsIndex > 0 ? process.argv[shotsIndex + 1] : null;
@@ -190,10 +198,13 @@ try {
   check("smoke ran to completion", false, error instanceof Error ? error.message.split("\n")[0] : String(error));
 } finally {
   await app?.close().catch(() => undefined);
-  if (path.dirname(root) === path.resolve(tmpdir()) && path.basename(root).startsWith("maginalia-editor-smoke-")) {
+  // --keep leaves the temporary root in place (the device notebooks never delete anything).
+  if (!process.argv.includes("--keep") && path.dirname(root) === path.resolve(tmpdir()) && path.basename(root).startsWith("maginalia-editor-smoke-")) {
     await rm(root, { recursive: true, force: true });
   }
 }
 const failed = results.filter((result) => !result.ok);
 process.stdout.write(`${failed.length === 0 ? "MAGINALIA_EDITOR_CM6_SMOKE_OK" : "MAGINALIA_EDITOR_CM6_SMOKE_FAILED"} ${results.length - failed.length}/${results.length}\n`);
+const jsonIndex = process.argv.indexOf("--json");
+if (jsonIndex > 0) await writeFile(process.argv[jsonIndex + 1], JSON.stringify(results, null, 2), "utf8");
 process.exitCode = failed.length === 0 ? 0 : 1;
