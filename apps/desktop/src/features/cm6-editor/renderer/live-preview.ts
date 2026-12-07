@@ -1,0 +1,270 @@
+/**
+ * Live preview decorations for the CodeMirror Markdown surface (0.2.5, #77/#72). The document text is never
+ * changed: Markdown marks are hidden or styled with decorations, and the raw text returns wherever the
+ * selection touches a construct. MAGINALIA markers (QuoteRef, Synced Block) are atomic widgets, so they are
+ * selected, moved, deleted and undone as one unit.
+ */
+import { syntaxTree } from "@codemirror/language";
+import { type EditorState, type Extension, type Range, StateEffect, StateField } from "@codemirror/state";
+import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
+import { parseSpecialSyntax, type SpecialSyntaxSpan } from "../../special-syntax/shared/special-syntax";
+
+export interface QuotePreview {
+  readonly state: "resolved" | "unresolved";
+  readonly text?: string;
+  readonly provenance?: string;
+  readonly reason?: string;
+}
+
+export type QuotePreviewMap = ReadonlyMap<string, QuotePreview>;
+
+export const setQuotePreviewEffect = StateEffect.define<QuotePreviewMap>();
+
+export const quotePreviewField = StateField.define<QuotePreviewMap>({
+  create: () => new Map(),
+  update(value, transaction) {
+    for (const effect of transaction.effects) if (effect.is(setQuotePreviewEffect)) return effect.value;
+    return value;
+  }
+});
+
+const MARKER = /<!-- maginalia:(quote-ref|synced-block) v\d+ [^\n]*?-->/gu;
+
+export interface MarkerRange {
+  readonly from: number;
+  readonly to: number;
+  readonly kind: "quote-ref" | "synced-block";
+  readonly marker: string;
+}
+
+export function findMaginaliaMarkers(text: string): MarkerRange[] {
+  const result: MarkerRange[] = [];
+  for (const match of text.matchAll(MARKER)) {
+    result.push({ from: match.index, to: match.index + match[0].length, kind: match[1] as MarkerRange["kind"], marker: match[0] });
+  }
+  return result;
+}
+
+class QuoteWidget extends WidgetType {
+  public constructor(private readonly marker: string, private readonly quote: QuotePreview | undefined) { super(); }
+  public override eq(other: QuoteWidget): boolean {
+    return other.marker === this.marker && other.quote?.state === this.quote?.state && other.quote?.text === this.quote?.text
+      && other.quote?.provenance === this.quote?.provenance;
+  }
+  public toDOM(): HTMLElement {
+    const element = document.createElement("span");
+    element.className = "cm-mg-quote";
+    element.dataset.quoteState = this.quote?.state ?? "pending";
+    if (this.quote?.state === "resolved") {
+      element.textContent = `「${this.quote.text ?? ""}」`;
+      if (this.quote.provenance !== undefined) {
+        const cue = document.createElement("span");
+        cue.className = "cm-mg-quote-cue";
+        cue.textContent = `（${this.quote.provenance}）`;
+        element.append(cue);
+      }
+      element.title = "引用（QuoteRef）。一つのまとまりとして選択・削除できます。";
+    } else {
+      element.textContent = this.quote === undefined ? "〔引用〕" : "〔引用：未解決〕";
+      element.title = this.quote?.reason ?? "引用（QuoteRef）を確認しています。";
+    }
+    return element;
+  }
+  public override ignoreEvent(): boolean { return false; }
+}
+
+class SyncedBlockWidget extends WidgetType {
+  public constructor(private readonly marker: string) { super(); }
+  public override eq(other: SyncedBlockWidget): boolean { return other.marker === this.marker; }
+  public toDOM(): HTMLElement {
+    const element = document.createElement("span");
+    element.className = "cm-mg-synced";
+    let target = "";
+    try {
+      const json = /\{.*\}/u.exec(this.marker)?.[0];
+      const parsed = json === undefined ? null : JSON.parse(json) as { target?: unknown };
+      if (typeof parsed?.target === "string") target = parsed.target;
+    } catch { /* show the generic label */ }
+    element.textContent = target.length > 0 ? `⧉ 同期ブロック：${target}` : "⧉ 同期ブロック";
+    return element;
+  }
+}
+
+class RubyWidget extends WidgetType {
+  public constructor(private readonly base: string, private readonly ruby: readonly string[], private readonly mono: boolean) { super(); }
+  public override eq(other: RubyWidget): boolean {
+    return other.base === this.base && other.mono === this.mono && other.ruby.join("|") === this.ruby.join("|");
+  }
+  public toDOM(): HTMLElement {
+    const element = document.createElement("ruby");
+    element.className = "cm-mg-ruby";
+    const pairs = this.mono ? Array.from(this.base).map((char, index) => [char, this.ruby[index] ?? ""]) : [[this.base, this.ruby.join("")]];
+    for (const [base, ruby] of pairs) {
+      element.append(document.createTextNode(base!));
+      const rt = document.createElement("rt");
+      rt.textContent = ruby!;
+      element.append(rt);
+    }
+    return element;
+  }
+}
+
+class NoteCallWidget extends WidgetType {
+  public constructor(private readonly placement: string) { super(); }
+  public override eq(other: NoteCallWidget): boolean { return other.placement === this.placement; }
+  public toDOM(): HTMLElement {
+    const element = document.createElement("span");
+    element.className = "cm-mg-note-call";
+    element.textContent = this.placement === "head" ? "頭注" : this.placement === "foot" ? "脚注" : "注";
+    return element;
+  }
+}
+
+const hidden = Decoration.replace({});
+
+function selectionTouches(state: EditorState, from: number, to: number): boolean {
+  return state.selection.ranges.some((range) => range.from <= to && range.to >= from);
+}
+
+function lineDecorationsFor(state: EditorState, from: number, to: number, decoration: Decoration, out: Range<Decoration>[]): void {
+  const first = state.doc.lineAt(from).number;
+  const last = state.doc.lineAt(Math.max(from, to)).number;
+  for (let line = first; line <= last; line += 1) out.push(decoration.range(state.doc.line(line).from));
+}
+
+function noNewline(state: EditorState, from: number, to: number): boolean {
+  return !state.doc.sliceString(from, to).includes("\n");
+}
+
+function buildMarkdown(view: EditorView, out: Range<Decoration>[]): void {
+  const { state } = view;
+  for (const { from, to } of view.visibleRanges) {
+    syntaxTree(state).iterate({
+      from,
+      to,
+      enter: (node) => {
+        const name = node.name;
+        const heading = /^ATXHeading([1-6])$/u.exec(name);
+        if (heading !== null) {
+          out.push(Decoration.line({ class: `cm-md-h cm-md-h${heading[1]}` }).range(state.doc.lineAt(node.from).from));
+          if (!selectionTouches(state, node.from, node.to)) {
+            const mark = node.node.getChild("HeaderMark");
+            if (mark !== null) {
+              const end = Math.min(node.to, state.doc.sliceString(mark.to, mark.to + 1) === " " ? mark.to + 1 : mark.to);
+              out.push(hidden.range(mark.from, end));
+            }
+          }
+          return;
+        }
+        if (name === "Emphasis" || name === "StrongEmphasis" || name === "InlineCode" || name === "Strikethrough") {
+          const className = name === "Emphasis" ? "cm-md-em" : name === "StrongEmphasis" ? "cm-md-strong" : name === "InlineCode" ? "cm-md-code" : "cm-md-strike";
+          out.push(Decoration.mark({ class: className }).range(node.from, node.to));
+          if (!selectionTouches(state, node.from, node.to)) {
+            const markName = name === "InlineCode" ? "CodeMark" : name === "Strikethrough" ? "StrikethroughMark" : "EmphasisMark";
+            for (const mark of node.node.getChildren(markName)) if (noNewline(state, mark.from, mark.to)) out.push(hidden.range(mark.from, mark.to));
+          }
+          return name === "InlineCode" ? false : undefined;
+        }
+        if (name === "Link") {
+          const marks = node.node.getChildren("LinkMark");
+          const url = node.node.getChild("URL");
+          if (marks.length >= 2 && noNewline(state, node.from, node.to)) {
+            out.push(Decoration.mark({ class: "cm-md-link" }).range(marks[0]!.to, marks[1]!.from));
+            if (!selectionTouches(state, node.from, node.to)) {
+              out.push(hidden.range(marks[0]!.from, marks[0]!.to));
+              out.push(hidden.range(marks[1]!.from, Math.max(marks[1]!.to, url?.to ?? 0, marks[marks.length - 1]!.to)));
+            }
+          }
+          return false;
+        }
+        if (name === "Blockquote") {
+          lineDecorationsFor(state, node.from, node.to, Decoration.line({ class: "cm-md-quote" }), out);
+          return undefined;
+        }
+        if (name === "FencedCode") {
+          lineDecorationsFor(state, node.from, node.to, Decoration.line({ class: "cm-md-fence" }), out);
+          return false;
+        }
+        return undefined;
+      }
+    });
+  }
+}
+
+function buildSpecial(state: EditorState, spans: readonly SpecialSyntaxSpan[], out: Range<Decoration>[]): void {
+  for (const span of spans) {
+    if (span.kind === "retreat-paragraph") {
+      lineDecorationsFor(state, span.from, span.to, Decoration.line({ class: "cm-mg-retreat" }), out);
+      out.push(Decoration.mark({ class: "cm-mg-retreat-mark" }).range(span.markerTo - 2, span.markerTo));
+    } else if (span.kind === "retreat-inline") {
+      out.push(Decoration.mark({ class: "cm-mg-memo" }).range(span.from, span.to));
+    } else if (span.kind === "note") {
+      out.push(Decoration.mark({ class: "cm-mg-note" }).range(span.bodyFrom, span.bodyTo));
+      if (!selectionTouches(state, span.from, span.to) && noNewline(state, span.from, span.bodyFrom)) {
+        out.push(Decoration.replace({ widget: new NoteCallWidget(span.placement) }).range(span.from, span.bodyFrom));
+        out.push(hidden.range(span.bodyTo, span.to));
+      } else {
+        out.push(Decoration.mark({ class: "cm-mg-syntax-mark" }).range(span.from, span.bodyFrom));
+        out.push(Decoration.mark({ class: "cm-mg-syntax-mark" }).range(span.bodyTo, span.to));
+      }
+    } else if (span.kind === "ruby") {
+      if (!selectionTouches(state, span.from, span.to)) {
+        out.push(Decoration.replace({ widget: new RubyWidget(span.base, span.ruby, span.mono) }).range(span.from, span.to));
+      } else {
+        out.push(Decoration.mark({ class: "cm-mg-syntax-mark" }).range(span.baseTo, span.to));
+      }
+    }
+  }
+}
+
+/** Atomic MAGINALIA marker widgets; kept in a field so `atomicRanges` sees them even off screen. */
+function markerDecorations(state: EditorState): DecorationSet {
+  const quotes = state.field(quotePreviewField, false) ?? new Map();
+  const ranges = findMaginaliaMarkers(state.doc.toString()).map((marker) => Decoration.replace({
+    widget: marker.kind === "quote-ref" ? new QuoteWidget(marker.marker, quotes.get(marker.marker)) : new SyncedBlockWidget(marker.marker)
+  }).range(marker.from, marker.to));
+  return Decoration.set(ranges, true);
+}
+
+const markerField = StateField.define<DecorationSet>({
+  create: (state) => markerDecorations(state),
+  update(value, transaction) {
+    if (transaction.docChanged || transaction.effects.some((effect) => effect.is(setQuotePreviewEffect))) return markerDecorations(transaction.state);
+    return value;
+  },
+  provide: (field) => [EditorView.decorations.from(field), EditorView.atomicRanges.of((view) => view.state.field(field))]
+});
+
+const livePreviewPlugin = ViewPlugin.fromClass(class {
+  public decorations: DecorationSet;
+  private spans: SpecialSyntaxSpan[];
+
+  public constructor(view: EditorView) {
+    this.spans = parseSpecialSyntax(view.state.doc.toString());
+    this.decorations = this.build(view);
+  }
+
+  public update(update: ViewUpdate): void {
+    if (update.docChanged) this.spans = parseSpecialSyntax(update.state.doc.toString());
+    if (update.docChanged || update.selectionSet || update.viewportChanged || syntaxTree(update.startState) !== syntaxTree(update.state)) {
+      this.decorations = this.build(update.view);
+    }
+  }
+
+  private build(view: EditorView): DecorationSet {
+    const out: Range<Decoration>[] = [];
+    buildMarkdown(view, out);
+    buildSpecial(view.state, this.spans, out);
+    try {
+      return Decoration.set(out, true);
+    } catch {
+      // Overlapping replace ranges are a bug, never a reason to lose the editor.
+      return Decoration.none;
+    }
+  }
+}, { decorations: (plugin) => plugin.decorations });
+
+/** Live preview on: hidden marks, styled headings, ruby/note widgets and atomic markers. Off = raw Markdown. */
+export function livePreview(enabled: boolean): Extension {
+  return enabled ? [markerField, livePreviewPlugin] : [];
+}

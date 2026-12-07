@@ -83,6 +83,7 @@ import { registerTheme } from "../features/theme/renderer/register";
 import { registerExportPresets } from "../features/export-presets/renderer/register";
 import { registerKnowledge } from "../features/knowledge/renderer/register";
 import { registerSpecialSyntax } from "../features/special-syntax/renderer/register";
+import { createEditorSurface, registerCm6Editor } from "../features/cm6-editor/renderer/register";
 import { SettingsRegistry } from "./settings-registry";
 import { formatKeybinding, parseKeyboardEvent, toPlatformKeybinding } from "./keybinding-service";
 import { decideNativeInputKeybinding } from "./native-input-keybinding";
@@ -1035,7 +1036,8 @@ const view: WritingView = {
   }
 };
 
-const surface = new MonacoMarkdownSurface(editorContainer);
+const editorSurface = createEditorSurface({ host: editorContainer, createMonaco: (container) => new MonacoMarkdownSurface(container) });
+const surface = editorSurface.surface;
 const controller = new WritingController({
   api: window.maginalia,
   surface,
@@ -2541,6 +2543,19 @@ for (const contribution of [
   { id: "core.menu.media.image", location: "editor.media", command: "maginalia.editor.importImage", group: "media", order: 10 }
 ] as const) contextMenuRegistry.register(contribution);
 registerSpecialSyntax({ commandRegistry, contextMenuRegistry, writing: controller });
+registerCm6Editor({
+  commandRegistry,
+  settingsRegistry,
+  handle: editorSurface,
+  resolveQuotes: typeof window.maginalia.resolveReferences === "function"
+    ? async (text) => {
+      const result = await window.maginalia.resolveReferences!({ text });
+      return result.kind === "error" ? createPreviewQuoteMap([], [], "Reviewer unavailable.") : createPreviewQuoteMap(result.resolved, result.unresolved);
+    }
+    : null,
+  subscribeText: (listener) => controller.onDocumentChange(listener),
+  reportStatus: ({ level, message }) => { if (level !== "info") documentStatus.dataset.state = "error"; documentStatus.textContent = message; }
+});
 
 const contextMenuSurface = new ContextMenuSurface({
   menuRegistry: contextMenuRegistry,
@@ -4974,7 +4989,7 @@ window.addEventListener("keydown", (event) => {
   if (event.defaultPrevented || event.isComposing) return;
   const target = event.target instanceof Element ? event.target : null;
   if (target !== null && target.closest("dialog, .command-palette") !== null) return;
-  const inMonaco = target !== null && target.closest(".monaco-editor") !== null;
+  const inMonaco = target !== null && target.closest(".monaco-editor, .maginalia-cm6") !== null;
   const inPreview = target !== null && previewContainer.contains(target);
   const inEditorSurface = inMonaco || inPreview;
   const inNativeInput = !inEditorSurface && target !== null

@@ -222,6 +222,7 @@ import {
   parseRepositorySmokeMode,
   parseShelfSmokeMode,
   parseWritingSmokeMode,
+  parseEditorSmokeMode,
   parseWorkspaceSmokeMode,
   parseWorkdeskPersistenceSmokeMode
 } from "./smoke-mode";
@@ -296,6 +297,7 @@ const firstRunRestoreSmoke = process.argv.includes("--first-run-restore-smoke");
 const settingsSmokeRequested = process.argv.includes("--smoke-settings") || process.argv.includes("--smoke-settings-restore");
 const settingsSmokeRestore = process.argv.includes("--smoke-settings-restore");
 const writingSmoke = parseWritingSmokeMode(process.argv);
+const editorSmoke = parseEditorSmokeMode(process.argv);
 const workspaceSmoke = parseWorkspaceSmokeMode(process.argv);
 const quotationSmoke = parseQuotationSmokeMode(process.argv);
 const projectSmoke = parseProjectSmokeMode(process.argv);
@@ -315,6 +317,7 @@ let hSmokeWorkdeskRoot: string | null = hSmoke.acceptance ? hSmoke.rootPath ?? n
 let hSmokeProjectRoot: string | null = hSmoke.acceptance ? hSmoke.projectRootPath ?? null : null;
 const hSmokeProjectRoots: string[] = [];
 const smokeMode = quickSmokeMode
+  || editorSmoke.requested
   || settingsSmokeRequested
   || writingSmoke.requested
   || workspaceSmoke.requested
@@ -1579,6 +1582,7 @@ function completeH5Smoke(): void {
 }
 
 async function handleOpenMarkdown(event: IpcMainInvokeEvent): Promise<OpenMarkdownResult> {
+  if (editorSmoke.requested && editorSmoke.filePath) return markdownFileService.openForOwner(event.sender, editorSmoke.filePath);
   if (writingSmoke.requested) {
     if (!writingSmoke.filePath) {
       return {
@@ -2163,6 +2167,7 @@ function createMainWindow(): BrowserWindow {
     title: MAGINALIA_APPLICATION_NAME,
     ...(icon === null ? {} : { icon }),
     show: writingSmoke.requested
+      || editorSmoke.requested
       || workspaceSmoke.requested
       || projectSmoke.requested
       || quotationSmoke.requested
@@ -2716,7 +2721,8 @@ function createMainWindow(): BrowserWindow {
     window.webContents.once("unresponsive", () => failQuickSmoke("renderer became unresponsive"));
   }
 
-  const loadOptions: LoadFileOptions | undefined = writingSmoke.requested
+  // The externally driven editor smoke reuses the writing-smoke renderer path (direct Open of the fixture).
+  const loadOptions: LoadFileOptions | undefined = writingSmoke.requested || editorSmoke.requested
     ? { query: { smoke: "writing" } }
     : workspaceSmoke.requested
       ? { query: { smoke: "workspace" } }
