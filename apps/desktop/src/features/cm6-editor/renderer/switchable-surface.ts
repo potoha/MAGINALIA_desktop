@@ -9,6 +9,8 @@ export type EditorEngine = "monaco" | "codemirror";
 
 export interface EngineSurface extends WritingSurface {
   dispose(): void;
+  /** 0.2.14 (#76): text a person typed or deleted (CodeMirror only; Monaco does not report it). */
+  onUserEdit?(listener: (edit: { readonly inserted: string; readonly deleted: string }) => void): () => void;
   appendTextForSmoke?(text: string): void;
   setCursorToEndForSmoke?(): void;
 }
@@ -22,6 +24,7 @@ export class SwitchableWritingSurface implements WritingSurface {
   private readonly changeListeners = new Set<(text: string) => void>();
   private readonly selectionListeners = new Set<(range: WritingTextRange) => void>();
   private readonly engineListeners = new Set<(engine: EditorEngine) => void>();
+  private readonly userEditListeners = new Set<(edit: { readonly inserted: string; readonly deleted: string }) => void>();
   private unsubscribe: (() => void)[] = [];
 
   public constructor(private readonly host: HTMLElement, private readonly factory: EngineFactory, engine: EditorEngine) {
@@ -45,6 +48,9 @@ export class SwitchableWritingSurface implements WritingSurface {
       this.inner.onTextChange((text) => { for (const listener of this.changeListeners) listener(text); }),
       ...(this.inner.onSelectionChange === undefined ? [] : [
         this.inner.onSelectionChange((range) => { for (const listener of this.selectionListeners) listener(range); })
+      ]),
+      ...(this.inner.onUserEdit === undefined ? [] : [
+        this.inner.onUserEdit((edit) => { for (const listener of this.userEditListeners) listener(edit); })
       ])
     ];
   }
@@ -91,6 +97,11 @@ export class SwitchableWritingSurface implements WritingSurface {
   public onSelectionChange(listener: (range: WritingTextRange) => void): () => void {
     this.selectionListeners.add(listener);
     return () => this.selectionListeners.delete(listener);
+  }
+  /** 0.2.14 (#76): kept across engine switches, like the other listeners. */
+  public onUserEdit(listener: (edit: { readonly inserted: string; readonly deleted: string }) => void): () => void {
+    this.userEditListeners.add(listener);
+    return () => this.userEditListeners.delete(listener);
   }
   public focus(): void { this.inner.focus(); }
   public undo(): void { this.inner.undo?.(); }

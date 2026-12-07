@@ -56,6 +56,7 @@
     "smoke:knowledge-ocr": "npm run build && node test/knowledge-ocr-smoke.mjs",
     "smoke:citation-uses": "npm run build && node test/citation-uses-smoke.mjs",
     "smoke:bibliography": "npm run build && node test/bibliography-smoke.mjs",
+    "smoke:writing-stats": "npm run build && node test/writing-stats-smoke.mjs",
     "smoke:workspace": "npm run build && node test/workspace-smoke.mjs",
     "smoke:project": "npm run build && node test/project-smoke.mjs",
     "smoke:quotation": "npm run build && node test/quotation-smoke.mjs",

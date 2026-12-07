@@ -9,7 +9,7 @@ import { standardKeymap } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { indentUnit } from "@codemirror/language";
 import { openSearchPanel, search, searchKeymap } from "@codemirror/search";
-import { Compartment, EditorSelection, EditorState, type Extension, type Text } from "@codemirror/state";
+import { Compartment, EditorSelection, EditorState, type Extension, type Text, type Transaction } from "@codemirror/state";
 import { drawSelection, EditorView, keymap, placeholder } from "@codemirror/view";
 import type { WritingSurface, WritingTextLineEnding, WritingTextRange } from "../../../renderer/controller";
 import { ASCII_PAIRS } from "../shared/japanese-pairs";
@@ -17,6 +17,32 @@ import { detectLineEnding, posToText, textToPos, type LineEnding } from "../shar
 import { japanesePairs, simulateCommittedComposition } from "./japanese-pairs-extension";
 import { livePreview, quotePreviewField, setQuotePreviewEffect, type QuotePreviewMap } from "./live-preview";
 import { outlineIndent } from "./outline-indent-extension";
+
+/** Text a person typed or deleted in one edit (0.2.14, #76). Never the document itself. */
+export interface UserEdit {
+  readonly inserted: string;
+  readonly deleted: string;
+}
+
+/**
+ * Typing, pasting, deleting and dragging by a person. Not undo/redo, not MAGINALIA's own commands
+ * (`input.maginalia`: quotations, notes, synced content, reference lists), not a document load.
+ */
+function isPersonEdit(tr: Transaction): boolean {
+  if (tr.isUserEvent("undo") || tr.isUserEvent("redo") || tr.isUserEvent("input.maginalia")) return false;
+  return tr.isUserEvent("input") || tr.isUserEvent("delete") || tr.isUserEvent("move");
+}
+
+/** The part that differs between two texts (common prefix and suffix removed). */
+function textDifference(before: string, after: string): UserEdit {
+  let start = 0;
+  const limit = Math.min(before.length, after.length);
+  while (start < limit && before.charCodeAt(start) === after.charCodeAt(start)) start += 1;
+  let endBefore = before.length;
+  let endAfter = after.length;
+  while (endBefore > start && endAfter > start && before.charCodeAt(endBefore - 1) === after.charCodeAt(endAfter - 1)) { endBefore -= 1; endAfter -= 1; }
+  return { inserted: after.slice(start, endAfter), deleted: before.slice(start, endBefore) };
+}
 
 export interface CodeMirrorSurfaceOptions {
   readonly livePreview: boolean;
@@ -35,6 +61,9 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
   public readonly view: EditorView;
   private readonly changeListeners = new Set<(text: string) => void>();
   private readonly selectionListeners = new Set<(range: WritingTextRange) => void>();
+  private readonly userEditListeners = new Set<(edit: UserEdit) => void>();
+  /** 0.2.14 (#76): the document before an IME composition started, flushed as one edit when it ends. */
+  private compositionBase: string | null = null;
   private readonly livePreviewCompartment = new Compartment();
   private readonly outlineCompartment = new Compartment();
   private eol: LineEnding = "\n";
@@ -71,6 +100,8 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
       EditorView.editorAttributes.of({ class: "maginalia-cm6" }),
       EditorView.contentAttributes.of({ "aria-label": "Markdown エディタ（CodeMirror）", spellcheck: "false" }),
       EditorView.updateListener.of((update) => {
+        if (update.docChanged && !this.suppressChange && this.userEditListeners.size > 0) this.collectUserEdits(update.transactions);
+        if (this.compositionBase !== null && !update.view.composing) this.flushComposition(update.state.doc.toString());
         if (update.docChanged) {
           this.starts = lineStarts(update.state.doc);
           if (!this.suppressChange) {
@@ -84,6 +115,45 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
         }
       })
     ];
+  }
+
+  private emitUserEdit(edit: UserEdit): void {
+    if (edit.inserted.length === 0 && edit.deleted.length === 0) return;
+    for (const listener of this.userEditListeners) {
+      try { listener(edit); } catch { /* a statistics listener never breaks editing */ }
+    }
+  }
+
+  private collectUserEdits(transactions: readonly Transaction[]): void {
+    for (const tr of transactions) {
+      if (!tr.docChanged || !isPersonEdit(tr)) continue;
+      // An IME composition replaces its own preedit many times; it counts once, as the difference
+      // between the text before it started and the text when it ends.
+      if (tr.isUserEvent("input.type.compose")) {
+        this.compositionBase ??= tr.startState.doc.toString();
+        continue;
+      }
+      if (this.compositionBase !== null) this.flushComposition(tr.startState.doc.toString());
+      let inserted = "";
+      let deleted = "";
+      tr.changes.iterChanges((fromA, toA, _fromB, _toB, text) => {
+        deleted += tr.startState.doc.sliceString(fromA, toA);
+        inserted += text.toString();
+      });
+      this.emitUserEdit({ inserted, deleted });
+    }
+  }
+
+  private flushComposition(currentText: string): void {
+    const base = this.compositionBase;
+    this.compositionBase = null;
+    if (base !== null) this.emitUserEdit(textDifference(base, currentText));
+  }
+
+  /** 0.2.14 (#76): text a person typed or deleted, for the writing record. */
+  public onUserEdit(listener: (edit: UserEdit) => void): () => void {
+    this.userEditListeners.add(listener);
+    return () => this.userEditListeners.delete(listener);
   }
 
   private createState(text: string): EditorState {

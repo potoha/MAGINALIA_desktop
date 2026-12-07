@@ -92,6 +92,8 @@ import { registerProjectExcerpt } from "../features/project-excerpt/renderer/reg
 import { registerCitationUses } from "../features/citation-uses/renderer/register";
 import { registerBibliography } from "../features/bibliography/renderer/register";
 import { createBibliographyService } from "../features/bibliography/renderer/bibliography-service";
+import { registerWritingStats, type WritingStatsRegistration } from "../features/writing-stats/renderer/register";
+import { createWritingStatsStore } from "../features/writing-stats/renderer/stats-store";
 import { INLINE_QUOTE_LIMIT, displayedQuoteLength } from "../features/quote-insertion/shared/plan";
 import { SettingsRegistry } from "./settings-registry";
 import { formatKeybinding, parseKeyboardEvent, toPlatformKeybinding } from "./keybinding-service";
@@ -1238,6 +1240,8 @@ function requestSyncedBlockInsertion(candidate: { readonly projectId: string; re
 // 0.2.13 (#57): the Project bibliography (corrections and manual entries) is applied to every quotation
 // resolution the preview, 「Refresh References」 and export use, so they stay one path.
 const bibliographyService = createBibliographyService(window.maginalia.bibliography);
+// 0.2.14 (#76): the writing record counts Markdown creations and exports only after they succeed.
+let writingStatsFeature: WritingStatsRegistration | null = null;
 /**
  * A document without any QuoteRef needs no Reviewer: the export renderer already treats a resolution error as
  * "nothing to resolve" there. Doing the same before the bibliography is applied lets manual entries reach the
@@ -2601,6 +2605,14 @@ registerProjectExcerpt({
     };
   }
 });
+// 0.2.14 (#76): the writing record (daily counters on this PC only).
+writingStatsFeature = registerWritingStats({
+  document,
+  commandRegistry,
+  store: createWritingStatsStore(window.localStorage),
+  onUserEdit: (listener) => editorSurface.surface.onUserEdit(listener),
+  reportStatus: ({ level, message }) => { if (level !== "info") documentStatus.dataset.state = "error"; documentStatus.textContent = message; }
+});
 // 0.2.13 (#57): check, correct and add reference-list entries (Project-local; the Shelf is never written).
 registerBibliography({
   document,
@@ -3953,7 +3965,11 @@ function getProjectApi(): ProjectNavigationApi | null {
     createProject: (request) => createProject(request),
     restoreProject: () => restoreProject(),
     openProjectFile: (request) => openProjectFile(request),
-    createProjectFile: (request) => createProjectFile(request)
+    createProjectFile: async (request) => {
+      const result = await createProjectFile(request);
+      if (result.kind === "created") writingStatsFeature?.fileCreated();
+      return result;
+    }
   };
 }
 
@@ -4254,7 +4270,11 @@ function getExportApi(): ExportControllerApi | null {
       const result = await resolveExport(request);
       return result.kind === "resolved" ? { ...result, resolution: await bibliographyService.apply(currentProjectIdForBibliography(), withoutQuotesResolved(request.currentText, result.resolution)) } : result;
     },
-    writeExport: (request) => writeExport(request)
+    writeExport: async (request) => {
+      const result = await writeExport(request);
+      if (result.kind === "exported") writingStatsFeature?.exported();
+      return result;
+    }
   };
 }
 
