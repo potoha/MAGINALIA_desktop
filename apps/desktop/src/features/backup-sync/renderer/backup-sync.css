@@ -1,6 +1,7 @@
 /* Backup / Sync status button and dialog (#65 S9). Uses the theme tokens only. */
 .backup-status {
-  margin-inline-start: 0.5rem;
+  margin-inline-start: auto;
+  margin-inline-end: 0.75rem;
   padding: 0.1rem 0.6rem;
   border: 1px solid var(--color-border-default);
   border-radius: 999px;

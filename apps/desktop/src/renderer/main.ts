@@ -2408,7 +2408,8 @@ const backupSync = registerBackupSync({
   api: window.maginalia.backup,
   getProjectId: () => projectController?.getState().project?.projectId ?? null,
   executeCommand: (id) => executeCommand(id),
-  statusAnchor: documentStatus,
+  statusAnchor: document.querySelector<HTMLElement>("#workdesk-home"),
+  statusPosition: "beforebegin",
   flushAll: async () => (await autosaveCoordinator.flushAll()).every((result) => result.kind !== "error"),
   reportStatus: (message) => {
     documentStatus.textContent = message;

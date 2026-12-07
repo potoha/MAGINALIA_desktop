@@ -34,8 +34,9 @@ export interface RegisterBackupSyncDeps {
   readonly getProjectId: () => string | null;
   /** The application's `executeCommand` (context-aware dispatch through the Command Registry). */
   readonly executeCommand: (id: string) => unknown;
-  /** Element after which the status button is inserted. */
+  /** Element beside which the status button is inserted (always-visible toolbar). */
   readonly statusAnchor: HTMLElement | null;
+  readonly statusPosition?: "beforebegin" | "afterend";
   /** Flush Autosave for every open document; returns true when nothing is left unsaved. */
   readonly flushAll: () => Promise<boolean>;
   readonly reportStatus: (message: string) => void;
@@ -86,7 +87,7 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
     attrs: { type: "button", id: "backup-status", "data-command-id": SYNC_COMMAND_IDS.showStatus, "data-state": "NOT_CONFIGURED" }
   });
   button.hidden = api === undefined;
-  if (deps.statusAnchor?.parentElement) deps.statusAnchor.insertAdjacentElement("afterend", button);
+  if (deps.statusAnchor?.parentElement) deps.statusAnchor.insertAdjacentElement(deps.statusPosition ?? "afterend", button);
 
   // Dialog.
   const dialog = el(doc, "dialog", { className: "backup-dialog", attrs: { id: "backup-dialog", "aria-labelledby": "backup-dialog-title" } });
