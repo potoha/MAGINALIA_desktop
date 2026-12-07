@@ -27,7 +27,7 @@
 
 ## 確認
 
-- 自動テスト：`src/features/bibliography/bibliography.test.ts`（16 件のうち本機能：ファイルの往復・不正値の除去・新しい版、修正と手入力の当て方、不足の判定、renderer の当て方と失敗時の素通し、保存・退避・新しい版を上書きしない、IPC の拒否、preload が余計な欄を送らない、manifest）。features・renderer の単体テスト 1517 件 PASS、vitest 全体の失敗は既知の 46 件のみ。
+- 自動テスト：`src/features/bibliography/bibliography.test.ts`（8 件：ファイルの往復・不正値の除去・新しい版、修正と手入力の当て方、不足の判定、renderer の当て方と失敗時の素通し、保存・退避・新しい版を上書きしない、IPC の拒否、preload が余計な欄を送らない、manifest）。features・renderer の単体テスト 1517 件 PASS、vitest 全体の失敗は既知の 46 件のみ。
 - 実 Electron スモーク `test/bibliography-smoke.mjs`（`npm run smoke:bibliography`）14/14 PASS（Linux、2026-12-07）：手で追加（題名・URL なしは断る）→ 保存先 → 不足の一覧（出版者が足りない）→ 直す → 不足なし → Markdown の書き出しの参考文献に入る → 原稿は変わらない → 書き出しから外す → 消す。
 - Shelf の出典の書誌修正は、コンテナに Shelf が無いため単体テストのみ。Windows 実機：未確認（handoff-0.2.13 の実機ノート）。
 
