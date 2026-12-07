@@ -43,6 +43,12 @@ async function loadCreateIdentity(): Promise<CreateIdentity> {
 }
 
 export const MAIN_REF = "refs/heads/main" as const;
+/**
+ * The only ref besides MAIN_REF that a local History repository may hold: the
+ * backup Sync's record of the remote's main after a fetch (#65 SYNC-27). It
+ * is never checked out, never pushed, and History never reads or moves it.
+ */
+export const SYNC_TRACKING_REF = "refs/remotes/origin/main" as const;
 export const INCOMPLETE_MARKER = "MAGINALIA-INCOMPLETE.txt" as const;
 const IDENTITY_PATH = ".maginalia/repository.json";
 
@@ -469,7 +475,7 @@ async function assertGitState(
   }
 
   const refs = (await listRefs(rootReal, "refs"))
-    .filter((ref) => !allowedLockPaths.has(ref));
+    .filter((ref) => !allowedLockPaths.has(ref) && ref !== SYNC_TRACKING_REF);
   if (refs.length !== 1 || refs[0] !== MAIN_REF) {
     fail("unsupported-state", UNSUPPORTED_MESSAGE);
   }
@@ -2759,6 +2765,40 @@ export async function createHistorySnapshot(
       });
     });
   } catch (error) {
+    throw normalizeUnexpected(error);
+  }
+}
+
+/**
+ * Run `work` under the same per-root queue and `.git/maginalia-operation.lock`
+ * that History snapshots use, after any interrupted snapshot is recovered.
+ * The backup Sync uses this so fetch, fast-forward and push never run at the
+ * same time as a checkpoint (#65 SYNC-23, F8). `work` receives the resolved
+ * real root. A held lock fails with `lock-held`.
+ */
+export async function withLocalHistoryOperation<T>(
+  root: string,
+  operation: string,
+  work: (rootReal: string) => Promise<T>,
+): Promise<T> {
+  if (!/^[a-z][a-z0-9-]{0,40}$/.test(operation)) fail("unsupported-state", UNSUPPORTED_MESSAGE);
+  // Errors thrown by `work` are the caller's own and pass through unchanged;
+  // only failures of the lock and recovery machinery are normalized.
+  const workFailure: { error?: unknown; failed: boolean } = { failed: false };
+  try {
+    const rootReal = await assertFilesystemRoot(root);
+    await rejectMarker(rootReal);
+    return await withRepositoryOperation(rootReal, operation, async () => {
+      try {
+        return await work(rootReal);
+      } catch (error) {
+        workFailure.failed = true;
+        workFailure.error = error;
+        throw error;
+      }
+    });
+  } catch (error) {
+    if (workFailure.failed && error === workFailure.error) throw error;
     throw normalizeUnexpected(error);
   }
 }
