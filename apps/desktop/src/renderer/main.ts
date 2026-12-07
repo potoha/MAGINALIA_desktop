@@ -88,6 +88,7 @@ import { registerQuoteInsertion } from "../features/quote-insertion/renderer/reg
 import { registerInsertionUi } from "../features/insertion-ui/renderer/register";
 import { registerPreflight } from "../features/preflight/renderer/register";
 import { registerShelfCapture } from "../features/shelf-capture/renderer/register";
+import { registerProjectExcerpt } from "../features/project-excerpt/renderer/register";
 import { INLINE_QUOTE_LIMIT, displayedQuoteLength } from "../features/quote-insertion/shared/plan";
 import { SettingsRegistry } from "./settings-registry";
 import { formatKeybinding, parseKeyboardEvent, toPlatformKeybinding } from "./keybinding-service";
@@ -2556,6 +2557,30 @@ registerShelfCapture({
   writing: controller,
   api: () => window.maginalia.shelfCapture ?? null,
   refreshShelf: () => { void executeCommand("maginalia.shelf.refresh"); }
+});
+registerProjectExcerpt({
+  document,
+  commandRegistry,
+  writing: controller,
+  project: () => {
+    const navigation = projectController;
+    const project = navigation?.getState().project;
+    if (navigation === undefined || project === null || project === undefined) return null;
+    const resolve = projectSyncedSourceResolver(project.projectId);
+    if (resolve === null) return null;
+    const active = controller.getDocumentState();
+    const activeFileId = active === null ? null : navigation.getFileIdForSession(active.documentId);
+    return {
+      sources: () => navigation.getState().files
+        .filter((file) => file.fileId !== activeFileId && /\.md$/iu.test(file.displayName))
+        .map((file) => ({ target: file.displayName, label: file.title && file.title !== file.displayName ? `${file.title}（${file.displayName}）` : file.displayName })),
+      // Same resolver as Synced Blocks: an open, unsaved session wins over the file on disk.
+      read: async (target) => {
+        const result = await resolve(target);
+        return result.kind === "resolved" ? { kind: "ok" as const, text: result.text } : { kind: "error" as const, message: "文書を読めませんでした（消されたか、Project の外です）。" };
+      }
+    };
+  }
 });
 registerPreflight({
   document,
