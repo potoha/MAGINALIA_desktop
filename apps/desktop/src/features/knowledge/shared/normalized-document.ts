@@ -20,18 +20,21 @@ export const MAX_DOCUMENT_JSON_BYTES = 64 * 1024 * 1024;
 export const UNKNOWN = "unknown" as const;
 export type Unknown = typeof UNKNOWN;
 
-export type SourceFormat = "markdown" | "docx" | "pdf";
+export type SourceFormat = "markdown" | "docx" | "pdf" | "image";
 
 export const SOURCE_MEDIA_TYPES: Readonly<Record<SourceFormat, string>> = Object.freeze({
   markdown: "text/markdown",
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  pdf: "application/pdf"
+  pdf: "application/pdf",
+  /** 0.2.11 (#49): the actual type (image/png or image/jpeg) is decided from the bytes; this is the fallback. */
+  image: "image/png"
 });
 
 export const SOURCE_EXTENSIONS: Readonly<Record<SourceFormat, readonly string[]>> = Object.freeze({
   markdown: [".md", ".markdown"],
   docx: [".docx"],
-  pdf: [".pdf"]
+  pdf: [".pdf"],
+  image: [".png", ".jpg", ".jpeg"]
 });
 
 /** Where a piece of content sits in the original. Page numbers are 1-based; `unknown` when the format has none. */
@@ -53,6 +56,8 @@ export interface Segment {
   readonly locator: Locator;
   /** `table` segments: the table id; `figure` segments: the figure id. */
   readonly ref?: string;
+  /** 0.2.11 (#49): `ocr` when the text was recognised from an image rather than read from the file. */
+  readonly origin?: "ocr";
 }
 
 export interface Asset {
@@ -84,7 +89,11 @@ export type IssueCode =
   | "image-not-imported"
   | "unsupported-content"
   | "malformed-content"
-  | "title-unknown";
+  | "title-unknown"
+  /** 0.2.11 (#49): an image page waits for OCR because the engine is not installed or not configured. */
+  | "ocr-unavailable"
+  /** 0.2.11 (#49): the engine ran but failed or returned something unusable for this page. */
+  | "ocr-failed";
 
 export interface ImportIssue {
   readonly code: IssueCode;
@@ -110,6 +119,16 @@ export interface Provenance {
   readonly importer: string;
   /** ISO 8601, UTC. */
   readonly importedAt: string;
+  /** 0.2.11 (#49): which OCR engine recognised the `origin: "ocr"` segments, when any did. */
+  readonly ocr?: OcrProvenance;
+}
+
+export interface OcrProvenance {
+  readonly engine: string;
+  readonly version: string;
+  readonly commit: string | Unknown;
+  /** ISO 8601, UTC, of the last page recognised. */
+  readonly executedAt: string;
 }
 
 export interface NormalizedDocument {
@@ -139,6 +158,8 @@ export interface AdapterOutput {
   /** Asset bytes to write under `assets/`. `name` is a safe file name chosen by the adapter. */
   readonly assets: readonly { readonly name: string; readonly mediaType: string; readonly bytes: Uint8Array }[];
   readonly issues: readonly ImportIssue[];
+  /** 0.2.11 (#49): set when any segment was recognised by OCR. */
+  readonly ocr?: OcrProvenance;
 }
 
 export function documentIdForSha256(sha256: string): string {
@@ -190,7 +211,7 @@ export function validateNormalizedDocument(value: unknown): { readonly ok: true;
   if (value.status !== "complete" && value.status !== "partial") return fail("status");
   const source = value.source;
   if (!isRecord(source)) return fail("source");
-  if (!(source.format === "markdown" || source.format === "docx" || source.format === "pdf")) return fail("source.format");
+  if (!(source.format === "markdown" || source.format === "docx" || source.format === "pdf" || source.format === "image")) return fail("source.format");
   if (typeof source.fileName !== "string" || source.fileName.length === 0 || /[\\/]/u.test(source.fileName)) return fail("source.fileName");
   if (typeof source.sha256 !== "string" || !SHA256.test(source.sha256)) return fail("source.sha256");
   if (documentIdForSha256(source.sha256) !== value.id) return fail("id does not match source.sha256");
@@ -200,12 +221,18 @@ export function validateNormalizedDocument(value: unknown): { readonly ok: true;
   if (typeof source.mediaType !== "string") return fail("source.mediaType");
   const provenance = value.provenance;
   if (!isRecord(provenance) || typeof provenance.adapter !== "string" || typeof provenance.importer !== "string" || typeof provenance.importedAt !== "string") return fail("provenance");
+  if (provenance.ocr !== undefined) {
+    const ocr = provenance.ocr;
+    if (!isRecord(ocr) || typeof ocr.engine !== "string" || typeof ocr.version !== "string" || typeof ocr.executedAt !== "string"
+      || !(ocr.commit === UNKNOWN || typeof ocr.commit === "string")) return fail("provenance.ocr");
+  }
   if (!Array.isArray(value.segments) || !Array.isArray(value.figures) || !Array.isArray(value.tables) || !Array.isArray(value.assets) || !Array.isArray(value.issues)) return fail("lists");
   const orders = new Set<number>();
   for (const segment of value.segments) {
     if (!isRecord(segment) || typeof segment.id !== "string" || !SEGMENT_KINDS.includes(segment.kind as SegmentKind)) return fail("segment");
     if (typeof segment.text !== "string" || !isLocator(segment.locator)) return fail("segment fields");
     if (!(segment.level === UNKNOWN || (typeof segment.level === "number" && segment.level >= 1 && segment.level <= 6))) return fail("segment.level");
+    if (segment.origin !== undefined && segment.origin !== "ocr") return fail("segment.origin");
     if (orders.has(segment.locator.order)) return fail("segment order not unique");
     orders.add(segment.locator.order);
   }
