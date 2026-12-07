@@ -221,6 +221,7 @@ import { createSettingsPanelPreloadApi, type SettingsPanelPreloadApi } from "./f
 import { createThemePreloadApi, type ThemePreloadApi } from "./features/theme/shared/preload-api";
 import { createExportPresetsPreloadApi, type ExportPresetsPreloadApi } from "./features/export-presets/shared/preload-api";
 import { createBibliographyPreloadApi, type BibliographyPreloadApi } from "./features/bibliography/shared/preload-api";
+import { createLibraryIndexPreloadApi, type LibraryIndexPreloadApi } from "./features/library-index/shared/preload-api";
 import { createKnowledgePreloadApi, type KnowledgePreloadApi } from "./features/knowledge/shared/preload-api";
 import { createShelfCapturePreloadApi, type ShelfCapturePreloadApi } from "./features/shelf-capture/shared/preload-api";
 
@@ -541,6 +542,7 @@ export type CompleteMarkdownPreloadApi = MarkdownPreloadApi & {
   knowledge: KnowledgePreloadApi;
   shelfCapture: ShelfCapturePreloadApi;
   bibliography: BibliographyPreloadApi;
+  libraryIndex: LibraryIndexPreloadApi;
 };
 
 export type MarkdownInvoke = (channel: string, ...args: readonly unknown[]) => Promise<unknown>;
@@ -746,5 +748,6 @@ export function createMarkdownPreloadApi(
     knowledge: createKnowledgePreloadApi(invoke),
     shelfCapture: createShelfCapturePreloadApi(invoke),
     bibliography: createBibliographyPreloadApi(invoke),
+    libraryIndex: createLibraryIndexPreloadApi(invoke),
   };
 }

@@ -91,6 +91,7 @@ import { registerShelfCapture } from "../features/shelf-capture/renderer/registe
 import { registerProjectExcerpt } from "../features/project-excerpt/renderer/register";
 import { registerCitationUses } from "../features/citation-uses/renderer/register";
 import { registerBibliography } from "../features/bibliography/renderer/register";
+import { registerLibraryIndex } from "../features/library-index/renderer/register";
 import { createBibliographyService } from "../features/bibliography/renderer/bibliography-service";
 import { registerWritingStats, type WritingStatsRegistration } from "../features/writing-stats/renderer/register";
 import { createWritingStatsStore } from "../features/writing-stats/renderer/stats-store";
@@ -2631,6 +2632,30 @@ writingStatsFeature = registerWritingStats({
   reportStatus: ({ level, message }) => { if (level !== "info") documentStatus.dataset.state = "error"; documentStatus.textContent = message; }
 });
 // 0.2.13 (#57): check, correct and add reference-list entries (Project-local; the Shelf is never written).
+// 0.2.15 (#45): one search over the Private Shelf and every registered / open Project (a rebuildable cache).
+registerLibraryIndex({
+  document,
+  commandRegistry,
+  api: () => window.maginalia.libraryIndex ?? null,
+  getProjectId: currentProjectIdForBibliography,
+  openDocument: async (relativePath, line) => {
+    const navigation = projectController;
+    if (navigation === undefined) return false;
+    const files = navigation.getState().files;
+    const file = files.find((entry) => entry.displayName === relativePath)
+      ?? files.find((entry) => entry.displayName === relativePath.split("/").pop());
+    if (file === undefined) return false;
+    await navigation.openFile(file.fileId);
+    const active = controller.getDocumentState();
+    if (active === null || navigation.getFileIdForSession(active.documentId) !== file.fileId) return false;
+    if (line !== undefined) {
+      const offset = active.currentText.split("\n").slice(0, line - 1).reduce((sum, text) => sum + text.length + 1, 0);
+      controller.revealRange({ start: offset, end: offset });
+    }
+    return true;
+  },
+  reportStatus: ({ level, message }) => { documentStatus.dataset.state = level === "error" ? "error" : ""; documentStatus.textContent = message; }
+});
 registerBibliography({
   document,
   commandRegistry,

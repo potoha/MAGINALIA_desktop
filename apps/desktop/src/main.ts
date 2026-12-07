@@ -54,6 +54,7 @@ import { registerSettingsPanelMain } from "./features/settings-panel/main/regist
 import { registerThemeMain } from "./features/theme/main/theme-main";
 import { registerExportPresetsMain } from "./features/export-presets/main/export-presets-main";
 import { registerBibliographyMain } from "./features/bibliography/main/bibliography-main";
+import { registerLibraryIndexMain } from "./features/library-index/main/library-index-main";
 import { registerKnowledgeMain } from "./features/knowledge/main/knowledge-main";
 import { createNdlocrEngine } from "./features/knowledge/main/ocr/ndlocr-engine";
 import { commitShelfQuoteWithNativeLock } from "./shelf-native-write-lock";
@@ -1852,6 +1853,30 @@ function registerMarkdownIpc(): void {
   registerThemeMain({ ipcMain, getUserDataPath: () => userDataPath, electron: { dialog, BrowserWindow }, isTrustedSender: isLiveMainWindowSender });
   registerExportPresetsMain({ ipcMain, resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId), isTrustedSender: isLiveMainWindowSender });
   registerBibliographyMain({ ipcMain, resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId), isTrustedSender: isLiveMainWindowSender });
+  // 0.2.15 (#45): a rebuildable cache over the Private Shelf and the Projects' files; never an authority.
+  registerLibraryIndexMain({
+    ipcMain,
+    indexDirectory: path.join(userDataPath, "library-index"),
+    isTrustedSender: isLiveMainWindowSender,
+    readShelf: async (owner) => {
+      const active = await getConfiguredPrivateShelf().getActive(owner);
+      return active.kind === "private-shelf" ? active.entities : { unavailable: "本棚が設定されていないか、開けません。" };
+    },
+    registeredProjects: async () => {
+      const workdesk = await workdeskService.restorePrimary().catch(() => undefined);
+      if (workdesk === undefined || "kind" in workdesk) return [];
+      const listed = await workdeskService.listRegisteredProjects(workdesk);
+      return Promise.all(listed.map(async (project) => ({
+        projectIdentityId: project.projectIdentityId,
+        title: project.title,
+        root: project.available ? await workdeskService.resolveRegisteredProject(workdesk, project.projectIdentityId).then((boundary) => boundary.canonicalRoot, () => null) : null
+      })));
+    },
+    resolveOpenProject: async (owner, projectId) => {
+      const resolved = await documentWorkspaceService.resolveDocumentRoot(owner, projectId);
+      return resolved.kind === "resolved" ? { root: resolved.canonicalRoot, title: path.basename(resolved.canonicalRoot) } : null;
+    }
+  });
   registerKnowledgeMain({ ipcMain, resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId), electron: { dialog, BrowserWindow }, isTrustedSender: isLiveMainWindowSender, storeOptions: { ocr: createNdlocrEngine({ configPath: getDesktopConfigurationPaths().ndlocrConfigPath }) } });
   registerShelfCaptureMain({
     ipcMain,
