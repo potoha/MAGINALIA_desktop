@@ -1,6 +1,6 @@
 /**
- * One WritingSurface for the controller whose engine can change at run time (0.2.5): Monaco (default) or
- * CodeMirror 6 (opt-in). Switching carries the text and selection over, keeps the listeners, and starts a
+ * One WritingSurface for the controller whose engine can change at run time (0.2.5): CodeMirror 6 (default since
+ * 0.2.6) or Monaco. Switching carries the text and selection over, keeps the listeners, and starts a
  * fresh undo history in the new engine. The controller and every command keep talking to this object only.
  */
 import type { WritingSurface, WritingTextLineEnding, WritingTextRange } from "../../../renderer/controller";

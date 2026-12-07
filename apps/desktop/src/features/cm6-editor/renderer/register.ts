@@ -1,5 +1,5 @@
 /**
- * Composition root of the CodeMirror editor (0.2.5, opt-in). `createEditorSurface` builds the switchable
+ * Composition root of the CodeMirror editor (0.2.5 opt-in, default since 0.2.6). `createEditorSurface` builds the switchable
  * surface the WritingController owns; `registerCm6Editor` adds the settings ("エディタ" category), the palette
  * commands and the QuoteRef preview wiring. The renderer entry calls each once.
  */
@@ -81,11 +81,11 @@ export function registerCm6Editor(deps: RegisterCm6EditorDeps): Cm6EditorRegistr
   disposers.push(settings.register({
     id: CM6_EDITOR_SETTINGS.engine,
     title: "エディタ",
-    description: "書く画面のエディタ。CodeMirror は試験版（0.2.5）で、見たまま書けるライブプレビュー、日本語の括弧の自動補完、見出しに合わせた字下げが使えます。切り替えるとすぐに反映し、文書はそのまま引き継ぎます（元に戻す履歴はリセットされます）。",
+    description: "書く画面のエディタ。CodeMirror（既定）では、見たまま書けるライブプレビュー、日本語の括弧の自動補完、見出しに合わせた字下げが使えます。Monaco は従来のエディタです。切り替えるとすぐに反映し、文書はそのまま引き継ぎます（元に戻す履歴はリセットされます）。",
     category: CM6_EDITOR_CATEGORY,
     type: "enum",
     options: ["monaco", "codemirror"] as const,
-    defaultValue: "monaco",
+    defaultValue: "codemirror",
     scope: "user",
     owner: CM6_EDITOR_SETTINGS_OWNER
   }, {
@@ -139,7 +139,7 @@ export function registerCm6Editor(deps: RegisterCm6EditorDeps): Cm6EditorRegistr
   }
   disposers.push(deps.subscribeText(() => resolver.schedule()));
   disposers.push(surface.onEngineChange((engine: EditorEngine) => {
-    deps.reportStatus({ level: "info", message: engine === "codemirror" ? "エディタを CodeMirror（試験版）に切り替えました。" : "エディタを Monaco に切り替えました。" });
+    deps.reportStatus({ level: "info", message: engine === "codemirror" ? "エディタを CodeMirror に切り替えました。" : "エディタを従来の Monaco に切り替えました。" });
   }));
   resolver.schedule(true);
   return {

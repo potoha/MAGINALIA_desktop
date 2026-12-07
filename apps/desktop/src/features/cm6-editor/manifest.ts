@@ -13,7 +13,7 @@ export const CM6_EDITOR_COMMANDS = Object.freeze([
   {
     id: "maginalia.editor.toggleEngine",
     title: "エディタを切り替え（Monaco／CodeMirror）",
-    description: "書く画面のエディタを Monaco と CodeMirror（試験版）で切り替えます。文書と選択範囲はそのまま引き継ぎます。",
+    description: "書く画面のエディタを CodeMirror（既定）と従来の Monaco で切り替えます。文書と選択範囲はそのまま引き継ぎます。",
     keywords: ["editor", "engine", "codemirror", "cm6", "monaco", "エディタ", "切り替え"]
   },
   {

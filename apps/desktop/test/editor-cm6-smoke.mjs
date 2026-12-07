@@ -1,4 +1,4 @@
-// Real Electron smoke for the CodeMirror editor (0.2.5). Driven by Playwright's Electron support so that real
+// Real Electron smoke for the CodeMirror editor (0.2.5; default engine since 0.2.6). Driven by Playwright's Electron support so that real
 // keyboard events and Chromium IME composition (CDP Input.imeSetComposition) reach the editor.
 // Usage: npm run build && node test/editor-cm6-smoke.mjs [--shots <dir>] [--json <file>] [--keep]
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -78,19 +78,23 @@ try {
     return readFile(fixture, "utf8");
   };
 
-  await page.waitForSelector(".monaco-editor", { timeout: 20_000 });
+  // 0.2.6 (EDT-09): a fresh profile starts in CodeMirror.
+  await page.waitForSelector(".maginalia-cm6", { timeout: 20_000 });
   // The button exists before the renderer finished wiring its commands; retry the click until the file opens.
   let opened = false;
   for (let attempt = 0; attempt < 20 && !opened; attempt += 1) {
     await page.evaluate(() => document.querySelector("#open-markdown").click());
-    opened = await page.waitForFunction(() => document.querySelector(".monaco-editor .view-lines")?.textContent?.includes("第一章"), undefined, { timeout: 1_500 }).then(() => true, () => false);
+    opened = await page.waitForFunction(() => document.querySelector(".maginalia-cm6 .cm-content")?.textContent?.includes("第一章"), undefined, { timeout: 1_500 }).then(() => true, () => false);
   }
-  if (!opened) throw new Error(`the fixture did not open: ${await page.evaluate(() => [document.querySelector("#open-markdown")?.disabled, document.querySelector("#document-status, .status")?.textContent, document.querySelector(".monaco-editor .view-lines")?.textContent?.slice(0, 80)].join(" | "))}`);
-  check("default engine is Monaco", await page.locator(".monaco-editor").count() > 0);
+  if (!opened) throw new Error(`the fixture did not open: ${await page.evaluate(() => [document.querySelector("#open-markdown")?.disabled, document.querySelector("#document-status, .status")?.textContent, document.querySelector(".maginalia-cm6 .cm-content")?.textContent?.slice(0, 80)].join(" | "))}`);
+  check("default engine is CodeMirror (0.2.6)", await page.locator(".maginalia-cm6").count() === 1 && await page.locator(".monaco-editor").count() === 0);
 
   await palette("エディタを切り替え");
+  await page.waitForSelector(".monaco-editor", { timeout: 10_000 });
+  check("switch to Monaco from the palette", await page.locator(".monaco-editor").count() > 0 && await page.locator(".maginalia-cm6").count() === 0);
+  await palette("エディタを切り替え");
   await page.waitForSelector(".maginalia-cm6", { timeout: 10_000 });
-  check("switch to CodeMirror from the palette", await page.locator(".maginalia-cm6").count() === 1 && await page.locator(".monaco-editor").count() === 0);
+  check("switch back to CodeMirror from the palette", await page.locator(".maginalia-cm6").count() === 1 && await page.locator(".monaco-editor").count() === 0);
 
   const content = page.locator(".maginalia-cm6 .cm-content");
   // Put the cursor on the last line so no construct is revealed.

@@ -1,5 +1,5 @@
 /**
- * Live preview decorations for the CodeMirror Markdown surface (0.2.5, #77/#72). The document text is never
+ * Live preview decorations for the CodeMirror Markdown surface (0.2.5, #77/#72; lists, rules and images 0.2.6). The document text is never
  * changed: Markdown marks are hidden or styled with decorations, and the raw text returns wherever the
  * selection touches a construct. MAGINALIA markers (QuoteRef, Synced Block) are atomic widgets, so they are
  * selected, moved, deleted and undone as one unit.
@@ -120,6 +120,39 @@ class NoteCallWidget extends WidgetType {
   }
 }
 
+class BulletWidget extends WidgetType {
+  public constructor(private readonly depth: number) { super(); }
+  public override eq(other: BulletWidget): boolean { return other.depth === this.depth; }
+  public toDOM(): HTMLElement {
+    const element = document.createElement("span");
+    element.className = "cm-md-bullet";
+    element.textContent = this.depth % 3 === 0 ? "•" : this.depth % 3 === 1 ? "◦" : "▪";
+    return element;
+  }
+}
+
+class RuleWidget extends WidgetType {
+  public override eq(): boolean { return true; }
+  public toDOM(): HTMLElement {
+    const element = document.createElement("span");
+    element.className = "cm-md-hr-rule";
+    element.setAttribute("aria-label", "区切り線");
+    return element;
+  }
+}
+
+class ImageWidget extends WidgetType {
+  public constructor(private readonly alt: string, private readonly target: string) { super(); }
+  public override eq(other: ImageWidget): boolean { return other.alt === this.alt && other.target === this.target; }
+  public toDOM(): HTMLElement {
+    const element = document.createElement("span");
+    element.className = "cm-md-image";
+    element.textContent = `🖼 ${this.alt.length > 0 ? this.alt : "画像"}`;
+    element.title = `画像：${this.target}（カーソルを置くと記法が見えます。画像そのものはプレビューと書き出しで表示します）`;
+    return element;
+  }
+}
+
 const hidden = Decoration.replace({});
 
 function selectionTouches(state: EditorState, from: number, to: number): boolean {
@@ -174,6 +207,33 @@ function buildMarkdown(view: EditorView, out: Range<Decoration>[]): void {
               out.push(hidden.range(marks[0]!.from, marks[0]!.to));
               out.push(hidden.range(marks[1]!.from, Math.max(marks[1]!.to, url?.to ?? 0, marks[marks.length - 1]!.to)));
             }
+          }
+          return false;
+        }
+        if (name === "ListMark") {
+          const list = node.node.parent?.parent;
+          if (list?.name === "BulletList" && !selectionTouches(state, node.from, node.to) && noNewline(state, node.from, node.to)) {
+            let depth = 0;
+            for (let parent = list.parent; parent !== null; parent = parent.parent) if (parent.name === "BulletList" || parent.name === "OrderedList") depth += 1;
+            out.push(Decoration.replace({ widget: new BulletWidget(depth) }).range(node.from, node.to));
+          } else {
+            out.push(Decoration.mark({ class: "cm-md-list-mark" }).range(node.from, node.to));
+          }
+          return false;
+        }
+        if (name === "HorizontalRule") {
+          out.push(Decoration.line({ class: "cm-md-hr" }).range(state.doc.lineAt(node.from).from));
+          if (!selectionTouches(state, node.from, node.to) && noNewline(state, node.from, node.to)) {
+            out.push(Decoration.replace({ widget: new RuleWidget() }).range(node.from, node.to));
+          }
+          return false;
+        }
+        if (name === "Image") {
+          if (!selectionTouches(state, node.from, node.to) && noNewline(state, node.from, node.to)) {
+            const marks = node.node.getChildren("LinkMark");
+            const url = node.node.getChild("URL");
+            const alt = marks.length >= 2 ? state.doc.sliceString(marks[0]!.to, marks[1]!.from) : "";
+            out.push(Decoration.replace({ widget: new ImageWidget(alt, url === null ? "" : state.doc.sliceString(url.from, url.to)) }).range(node.from, node.to));
           }
           return false;
         }

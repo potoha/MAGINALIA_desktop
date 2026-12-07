@@ -3,18 +3,19 @@
 - 機能の略称：EDT（要件 ID の接頭辞）
 - 追加バージョン：v0.2.5
 - 計画：MAGINALIA_IDE `plan/31_V0_2_X_RELEASE_SEQUENCE.md`（0.2.5 = CM6 差し替え版（opt-in）と特殊記法。関門：日本語 IME、引用挿入のプレビュー、#120 の特殊記法、オートペア。不合格なら別のエディタを検討。D-01 = A、D-09 = (a)）。Issue #77（spike の候補 C）、#72。
-- 0.2.6 で Live Preview を既定にするかを判断する（実機の IME 検収は人手）。
+- 0.2.6 で Live Preview を既定にするかを判断する（実機の IME 検収は人手）。0.2.6 では CodeMirror を既定に仮置きし（D-EDT-06）、判断に要る未確認の項目を自動で確かめた（EDT-09〜11）。
 - 追加の要望（Product Owner、2026-12-07 11:08 JST）：Python の記法や数学の論文のような、アウトラインの階層に合わせた自動字下げ（オン・オフできる）。
-- 実装ブランチ：`claude/project-thread-96v1lx`
+- 実装ブランチ：`claude/project-thread-96v1lx`（0.2.5）、`claude/project-thread-yczwtl`（0.2.6）
 
 ## 決定事項
 
 | 項目 | 決定 | 日付 |
 | --- | --- | --- |
-| D-EDT-01 既定のエディタ | 0.2.5 は Monaco のまま。CodeMirror は設定・パレットで選ぶ試験版 | 2026-12-07（plan/31 の opt-in） |
+| D-EDT-01 既定のエディタ | 0.2.5 は Monaco のまま。CodeMirror は設定・パレットで選ぶ試験版。0.2.6 で D-EDT-06 に置き換え | 2026-12-07（plan/31 の opt-in） |
 | D-EDT-02 切り替えの反映 | 再起動なしですぐ切り替える。文書と選択範囲は引き継ぎ、元に戻す履歴は新しいエディタで空から始まる | 2026-12-07（エージェント案、要確認） |
 | D-EDT-03 アウトライン字下げの規則と既定 | 見出し（レベル n）は n−1 段、その下の本文は n 段。1 段 = 1.5em。表示だけでファイルは変えない。CodeMirror では既定でオン | 2026-12-07（エージェント案、要確認） |
 | D-EDT-04 ライブプレビューの既定 | CodeMirror ではオン。オフにすると Markdown をそのまま見せる（Raw） | 2026-12-07 |
+| D-EDT-06 0.2.6 の既定のエディタ | CodeMirror（ライブプレビュー・字下げオン）を既定にする。Monaco は「従来のエディタ」として設定とパレットからいつでも戻せる。0.2.5 で Monaco を明示的に選んだ人（設定に engine: monaco が保存済み）はそのまま | 2026-12-07（エージェント案、仮置き。PO の判断待ち：0.2.6 の実機ノート d1） |
 | D-EDT-05 縦書き | CodeMirror の縦書き編集は 0.2.5 では扱わない（横書きのみ）。縦書きの見た目は従来の Preview と書き出しで確かめる | 2026-12-07（既知の制限） |
 
 ## 設計
@@ -43,7 +44,7 @@
 ### EDT-04 MAGINALIA の記法の表示と編集単位
 - 受け入れ条件：QuoteRef のマーカーは解決した引用文（「…」と出典）を出す 1 つの部品になり、1 回の Backspace で丸ごと消え、1 回の元に戻すで戻る。解決できないときは「〔引用：未解決〕」。同期ブロックのマーカーも 1 つの部品（「⧉ 同期ブロック：対象」）。特殊記法（SYN-07）を表示する。
 - 引用の解決は従来の Preview と同じ Reviewer への問い合わせ（マーカーの組が変わったときだけ、300ms 待って）。
-- テスト：`renderer/quote-preview.test.ts`、Electron スモーク（Reviewer なしの状態で、部品・削除・元に戻す）。解決済みの引用文の見た目は NOT VERIFIED（Reviewer を立てたスモークは未作成）。
+- テスト：`renderer/quote-preview.test.ts`、Electron スモーク（Reviewer なしの状態で、部品・削除・元に戻す）。解決済みの引用文の見た目は 0.2.6 の EDT-11 で確認（引用の解決は Private Shelf 経由）。
 
 ### EDT-05 括弧の自動補完と日本語 IME
 - 受け入れ条件：ASCII の `(` `[` `{` `"` は閉じ括弧を補う。日本語の 「『（【〈《〔［｛“‘ は、IME の確定後に閉じ括弧を補う（変換中は何も変えない）。確定した文字列が開き括弧で始まり、閉じ括弧を含まないときに補う。補った閉じ括弧の直前で Enter を押すと、改行せずに閉じ括弧の後ろへ出る。空の組で Backspace を押すと両方消える。補った閉じ括弧を IME で打つと二重にならない。
@@ -57,15 +58,27 @@
 
 ### EDT-07 検索・置換と元に戻す
 - 受け入れ条件：Ctrl+F・Ctrl+H（既存のコマンド）で CodeMirror の検索パネルが開く。元に戻す・やり直しは既存のコマンド（Ctrl+Z・Ctrl+Y／Ctrl+Shift+Z）で動く。キーの割り当て変更は従来どおり。
-- テスト：Electron スモーク（元に戻す）。検索パネルは NOT VERIFIED。
+- テスト：Electron スモーク（元に戻す）。検索パネルは 0.2.6 の EDT-11 で確認。
 
 ### EDT-08 独立モジュール
 - 受け入れ条件：Electron・Node を読み込まない。shared は DOM・エディタに依存しない。`renderer/main.ts` の追加は登録の呼び出しだけ（＋キー処理でエディタ内と判定するセレクタに `.maginalia-cm6` を追加）。
 - テスト：`features/cm6-editor/boundary.test.ts`
 
+### EDT-09 既定のエディタ（0.2.6）
+- 受け入れ条件：保存された設定がない人は CodeMirror で起動する。`engine: monaco` が保存されている人は Monaco のまま。設定の既定値の表示も CodeMirror。表示から「試験版」を外し、Monaco を「従来のエディタ」と呼ぶ。既存のスモーク（writing・quotation・h・shelf・settings）が CodeMirror の既定で通る（h の検索の確認は Monaco と CodeMirror のどちらの検索パネルでもよい）。
+- テスト：`shared/shared.test.ts`、Electron スモーク `test/editor-cm6-smoke.mjs`（既定、切り替えの往復）。
+
+### EDT-10 ライブプレビューの箇条書き・区切り線・画像（0.2.6）
+- 受け入れ条件：箇条書きの `-` `*` `+` を「•」（入れ子で ◦ ▪）に、区切り線 `---` を線に、画像 `![説明](パス)` を「🖼 説明」の札にする。カーソル・選択が触れると記号に戻る。番号付きの `1.` は数字のまま色だけ付ける。ファイルは変えない。画像そのものの表示はプレビューと書き出しのまま（外部通信なし）。
+- テスト：Electron スモーク `test/editor-cm6-default-smoke.mjs`。
+
+### EDT-11 既定にする前の確認（0.2.6）
+- 受け入れ条件：(a) Private Shelf で解決した引用が「引用文」（著者、『書名』、p.）で出る。(b) Ctrl+F で検索パネルが開き、Enter で次の一致を選び、Escape で閉じる。Ctrl+H で置換欄が出て、すべて置換は一致だけを変え、1 回の元に戻すで戻る。(c) 20 万字の原稿の末尾で 1 文字ずつ入力したとき、入力から描画までの中央値が 50ms 未満、p95 が 100ms 未満。
+- テスト：Electron スモーク `test/editor-cm6-default-smoke.mjs`（`npm run smoke:editor-default`）。このコンテナ（Linux）で 13/13 PASS、中央値 約 19ms・p95 約 32ms。Windows 実機の体感は 0.2.6 の実機ノートで確認。
+
 ## 既知の制限
 - 縦書き編集（D-EDT-05）。
-- 表はライブプレビューでも Markdown のまま（表の見た目の編集は従来の Preview）。画像は記号のまま。
+- 表はライブプレビューでも Markdown のまま（表の見た目の編集は従来の Preview）。画像は 0.2.6 から札（🖼 説明）で、画像そのものは出さない。
 - 旧来の Preview（Edit／Preview の切り替え）は残る。CodeMirror でも Preview に切り替えられる。
 - macOS・Linux の実機：NOT VERIFIED（Linux のコンテナでの Electron スモークのみ）。
-- 長文（20 万字）の入力遅延：NOT VERIFIED。
+- 長文（20 万字）の入力遅延：Linux のコンテナで中央値 約 19ms・p95 約 32ms（EDT-11）。Windows 実機は NOT VERIFIED。

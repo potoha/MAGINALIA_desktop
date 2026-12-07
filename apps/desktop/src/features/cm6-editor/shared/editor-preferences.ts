@@ -14,10 +14,10 @@ export interface EditorPreferences {
 
 export const EDITOR_PREFERENCES_STORAGE_KEY = "maginalia.editor.preferences.v1";
 
-/** D-EDT-01 (proposed): Monaco stays the default until the 0.2.6 decision; outline indent is on in CodeMirror. */
+/** D-EDT-01 (0.2.6, provisional): CodeMirror with live preview is the default; Monaco stays one switch away. */
 export const DEFAULT_EDITOR_PREFERENCES: EditorPreferences = Object.freeze({
   version: 1,
-  engine: "monaco",
+  engine: "codemirror",
   livePreview: true,
   outlineIndent: true
 });
@@ -28,7 +28,7 @@ export function restoreEditorPreferences(value: unknown): EditorPreferences {
   if (record.version !== 1) return DEFAULT_EDITOR_PREFERENCES;
   return Object.freeze({
     version: 1,
-    engine: record.engine === "codemirror" ? "codemirror" : "monaco",
+    engine: record.engine === "monaco" || record.engine === "codemirror" ? record.engine : DEFAULT_EDITOR_PREFERENCES.engine,
     livePreview: typeof record.livePreview === "boolean" ? record.livePreview : DEFAULT_EDITOR_PREFERENCES.livePreview,
     outlineIndent: typeof record.outlineIndent === "boolean" ? record.outlineIndent : DEFAULT_EDITOR_PREFERENCES.outlineIndent
   });

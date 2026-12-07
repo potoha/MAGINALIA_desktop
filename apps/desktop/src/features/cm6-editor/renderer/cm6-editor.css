@@ -21,6 +21,10 @@
 .maginalia-cm6 .cm-md-link { color: var(--color-accent); text-decoration: underline; }
 .maginalia-cm6 .cm-md-quote { border-inline-start: 3px solid var(--color-border-strong); color: var(--color-ink-blockquote); }
 .maginalia-cm6 .cm-md-fence { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 0.9em; background: var(--color-surface-subtle); }
+.maginalia-cm6 .cm-md-bullet { display: inline-block; min-width: 1ch; color: var(--color-ink-muted, inherit); }
+.maginalia-cm6 .cm-md-list-mark { color: var(--color-ink-muted, inherit); }
+.maginalia-cm6 .cm-md-hr-rule { display: inline-block; width: 100%; height: 0; border-top: 1px solid var(--color-border-strong); vertical-align: middle; }
+.maginalia-cm6 .cm-md-image { padding: 0 0.3em; border: 1px solid var(--color-border-strong); border-radius: 3px; font-size: 0.9em; color: var(--color-ink-muted, inherit); }
 .maginalia-cm6 .cm-mg-quote { background: var(--color-accent-surface); border-inline-start: 3px solid var(--color-accent-border); padding: 0 0.3em; border-radius: 3px; color: var(--color-ink-quote); }
 .maginalia-cm6 .cm-mg-quote[data-quote-state="unresolved"] { color: var(--color-danger); }
 .maginalia-cm6 .cm-mg-quote-cue { color: var(--color-ink-muted); font-size: 0.85em; }
