@@ -94,6 +94,41 @@ describe("setup creates a private destination and sends the first backup (S5)", 
     expect(ignore).toContain("assets/");
   });
 
+  it("a folder without History yet (tutorial project) starts History and is backed up", async () => {
+    const deps = await makeDeps();
+    const root = await makeHistoryRoot(temp, "project", "はじめてのプロジェクト", uniqueId(), { withoutHistory: true });
+    await expect(fs.lstat(join(root, ".git"))).rejects.toThrow();
+    const outcome = await setupBackupDestination(root, deps);
+    if (outcome.kind !== "created") throw new Error(`setup failed: ${outcome.kind}`);
+    expect(outcome.sync.state.state).toBe("SYNCED");
+    const head = await readMain(root);
+    expect(bareHead(host.controls.repoPath(outcome.owner, outcome.repo))).toBe(head);
+    const files = await git.listFiles({ fs: gitFs(), dir: root, ref: head });
+    expect(files).toContain(".gitignore");
+    expect(files).toContain("project.magi");
+    await expect(fs.lstat(join(root, "MAGINALIA-INCOMPLETE.txt"))).rejects.toThrow();
+  });
+
+  it("a folder left with the incomplete marker is not adopted", async () => {
+    const deps = await makeDeps();
+    const root = await makeHistoryRoot(temp, "project", "途中", uniqueId(), { withoutHistory: true });
+    await fs.writeFile(join(root, "MAGINALIA-INCOMPLETE.txt"), "x\n", "utf8");
+    const outcome = await setupBackupDestination(root, deps);
+    expect(outcome.kind).toBe("failed");
+    await expect(fs.lstat(join(root, ".git"))).rejects.toThrow();
+    expect(host.controls.requests().some((r) => r.method === "POST" && r.path === "/user/repos")).toBe(false);
+  });
+
+  it("files excluded from backup never enter the new History", async () => {
+    const deps = await makeDeps();
+    const root = await makeHistoryRoot(temp, "project", "図版あり", uniqueId(), { withoutHistory: true });
+    await writeFile(root, "assets/scan.png", Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    const outcome = await setupBackupDestination(root, deps);
+    if (outcome.kind !== "created") throw new Error(`setup failed: ${outcome.kind}`);
+    const files = await git.listFiles({ fs: gitFs(), dir: root, ref: await readMain(root) });
+    expect(files.some((f) => f.startsWith("assets/"))).toBe(false);
+  });
+
   it("repo names carry no private words", () => {
     expect(backupRepositoryName("shelf", FIXTURE_IDS.shelf)).toBe("maginalia-shelf-7c9e6679");
     expect(backupRepositoryName("workbench", FIXTURE_IDS.workbench)).toBe("maginalia-workdesk-6ba7b810");

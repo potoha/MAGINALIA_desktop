@@ -11,7 +11,9 @@
  *   5. register it machine-locally, then run the first Sync (initial push).
  */
 
-import { createHistorySnapshot, readIdentity } from "../repository-local-history.js";
+import { INCOMPLETE_MARKER, createHistorySnapshot, initializeExistingRepository, readIdentity } from "../repository-local-history.js";
+import { promises as fs } from "node:fs";
+import { join } from "node:path";
 import type { CredentialStore } from "./credential-store.js";
 import {
   BACKUP_REPOSITORY_DESCRIPTION,
@@ -51,8 +53,20 @@ export async function setupBackupDestination(
     if (loaded.status !== "ok") return { kind: "failed", code: "auth-required" };
     const { token, accountId, login } = loaded.credential;
 
+    // 0. A complete folder without History yet (e.g. the tutorial project)
+    //    starts History here; setup is an explicit user action. The backup
+    //    .gitignore is written first so excluded files never enter History.
+    const hadHistory = await pathExists(join(root, ".git"));
+    if (!hadHistory && await pathExists(join(root, INCOMPLETE_MARKER))) {
+      throw new SyncFailure("local-history");
+    }
     // 1. .gitignore defaults, captured in History so the remote gets them too.
-    if (await ensureBackupGitignore(root, identity.kind)) {
+    const gitignoreChanged = await ensureBackupGitignore(root, identity.kind);
+    if (!hadHistory) {
+      await initializeExistingRepository(root).catch(() => {
+        throw new SyncFailure("local-history");
+      });
+    } else if (gitignoreChanged) {
       await createHistorySnapshot(root).catch(() => {
         throw new SyncFailure("local-history");
       });
@@ -94,5 +108,14 @@ export async function setupBackupDestination(
     return { kind: "created", owner: created.owner, repo: created.repo, sync, deleteBranchOnMerge };
   } catch (error) {
     return { kind: "failed", code: toSyncFailure(error).code };
+  }
+}
+
+async function pathExists(target: string): Promise<boolean> {
+  try {
+    await fs.lstat(target);
+    return true;
+  } catch {
+    return false;
   }
 }

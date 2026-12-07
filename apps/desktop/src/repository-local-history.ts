@@ -1887,15 +1887,20 @@ async function writeInitialIndex(
 async function initializeInternal(
   rootReal: string,
   options?: LocalRepositoryOptions,
+  requireMarker = true,
 ): Promise<LocalRepositoryInitialization> {
-  await assertMarker(rootReal);
+  if (requireMarker) await assertMarker(rootReal);
+  else await rejectMarker(rootReal);
   const identity = await readFilesystemIdentity(rootReal, { allowIncompleteMarker: true });
   const gitdir = join(rootReal, ".git");
   if (await exists(gitdir)) fail("target-exists", TARGET_EXISTS_MESSAGE);
 
+  // An existing folder (no marker) may hold files its .gitignore excludes,
+  // such as originals kept out of a backup; they must not enter History.
   const captured = await captureWorkingTree(rootReal, {
     limits: options?.limits,
     allowIncompleteMarker: true,
+    ...(requireMarker ? {} : { isIgnored: makeIgnorePredicate(rootReal), excludedDirectories: options?.excludedDirectories }),
   });
   await identityFromTreeFiles(rootReal, captured.files);
   await git.init({ fs: GIT_FS, dir: rootReal, defaultBranch: "main" });
@@ -1949,6 +1954,24 @@ export async function initializeRepository(
 }
 
 export const initializeLocalRepository = initializeRepository;
+
+/**
+ * Start History in an existing, complete folder that has a valid `.magi` but
+ * no `.git` yet (for example the tutorial project copied at first run).
+ * Unlike {@link initializeRepository} it needs no incomplete marker and
+ * refuses one. Used only from an explicit user action (backup setup).
+ */
+export async function initializeExistingRepository(
+  root: string,
+  options?: LocalRepositoryOptions,
+): Promise<LocalRepositoryInitialization> {
+  try {
+    const rootReal = await assertFilesystemRoot(root);
+    return await initializeInternal(rootReal, options, false);
+  } catch (error) {
+    throw normalizeUnexpected(error);
+  }
+}
 
 type SnapshotJournal = Readonly<{
   readonly version: 1;

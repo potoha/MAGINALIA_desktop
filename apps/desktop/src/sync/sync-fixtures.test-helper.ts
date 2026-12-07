@@ -39,6 +39,7 @@ export async function makeHistoryRoot(
   kind: RepositoryKind = "project",
   name = "卒業論文",
   id = FIXTURE_IDS[kind],
+  options: { withoutHistory?: boolean } = {},
 ): Promise<string> {
   const root = await temp.make("maginalia-sync-");
   const identity = createIdentity(kind, name, id);
@@ -47,6 +48,7 @@ export async function makeHistoryRoot(
     await fs.mkdir(join(target, ".."), { recursive: true });
     await fs.writeFile(target, contents, "utf8");
   }
+  if (options.withoutHistory) return root;
   await fs.writeFile(join(root, INCOMPLETE_MARKER), "incomplete fixture\n", "utf8");
   await initializeRepository(root);
   await fs.unlink(join(root, INCOMPLETE_MARKER));
