@@ -210,6 +210,7 @@ import {
   createRepositoryHandlers
 } from "./repository-ipc";
 import { LocalRepositoryService } from "./repository-service";
+import { readIdentity as readRepositoryIdentity } from "./repository-local-history";
 import { createSecureWebPreferences } from "./security";
 import {
   parseQuotationSmokeMode,
@@ -1855,6 +1856,21 @@ function registerMarkdownIpc(): void {
       return result.canceled || result.filePaths.length !== 1 ? null : result.filePaths[0] ?? null;
     },
     resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId),
+    resolveFolderRoot: async (owner, target) => {
+      if (target === "workdesk") {
+        const workdesk = await workdeskService.restorePrimary().catch(() => undefined);
+        return workdesk && "identity" in workdesk ? workdesk.canonicalRoot : null;
+      }
+      const shelf = await getActivePrivateShelfForDesktop(owner).catch(() => undefined);
+      return shelf && shelf.kind === "private-shelf" && !shelf.folderIdentityRecovery ? shelf.canonicalRoot : null;
+    },
+    historyOptions: async (root) => {
+      const identity = await readRepositoryIdentity(root);
+      return identity.kind === "workbench" ? { excludedDirectories: await workdeskService.historyExcludedChildDirectories(root, identity) } : undefined;
+    },
+    afterFastForward: async (owner, target) => {
+      if (target === "shelf") await libraryService.reloadForOwner(owner);
+    },
     isTrustedSender: isLiveMainWindowSender,
     isPackaged: app.isPackaged
   });

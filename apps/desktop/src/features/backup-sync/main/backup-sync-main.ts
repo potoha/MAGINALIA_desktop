@@ -40,7 +40,10 @@ import {
   isBackupProjectRequest,
   isBackupRestoreRequest,
   isBackupSyncNowRequest,
+  backupTargetOf,
   type BackupActionResult,
+  type BackupProjectRequest,
+  type BackupTarget,
   type BackupRestoreListResult,
   type BackupSignInBeginResult,
   type BackupSignInWaitResult,
@@ -65,6 +68,15 @@ export interface RegisterBackupSyncMainOptions {
   /** Folder chooser for restore; returns an absolute path or null. */
   readonly chooseEmptyFolder: (sender: object) => Promise<string | null>;
   readonly resolveProjectRoot: (owner: object, projectId: string) => Promise<{ kind: string; canonicalRoot?: string }>;
+  /**
+   * Root of the Workdesk or the Private Shelf this window uses, or null.
+   * Resolved here in the main process; the renderer never names a path.
+   */
+  readonly resolveFolderRoot?: (owner: object, target: Exclude<BackupTarget, "project">) => Promise<string | null>;
+  /** Called after Sync moved a Workdesk or Shelf forward, so its service can re-read the files. */
+  /** History options per folder (a Workdesk's validated child Project directories). */
+  readonly historyOptions?: SyncDeps["historyOptions"];
+  readonly afterFastForward?: (owner: object, target: Exclude<BackupTarget, "project">) => Promise<void>;
   readonly isTrustedSender: (sender: object) => boolean;
   /** `app.isPackaged`: the loopback test host can be used only in unpackaged builds. */
   readonly isPackaged: boolean;
@@ -128,6 +140,12 @@ function setupMessage(outcome: SetupOutcome): { ok: boolean; message: string } {
   }
 }
 
+const OPEN_FIRST: Readonly<Record<BackupTarget, { create: string; sync: string }>> = Object.freeze({
+  project: { create: "バックアップするプロジェクトを開いてください。", sync: "同期するプロジェクトを開いてください。" },
+  workdesk: { create: "Workdesk を開いてから、もう一度実行してください。", sync: "Workdesk を開いてから、もう一度実行してください。" },
+  shelf: { create: "書架を設定してから、もう一度実行してください。", sync: "書架を設定してから、もう一度実行してください。" }
+});
+
 function runDetail(run: SyncRunResult | null): string | null {
   if (!run) return null;
   switch (run.action) {
@@ -173,7 +191,8 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
         transport: new IsomorphicGitTransport(endpoints),
         endpoints,
         logger,
-        hasUnsavedEdits: (root) => unsavedByRoot.get(root) === true
+        hasUnsavedEdits: (root) => unsavedByRoot.get(root) === true,
+        ...(options.historyOptions ? { historyOptions: options.historyOptions } : {})
       };
     }
     return deps as SyncDeps & { credentials: SafeStorageCredentialStore };
@@ -182,18 +201,49 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
   // The scheduler is created lazily too, but its object must exist for callers.
   let schedulerInstance: SyncScheduler | null = null;
   function scheduler(): SyncScheduler {
-    schedulerInstance ??= new SyncScheduler(ensureDeps());
+    if (!schedulerInstance) {
+      schedulerInstance = new SyncScheduler(ensureDeps());
+      schedulerInstance.onStateChange((root, _state, run) => {
+        const folder = folderOwners.get(root);
+        if (run?.action === "fast-forward" && folder && options.afterFastForward) {
+          void options.afterFastForward(folder.owner, folder.target).catch(() => undefined);
+        }
+      });
+    }
     return schedulerInstance;
+  }
+
+  let startupChecked = false;
+  async function isRegistered(root: string): Promise<boolean> {
+    try {
+      const identity = await readIdentity(root);
+      return (await ensureDeps().registry.resolveFolder(identity.id, root)).kind === "registered";
+    } catch {
+      return false;
+    }
   }
 
   let signIn: SignInSession | null = null;
   let restoreListing: readonly HostingRepository[] = [];
 
-  async function rootFor(sender: object, projectId: string | null): Promise<string | null> {
-    if (projectId === null) return null;
+  /** Owner and kind of each Workdesk / Shelf root seen, for re-reading after a fast-forward. */
+  const folderOwners = new Map<string, { owner: object; target: Exclude<BackupTarget, "project"> }>();
+
+  async function rootFor(sender: object, request: BackupProjectRequest): Promise<string | null> {
+    const target = backupTargetOf(request);
     try {
-      const resolved = await options.resolveProjectRoot(sender, projectId);
-      return resolved.kind === "resolved" && typeof resolved.canonicalRoot === "string" ? resolved.canonicalRoot : null;
+      if (target === "project") {
+        if (request.projectId === null) return null;
+        const resolved = await options.resolveProjectRoot(sender, request.projectId);
+        return resolved.kind === "resolved" && typeof resolved.canonicalRoot === "string" ? resolved.canonicalRoot : null;
+      }
+      const root = options.resolveFolderRoot ? await options.resolveFolderRoot(sender, target) : null;
+      if (typeof root !== "string" || root.length === 0) return null;
+      // The folder must really be of the asked kind (Workdesk = "workbench" in .magi).
+      const identity = await readIdentity(root);
+      if (identity.kind !== (target === "workdesk" ? "workbench" : "shelf")) return null;
+      folderOwners.set(root, { owner: sender, target });
+      return root;
     } catch {
       return null;
     }
@@ -262,7 +312,7 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
   const { ipcMain } = options;
   ipcMain.handle(BACKUP_STATUS_CHANNEL, guarded<BackupStatusView>(unavailableStatus, async (event, request) => {
     if (!isBackupProjectRequest(request)) return unavailableStatus;
-    return statusFor(await rootFor(event.sender, request.projectId));
+    return statusFor(await rootFor(event.sender, request));
   }));
 
   ipcMain.handle(BACKUP_SIGN_IN_BEGIN_CHANNEL, guarded<BackupSignInBeginResult>({ kind: "error", message: FAILURE_MESSAGES.unknown }, async () => {
@@ -300,8 +350,8 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
 
   ipcMain.handle(BACKUP_CREATE_DESTINATION_CHANNEL, guarded<BackupActionResult>(genericError, async (event, request) => {
     if (!isBackupProjectRequest(request)) return genericError;
-    const root = await rootFor(event.sender, request.projectId);
-    if (!root) return { kind: "error", message: "バックアップするプロジェクトを開いてください。", status: null };
+    const root = await rootFor(event.sender, request);
+    if (!root) return { kind: "error", message: OPEN_FIRST[backupTargetOf(request)].create, status: null };
     const outcome = await setupBackupDestination(root, ensureDeps());
     const message = setupMessage(outcome);
     const status = await statusFor(root, outcome.kind === "created" ? outcome.sync : null);
@@ -310,8 +360,8 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
 
   ipcMain.handle(BACKUP_SYNC_NOW_CHANNEL, guarded<BackupActionResult>(genericError, async (event, request) => {
     if (!isBackupSyncNowRequest(request)) return genericError;
-    const root = await rootFor(event.sender, request.projectId);
-    if (!root) return { kind: "error", message: "同期するプロジェクトを開いてください。", status: null };
+    const root = await rootFor(event.sender, request);
+    if (!root) return { kind: "error", message: OPEN_FIRST[backupTargetOf(request)].sync, status: null };
     unsavedByRoot.set(root, request.unsaved);
     const run = await scheduler().request(root, "explicit");
     const status = await statusFor(root, run);
@@ -328,7 +378,7 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
 
   ipcMain.handle(BACKUP_NOTE_SAVED_CHANNEL, guarded<void>(undefined, async (event, request) => {
     if (!isBackupNoteSavedRequest(request)) return;
-    const root = await rootFor(event.sender, request.projectId);
+    const root = await rootFor(event.sender, request);
     if (!root) return;
     unsavedByRoot.set(root, false);
     scheduler().noteSaved(root, { chars: request.chars, fileAddedOrRemoved: request.fileAddedOrRemoved });
@@ -336,10 +386,19 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
 
   ipcMain.handle(BACKUP_FOLDER_OPENED_CHANNEL, guarded<void>(undefined, async (event, request) => {
     if (!isBackupProjectRequest(request)) return;
-    const root = await rootFor(event.sender, request.projectId);
+    const root = await rootFor(event.sender, request);
     if (!root) return;
     scheduler().start();
     scheduler().folderOpened(root, "project-open");
+    // The Workdesk and the Shelf are checked once per launch (startup trigger),
+    // only when they already have a backup destination.
+    if (!startupChecked) {
+      startupChecked = true;
+      for (const target of ["workdesk", "shelf"] as const) {
+        const folder = await rootFor(event.sender, { projectId: null, target });
+        if (folder && await isRegistered(folder)) scheduler().folderOpened(folder, "startup");
+      }
+    }
   }));
 
   ipcMain.handle(BACKUP_RESTORE_LIST_CHANNEL, guarded<BackupRestoreListResult>({ kind: "error", message: FAILURE_MESSAGES.unknown }, async () => {

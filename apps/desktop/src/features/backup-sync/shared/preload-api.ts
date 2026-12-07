@@ -19,16 +19,17 @@ import {
   type BackupRestoreListResult,
   type BackupSignInBeginResult,
   type BackupSignInWaitResult,
-  type BackupStatusView
+  type BackupStatusView,
+  type BackupTarget
 } from "./ipc-contract";
 
 export interface BackupPreloadApi {
-  status(projectId: string | null): Promise<BackupStatusView>;
+  status(projectId: string | null, target?: BackupTarget): Promise<BackupStatusView>;
   beginSignIn(): Promise<BackupSignInBeginResult>;
   waitForSignIn(): Promise<BackupSignInWaitResult>;
   cancelSignIn(): Promise<void>;
-  createDestination(projectId: string | null): Promise<BackupActionResult>;
-  syncNow(projectId: string | null, unsaved: boolean): Promise<BackupActionResult>;
+  createDestination(projectId: string | null, target?: BackupTarget): Promise<BackupActionResult>;
+  syncNow(projectId: string | null, unsaved: boolean, target?: BackupTarget): Promise<BackupActionResult>;
   disconnect(): Promise<BackupActionResult>;
   noteSaved(projectId: string | null, chars: number, fileAddedOrRemoved: boolean): Promise<void>;
   folderOpened(projectId: string | null): Promise<void>;
@@ -37,16 +38,21 @@ export interface BackupPreloadApi {
   openAccountSettings(): Promise<void>;
 }
 
+const TARGETS: readonly BackupTarget[] = ["project", "workdesk", "shelf"];
+function targetField(target: BackupTarget | undefined): { target?: BackupTarget } {
+  return target !== undefined && TARGETS.includes(target) && target !== "project" ? { target } : {};
+}
+
 export type BackupInvoke = (channel: string, ...args: readonly unknown[]) => Promise<unknown>;
 
 export function createBackupPreloadApi(invoke: BackupInvoke): BackupPreloadApi {
   return {
-    status: (projectId) => invoke(BACKUP_STATUS_CHANNEL, { projectId }) as Promise<BackupStatusView>,
+    status: (projectId, target) => invoke(BACKUP_STATUS_CHANNEL, { projectId, ...targetField(target) }) as Promise<BackupStatusView>,
     beginSignIn: () => invoke(BACKUP_SIGN_IN_BEGIN_CHANNEL) as Promise<BackupSignInBeginResult>,
     waitForSignIn: () => invoke(BACKUP_SIGN_IN_WAIT_CHANNEL) as Promise<BackupSignInWaitResult>,
     cancelSignIn: async () => { await invoke(BACKUP_SIGN_IN_CANCEL_CHANNEL); },
-    createDestination: (projectId) => invoke(BACKUP_CREATE_DESTINATION_CHANNEL, { projectId }) as Promise<BackupActionResult>,
-    syncNow: (projectId, unsaved) => invoke(BACKUP_SYNC_NOW_CHANNEL, { projectId, unsaved: unsaved === true }) as Promise<BackupActionResult>,
+    createDestination: (projectId, target) => invoke(BACKUP_CREATE_DESTINATION_CHANNEL, { projectId, ...targetField(target) }) as Promise<BackupActionResult>,
+    syncNow: (projectId, unsaved, target) => invoke(BACKUP_SYNC_NOW_CHANNEL, { projectId, unsaved: unsaved === true, ...targetField(target) }) as Promise<BackupActionResult>,
     disconnect: () => invoke(BACKUP_DISCONNECT_CHANNEL) as Promise<BackupActionResult>,
     noteSaved: async (projectId, chars, fileAddedOrRemoved) => {
       await invoke(BACKUP_NOTE_SAVED_CHANNEL, { projectId, chars, fileAddedOrRemoved: fileAddedOrRemoved === true });

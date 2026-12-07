@@ -156,6 +156,64 @@ describe("setup creates a private destination and sends the first backup (S5)", 
     expect(host.controls.repoRecord(host.login, backupRepositoryName("shelf", id))).toBeNull();
   });
 
+  it("a Shelf sends its database only: records yes; images, PDFs and other originals no (PO 2026-12-07)", async () => {
+    const deps = await makeDeps();
+    const root = await makeHistoryRoot(temp, "shelf", "書架", uniqueId(), { withoutHistory: true });
+    await writeFile(root, "books/isbn-1.json", JSON.stringify({ type: "book", version: "0.1", id: "isbn:1", title: "銀河鉄道の夜", cover: { sourceUrl: "https://example.com/c.jpg" } }));
+    await writeFile(root, "annotations/ann-1.json", JSON.stringify({ type: "annotation", version: "0.1", id: "ann:1", source: "isbn:1", quote: "引用" }));
+    await writeFile(root, "covers/isbn-1.jpg", Buffer.from([0xff, 0xd8, 0xff, 0xe0]));
+    await writeFile(root, "books/scan.png", Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    await writeFile(root, "sources/book.pdf", "%PDF-1.4");
+    await writeFile(root, "audio/talk.mp3", Buffer.from([0x49, 0x44, 0x33]));
+    const outcome = await setupBackupDestination(root, deps);
+    if (outcome.kind !== "created") throw new Error(`setup failed: ${outcome.kind}`);
+    const files = await git.listFiles({ fs: gitFs(), gitdir: host.controls.repoPath(outcome.owner, outcome.repo), ref: "main" });
+    expect(files).toEqual(expect.arrayContaining(["books/isbn-1.json", "annotations/ann-1.json", "library.json", "shelf.magi", ".gitignore", "covers/README.md"]));
+    expect(files.filter((f) => /\.(jpg|png|pdf|mp3)$/.test(f))).toEqual([]);
+    expect(isExcludedPath("shelf", "notes/unknown.xyz")).toBe(true);
+    expect(isExcludedPath("shelf", "books/b.yaml")).toBe(false);
+  });
+
+  it("a Shelf with an unknown non-data file stops for review instead of sending it", async () => {
+    const { deps, root, bare } = await configured("shelf");
+    const before = bareHead(bare);
+    await writeFile(root, "books/raw.xyz", "binary-ish");
+    const result = await runSync(root, deps, { trigger: "explicit" });
+    expect(result.state.state).toBe("NEEDS_REVIEW");
+    expect(result.findings?.map((f) => f.path)).toContain("books/raw.xyz");
+    expect(bareHead(bare)).toBe(before);
+  });
+
+  it("a Workdesk never sends its child Projects (projects/ is ignored)", async () => {
+    const deps = await makeDeps();
+    const root = await makeHistoryRoot(temp, "workbench", "Workdesk", uniqueId(), { withoutHistory: true });
+    await writeFile(root, "notes/plan.md", "# 計画\n");
+    await writeFile(root, "projects/卒論/manuscript.md", "# 卒論\n");
+    await writeFile(root, "projects/卒論/project.magi", "version = 1\n");
+    const outcome = await setupBackupDestination(root, deps);
+    if (outcome.kind !== "created") throw new Error(`setup failed: ${outcome.kind}`);
+    expect(outcome.repo).toMatch(/^maginalia-workdesk-/);
+    const files = await git.listFiles({ fs: gitFs(), gitdir: host.controls.repoPath(outcome.owner, outcome.repo), ref: "main" });
+    expect(files).toContain("notes/plan.md");
+    expect(files.some((f) => f.startsWith("projects/"))).toBe(false);
+    expect(await fs.readFile(join(root, ".gitignore"), "utf8")).toContain("projects/");
+  });
+
+  it("a Workdesk whose child Project has its own History: the validated child is skipped via historyOptions", async () => {
+    const root = await makeHistoryRoot(temp, "workbench", "Workdesk", uniqueId(), { withoutHistory: true });
+    const child = await makeHistoryRoot(temp, "project", "卒論", uniqueId());
+    await fs.cp(child, join(root, "projects", "卒論"), { recursive: true });
+    const without = await setupBackupDestination(root, await makeDeps());
+    expect(without.kind).toBe("failed");
+    const deps = await makeDeps({ historyOptions: async () => ({ excludedDirectories: new Set(["projects/卒論"]) }) });
+    const outcome = await setupBackupDestination(root, deps);
+    if (outcome.kind !== "created") throw new Error(`setup failed: ${outcome.kind}`);
+    const files = await git.listFiles({ fs: gitFs(), gitdir: host.controls.repoPath(outcome.owner, outcome.repo), ref: "main" });
+    expect(files.some((f) => f.startsWith("projects/"))).toBe(false);
+    await writeFile(root, "notes/追記.md", "追記\n");
+    expect((await runSync(root, deps, { trigger: "explicit" })).state.state).toBe("SYNCED");
+  });
+
   it("a fresh Shelf can be backed up: covers/README.md is allowed, images are not", async () => {
     const { root, bare } = await configured("shelf");
     expect(bareHead(bare)).toBe(await readMain(root));

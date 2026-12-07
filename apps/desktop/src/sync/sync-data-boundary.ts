@@ -29,6 +29,15 @@ export const WARN_BLOB_BYTES = 50 * 1024 * 1024;
 const SECRET_SCAN_MAX_BYTES = 2 * 1024 * 1024;
 
 const IMAGE_AND_PDF = ["pdf", "jpg", "jpeg", "png", "webp", "gif", "tif", "tiff", "bmp", "heic", "heif"];
+/** Other originals a Shelf may hold (media, office files, e-books, archives). Never sent. */
+const SHELF_OTHER_ORIGINALS = ["svg", "avif", "mp3", "m4a", "wav", "flac", "mp4", "mov", "webm", "epub", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "zip", "7z", "rar"];
+/**
+ * A Shelf backup carries its database only: the text records (Format v0.1
+ * JSON/YAML), the library settings and plain notes. Anything else is an
+ * original. An image is never sent; a record keeps the image's source URL
+ * instead, so another device can fetch it again (PO 2026-12-07).
+ */
+const SHELF_DATA_EXTENSIONS = ["json", "jsonl", "yaml", "yml", "md", "txt", "magi", "csv", "tsv", "bib", "ris"];
 
 /** `.gitignore` lines each kind must have. Shared lines come from the repository template. */
 export const GITIGNORE_DEFAULTS: Readonly<Record<RepositoryKind, readonly string[]>> = Object.freeze({
@@ -38,6 +47,7 @@ export const GITIGNORE_DEFAULTS: Readonly<Record<RepositoryKind, readonly string
     "covers/*",
     "!covers/README.md",
     ...IMAGE_AND_PDF.map((ext) => `*.${ext}`),
+    ...SHELF_OTHER_ORIGINALS.map((ext) => `*.${ext}`),
     ".maginalia-local/",
   ],
   workbench: [
@@ -91,7 +101,8 @@ export function isExcludedPath(kind: RepositoryKind, path: string): boolean {
     case "shelf":
       if (segments[0] === "sources") return true;
       if (segments[0] === "covers" && lower !== "covers/readme.md") return true;
-      return IMAGE_AND_PDF.includes(extension);
+      if (lower === ".gitignore") return false;
+      return !SHELF_DATA_EXTENSIONS.includes(extension);
     case "workbench":
       return segments[0] === "projects";
     case "project":

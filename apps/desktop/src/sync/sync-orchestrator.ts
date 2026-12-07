@@ -13,7 +13,7 @@
  */
 
 
-import { LocalRepositoryError, createHistorySnapshot, readIdentity, withLocalHistoryOperation } from "../repository-local-history.js";
+import { LocalRepositoryError, createHistorySnapshot, readIdentity, withLocalHistoryOperation, type LocalRepositoryOptions } from "../repository-local-history.js";
 import type { CredentialStore } from "./credential-store.js";
 import type { GitTransport, RemoteTarget } from "./git-transport.js";
 import type { HostingEndpoints } from "./hosting-endpoints.js";
@@ -39,6 +39,11 @@ export interface SyncDeps {
   /** True while the editor holds edits Autosave has not written yet. */
   readonly hasUnsavedEdits?: (root: string) => boolean;
   readonly now?: () => Date;
+  /**
+   * Extra History options for a folder, e.g. a Workdesk's validated child
+   * Project directories (`excludedDirectories`), which hold their own `.git`.
+   */
+  readonly historyOptions?: (root: string) => Promise<LocalRepositoryOptions | undefined>;
 }
 
 export interface SyncRunOptions {
@@ -153,7 +158,7 @@ export async function runSync(root: string, deps: SyncDeps, options: SyncRunOpti
       }
     }
     try {
-      await createHistorySnapshot(root);
+      await createHistorySnapshot(root, await deps.historyOptions?.(root));
     } catch (error) {
       if (error instanceof LocalRepositoryError && (error.code === "unsafe-secret" || error.code === "unsafe-path")) {
         return result(state("NEEDS_REVIEW", "secret-detected"), "blocked", { code: "local-history" });

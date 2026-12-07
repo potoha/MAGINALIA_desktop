@@ -4,7 +4,9 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { startFakeGitHost, type FakeGitHost } from "../../../../test/fake-git-host.mjs";
-import { TempDirs, makeHistoryRoot, writeFile, bareHead } from "../../../sync/sync-fixtures.test-helper";
+import git from "isomorphic-git";
+import { TempDirs, makeHistoryRoot, writeFile, bareHead, commitFromOtherDevice } from "../../../sync/sync-fixtures.test-helper";
+import { gitFs } from "../../../repository-local-history";
 import { allSyncMessageStrings } from "../../../sync/sync-messages";
 import { readMain } from "../../../sync/sync-repository";
 import type { EncryptionBackend } from "../../../sync/credential-store";
@@ -131,6 +133,58 @@ describe("backup IPC end to end against the local test host", () => {
     expect(ipc.handlers.size).toBe(0);
   });
 
+  it("the Workdesk and the Shelf are backed up through the same channels, resolved in the main process", async () => {
+    const ipc = fakeIpc();
+    const trusted = {};
+    const userData = await temp.make("maginalia-userdata-");
+    const workdesk = await makeHistoryRoot(temp, "workbench", "Workdesk", "abcdef20-2222-4333-8444-555555555555", { withoutHistory: true });
+    const shelf = await makeHistoryRoot(temp, "shelf", "書架", "abcdef30-2222-4333-8444-555555555555", { withoutHistory: true });
+    await writeFile(workdesk, "projects/子/manuscript.md", "# 子\n");
+    await writeFile(shelf, "books/b1.json", "{\"type\":\"book\",\"version\":\"0.1\",\"id\":\"isbn:1\"}\n");
+    await writeFile(shelf, "covers/b1.jpg", Buffer.from([0xff, 0xd8, 0xff]));
+    const reloaded: string[] = [];
+    const registration = registerBackupSyncMain({
+      ipcMain: ipc,
+      getUserDataPath: () => userData,
+      safeStorage: backend,
+      openExternal: async () => undefined,
+      chooseEmptyFolder: async () => null,
+      resolveProjectRoot: async () => ({ kind: "error" }),
+      resolveFolderRoot: async (_owner, target) => (target === "workdesk" ? workdesk : shelf),
+      afterFastForward: async (_owner, target) => { reloaded.push(target); },
+      isTrustedSender: (sender) => sender === trusted,
+      isPackaged: false,
+      env: { MAGINALIA_TEST_SYNC_HOST: host.url, MAGINALIA_TEST_SYNC_CLIENT_ID: host.clientId },
+      log: () => undefined
+    });
+    await ipc.invoke(trusted, BACKUP_SIGN_IN_BEGIN_CHANNEL);
+    host.controls.device("approved");
+    await ipc.invoke(trusted, BACKUP_SIGN_IN_WAIT_CHANNEL);
+
+    for (const target of ["workdesk", "shelf"] as const) {
+      const status = await ipc.invoke<BackupStatusView>(trusted, BACKUP_STATUS_CHANNEL, { projectId: null, target });
+      expect(status).toMatchObject({ connected: true, hasFolder: true, state: "NOT_CONFIGURED" });
+      const created = await ipc.invoke<BackupActionResult>(trusted, BACKUP_CREATE_DESTINATION_CHANNEL, { projectId: null, target });
+      expect(created.kind).toBe("done");
+      expect(created.status?.state).toBe("SYNCED");
+      expect(JSON.stringify(created)).not.toContain(target === "workdesk" ? workdesk : shelf);
+    }
+    const workdeskFiles = await git.listFiles({ fs: gitFs(), gitdir: host.controls.repoPath(host.login, "maginalia-workdesk-abcdef20"), ref: "main" });
+    expect(workdeskFiles.some((f) => f.startsWith("projects/"))).toBe(false);
+    const shelfFiles = await git.listFiles({ fs: gitFs(), gitdir: host.controls.repoPath(host.login, "maginalia-shelf-abcdef30"), ref: "main" });
+    expect(shelfFiles).toContain("books/b1.json");
+    expect(shelfFiles).not.toContain("covers/b1.jpg");
+
+    // Another device moves the Shelf forward; an explicit sync reads it and asks the Shelf service to reload.
+    await commitFromOtherDevice(temp, host.gitUrl(host.login, "maginalia-shelf-abcdef30"), host.controls.issueToken(), "books/b2.json", "{\"type\":\"book\",\"version\":\"0.1\",\"id\":\"isbn:2\"}\n");
+    const synced = await ipc.invoke<BackupActionResult>(trusted, BACKUP_SYNC_NOW_CHANNEL, { projectId: null, unsaved: false, target: "shelf" });
+    expect(synced.status?.state).toBe("SYNCED");
+    expect(readFileSync(join(shelf, "books", "b2.json"), "utf8")).toContain("isbn:2");
+    expect(reloaded).toContain("shelf");
+
+    registration.dispose();
+  });
+
   it("the loopback test host is never used by a packaged build (SEC-14)", () => {
     const env = { MAGINALIA_TEST_SYNC_HOST: "http://127.0.0.1:1234", MAGINALIA_TEST_SYNC_CLIENT_ID: "x" };
     expect(selectEndpoints(true, env).kind).toBe("github");
@@ -145,6 +199,10 @@ describe("request validation", () => {
     expect(isBackupProjectRequest({ projectId: null })).toBe(true);
     expect(isBackupProjectRequest({ projectId: "p1", path: "/x" })).toBe(false);
     expect(isBackupProjectRequest({ projectId: "../x" })).toBe(false);
+    expect(isBackupProjectRequest({ projectId: null, target: "shelf" })).toBe(true);
+    expect(isBackupProjectRequest({ projectId: null, target: "workdesk" })).toBe(true);
+    expect(isBackupProjectRequest({ projectId: null, target: "/etc" })).toBe(false);
+    expect(isBackupSyncNowRequest({ projectId: null, unsaved: false, target: "shelf" })).toBe(true);
     expect(isBackupSyncNowRequest({ projectId: "p1", unsaved: false })).toBe(true);
     expect(isBackupSyncNowRequest({ projectId: "p1" })).toBe(false);
     expect(isBackupNoteSavedRequest({ projectId: "p1", chars: 10, fileAddedOrRemoved: false })).toBe(true);

@@ -108,3 +108,30 @@
   margin-top: 0.75rem;
   text-align: end;
 }
+
+/* Folder switcher (project / Workdesk / Shelf). */
+.backup-targets {
+  display: flex;
+  gap: 0.25rem;
+  margin: 0 0 0.75rem;
+  padding: 0.2rem;
+  border: 1px solid var(--color-border-default);
+  border-radius: 0.4rem;
+  width: fit-content;
+}
+
+.backup-targets button {
+  padding: 0.2rem 0.75rem;
+  border: 0;
+  border-radius: 0.3rem;
+  background: transparent;
+  color: var(--color-ink-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.backup-targets button[aria-pressed="true"] {
+  background: var(--color-surface-muted);
+  color: var(--color-ink-primary);
+  font-weight: 600;
+}

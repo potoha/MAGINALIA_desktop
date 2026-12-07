@@ -22,8 +22,18 @@ export const BACKUP_RESTORE_LIST_CHANNEL = "maginalia:backup:restore-list";
 export const BACKUP_RESTORE_CHANNEL = "maginalia:backup:restore";
 export const BACKUP_OPEN_ACCOUNT_SETTINGS_CHANNEL = "maginalia:backup:open-account-settings";
 
+/**
+ * Which folder a request is about. "project" uses the opaque project id; the
+ * Workdesk and the Private Shelf are resolved in the main process (the
+ * renderer never names a path).
+ */
+export type BackupTarget = "project" | "workdesk" | "shelf";
+export const BACKUP_TARGETS: readonly BackupTarget[] = Object.freeze(["project", "workdesk", "shelf"]);
+
 export interface BackupProjectRequest {
   readonly projectId: string | null;
+  /** Omitted means "project". */
+  readonly target?: BackupTarget;
 }
 
 export interface BackupSyncNowRequest extends BackupProjectRequest {
@@ -99,12 +109,24 @@ function validProjectId(value: unknown): value is string | null {
   return value === null || (typeof value === "string" && PROJECT_ID.test(value));
 }
 
+/** Exact keys, with `target` optional and limited to the three folder kinds. */
+function keysWithOptionalTarget(value: Record<string, unknown>, keys: readonly string[]): boolean {
+  if ("target" in value) {
+    return exactKeys(value, [...keys, "target"]) && BACKUP_TARGETS.includes(value.target as BackupTarget);
+  }
+  return exactKeys(value, keys);
+}
+
+export function backupTargetOf(request: BackupProjectRequest): BackupTarget {
+  return request.target ?? "project";
+}
+
 export function isBackupProjectRequest(value: unknown): value is BackupProjectRequest {
-  return isRecord(value) && exactKeys(value, ["projectId"]) && validProjectId(value.projectId);
+  return isRecord(value) && keysWithOptionalTarget(value, ["projectId"]) && validProjectId(value.projectId);
 }
 
 export function isBackupSyncNowRequest(value: unknown): value is BackupSyncNowRequest {
-  return isRecord(value) && exactKeys(value, ["projectId", "unsaved"]) && validProjectId(value.projectId) && typeof value.unsaved === "boolean";
+  return isRecord(value) && keysWithOptionalTarget(value, ["projectId", "unsaved"]) && validProjectId(value.projectId) && typeof value.unsaved === "boolean";
 }
 
 export function isBackupNoteSavedRequest(value: unknown): value is BackupNoteSavedRequest {

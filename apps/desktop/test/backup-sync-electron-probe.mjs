@@ -132,6 +132,35 @@ try {
   check("sync now sends the new file as a second commit", afterFiles.includes("notes/e2e-memo.md") && count === "2" && (await status.textContent()) === "同期済み", `commits=${count}`);
   await shot(page, "backup-05-synced.png");
 
+  // Workdesk and Shelf: switch the dialog's folder and create their destinations.
+  const filesOf = async (name) => {
+    const dir = path.join(work, "host", "repos", host.login, name);
+    if (!fs.existsSync(dir)) return null;
+    return (await execFileAsync("git", ["--git-dir", dir, "ls-tree", "-r", "--name-only", "main"])).stdout.split("\n").filter(Boolean);
+  };
+  const reposNow = () => fs.readdirSync(path.join(work, "host", "repos", host.login)).filter((n) => n.endsWith(".git"));
+  fs.writeFileSync(path.join(docs, "pick2", "covers-test.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+  for (const [target, label, button] of [["workdesk", "Workdesk", "Workdesk のバックアップ先を作成"], ["shelf", "書架", "書架のバックアップ先を作成"]]) {
+    await dlg.locator(`.backup-targets button[data-target="${target}"]`).click();
+    const create = dlg.getByRole("button", { name: button });
+    await create.waitFor({ timeout: 15000 }).catch(() => undefined);
+    const shown = await text();
+    await shot(page, `backup-06-${target}-before.png`);
+    if (!(await create.count())) { check(`${label}: destination created`, false, shown); continue; }
+    await create.click();
+    await dlg.getByText("最初のバックアップを送りました").waitFor({ timeout: 60000 }).catch(() => undefined);
+    const repo = reposNow().find((n) => n.startsWith(`maginalia-${target}-`));
+    const files = repo ? await filesOf(repo) : null;
+    await shot(page, `backup-07-${target}-created.png`);
+    if (target === "workdesk") {
+      check("Workdesk: destination created; child Projects (projects/) not sent", Boolean(files) && files.includes("workdesk.magi") && !files.some((f) => f.startsWith("projects/")) && (await text()).includes("同期済み"), `${repo} ${files?.length} files`);
+    } else {
+      check("Shelf: destination created; records sent, images not sent", Boolean(files) && files.includes("library.json") && files.some((f) => f.startsWith("books/")) && !files.some((f) => /\.(png|jpe?g|pdf)$/i.test(f)) && (await text()).includes("同期済み"), `${repo} ${files?.length} files`);
+    }
+  }
+  check("toolbar button still shows the project", (await status.textContent()) === "同期済み", await status.textContent());
+  await dlg.locator('.backup-targets button[data-target="project"]').click();
+
   const gitConfig = fs.readFileSync(path.join(projectDir, ".git", "config"), "utf8");
   check("no remote URL or token in the project's .git/config", !/url\s*=|127\.0\.0\.1|token/i.test(gitConfig), gitConfig.replace(/\s+/g, " ").slice(0, 200));
   const leaked = [];

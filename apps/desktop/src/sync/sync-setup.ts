@@ -62,12 +62,13 @@ export async function setupBackupDestination(
     }
     // 1. .gitignore defaults, captured in History so the remote gets them too.
     const gitignoreChanged = await ensureBackupGitignore(root, identity.kind);
+    const historyOptions = await deps.historyOptions?.(root);
     if (!hadHistory) {
-      await initializeExistingRepository(root).catch(() => {
+      await initializeExistingRepository(root, historyOptions).catch(() => {
         throw new SyncFailure("local-history");
       });
     } else if (gitignoreChanged) {
-      await createHistorySnapshot(root).catch(() => {
+      await createHistorySnapshot(root, historyOptions).catch(() => {
         throw new SyncFailure("local-history");
       });
     }

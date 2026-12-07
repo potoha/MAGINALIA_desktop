@@ -12,7 +12,7 @@
 import type { CommandRegistry } from "../../../renderer/command-registry";
 import { SYNC_COMMAND_IDS } from "../../../sync/sync-commands";
 import type { BackupPreloadApi } from "../shared/preload-api";
-import type { BackupStatusView } from "../shared/ipc-contract";
+import type { BackupStatusView, BackupTarget } from "../shared/ipc-contract";
 import "./backup-sync.css";
 
 export const BACKUP_COMMAND_CATEGORY = "バックアップ";
@@ -55,6 +55,29 @@ export interface BackupSyncRegistration {
 
 type DialogMode = "status" | "setup" | "restore";
 
+/** Fixed wording per folder kind (no developer vocabulary outside setup). */
+const TARGET_TEXT: Readonly<Record<BackupTarget, { tab: string; create: string; scope: string; noFolder: string }>> = Object.freeze({
+  project: {
+    tab: "プロジェクト",
+    create: "このプロジェクトのバックアップ先を作成",
+    scope: "開いているプロジェクトの原稿・メモを送ります。assets フォルダ（図版など）は送りません。",
+    noFolder: "バックアップするプロジェクトを開いてから、もう一度実行してください。"
+  },
+  workdesk: {
+    tab: "Workdesk",
+    create: "Workdesk のバックアップ先を作成",
+    scope: "Workdesk のメモとプロジェクトの一覧を送ります。中の各プロジェクト（projects フォルダ）は送りません。プロジェクトはそれぞれ別にバックアップします。",
+    noFolder: "Workdesk を開いてから、もう一度実行してください。"
+  },
+  shelf: {
+    tab: "書架",
+    create: "書架のバックアップ先を作成",
+    scope: "書架の記録（本・引用・書架の設定のデータ）だけを送ります。画像・PDF などの原本は送りません。画像は取得元の URL を記録に残し、別の端末ではそこから取り直します。",
+    noFolder: "書架を設定してから、もう一度実行してください。"
+  }
+});
+const TARGET_ORDER: readonly BackupTarget[] = ["project", "workdesk", "shelf"];
+
 function el<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, options: { className?: string; text?: string; attrs?: Record<string, string> } = {}): HTMLElementTagNameMap[K] {
   const node = doc.createElement(tag);
   if (options.className) node.className = options.className;
@@ -74,6 +97,8 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
   const { document: doc, api } = deps;
   const disposers: Array<() => void> = [];
   let status: BackupStatusView | null = null;
+  /** Folder the dialog is about; the toolbar button always shows the project. */
+  let target: BackupTarget = "project";
   let busy = false;
   let message: string | null = null;
   let signInCode: string | null = null;
@@ -93,23 +118,40 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
   const dialog = el(doc, "dialog", { className: "backup-dialog", attrs: { id: "backup-dialog", "aria-labelledby": "backup-dialog-title" } });
   doc.body.append(dialog);
 
-  function setStatus(next: BackupStatusView | null): void {
-    status = next;
+  function setButton(next: BackupStatusView | null): void {
     const label = next?.label ?? "バックアップは未設定です";
     button.textContent = label;
     button.dataset.state = next?.state ?? "NOT_CONFIGURED";
     button.setAttribute("aria-label", `バックアップの状態：${label}`);
     button.title = next?.note ?? label;
+  }
+
+  /** Status of the dialog's folder; the button follows only when it is the project. */
+  function setStatus(next: BackupStatusView | null, about: BackupTarget = target): void {
+    if (about === "project") setButton(next);
+    if (about !== target) return;
+    status = next;
     if (dialog.open) render();
   }
 
   async function refresh(): Promise<void> {
     if (!api) return;
     try {
-      setStatus(await api.status(deps.getProjectId()));
+      const projectStatus = await api.status(deps.getProjectId());
+      setStatus(projectStatus, "project");
+      if (target !== "project" && dialog.open) setStatus(await api.status(deps.getProjectId(), target), target);
     } catch {
       // Status is informational; never interrupt writing.
     }
+  }
+
+  function selectTarget(next: BackupTarget): void {
+    if (busy || next === target) return;
+    target = next;
+    status = null;
+    message = null;
+    render();
+    void refresh();
   }
 
   function actionButton(text: string, commandId: string | null, onClick?: () => void, primary = false): HTMLButtonElement {
@@ -128,9 +170,20 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
     dialog.replaceChildren();
     const title = el(doc, "h2", { text: mode === "restore" ? "バックアップから復元" : "バックアップと同期", attrs: { id: "backup-dialog-title" } });
     dialog.append(title);
+    if (mode !== "restore") {
+      const tabs = el(doc, "div", { className: "backup-targets", attrs: { role: "group", "aria-label": "バックアップする場所" } });
+      for (const option of TARGET_ORDER) {
+        const tab = el(doc, "button", { text: TARGET_TEXT[option].tab, attrs: { type: "button", "aria-pressed": String(option === target), "data-target": option } });
+        tab.disabled = busy;
+        tab.addEventListener("click", () => selectTarget(option));
+        tabs.append(tab);
+      }
+      dialog.append(tabs);
+    }
     const body = el(doc, "div", { className: "backup-body" });
     dialog.append(body);
     const s = status;
+    const words = TARGET_TEXT[target];
 
     if (!s || !s.available) {
       body.append(el(doc, "p", {
@@ -165,10 +218,11 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
       } else {
         body.append(el(doc, "p", { text: `接続中のアカウント：${s.accountLogin ?? ""}` }));
       }
+      if (s.connected) body.append(el(doc, "p", { className: "backup-muted", text: words.scope }));
       if (s.connected && s.hasFolder && s.state === "NOT_CONFIGURED") {
-        body.append(actionButton("このプロジェクトのバックアップ先を作成", null, () => void createDestination(), true));
+        body.append(actionButton(words.create, null, () => void createDestination(), true));
       } else if (s.connected && !s.hasFolder) {
-        body.append(el(doc, "p", { text: "バックアップするプロジェクトを開いてから、もう一度実行してください。" }));
+        body.append(el(doc, "p", { text: words.noFolder }));
       }
     } else {
       const stateLine = el(doc, "p", { className: "backup-state", text: s.label });
@@ -184,8 +238,10 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
         for (const path of s.findings) list.append(el(doc, "li", { text: path }));
         body.append(list);
       }
+      if (!s.hasFolder) body.append(el(doc, "p", { text: words.noFolder }));
+      else if (s.state === "NOT_CONFIGURED") body.append(el(doc, "p", { className: "backup-muted", text: words.scope }));
       const actions = el(doc, "div", { className: "backup-actions" });
-      if (s.hasFolder && s.state === "NOT_CONFIGURED") actions.append(actionButton("このプロジェクトのバックアップ先を作成", null, () => void createDestination(), true));
+      if (s.hasFolder && s.state === "NOT_CONFIGURED") actions.append(actionButton(words.create, null, () => void createDestination(), true));
       if (s.state === "RECONNECT") actions.append(actionButton("再接続", SYNC_COMMAND_IDS.reconnect, undefined, true));
       if (s.hasFolder && s.state !== "NOT_CONFIGURED" && s.state !== "RECONNECT") actions.append(actionButton("今すぐ同期", SYNC_COMMAND_IDS.syncNow, undefined, true));
       actions.append(actionButton("接続を解除", SYNC_COMMAND_IDS.disconnect));
@@ -241,10 +297,11 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
     message = "バックアップ先を作成しています…";
     render();
     await deps.flushAll();
-    const result = await api.createDestination(deps.getProjectId());
+    const about = target;
+    const result = await api.createDestination(deps.getProjectId(), about);
     busy = false;
     message = result.message;
-    if (result.status) setStatus(result.status);
+    if (result.status) setStatus(result.status, about);
     mode = "status";
     render();
   }
@@ -252,11 +309,13 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
   async function syncNow(): Promise<void> {
     if (!api || busy) return;
     busy = true;
-    setStatus(status ? { ...status, state: "SYNCING", label: "同期中", note: null } : status);
+    // From the palette (dialog closed) "今すぐ同期" means the open project.
+    const about: BackupTarget = dialog.open ? target : "project";
+    if (about === target) setStatus(status ? { ...status, state: "SYNCING", label: "同期中", note: null } : status, about);
     const allSaved = await deps.flushAll();
-    const result = await api.syncNow(deps.getProjectId(), !allSaved);
+    const result = await api.syncNow(deps.getProjectId(), about === "project" && !allSaved, about);
     busy = false;
-    if (result.status) setStatus(result.status);
+    if (result.status) setStatus(result.status, about);
     deps.reportStatus(result.message);
     message = result.message;
     if (dialog.open) render();
@@ -269,8 +328,8 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
     if (!confirmed) return;
     const result = await api.disconnect();
     message = result.message;
-    if (result.status) setStatus(result.status);
     render();
+    await refresh();
   }
 
   async function loadRestore(): Promise<void> {
