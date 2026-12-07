@@ -12,14 +12,13 @@
  * so a GitTransport implementation cannot widen the guarantees.
  */
 
-import type { RepositoryKind } from "@maginalia/repository-core";
 
 import { LocalRepositoryError, createHistorySnapshot, readIdentity, withLocalHistoryOperation } from "../repository-local-history.js";
 import type { CredentialStore } from "./credential-store.js";
 import type { GitTransport, RemoteTarget } from "./git-transport.js";
 import type { HostingEndpoints } from "./hosting-endpoints.js";
 import type { HostingProvider } from "./hosting-provider.js";
-import { reviewCauseFor, scanOutgoing, type BoundaryFinding } from "./sync-data-boundary.js";
+import { reviewCauseFor, scanOutgoing, type BoundaryFinding, type RepositoryKind } from "./sync-data-boundary.js";
 import { decideSync, type FetchedRelation } from "./sync-decision.js";
 import { SyncFailure, toSyncFailure, type SyncFailureCode, type SyncLogger } from "./sync-redaction.js";
 import type { SyncFolderKind, SyncRemoteEntry, SyncRemoteRegistry } from "./sync-remotes.js";
@@ -114,6 +113,8 @@ function failureFromHistory(error: unknown): SyncFailure {
 }
 
 const MAX_DECISION_ROUNDS = 3;
+/** Triggers that may move the working tree (behind → fast-forward). */
+export const FAST_FORWARD_TRIGGERS: ReadonlySet<SyncTrigger> = new Set(["explicit", "project-open", "startup", "setup"]);
 
 export async function runSync(root: string, deps: SyncDeps, options: SyncRunOptions): Promise<SyncRunResult> {
   const { logger } = deps;
@@ -191,6 +192,11 @@ export async function runSync(root: string, deps: SyncDeps, options: SyncRunOpti
             return result(state("PENDING"), "wait-for-save", { localHead, remoteHead });
           case "fast-forward": {
             if (!remoteHead) throw new SyncFailure("invalid-response");
+            // Background triggers never rewrite files under an open editor:
+            // only an explicit Sync, opening a folder, or launch fast-forwards.
+            if (!FAST_FORWARD_TRIGGERS.has(options.trigger)) {
+              return result(state("PENDING"), "wait-for-save", { localHead, remoteHead });
+            }
             const moved = await fastForwardMain(rootReal, localHead, remoteHead);
             if (!moved) return result(state("PENDING"), "wait-for-save", { localHead, remoteHead });
             if (await readMain(rootReal) !== remoteHead) throw new SyncFailure("local-history");

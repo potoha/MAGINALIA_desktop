@@ -1,0 +1,170 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { startFakeGitHost, type FakeGitHost } from "../../../../test/fake-git-host.mjs";
+import { TempDirs, makeHistoryRoot, writeFile, bareHead } from "../../../sync/sync-fixtures.test-helper";
+import { allSyncMessageStrings } from "../../../sync/sync-messages";
+import { readMain } from "../../../sync/sync-repository";
+import type { EncryptionBackend } from "../../../sync/credential-store";
+import {
+  BACKUP_CREATE_DESTINATION_CHANNEL,
+  BACKUP_DISCONNECT_CHANNEL,
+  BACKUP_RESTORE_LIST_CHANNEL,
+  BACKUP_SIGN_IN_BEGIN_CHANNEL,
+  BACKUP_SIGN_IN_WAIT_CHANNEL,
+  BACKUP_STATUS_CHANNEL,
+  BACKUP_SYNC_NOW_CHANNEL,
+  isBackupNoteSavedRequest,
+  isBackupProjectRequest,
+  isBackupSyncNowRequest,
+  type BackupActionResult,
+  type BackupSignInBeginResult,
+  type BackupSignInWaitResult,
+  type BackupStatusView
+} from "../shared/ipc-contract";
+import { FAILURE_MESSAGES, registerBackupSyncMain, selectEndpoints } from "./backup-sync-main";
+
+const temp = new TempDirs();
+let host: FakeGitHost;
+
+beforeAll(async () => {
+  host = await startFakeGitHost({ root: await temp.make("maginalia-host-") });
+});
+
+afterAll(async () => {
+  await host.stop();
+  await temp.cleanup();
+});
+
+const backend: EncryptionBackend = {
+  isEncryptionAvailable: () => true,
+  encryptString: (text) => Buffer.from(Buffer.from(text, "utf8").map((b) => b ^ 0x21)),
+  decryptString: (data) => Buffer.from(data.map((b) => b ^ 0x21)).toString("utf8")
+};
+
+function fakeIpc() {
+  const handlers = new Map<string, (event: { sender: object }, ...args: unknown[]) => unknown>();
+  return {
+    handlers,
+    handle(channel: string, listener: (event: { sender: object }, ...args: unknown[]) => unknown) {
+      if (handlers.has(channel)) throw new Error(`duplicate ${channel}`);
+      handlers.set(channel, listener);
+    },
+    removeHandler(channel: string) { handlers.delete(channel); },
+    invoke<T>(sender: object, channel: string, ...args: unknown[]): Promise<T> {
+      const handler = handlers.get(channel);
+      if (!handler) throw new Error(`missing ${channel}`);
+      return Promise.resolve(handler({ sender }, ...args)) as Promise<T>;
+    }
+  };
+}
+
+describe("backup IPC end to end against the local test host", () => {
+  it("sign-in, create destination, sync now, disconnect, restore list — with enums and fixed strings only", async () => {
+    const ipc = fakeIpc();
+    const trusted = {};
+    const untrusted = {};
+    const userData = await temp.make("maginalia-userdata-");
+    const root = await makeHistoryRoot(temp, "project", "IPC テスト", "abcdef10-2222-4333-8444-555555555555");
+    const opened: string[] = [];
+    const registration = registerBackupSyncMain({
+      ipcMain: ipc,
+      getUserDataPath: () => userData,
+      safeStorage: backend,
+      openExternal: async (url) => { opened.push(url); },
+      chooseEmptyFolder: async () => null,
+      resolveProjectRoot: async (_owner, projectId) => (projectId === "p1" ? { kind: "resolved", canonicalRoot: root } : { kind: "error" }),
+      isTrustedSender: (sender) => sender === trusted,
+      isPackaged: false,
+      env: { MAGINALIA_TEST_SYNC_HOST: host.url, MAGINALIA_TEST_SYNC_CLIENT_ID: host.clientId },
+      log: () => undefined
+    });
+
+    // Untrusted senders get nothing.
+    const refused = await ipc.invoke<BackupStatusView>(untrusted, BACKUP_STATUS_CHANNEL, { projectId: "p1" });
+    expect(refused.available).toBe(false);
+
+    let status = await ipc.invoke<BackupStatusView>(trusted, BACKUP_STATUS_CHANNEL, { projectId: "p1" });
+    expect(status).toMatchObject({ available: true, connected: false, hasFolder: true, state: "NOT_CONFIGURED" });
+
+    const begun = await ipc.invoke<BackupSignInBeginResult>(trusted, BACKUP_SIGN_IN_BEGIN_CHANNEL);
+    expect(begun.kind).toBe("started");
+    expect(opened).toEqual([`${host.url}/login/device`]);
+    host.controls.device("approved");
+    const waited = await ipc.invoke<BackupSignInWaitResult>(trusted, BACKUP_SIGN_IN_WAIT_CHANNEL);
+    expect(waited).toEqual({ kind: "connected", accountLogin: host.login, accountChanged: false });
+
+    const created = await ipc.invoke<BackupActionResult>(trusted, BACKUP_CREATE_DESTINATION_CHANNEL, { projectId: "p1" });
+    expect(created.kind).toBe("done");
+    expect(created.status?.state).toBe("SYNCED");
+
+    await writeFile(root, "notes/追記.md", "追記\n");
+    const synced = await ipc.invoke<BackupActionResult>(trusted, BACKUP_SYNC_NOW_CHANNEL, { projectId: "p1", unsaved: false });
+    expect(synced.kind).toBe("done");
+    expect(synced.message).toBe("この端末の変更を送りました。");
+    const repo = "maginalia-project-abcdef10";
+    expect(bareHead(host.controls.repoPath(host.login, repo))).toBe(await readMain(root));
+
+    // Nothing the renderer receives contains the token, URL, repo name or the folder path.
+    const everything = JSON.stringify([status, created, synced]);
+    expect(everything).not.toContain("127.0.0.1");
+    expect(everything).not.toContain(repo);
+    expect(everything).not.toContain(root);
+    expect(everything).not.toMatch(/gho_/);
+    const stored = readFileSync(join(userData, "sync-credentials.bin"));
+    expect(stored.toString("utf8")).not.toContain("gho_");
+
+    const listed = await ipc.invoke<{ kind: string; candidates?: Array<{ label: string }> }>(trusted, BACKUP_RESTORE_LIST_CHANNEL);
+    expect(listed.kind).toBe("listed");
+    expect(listed.candidates?.map((c) => c.label)).toContain("プロジェクト（abcdef10）");
+
+    const disconnected = await ipc.invoke<BackupActionResult>(trusted, BACKUP_DISCONNECT_CHANNEL);
+    expect(disconnected.kind).toBe("done");
+    status = await ipc.invoke<BackupStatusView>(trusted, BACKUP_STATUS_CHANNEL, { projectId: "p1" });
+    expect(status).toMatchObject({ connected: false, state: "RECONNECT" });
+    // The remote repository is untouched by disconnecting (SYNC-17).
+    expect(host.controls.repoRecord(host.login, repo)).not.toBeNull();
+
+    registration.dispose();
+    expect(ipc.handlers.size).toBe(0);
+  });
+
+  it("the loopback test host is never used by a packaged build (SEC-14)", () => {
+    const env = { MAGINALIA_TEST_SYNC_HOST: "http://127.0.0.1:1234", MAGINALIA_TEST_SYNC_CLIENT_ID: "x" };
+    expect(selectEndpoints(true, env).kind).toBe("github");
+    expect(selectEndpoints(false, env).kind).toBe("loopback-test");
+    expect(selectEndpoints(false, {}).kind).toBe("github");
+  });
+});
+
+describe("request validation", () => {
+  it("accepts only the contract's fields", () => {
+    expect(isBackupProjectRequest({ projectId: "p1" })).toBe(true);
+    expect(isBackupProjectRequest({ projectId: null })).toBe(true);
+    expect(isBackupProjectRequest({ projectId: "p1", path: "/x" })).toBe(false);
+    expect(isBackupProjectRequest({ projectId: "../x" })).toBe(false);
+    expect(isBackupSyncNowRequest({ projectId: "p1", unsaved: false })).toBe(true);
+    expect(isBackupSyncNowRequest({ projectId: "p1" })).toBe(false);
+    expect(isBackupNoteSavedRequest({ projectId: "p1", chars: 10, fileAddedOrRemoved: false })).toBe(true);
+    expect(isBackupNoteSavedRequest({ projectId: "p1", chars: -1, fileAddedOrRemoved: false })).toBe(false);
+  });
+});
+
+describe("wording (SYNC-11, S9 acceptance)", () => {
+  const forbidden = /github|git\b|commit|push|pull|branch|token|リポジトリ|コミット|プッシュ|ブランチ|トークン/i;
+  // Codes a normal (non-setup) Sync run can surface through the status detail.
+  const normalCodes = ["offline", "auth-required", "not-found", "rejected", "rate-limited", "server-error", "too-large", "lock-held", "credentials-unreadable", "invalid-response", "local-history", "aborted", "unknown"] as const;
+
+  it("normal-UI strings contain no developer or hosting-service words", () => {
+    for (const text of allSyncMessageStrings()) expect(text).not.toMatch(forbidden);
+    for (const code of normalCodes) expect(FAILURE_MESSAGES[code]).not.toMatch(forbidden);
+  });
+
+  it("the renderer's status and command titles avoid those words outside setup", () => {
+    const source = readFileSync(join(__dirname, "..", "renderer", "register.ts"), "utf8");
+    const titles = [...source.matchAll(/title: "([^"]+)"/g)].map((match) => match[1]);
+    for (const title of titles) expect(title).not.toMatch(forbidden);
+  });
+});

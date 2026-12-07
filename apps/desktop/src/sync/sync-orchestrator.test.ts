@@ -170,11 +170,23 @@ describe("runSync follows the decision table (S8)", () => {
     expect(await fs.readFile(join(root, "notes", "別端末.md"), "utf8")).toBe("別\n");
   });
 
+  it("behind on a background trigger (idle/periodic/shutdown): never moves files under the editor", async () => {
+    const { deps, root, url } = await configured();
+    const before = await readMain(root);
+    await commitFromOtherDevice(temp, url, await tokenOf(deps), "bg.md", "bg\n");
+    for (const trigger of ["idle", "periodic", "shutdown"] as const) {
+      const run = await runSync(root, deps, { trigger });
+      expect(run.action).toBe("wait-for-save");
+      expect(run.state.state).toBe("PENDING");
+    }
+    expect(await readMain(root)).toBe(before);
+  });
+
   it("behind with unsaved edits in the editor: waits, changes nothing", async () => {
     const { deps, root, url } = await configured();
     const before = await readMain(root);
     await commitFromOtherDevice(temp, url, await tokenOf(deps), "x.md", "x\n");
-    const run = await runSync(root, { ...deps, hasUnsavedEdits: () => true }, { trigger: "idle" });
+    const run = await runSync(root, { ...deps, hasUnsavedEdits: () => true }, { trigger: "explicit" });
     expect(run.action).toBe("wait-for-save");
     expect(run.state.state).toBe("PENDING");
     expect(await readMain(root)).toBe(before);

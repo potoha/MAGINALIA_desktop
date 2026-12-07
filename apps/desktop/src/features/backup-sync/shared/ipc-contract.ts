@@ -1,0 +1,120 @@
+/**
+ * IPC contract of the backup feature (#65 S9: SYNC-11, SYNC-15, SEC-02).
+ *
+ * The renderer only ever sends opaque project ids and booleans, and only ever
+ * receives state enums, fixed Japanese strings, the one-time user code during
+ * sign-in, and the account name (setup screen). Tokens, URLs, repository
+ * names and paths never cross this boundary.
+ */
+
+import type { NeedsReviewCause, SyncState } from "../../../sync/sync-state";
+
+export const BACKUP_STATUS_CHANNEL = "maginalia:backup:status";
+export const BACKUP_SIGN_IN_BEGIN_CHANNEL = "maginalia:backup:sign-in-begin";
+export const BACKUP_SIGN_IN_WAIT_CHANNEL = "maginalia:backup:sign-in-wait";
+export const BACKUP_SIGN_IN_CANCEL_CHANNEL = "maginalia:backup:sign-in-cancel";
+export const BACKUP_CREATE_DESTINATION_CHANNEL = "maginalia:backup:create-destination";
+export const BACKUP_SYNC_NOW_CHANNEL = "maginalia:backup:sync-now";
+export const BACKUP_DISCONNECT_CHANNEL = "maginalia:backup:disconnect";
+export const BACKUP_NOTE_SAVED_CHANNEL = "maginalia:backup:note-saved";
+export const BACKUP_FOLDER_OPENED_CHANNEL = "maginalia:backup:folder-opened";
+export const BACKUP_RESTORE_LIST_CHANNEL = "maginalia:backup:restore-list";
+export const BACKUP_RESTORE_CHANNEL = "maginalia:backup:restore";
+export const BACKUP_OPEN_ACCOUNT_SETTINGS_CHANNEL = "maginalia:backup:open-account-settings";
+
+export interface BackupProjectRequest {
+  readonly projectId: string | null;
+}
+
+export interface BackupSyncNowRequest extends BackupProjectRequest {
+  /** The renderer flushed Autosave and still holds unsaved edits. */
+  readonly unsaved: boolean;
+}
+
+export interface BackupNoteSavedRequest extends BackupProjectRequest {
+  readonly chars: number;
+  readonly fileAddedOrRemoved: boolean;
+}
+
+export interface BackupStatusView {
+  /** False when this build cannot back up (no OAuth App id) or the OS cannot encrypt. */
+  readonly available: boolean;
+  readonly unavailableReason: "not-configured-build" | "encryption-unavailable" | null;
+  /** Signed in (a readable credential exists). */
+  readonly connected: boolean;
+  /** Setup screen only. */
+  readonly accountLogin: string | null;
+  /** Is there an open folder this status refers to? */
+  readonly hasFolder: boolean;
+  readonly state: SyncState;
+  readonly reviewCause: NeedsReviewCause | null;
+  readonly label: string;
+  readonly note: string | null;
+  readonly lastSyncAt: string | null;
+  /** Fixed sentence describing the last run's outcome, if any. */
+  readonly detail: string | null;
+  /** Relative paths for the review screen, from the outgoing scan. Never logged. */
+  readonly findings: readonly string[];
+}
+
+export type BackupSignInBeginResult =
+  | { readonly kind: "started"; readonly userCode: string; readonly expiresAt: number }
+  | { readonly kind: "error"; readonly message: string };
+
+export type BackupSignInWaitResult =
+  | { readonly kind: "connected"; readonly accountLogin: string; readonly accountChanged: boolean }
+  | { readonly kind: "error"; readonly message: string };
+
+export type BackupActionResult =
+  | { readonly kind: "done"; readonly message: string; readonly status: BackupStatusView }
+  | { readonly kind: "error"; readonly message: string; readonly status: BackupStatusView | null };
+
+export interface BackupRestoreCandidate {
+  /** Opaque index into the main process's last listing. */
+  readonly index: number;
+  readonly label: string;
+}
+
+export type BackupRestoreListResult =
+  | { readonly kind: "listed"; readonly candidates: readonly BackupRestoreCandidate[] }
+  | { readonly kind: "error"; readonly message: string };
+
+export interface BackupRestoreRequest {
+  readonly index: number;
+}
+
+const PROJECT_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/u;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function exactKeys(value: Record<string, unknown>, keys: readonly string[]): boolean {
+  const actual = Object.keys(value).sort();
+  const expected = [...keys].sort();
+  return actual.length === expected.length && actual.every((key, index) => key === expected[index]);
+}
+
+function validProjectId(value: unknown): value is string | null {
+  return value === null || (typeof value === "string" && PROJECT_ID.test(value));
+}
+
+export function isBackupProjectRequest(value: unknown): value is BackupProjectRequest {
+  return isRecord(value) && exactKeys(value, ["projectId"]) && validProjectId(value.projectId);
+}
+
+export function isBackupSyncNowRequest(value: unknown): value is BackupSyncNowRequest {
+  return isRecord(value) && exactKeys(value, ["projectId", "unsaved"]) && validProjectId(value.projectId) && typeof value.unsaved === "boolean";
+}
+
+export function isBackupNoteSavedRequest(value: unknown): value is BackupNoteSavedRequest {
+  return isRecord(value)
+    && exactKeys(value, ["projectId", "chars", "fileAddedOrRemoved"])
+    && validProjectId(value.projectId)
+    && typeof value.chars === "number" && Number.isFinite(value.chars) && value.chars >= 0 && value.chars <= 10_000_000
+    && typeof value.fileAddedOrRemoved === "boolean";
+}
+
+export function isBackupRestoreRequest(value: unknown): value is BackupRestoreRequest {
+  return isRecord(value) && exactKeys(value, ["index"]) && Number.isInteger(value.index) && (value.index as number) >= 0 && (value.index as number) < 1000;
+}

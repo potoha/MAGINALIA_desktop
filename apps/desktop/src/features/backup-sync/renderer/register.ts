@@ -1,0 +1,340 @@
+/**
+ * Renderer composition of backup / Sync (#65 S9: SYNC-11, SYNC-12, SYNC-13, SYNC-18).
+ *
+ * - Registers the Sync Command IDs; the status button, the dialog buttons and
+ *   the Command Palette all dispatch the same IDs.
+ * - Shows a status button beside the document status. Its text and accessible
+ *   name come from the fixed wording in `sync-messages.ts`, which contains no
+ *   developer vocabulary. Only the setup part of the dialog names GitHub.
+ * - Builds DOM with textContent only; nothing from the main process is parsed
+ *   as HTML.
+ */
+import type { CommandRegistry } from "../../../renderer/command-registry";
+import { SYNC_COMMAND_IDS } from "../../../sync/sync-commands";
+import type { BackupPreloadApi } from "../shared/preload-api";
+import type { BackupStatusView } from "../shared/ipc-contract";
+import "./backup-sync.css";
+
+export const BACKUP_COMMAND_CATEGORY = "バックアップ";
+
+export const BACKUP_COMMANDS = Object.freeze([
+  { id: SYNC_COMMAND_IDS.setup, title: "バックアップ・共有を始める", description: "GitHub のアカウントと接続し、このプロジェクトのバックアップ先を作成します。", keywords: ["backup", "sync", "github", "バックアップ", "共有", "同期"] },
+  { id: SYNC_COMMAND_IDS.syncNow, title: "今すぐ同期", description: "保存済みの変更を履歴に記録し、バックアップ先と同期します。", keywords: ["sync", "backup", "同期", "バックアップ"] },
+  { id: SYNC_COMMAND_IDS.reconnect, title: "再接続", description: "バックアップ先との接続をやり直します。", keywords: ["reconnect", "再接続", "バックアップ"] },
+  { id: SYNC_COMMAND_IDS.disconnect, title: "バックアップの接続を解除", description: "この端末の接続情報を削除します。バックアップ先のデータは削除しません。", keywords: ["disconnect", "接続解除", "バックアップ"] },
+  { id: SYNC_COMMAND_IDS.showStatus, title: "同期の状態を見る", description: "バックアップと同期の状態を表示します。", keywords: ["status", "sync", "状態", "同期", "バックアップ"] },
+  { id: SYNC_COMMAND_IDS.restore, title: "別の端末・以前のバックアップから復元", description: "バックアップを空のフォルダに復元します。", keywords: ["restore", "復元", "バックアップ"] }
+] as const);
+
+export interface RegisterBackupSyncDeps {
+  readonly document: Document;
+  readonly commandRegistry: CommandRegistry;
+  /** `window.maginalia.backup`; undefined with an older preload (the feature stays hidden). */
+  readonly api: BackupPreloadApi | undefined;
+  readonly getProjectId: () => string | null;
+  /** The application's `executeCommand` (context-aware dispatch through the Command Registry). */
+  readonly executeCommand: (id: string) => unknown;
+  /** Element after which the status button is inserted. */
+  readonly statusAnchor: HTMLElement | null;
+  /** Flush Autosave for every open document; returns true when nothing is left unsaved. */
+  readonly flushAll: () => Promise<boolean>;
+  readonly reportStatus: (message: string) => void;
+  /** Re-check interval for the status button, ms. */
+  readonly refreshMs?: number;
+}
+
+export interface BackupSyncRegistration {
+  refresh(): Promise<void>;
+  /** Call after Autosave saved a document of the current project. */
+  noteSaved(chars: number, fileAddedOrRemoved: boolean): void;
+  /** Call when the open project changes. */
+  projectChanged(): void;
+  dispose(): void;
+}
+
+type DialogMode = "status" | "setup" | "restore";
+
+function el<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, options: { className?: string; text?: string; attrs?: Record<string, string> } = {}): HTMLElementTagNameMap[K] {
+  const node = doc.createElement(tag);
+  if (options.className) node.className = options.className;
+  if (options.text !== undefined) node.textContent = options.text;
+  for (const [key, value] of Object.entries(options.attrs ?? {})) node.setAttribute(key, value);
+  return node;
+}
+
+function formatTime(iso: string | null): string | null {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegistration {
+  const { document: doc, api } = deps;
+  const disposers: Array<() => void> = [];
+  let status: BackupStatusView | null = null;
+  let busy = false;
+  let message: string | null = null;
+  let signInCode: string | null = null;
+  let restoreCandidates: ReadonlyArray<{ index: number; label: string }> | null = null;
+  let mode: DialogMode = "status";
+  let lastProjectId: string | null = null;
+
+  // Status button.
+  const button = el(doc, "button", {
+    className: "backup-status",
+    attrs: { type: "button", id: "backup-status", "data-command-id": SYNC_COMMAND_IDS.showStatus, "data-state": "NOT_CONFIGURED" }
+  });
+  button.hidden = api === undefined;
+  if (deps.statusAnchor?.parentElement) deps.statusAnchor.insertAdjacentElement("afterend", button);
+
+  // Dialog.
+  const dialog = el(doc, "dialog", { className: "backup-dialog", attrs: { id: "backup-dialog", "aria-labelledby": "backup-dialog-title" } });
+  doc.body.append(dialog);
+
+  function setStatus(next: BackupStatusView | null): void {
+    status = next;
+    const label = next?.label ?? "バックアップは未設定です";
+    button.textContent = label;
+    button.dataset.state = next?.state ?? "NOT_CONFIGURED";
+    button.setAttribute("aria-label", `バックアップの状態：${label}`);
+    button.title = next?.note ?? label;
+    if (dialog.open) render();
+  }
+
+  async function refresh(): Promise<void> {
+    if (!api) return;
+    try {
+      setStatus(await api.status(deps.getProjectId()));
+    } catch {
+      // Status is informational; never interrupt writing.
+    }
+  }
+
+  function actionButton(text: string, commandId: string | null, onClick?: () => void, primary = false): HTMLButtonElement {
+    const node = el(doc, "button", { text, attrs: { type: "button" } });
+    if (primary) node.className = "backup-primary";
+    if (commandId) node.dataset.commandId = commandId;
+    node.disabled = busy;
+    node.addEventListener("click", () => {
+      if (commandId) void deps.executeCommand(commandId);
+      else onClick?.();
+    });
+    return node;
+  }
+
+  function render(): void {
+    dialog.replaceChildren();
+    const title = el(doc, "h2", { text: mode === "restore" ? "バックアップから復元" : "バックアップと同期", attrs: { id: "backup-dialog-title" } });
+    dialog.append(title);
+    const body = el(doc, "div", { className: "backup-body" });
+    dialog.append(body);
+    const s = status;
+
+    if (!s || !s.available) {
+      body.append(el(doc, "p", {
+        text: s?.unavailableReason === "encryption-unavailable"
+          ? "この環境では接続情報を安全に保存できないため、バックアップを始められません。"
+          : "このビルドではバックアップを利用できません。"
+      }));
+    } else if (mode === "restore") {
+      body.append(el(doc, "p", { text: "復元するバックアップを選び、次に復元先の空のフォルダを選んでください。" }));
+      if (!s.connected) body.append(el(doc, "p", { text: "先に「バックアップ・共有を始める」から接続してください。" }));
+      else if (restoreCandidates === null) body.append(el(doc, "p", { text: "一覧を読み込んでいます…" }));
+      else if (restoreCandidates.length === 0) body.append(el(doc, "p", { text: "復元できるバックアップはありません。" }));
+      else {
+        const list = el(doc, "ul", { className: "backup-list" });
+        for (const candidate of restoreCandidates) {
+          const item = el(doc, "li");
+          item.append(actionButton(candidate.label, null, () => void restore(candidate.index)));
+          list.append(item);
+        }
+        body.append(list);
+      }
+    } else if (!s.connected || mode === "setup") {
+      body.append(el(doc, "p", { text: "研究のフォルダを、あなたの GitHub アカウントの非公開の保存先にバックアップします。GitHub のアカウントが必要です（無料で作成できます）。" }));
+      body.append(el(doc, "p", { className: "backup-muted", text: "接続すると、MAGINALIA はあなたのアカウントの非公開リポジトリを作成・更新できるようになります（GitHub の「repo」権限）。この権限は広めのため、接続中のアカウント名をここに表示し、いつでも接続を解除できます。" }));
+      if (signInCode) {
+        body.append(el(doc, "p", { text: "ブラウザで GitHub の確認ページを開きました。次のコードを入力して承認してください。" }));
+        body.append(el(doc, "p", { className: "backup-code", text: signInCode, attrs: { "aria-label": `確認コード ${signInCode.split("").join(" ")}` } }));
+        body.append(actionButton("コードをコピー", null, () => void navigator.clipboard?.writeText(signInCode ?? "").catch(() => undefined)));
+        body.append(actionButton("中止", null, () => void cancelSignIn()));
+      } else if (!s.connected) {
+        body.append(actionButton("GitHub と接続する", null, () => void startSignIn(), true));
+      } else {
+        body.append(el(doc, "p", { text: `接続中のアカウント：${s.accountLogin ?? ""}` }));
+      }
+      if (s.connected && s.hasFolder && s.state === "NOT_CONFIGURED") {
+        body.append(actionButton("このプロジェクトのバックアップ先を作成", null, () => void createDestination(), true));
+      } else if (s.connected && !s.hasFolder) {
+        body.append(el(doc, "p", { text: "バックアップするプロジェクトを開いてから、もう一度実行してください。" }));
+      }
+    } else {
+      const stateLine = el(doc, "p", { className: "backup-state", text: s.label });
+      stateLine.dataset.state = s.state;
+      body.append(stateLine);
+      if (s.note) body.append(el(doc, "p", { text: s.note }));
+      const time = formatTime(s.lastSyncAt);
+      if (time && s.state === "SYNCED") body.append(el(doc, "p", { className: "backup-muted", text: `最終同期：${time}` }));
+      if (s.detail) body.append(el(doc, "p", { text: s.detail }));
+      if (s.findings.length > 0) {
+        body.append(el(doc, "p", { text: "次のファイルが原因です（バックアップには送っていません）：" }));
+        const list = el(doc, "ul", { className: "backup-findings" });
+        for (const path of s.findings) list.append(el(doc, "li", { text: path }));
+        body.append(list);
+      }
+      const actions = el(doc, "div", { className: "backup-actions" });
+      if (s.hasFolder && s.state === "NOT_CONFIGURED") actions.append(actionButton("このプロジェクトのバックアップ先を作成", null, () => void createDestination(), true));
+      if (s.state === "RECONNECT") actions.append(actionButton("再接続", SYNC_COMMAND_IDS.reconnect, undefined, true));
+      if (s.hasFolder && s.state !== "NOT_CONFIGURED" && s.state !== "RECONNECT") actions.append(actionButton("今すぐ同期", SYNC_COMMAND_IDS.syncNow, undefined, true));
+      actions.append(actionButton("接続を解除", SYNC_COMMAND_IDS.disconnect));
+      body.append(actions);
+    }
+    if (message) body.append(el(doc, "p", { className: "backup-message", text: message, attrs: { role: "status" } }));
+    const footer = el(doc, "div", { className: "backup-footer" });
+    footer.append(actionButton("閉じる", null, () => dialog.close()));
+    dialog.append(footer);
+  }
+
+  function open(nextMode: DialogMode): void {
+    mode = nextMode;
+    message = null;
+    render();
+    if (!dialog.open) dialog.showModal();
+    void refresh();
+  }
+
+  async function startSignIn(): Promise<void> {
+    if (!api || busy) return;
+    busy = true;
+    message = null;
+    mode = "setup";
+    render();
+    const begun = await api.beginSignIn();
+    busy = false;
+    if (begun.kind === "error") {
+      message = begun.message;
+      render();
+      return;
+    }
+    signInCode = begun.userCode;
+    render();
+    const done = await api.waitForSignIn();
+    signInCode = null;
+    message = done.kind === "connected"
+      ? (done.accountChanged ? `別のアカウント（${done.accountLogin}）で接続しました。以前の保存先には送りません。` : `${done.accountLogin} として接続しました。`)
+      : done.message;
+    await refresh();
+    render();
+  }
+
+  async function cancelSignIn(): Promise<void> {
+    signInCode = null;
+    await api?.cancelSignIn();
+    render();
+  }
+
+  async function createDestination(): Promise<void> {
+    if (!api || busy) return;
+    busy = true;
+    message = "バックアップ先を作成しています…";
+    render();
+    await deps.flushAll();
+    const result = await api.createDestination(deps.getProjectId());
+    busy = false;
+    message = result.message;
+    if (result.status) setStatus(result.status);
+    mode = "status";
+    render();
+  }
+
+  async function syncNow(): Promise<void> {
+    if (!api || busy) return;
+    busy = true;
+    setStatus(status ? { ...status, state: "SYNCING", label: "同期中", note: null } : status);
+    const allSaved = await deps.flushAll();
+    const result = await api.syncNow(deps.getProjectId(), !allSaved);
+    busy = false;
+    if (result.status) setStatus(result.status);
+    deps.reportStatus(result.message);
+    message = result.message;
+    if (dialog.open) render();
+  }
+
+  async function disconnect(): Promise<void> {
+    if (!api || busy) return;
+    if (!dialog.open) open("status");
+    const confirmed = doc.defaultView?.confirm("この端末のバックアップの接続を解除しますか？ バックアップ先のデータは削除されません。") ?? false;
+    if (!confirmed) return;
+    const result = await api.disconnect();
+    message = result.message;
+    if (result.status) setStatus(result.status);
+    render();
+  }
+
+  async function loadRestore(): Promise<void> {
+    if (!api) return;
+    restoreCandidates = null;
+    open("restore");
+    const listed = await api.listRestoreCandidates();
+    restoreCandidates = listed.kind === "listed" ? listed.candidates : [];
+    if (listed.kind === "error") message = listed.message;
+    render();
+  }
+
+  async function restore(index: number): Promise<void> {
+    if (!api || busy) return;
+    busy = true;
+    message = "復元しています…";
+    render();
+    const result = await api.restore(index);
+    busy = false;
+    message = result.message;
+    render();
+  }
+
+  // Commands: every surface dispatches these IDs.
+  const handlers: Record<string, () => void | Promise<void>> = {
+    [SYNC_COMMAND_IDS.setup]: () => open("setup"),
+    [SYNC_COMMAND_IDS.syncNow]: () => syncNow(),
+    [SYNC_COMMAND_IDS.reconnect]: () => { open("setup"); return startSignIn(); },
+    [SYNC_COMMAND_IDS.disconnect]: () => disconnect(),
+    [SYNC_COMMAND_IDS.showStatus]: () => open("status"),
+    [SYNC_COMMAND_IDS.restore]: () => loadRestore()
+  };
+  if (api) {
+    for (const command of BACKUP_COMMANDS) {
+      disposers.push(deps.commandRegistry.register({
+        id: command.id,
+        title: command.title,
+        description: command.description,
+        category: BACKUP_COMMAND_CATEGORY,
+        keywords: command.keywords
+      }, handlers[command.id]));
+    }
+  }
+  button.addEventListener("click", () => void deps.executeCommand(SYNC_COMMAND_IDS.showStatus));
+
+  const timer = api ? setInterval(() => void refresh(), deps.refreshMs ?? 60_000) : null;
+  void refresh();
+
+  return {
+    refresh,
+    noteSaved(chars, fileAddedOrRemoved) {
+      void api?.noteSaved(deps.getProjectId(), chars, fileAddedOrRemoved).catch(() => undefined);
+    },
+    projectChanged() {
+      const current = deps.getProjectId();
+      if (current === lastProjectId) return;
+      lastProjectId = current;
+      if (current !== null) void api?.folderOpened(current).catch(() => undefined);
+      void refresh();
+    },
+    dispose() {
+      if (timer) clearInterval(timer);
+      for (const dispose of disposers.splice(0)) dispose();
+      button.remove();
+      dialog.remove();
+    }
+  };
+}

@@ -102,7 +102,7 @@ export function createSyncHttpClient(endpoints: HostingEndpoints, signal?: Abort
       const response = await fetch(request.url, {
         method: request.method ?? "GET",
         headers: request.headers,
-        body: payload as unknown as BodyInit | undefined,
+        body: payload ? new Uint8Array(payload) : undefined,
         redirect: "error",
         signal,
       });

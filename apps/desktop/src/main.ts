@@ -6,6 +6,7 @@ import {
   clipboard,
   dialog,
   ipcMain,
+  safeStorage,
   shell,
   type IpcMainInvokeEvent,
   type LoadFileOptions,
@@ -52,6 +53,7 @@ import { FileProjectPathStore, ProjectService } from "./project-service";
 import { FileWorkdeskPathStore, WorkdeskService } from "./workdesk-service";
 import { registerSettingsPanelMain } from "./features/settings-panel/main/register-main";
 import { registerThemeMain } from "./features/theme/main/theme-main";
+import { registerBackupSyncMain, type BackupSyncMainRegistration } from "./features/backup-sync/main/backup-sync-main";
 import {
   COPY_WORKDESK_FILE_TO_PROJECT_CHANNEL,
   CREATE_WORKDESK_CHANNEL,
@@ -1707,6 +1709,8 @@ async function logWorkdeskPersistenceDiagnostic(action: "open" | "restore", resu
   })}`);
 }
 
+let backupSync: BackupSyncMainRegistration | undefined;
+
 function registerMarkdownIpc(): void {
   ipcMain.handle(UPDATE_APPLICATION_MENU_CHANNEL, createApplicationMenuUpdateHandler(
     () => mainWindow === null || mainWindow.isDestroyed() ? null : mainWindow.webContents,
@@ -1839,9 +1843,26 @@ function registerMarkdownIpc(): void {
   ipcMain.handle(USE_REPOSITORY_SHELF_CHANNEL, repositoryHandlers.useRepositoryShelf);
   registerSettingsPanelMain({ ipcMain, getUserDataPath: () => userDataPath, resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId), electron: { dialog, BrowserWindow }, isTrustedSender: isLiveMainWindowSender });
   registerThemeMain({ ipcMain, getUserDataPath: () => userDataPath, electron: { dialog, BrowserWindow }, isTrustedSender: isLiveMainWindowSender });
+  backupSync ??= registerBackupSyncMain({
+    ipcMain,
+    getUserDataPath: () => userDataPath,
+    safeStorage,
+    openExternal: (url) => shell.openExternal(url),
+    chooseEmptyFolder: async (sender) => {
+      const owner = BrowserWindow.fromWebContents(sender as WebContents);
+      const options: OpenDialogOptions = { title: "復元先の空のフォルダを選択", properties: ["openDirectory", "createDirectory"] };
+      const result = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options);
+      return result.canceled || result.filePaths.length !== 1 ? null : result.filePaths[0] ?? null;
+    },
+    resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId),
+    isTrustedSender: isLiveMainWindowSender,
+    isPackaged: app.isPackaged
+  });
 }
 
 function unregisterMarkdownIpc(): void {
+  backupSync?.dispose();
+  backupSync = undefined;
   ipcMain.removeHandler(UPDATE_APPLICATION_MENU_CHANNEL);
   ipcMain.removeHandler(OPEN_BUNDLED_MANUAL_CHANNEL);
   ipcMain.removeHandler(CONFIGURE_COLLECTOR_SAVE_DESTINATION_CHANNEL);
@@ -2828,6 +2849,9 @@ const autosaveShutdown = new AutosaveShutdownCoordinator({
       ? true
       : await requestRendererAutosaveFlush(window);
     if (!autosaveFlushed) return false;
+    // Backup: one budgeted Sync per folder with unsent saves (F16). It never
+    // blocks quitting beyond its budget and never fails the shutdown.
+    await backupSync?.shutdown().catch(() => undefined);
     // before-quit is the real awaitable lifecycle boundary. The manager first
     // requests graceful sidecar shutdown and escalates only after its bound.
     try {

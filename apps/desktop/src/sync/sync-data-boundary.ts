@@ -15,11 +15,13 @@ import { join } from "node:path";
 
 import git from "isomorphic-git";
 
-import type { RepositoryKind } from "@maginalia/repository-core";
 
 import type { NeedsReviewCause } from "./sync-state.js";
 
 const fs = { promises: nodeFs };
+
+/** Same values as `RepositoryKind` in @maginalia/repository-core (kept local: that package is ESM-only). */
+export type RepositoryKind = "project" | "workbench" | "shelf";
 
 export const BLOCK_BLOB_BYTES = 100 * 1024 * 1024;
 export const WARN_BLOB_BYTES = 50 * 1024 * 1024;

@@ -79,6 +79,7 @@ import { buildApplicationMenuSnapshot } from "./application-menu-snapshot";
 import { CommandPalette } from "./command-palette";
 import { searchCurrentProjectDocuments, searchRegisteredWorkdeskProjects } from "./quick-open-search";
 import { registerSettingsPanel } from "../features/settings-panel/renderer/register";
+import { registerBackupSync } from "../features/backup-sync/renderer/register";
 import { registerTheme } from "../features/theme/renderer/register";
 import { SettingsRegistry } from "./settings-registry";
 import { formatKeybinding, parseKeyboardEvent, toPlatformKeybinding } from "./keybinding-service";
@@ -2400,6 +2401,33 @@ const settingsPanel = registerSettingsPanel({
   },
   onModalStateChange: () => refreshNativeApplicationMenu()
 });
+// Backup / Sync (#65 S9): status button beside the document status, the dialog and the Sync commands.
+const backupSync = registerBackupSync({
+  document,
+  commandRegistry,
+  api: window.maginalia.backup,
+  getProjectId: () => projectController?.getState().project?.projectId ?? null,
+  executeCommand: (id) => executeCommand(id),
+  statusAnchor: documentStatus,
+  flushAll: async () => (await autosaveCoordinator.flushAll()).every((result) => result.kind !== "error"),
+  reportStatus: (message) => {
+    documentStatus.textContent = message;
+  }
+});
+{
+  // Approximate characters changed per save for the periodic trigger (~200 chars, #74).
+  const lastSavedLength = new Map<string, number>();
+  autosaveCoordinator.onStatusChange(({ documentId, status }) => {
+    if (status.kind !== "saved") return;
+    const session = controller.getDocumentState(documentId);
+    if (!session) return;
+    const previous = lastSavedLength.get(documentId);
+    lastSavedLength.set(documentId, session.savedText.length);
+    const chars = previous === undefined ? 0 : Math.abs(session.savedText.length - previous);
+    backupSync.noteSaved(chars === 0 ? 1 : chars, false);
+  });
+  commandContext.onDidChange(() => backupSync.projectChanged());
+}
 const keybindingService = settingsPanel.keybindingService;
 for (const [selector, commandId] of [
   ["#open-settings", "maginalia.settings.open"],

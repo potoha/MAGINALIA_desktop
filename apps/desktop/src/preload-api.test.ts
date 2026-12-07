@@ -145,7 +145,8 @@ describe("preload boundary", () => {
       "useRepositoryShelf",
       "onAutosaveFlushRequest",
       "settingsPanel",
-      "theme"
+      "theme",
+      "backup"
     ]);
     await api.getFirstRunStatus();
     await api.runFirstRunSetup({ workdeskMode: "new", privateShelfMode: "existing", registerPublicShelf: false });
