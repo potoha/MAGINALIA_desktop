@@ -74,12 +74,14 @@ import {
   SHELF_SEARCH_COMMAND_ID,
   SHELF_SELECT_RESULT_COMMAND_ID
 } from "./search-commands";
+import { registerPrivateShelfCommands } from "./private-shelf-commands";
 import { buildApplicationMenuSnapshot } from "./application-menu-snapshot";
 import { CommandPalette } from "./command-palette";
 import { searchCurrentProjectDocuments, searchRegisteredWorkdeskProjects } from "./quick-open-search";
-import { SettingsCenter } from "./settings-center";
+import { registerSettingsPanel } from "../features/settings-panel/renderer/register";
+import { registerTheme } from "../features/theme/renderer/register";
 import { SettingsRegistry } from "./settings-registry";
-import { formatKeybinding, KeybindingService, parseKeyboardEvent, toPlatformKeybinding } from "./keybinding-service";
+import { formatKeybinding, parseKeyboardEvent, toPlatformKeybinding } from "./keybinding-service";
 import { decideNativeInputKeybinding } from "./native-input-keybinding";
 import { APPLICATION_MENU_COMMAND_IDS } from "../application-menu-contract";
 import { registerCoreCommands } from "./core-commands";
@@ -820,9 +822,18 @@ if (reviewerServiceDescriptor === undefined
   throw new Error("Reviewer central service View is not registered correctly.");
 }
 let reviewerServiceViewOpen = false;
+// True while the native Reviewer view is parked outside the window so a DOM dialog can be seen (settings warning).
+let reviewerServiceViewSuspended = false;
+
+const parkedReviewerServiceBounds = () => ({ x: Math.ceil(window.innerWidth) + 16, y: 0, width: 160, height: 120 });
 
 function sendReviewerServiceBounds(): void {
   if (!reviewerServiceViewOpen || typeof window.maginalia.setReviewerViewBounds !== "function") return;
+  // Parked: keep it just past the (possibly wider) right edge instead of following the slot.
+  if (reviewerServiceViewSuspended) {
+    void window.maginalia.setReviewerViewBounds(parkedReviewerServiceBounds());
+    return;
+  }
   const bounds = reviewerServiceSlot.getBoundingClientRect();
   if (bounds.width < 160 || bounds.height < 120) return;
   void window.maginalia.setReviewerViewBounds({
@@ -833,8 +844,24 @@ function sendReviewerServiceBounds(): void {
   });
 }
 
+// A native WebContentsView is always painted above the page, so a DOM dialog opened while the Reviewer is shown is
+// invisible. Park the view just past the right edge (the existing bounds channel; no new IPC) and bring it back after.
+async function suspendReviewerServiceView(): Promise<void> {
+  if (!reviewerServiceViewOpen || typeof window.maginalia.setReviewerViewBounds !== "function") return;
+  reviewerServiceViewSuspended = true;
+  await window.maginalia.setReviewerViewBounds(parkedReviewerServiceBounds());
+}
+
+function resumeReviewerServiceView(): void {
+  if (!reviewerServiceViewSuspended) return;
+  reviewerServiceViewSuspended = false;
+  sendReviewerServiceBounds();
+}
+
 function setReviewerServiceViewOpen(open: boolean): void {
   reviewerServiceViewOpen = open;
+  // Opening never un-parks a view that a confirmation dialog is hiding it for; only closing clears the flag.
+  if (!open) reviewerServiceViewSuspended = false;
   centralServiceView.hidden = !open;
   if (open) requestAnimationFrame(sendReviewerServiceBounds);
 }
@@ -1505,10 +1532,14 @@ commandRegistry.register({
   const current = controller.getDocumentState();
   const requestedViewId = pendingDocumentCloseViewId;
   pendingDocumentCloseViewId = null;
+  // Settings in front (no explicit tab target): Ctrl+W closes the settings tab, not the document behind it.
+  if (requestedViewId === null && settingsPanel.closeIfSelected()) return;
   const view = requestedViewId === null
     ? controller.getDocumentViews().find((candidate) => candidate.documentId === current?.documentId && candidate.region === "main")
     : controller.getDocumentViews().find((candidate) => candidate.instanceId === requestedViewId);
-  if (!view || !(await closeDocumentTabView(view.instanceId))) throw new Error("The document tab remains open.");
+  if (!view) throw new Error("The document tab remains open.");
+  // A cancelled unsaved-changes confirmation leaves the tab open on purpose; that is not a command failure.
+  await closeDocumentTabView(view.instanceId);
 });
 for (const action of [
   { id: "maginalia.editor.findInDocument", title: "本文内を検索", action: "find" as const, keywords: ["find", "search", "本文", "検索"] },
@@ -1888,6 +1919,8 @@ commandRegistry.register({
   category: "Shelf",
   keywords: ["reviewer", "import", "OCR", "quotation", "取り込む", "確認する"]
 }, async () => {
+  // A confirmation dialog is waiting with the view parked: do not touch the view until it is answered.
+  if (reviewerServiceViewSuspended) return;
   const openReviewerView = window.maginalia.openReviewerView;
   if (typeof openReviewerView !== "function") {
     libraryStatus.dataset.state = "error";
@@ -1952,6 +1985,20 @@ function clearShelfRefreshFeedback(): void {
 shelfRefreshDismissButton.addEventListener("click", () => {
   clearShelfRefreshFeedback();
   refreshShelfButton.focus();
+});
+// Private Shelf registry change: the main process owns the picker, confirmation and the write.
+// Whichever surface started it (this command or the Reviewer settings dialog), the main process
+// announces the change and this view reloads from the new registry.
+registerPrivateShelfCommands(commandRegistry, {
+  changePrivateShelf: typeof window.maginalia.changePrivateShelf === "function"
+    ? () => window.maginalia.changePrivateShelf!()
+    : undefined,
+  // Passed by reference: only the explicit Refresh Shelf handler may call the feedback path directly.
+  clearReport: clearShelfRefreshFeedback,
+  report: showShelfRefreshFeedback
+});
+window.maginalia.onPrivateShelfChanged?.(() => {
+  void shelfController?.search(libraryQuery.value);
 });
 registerLinkCommands(commandRegistry, {
   getCaret: () => {
@@ -2330,49 +2377,30 @@ for (const action of [
     else await mods.reload();
   });
 }
-let settingsCenter: SettingsCenter | null = null;
-for (const { id, title, description, keywords, tab } of [
-  {
-    id: "maginalia.settings.open",
-    title: "設定",
-    description: "表示と書き出しの設定を開きます。",
-    keywords: ["settings", "preferences", "configuration", "設定"],
-    tab: "settings" as const
-  },
-  {
-    id: "maginalia.settings.shortcuts",
-    title: "ショートカット設定",
-    description: "登録済みコマンドのショートカットを編集します。",
-    keywords: ["keyboard", "shortcut", "keybinding", "settings", "キーボード", "ショートカット"],
-    tab: "shortcuts" as const
-  },
-  {
-    id: "maginalia.help.cheatSheet",
-    title: "ショートカット一覧",
-    description: "現在利用できるコマンドとショートカットを表示します。",
-    keywords: ["help", "cheat sheet", "shortcut", "keyboard", "一覧", "ショートカット"],
-    tab: "cheatsheet" as const
-  }
-] as const) {
-  commandRegistry.register({ id, title, description, category: "設定", keywords }, () => settingsCenter?.open(tab));
-}
-const keybindingService = new KeybindingService(commandRegistry);
-const settingsCommandsAllowedWhileModal = new Set([
-  "maginalia.settings.open",
-  "maginalia.settings.shortcuts",
-  "maginalia.help.cheatSheet"
-]);
-settingsCenter = new SettingsCenter({
-  settings: settingsRegistry,
-  commands: commandRegistry,
-  keybindings: keybindingService,
+// Settings panel module (SET-12): one registration replaces the 0.2.0 settings dialog block. It registers the
+// settings commands, builds the KeybindingService (storage: null; the user settings file is the store) and starts
+// the startup hydrate. The buttons below dispatch the same command ids as the palette.
+const themeFeature = registerTheme({ document, commandRegistry, api: window.maginalia.theme, openSettingsCategory: (category) => settingsPanel.openCategory(category), reportStatus: ({ level, message }) => { if (level !== "info") documentStatus.dataset.state = "error"; documentStatus.textContent = message; } });
+const settingsPanel = registerSettingsPanel({
+  extraCategories: [themeFeature.category],
+  document,
+  commandRegistry,
+  settingsRegistry,
+  api: window.maginalia.settingsPanel,
   getContext: () => commandContext.snapshot(),
-  onOpenStateChanged: () => refreshNativeApplicationMenu(),
-  onError: (message) => {
-    documentStatus.dataset.state = "error";
-    documentStatus.textContent = `ショートカットを更新できませんでした: ${message}`;
-  }
+  subscribeContext: (listener) => commandContext.onDidChange(listener),
+  getProjectId: () => projectController?.getState().project?.projectId ?? null,
+  executeCommand,
+  isServiceViewOpen: () => reviewerServiceViewOpen,
+  suspendServiceView: suspendReviewerServiceView,
+  resumeServiceView: resumeReviewerServiceView,
+  reportStatus: ({ level, message }) => {
+    if (level !== "info") documentStatus.dataset.state = "error";
+    documentStatus.textContent = message;
+  },
+  onModalStateChange: () => refreshNativeApplicationMenu()
 });
+const keybindingService = settingsPanel.keybindingService;
 for (const [selector, commandId] of [
   ["#open-settings", "maginalia.settings.open"],
   ["#open-shortcut-settings", "maginalia.settings.shortcuts"],
@@ -2392,8 +2420,8 @@ const refreshNativeMenuSoon = (): void => {
     const snapshot = buildApplicationMenuSnapshot({
       commandIds: APPLICATION_MENU_COMMAND_IDS,
       enabledCommandIds: new Set(commandRegistry.list(context).map((command) => command.id)),
-      modalOpen: settingsCenter?.isOpen() ?? false,
-      allowedDuringModal: settingsCommandsAllowedWhileModal,
+      modalOpen: settingsPanel.isModalOpen(),
+      allowedDuringModal: settingsPanel.commandsAllowedWhileModal,
       getShortcut: (id) => {
         const keybinding = keybindingService.getBinding(id);
         return keybinding === null ? null : toPlatformKeybinding(keybinding);
@@ -2409,7 +2437,7 @@ refreshNativeApplicationMenu = refreshNativeMenuSoon;
 commandRegistry.onDidChange(refreshNativeMenuSoon);
 keybindingService.onDidChange(refreshNativeMenuSoon);
 window.maginalia.onApplicationCommand((commandId) => {
-  if (settingsCenter?.isOpen() && !settingsCommandsAllowedWhileModal.has(commandId)) return;
+  if (settingsPanel.isModalOpen() && !settingsPanel.commandsAllowedWhileModal.has(commandId)) return;
   void executeCommand(commandId);
 });
 refreshNativeMenuSoon();
@@ -2538,7 +2566,6 @@ bindWorkbenchContextMenu(previewContainer);
 commandContext.onDidChange(() => {
   utilityBar.refresh();
   contextMenuSurface.refresh();
-  settingsCenter?.refresh();
   refreshNativeApplicationMenu();
 });
 updateCommandContext();
@@ -4984,7 +5011,9 @@ window.addEventListener("keydown", (event) => {
   }
   if (entry !== undefined) {
     if (!entry.enabled) {
-      if (inEditorSurface || entry.commandId === "maginalia.workbench.showQuickOpen" || shadowedQuickOpenDefault) {
+      // Ctrl+W with no tab to close does nothing; it must not fall through to the native window close (macOS).
+      if (inEditorSurface || entry.commandId === "maginalia.workbench.showQuickOpen" || shadowedQuickOpenDefault
+        || entry.commandId === "maginalia.document.closeView") {
         event.preventDefault();
         event.stopImmediatePropagation();
       }

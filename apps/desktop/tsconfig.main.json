@@ -66,6 +66,7 @@
     "src/collector-save-destination-ipc.ts",
     "src/windows-integration.ts",
     "src/collector-registry-adapter.ts",
-    "src/collector-payload-compiled.ts"
+    "src/collector-payload-compiled.ts",
+    "src/features/settings-panel/main/register-main.ts"
   ]
 }

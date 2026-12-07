@@ -156,5 +156,13 @@ describe("command dispatch and initial load", () => {
     expect(source).toMatch(/id="shelf-refresh-message" class="shelf-refresh-message" role="status" aria-live="polite"/u);
     // The automatic initial load must not call the feedback path.
     expect(source.match(/showShelfRefreshFeedback\(/gu)).toHaveLength(2); // definition + refresh handler
+    // The Private Shelf change command also reports through this feedback area, but only as an explicit
+    // user action and only by passing the function itself (no direct call), so the call-count invariant
+    // above is unchanged. Pin that wiring: exactly one such reference, inside the changePrivateShelf command.
+    expect(source.match(/report: showShelfRefreshFeedback\b(?!\()/gu)).toHaveLength(1);
+    const wiring = source.indexOf("registerPrivateShelfCommands(commandRegistry");
+    expect(wiring).toBeGreaterThan(-1);
+    expect(source.indexOf("report: showShelfRefreshFeedback")).toBeGreaterThan(wiring);
+    expect(source.indexOf("report: showShelfRefreshFeedback") - wiring).toBeLessThan(600);
   });
 });

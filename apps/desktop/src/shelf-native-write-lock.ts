@@ -299,6 +299,12 @@ export interface ShelfWriteRecoveryAssessment {
   readonly interruptedRequestIds: readonly string[];
   /** Committed receipts that were re-verified against the files on disk. */
   readonly committedRequestIds: readonly string[];
+  /**
+   * Committed receipts whose Annotation still has the digest recorded before a provenance supplement
+   * repointed the journal (the file write never happened). They are accepted and reported here; the next
+   * sync applies the supplement again and repoints the journal from its current value.
+   */
+  readonly divergedRequestIds: readonly string[];
 }
 
 /**
@@ -318,6 +324,7 @@ export async function assessShelfWriteRecoveryState(options: {
 
   const interrupted: string[] = [];
   const committed: string[] = [];
+  const diverged: string[] = [];
   for (const entry of entries) {
     const record = entry.record;
     if (record.state === "committed") {
@@ -335,7 +342,13 @@ export async function assessShelfWriteRecoveryState(options: {
           `request ${record.requestId}`
         );
       }
-      if (!entry.matchesDisk) {
+      if (!entry.matchesDisk && entry.matchesPreviousDigest) {
+        // Detected and reported, never silent: an Annotation equal to the recorded previous digest is
+        // the state left by a crash between the journal repoint and the file replace of a supplement.
+        // Anything that matches neither digest is a user edit and still stops here.
+        diverged.push(record.requestId);
+        console.error("MAGINALIA_SHELF_JOURNAL_DIGEST_DIVERGED", { requestId: record.requestId });
+      } else if (!entry.matchesDisk) {
         throw new ShelfWriteCoordinationError(
           "shelf-write-receipt-missing",
           "A committed receipt no longer matches the Annotation on disk.",
@@ -378,7 +391,8 @@ export async function assessShelfWriteRecoveryState(options: {
   return Object.freeze({
     resumable: true,
     interruptedRequestIds: Object.freeze(interrupted),
-    committedRequestIds: Object.freeze(committed)
+    committedRequestIds: Object.freeze(committed),
+    divergedRequestIds: Object.freeze(diverged)
   });
 }
 

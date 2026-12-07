@@ -29,6 +29,8 @@ import {
   RESOLVE_QUOTATION_FOR_INSERT_CHANNEL,
   SEARCH_SHELF_CHANNEL,
   REFRESH_SHELF_CHANNEL,
+  CHANGE_PRIVATE_SHELF_CHANNEL,
+  PRIVATE_SHELF_CHANGED_EVENT_CHANNEL,
   CLOSE_REVIEWER_VIEW_CHANNEL,
   OPEN_REVIEWER_VIEW_CHANNEL,
   SET_REVIEWER_VIEW_BOUNDS_CHANNEL,
@@ -112,6 +114,8 @@ describe("preload boundary", () => {
       "resolveQuotationForInsert",
       "searchShelf",
       "refreshShelf",
+      "changePrivateShelf",
+      "onPrivateShelfChanged",
       "openReviewerView",
       "closeReviewerView",
       "setReviewerViewBounds",
@@ -139,7 +143,9 @@ describe("preload boundary", () => {
       "openRepository",
       "openRepositoryDocument",
       "useRepositoryShelf",
-      "onAutosaveFlushRequest"
+      "onAutosaveFlushRequest",
+      "settingsPanel",
+      "theme"
     ]);
     await api.getFirstRunStatus();
     await api.runFirstRunSetup({ workdeskMode: "new", privateShelfMode: "existing", registerPublicShelf: false });
@@ -211,6 +217,7 @@ describe("preload boundary", () => {
     });
     await api.searchShelf({ query: "日本語" });
     await api.refreshShelf();
+    await api.changePrivateShelf();
     await api.openReviewerView();
     await api.setReviewerViewBounds({ x: 220, y: 128, width: 720, height: 540 });
     await api.closeReviewerView();
@@ -367,6 +374,7 @@ describe("preload boundary", () => {
       },
       { channel: SEARCH_SHELF_CHANNEL, args: [{ query: "日本語" }] },
       { channel: REFRESH_SHELF_CHANNEL, args: [] },
+      { channel: CHANGE_PRIVATE_SHELF_CHANNEL, args: [] },
       { channel: OPEN_REVIEWER_VIEW_CHANNEL, args: [] },
       { channel: SET_REVIEWER_VIEW_BOUNDS_CHANNEL, args: [{ x: 220, y: 128, width: 720, height: 540 }] },
       { channel: CLOSE_REVIEWER_VIEW_CHANNEL, args: [] },
@@ -535,5 +543,58 @@ describe("Collector integration preload boundary", () => {
     events[0]?.listener([{ ...notice, id: "collector.notice.injected" }]);
     events[0]?.listener("junk");
     expect(received).toEqual([[notice]]);
+  });
+
+  it("sends the Private Shelf change request without arguments and returns only the allow-listed result", async () => {
+    const calls: Array<{ channel: string; args: unknown[] }> = [];
+    const api = createMarkdownPreloadApi(async (channel, ...args) => {
+      calls.push({ channel, args: [...args] });
+      return { kind: "result", changed: true, outcome: "changed", status: { state: "configured", displayName: "棚", secret: "x" }, leak: "y" };
+    });
+    await expect(api.changePrivateShelf()).resolves.toEqual({
+      kind: "result", changed: true, outcome: "changed", status: { state: "configured", displayName: "棚" },
+    });
+    expect(calls).toEqual([{ channel: CHANGE_PRIVATE_SHELF_CHANNEL, args: [] }]);
+  });
+
+  it("turns an invalid change response into an opaque error", async () => {
+    const api = createMarkdownPreloadApi(async () => ({ kind: "result", changed: "yes" }));
+    await expect(api.changePrivateShelf()).resolves.toEqual({ kind: "error", code: "unavailable" });
+  });
+
+  it("forwards only the exact Private Shelf changed event to the callback", () => {
+    const events: Array<{ channel: string; listener: (value: unknown) => void }> = [];
+    const api = createMarkdownPreloadApi(async () => undefined, (channel, listener) => { events.push({ channel, listener }); return () => undefined; });
+    const received: string[] = [];
+    api.onPrivateShelfChanged(() => received.push("changed"));
+    expect(events[0]?.channel).toBe(PRIVATE_SHELF_CHANGED_EVENT_CHANNEL);
+    events[0]?.listener("changed");
+    events[0]?.listener("other");
+    events[0]?.listener({ path: "C:\\x" });
+    expect(received).toEqual(["changed"]);
+    expect(() => api.onPrivateShelfChanged(undefined as never)).toThrow("callback is invalid");
+  });
+});
+
+describe("Settings panel preload boundary", () => {
+  it("exposes only the six settings-panel methods and sends only the contract's fields", async () => {
+    const calls: Array<{ channel: string; args: unknown[] }> = [];
+    const api = createMarkdownPreloadApi(async (channel, ...args) => {
+      calls.push({ channel, args: [...args] });
+      return { kind: "cancelled" };
+    });
+    expect(Object.keys(api.settingsPanel)).toEqual([
+      "load", "update", "createProjectTemplate", "migrateUser", "pickKeybindFile", "saveKeybindFile"
+    ]);
+    await api.settingsPanel.load({ scope: "user" });
+    await api.settingsPanel.pickKeybindFile();
+    await api.settingsPanel.saveKeybindFile({ suggestedName: "keybind.json", text: "{}", extra: "ignored" } as never);
+    expect(calls.map((call) => call.channel)).toEqual([
+      "maginalia:settings-panel:load",
+      "maginalia:settings-panel:pick-keybind-file",
+      "maginalia:settings-panel:save-keybind-file"
+    ]);
+    expect(calls[1]?.args).toEqual([]);
+    expect(calls[2]?.args).toEqual([{ suggestedName: "keybind.json", text: "{}" }]);
   });
 });

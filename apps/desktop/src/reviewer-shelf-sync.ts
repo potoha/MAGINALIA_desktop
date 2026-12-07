@@ -33,6 +33,10 @@ export interface ReviewerShelfSyncResult {
   readonly kind: "completed" | "error";
   readonly materialized: number;
   readonly unchanged: number;
+  /** Provisional annotations updated with a provenance supplement (present only when > 0). */
+  readonly supplemented?: number;
+  /** Supplements not applied because the Shelf disagrees (included in `conflicts`; present only when > 0). */
+  readonly supplementConflicts?: number;
   /** Number of records left pending by the existing reconciliation core. */
   readonly pending: number;
   readonly pendingRecords: readonly ReviewerReconciliationPending[];
@@ -136,6 +140,11 @@ function isReviewerQuotation(value: unknown): value is ReviewerQuotation {
     && (value.sourceKind === undefined || value.sourceKind === null
       || ["book", "selfpublish", "website", "bookwithoutisbn", "Handwritten"].includes(String(value.sourceKind)))
     && (value.getDate === undefined || value.getDate === null || typeof value.getDate === "string")
+    && (value.provenanceDerived === undefined || typeof value.provenanceDerived === "boolean")
+    && (value.provenanceSupplemented === undefined || typeof value.provenanceSupplemented === "boolean")
+    && (value.derivedSourceKind === undefined || value.derivedSourceKind === null
+      || ["book", "selfpublish", "website", "bookwithoutisbn", "Handwritten"].includes(String(value.derivedSourceKind)))
+    && (value.derivedGetDate === undefined || value.derivedGetDate === null || typeof value.derivedGetDate === "string")
     && isOptionalStringValue(value.url)
     && isOptionalStringValue(value.publisher)
     && isOptionalStringValue(value.circleName)
@@ -185,6 +194,11 @@ function toApprovedReviewerRecord(quotation: ReviewerQuotation): ApprovedReviewe
     packageId: quotation.packageId,
     sourceKind: quotation.sourceKind,
     getDate: quotation.getDate,
+    ...(quotation.provenanceDerived === true ? { provenanceDerived: true } : {}),
+    ...(quotation.provenanceSupplemented === true ? { provenanceSupplemented: true } : {}),
+    ...(quotation.provenanceSupplemented === true && quotation.derivedSourceKind && typeof quotation.derivedGetDate === "string"
+      ? { derivedSourceKind: quotation.derivedSourceKind, derivedGetDate: quotation.derivedGetDate }
+      : {}),
     isbn13: quotation.isbn13,
     url: quotation.url,
     title: quotation.title,
@@ -334,6 +348,8 @@ function mapMaterializationResult(
     pending: materialized.pending.length,
     pendingRecords: materialized.pending,
     conflicts: materialized.conflicts,
+    ...((materialized.supplemented ?? 0) > 0 ? { supplemented: materialized.supplemented } : {}),
+    ...((materialized.supplementConflicts ?? 0) > 0 ? { supplementConflicts: materialized.supplementConflicts } : {}),
     failed
   });
 }

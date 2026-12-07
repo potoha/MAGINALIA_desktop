@@ -3,6 +3,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from .columns import detect_columns, order_regions
+
 SENTENCE_END = re.compile(r"(?<=[。！？!?])")
 PAGE_LABEL = re.compile(r"^(?:[0-9０-９]{1,6}|[ivxlcdmIVXLCDM]{1,12})$")
 CHAPTER_LABEL = re.compile(
@@ -45,9 +47,14 @@ def resolve_ocr_orientation(override: str | None, book_orientation: str | None, 
 
 
 def _ordered(regions: list[dict[str, Any]], orientation: str) -> list[dict[str, Any]]:
-    if orientation == "VERTICAL":
-        return sorted(regions, key=lambda region: (-float(region["right"]), float(region["top"])))
-    return sorted(regions, key=lambda region: (float(region["top"]), float(region["left"])))
+    return order_regions(regions, orientation)[0]
+
+
+def ocr_columns(regions: list[dict[str, Any]], orientation: str) -> int:
+    """Detected column count (1 when single column or orientation is unknown)."""
+    if orientation not in OCR_ORIENTATIONS:
+        return 1
+    return detect_columns([region for region in regions if str(region.get("text", "")).strip()], orientation)
 
 
 def _inside(point: dict[str, Any], region: dict[str, Any]) -> bool:

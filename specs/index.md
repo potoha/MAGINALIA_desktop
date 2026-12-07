@@ -49,6 +49,89 @@
 | LIC-02 | 貢献者同意（CLA 相当）を置く | specs/license.md | 検証済み |
 | LIC-03 | TRADEMARKS（名称・ロゴの扱い） | specs/license.md | 検証済み |
 | LIC-04 | Collector（別リポジトリ）の MIT の扱い | specs/license.md | 未着手 |
+| REV-01 | 取り込み画面の文言は「スマホ」と書く | specs/reviewer.md | 実装済み |
+| REV-02 | ページ画像の回転 API | specs/reviewer.md | 実装済み |
+| REV-03 | 回転に合わせた座標の変換 | specs/reviewer.md | 実装済み |
+| REV-04 | 画像ファイルの扱い（元画像を残し .rotated/ に複製） | specs/reviewer.md | 実装済み |
+| REV-05 | 回転すると文字認識の結果を無効にする | specs/reviewer.md | 実装済み |
+| REV-06 | 回転できないときは変更せずに断る | specs/reviewer.md | 実装済み |
+| REV-07 | 回転の画面（ボタン・通知） | specs/reviewer.md | 実装済み |
+| REV-08 | 結合候補の規則 | specs/reviewer.md | 実装済み |
+| REV-09 | 結合 API の入力の検証 | specs/reviewer.md | 実装済み |
+| REV-10 | 結合した行の内容 | specs/reviewer.md | 実装済み |
+| REV-11 | 結合の解除 | specs/reviewer.md | 実装済み |
+| REV-12 | 検索結果の結合引用（Shelf 互換のページ項目） | specs/reviewer.md | 実装済み |
+| REV-13 | 結合の画面（候補の帯・確認ダイアログ・結合した引用の表示） | specs/reviewer.md | 実装済み |
+| REV-14 | 段組みの検出（1〜3 段） | specs/reviewer.md | 実装済み |
+| REV-15 | ページ幅の 70% 以上の領域は段をつくらない | specs/reviewer.md | 実装済み |
+| REV-16 | 1 段のときは従来と同じ読み順 | specs/reviewer.md | 実装済み |
+| REV-17 | 段組みの表示 | specs/reviewer.md | 実装済み |
+| REV-18 | 向きの手動指定は段組みの自動判定より優先する | specs/reviewer.md | 実装済み |
+| REV-19 | ソフト削除（引用・ページ・取り込みの単位） | specs/reviewer.md | 実装済み |
+| REV-20 | ごみ箱の一覧と元に戻す | specs/reviewer.md | 実装済み |
+| REV-21 | 完全削除はゴミ箱の中の項目だけ | specs/reviewer.md | 実装済み |
+| REV-22 | 承認済みの引用を含む削除は確認が要る | specs/reviewer.md | 実装済み |
+| REV-23 | 結合した引用と削除・完全削除の関係 | specs/reviewer.md | 実装済み |
+| REV-24 | 完全削除は自分の取り込みフォルダの中のファイルだけを消す | specs/reviewer.md | 実装済み |
+| REV-25 | 他から参照されているファイルは残す | specs/reviewer.md | 実装済み |
+| REV-26 | 起動時の孤児フォルダの整理は移動だけで、削除しない | specs/reviewer.md | 実装済み |
+| REV-27 | ごみ箱の画面 | specs/reviewer.md | 実装済み |
+| REV-28 | 書名の自動取得は、ボタンを押したときだけ行う | specs/reviewer.md | 実装済み |
+| REV-29 | 通信先は国立国会図書館サーチに固定し、送るのは検証済みの ISBN-13 だけ | specs/reviewer.md | 実装済み |
+| REV-30 | 応答の XML は安全に読み、書名は整形して 200 文字までにする | specs/reviewer.md | 実装済み |
+| REV-31 | 手入力の書名は、自動取得で上書きしない | specs/reviewer.md | 実装済み |
+| REV-32 | 書名の自動取得の失敗は、内部情報を出さない日本語の応答にする | specs/reviewer.md | 実装済み |
+| REV-33 | Reviewer の Shelf 書き込み調整は、Shelf 表示と同じルート比較を使う | specs/reviewer.md | 実装済み |
+| REV-34 | 承認後の Shelf 同期結果をログに残す（本文・パス・ISBN を含めない） | specs/reviewer.md | 実装済み |
+| REV-35 | Private Shelf の登録状態を、読み取りだけで返す | specs/reviewer.md | 実装済み |
+| REV-36 | Shelf の登録先の変更は、フォルダー選択・検査・確認・書き込みの順で、メインプロセスだけが行う | specs/reviewer.md | 実装済み |
+| REV-37 | Desktop のコマンド `maginalia.shelf.changePrivateShelf` | specs/reviewer.md | 実装済み |
+| REV-38 | Reviewer の画面から Shelf の状態を読み、変更を依頼するための橋渡し | specs/reviewer.md | 実装済み |
+| REV-39 | Reviewer の「Shelf 設定」ダイアログ | specs/reviewer.md | 実装済み |
+| REV-40 | schema 1 の取り込みは、出所を導出して Shelf に渡す | specs/reviewer.md | 検証済み |
+| REV-41 | 範囲のページ表記は、開始ページを Shelf に渡し、範囲を別項目に残す | specs/reviewer.md | 検証済み |
+| REV-42 | 暫定の出所を目印付きで Shelf に書く（provenance: derived） | specs/reviewer-supplement.md | 検証済み |
+| REV-43 | schema 2・3 の記録は変わらない | specs/reviewer-supplement.md | 検証済み |
+| REV-44 | 同じ入力を 2 回同期しても変わらない | specs/reviewer-supplement.md | 検証済み |
+| REV-45 | 取り込み（パッケージ）単位の補足を保存できる | specs/reviewer-supplement.md | 検証済み |
+| REV-46 | 不正な補足を保存しない | specs/reviewer-supplement.md | 検証済み |
+| REV-47 | 補足が必要な引用を画面に表示する | specs/reviewer-supplement.md | 検証済み |
+| REV-48 | 暫定の注釈に補足を適用する | specs/reviewer-supplement.md | 検証済み |
+| REV-49 | 共有されている Book は変えない | specs/reviewer-supplement.md | 実装済み |
+| REV-50 | 本文が変わっていれば書き換えない | specs/reviewer-supplement.md | 検証済み |
+| REV-51 | 途中で失敗しても再実行で収束する | specs/reviewer-supplement.md | 実装済み |
+| REV-52 | 引用ライブラリは全引用を一覧し、検索はそれを絞る | specs/reviewer.md | 検証済み |
+| REV-53 | 架空のテスト用 .magicap（現行 v3・v3.1 Bundle・schema 1）を、テストから再利用できる関数で生成する | specs/reviewer.md | 検証済み |
+| REV-54 | 複数の本を含む Bundle と、複数ページ・範囲ページの v3 を、API から取り込んで承認・検索まで通せる | specs/reviewer.md | 検証済み |
+| REV-55 | ZIP として読めない・途中で切れた取り込みファイルは、400 と日本語の応答で断る | specs/reviewer.md | 検証済み |
+| REV-56 | ZIP の前後に余分なバイトがある .magicap は、Bundle か単独かを問わず 400 で断る | specs/reviewer.md | 検証済み |
+| REV-57 | 一度でも承認された結合引用は、解除を拒否する | specs/reviewer.md | 実装済み |
+| SET-01 | 中央ペインのタブとして開く | specs/settings-panel.md | 検証済み |
+| SET-02 | カテゴリ移動と検索 | specs/settings-panel.md | 検証済み |
+| SET-03 | 設定行の入力と状態表示 | specs/settings-panel.md | 検証済み |
+| SET-04 | 行・カテゴリ単位の既定値への復元 | specs/settings-panel.md | 検証済み |
+| SET-05 | ユーザー設定の初期化 | specs/settings-panel.md | 検証済み |
+| SET-06 | プロジェクト設定の初期化 | specs/settings-panel.md | 検証済み |
+| SET-07 | プロジェクト設定テンプレートの作成 | specs/settings-panel.md | 検証済み |
+| SET-08 | 設定の永続化 | specs/settings-panel.md | 検証済み |
+| SET-09 | ショートカットの登録と機能検索 | specs/settings-panel.md | 検証済み |
+| SET-10 | すべての操作がコマンドパレットから実行できる | specs/settings-panel.md | 検証済み |
+| SET-11 | アクセシビリティ | specs/settings-panel.md | 検証済み |
+| SET-12 | 機能モジュールの独立 | specs/settings-panel.md | 検証済み |
+| SET-13 | テーマカテゴリのプレースホルダ | specs/settings-panel.md | 検証済み |
+| SET-14 | 既存の挙動の維持 | specs/settings-panel.md | 検証済み |
+| SET-15 | キーバインドのファイル書き出しと読み込み | specs/settings-panel.md | 検証済み |
+| SET-16 | 更新時の旧キーバインドの引き継ぎ確認 | specs/settings-panel.md | 検証済み |
+| THM-01 | トークンを 1 コマンドで再生成できる | specs/theme.md | 検証済み |
+| THM-02 | 既定テーマ（紙）の見た目は 0.2.2 と変わらない | specs/theme.md | 検証済み |
+| THM-03 | テーマの切り替えがすぐに反映され、再起動後も保持される | specs/theme.md | 検証済み |
+| THM-04 | 同梱のプリセット | specs/theme.md | 検証済み |
+| THM-05 | 設定パネルのテーマカテゴリ | specs/theme.md | 検証済み |
+| THM-06 | テーマの追加 CSS | specs/theme.md | 検証済み |
+| THM-07 | テーマエディタ | specs/theme.md | 検証済み |
+| THM-08 | 保存ファイルの扱い | specs/theme.md | 検証済み |
+| THM-09 | テーマの書き出しと読み込み | specs/theme.md | 検証済み |
+| THM-10 | コマンドと独立モジュール | specs/theme.md | 検証済み |
 | SYNC-01 | 1 フォルダ = 1 リモートの対応 | specs/git-sync.md | 実装済み |
 | SYNC-02 | .magi の UUID で対応し、対応表は machine-local に置く | specs/git-sync.md | 実装済み |
 | SYNC-03 | リモート URL を .git/config に書かない。コピーに接続先が付かない | specs/git-sync.md | 未着手 |
@@ -58,10 +141,11 @@
 | SYNC-27 | diverged では両方の履歴を保ち、何も変更しない | specs/git-sync.md | 実装済み |
 | SYNC-28 | fast-forward のみで進める | specs/git-sync.md | 実装済み |
 
-合計 48 要件（COL 17、WIZ 13、INS 6、LIC 4、SYNC 8）。実装済み 37、未着手 2、検証済み 9、廃止 0。
+合計 131 要件（COL 17、WIZ 13、INS 6、LIC 4、REV 57、SET 16、THM 10、SYNC 8）。実装済み 79、未着手 2、検証済み 50、廃止 0。REV（Reviewer、v0.2.1）の REV-01〜39 は specs/reviewer.md で、すべて実装済み止まり。2026-12-04 の最終チェック（Opus 判定、HEAD da9e4ed）で、REV-40〜48・50・52・53・55 を検証済みにした。REV-54・56 は、実 Collector 出力の .magicap を da9e4ed のビルドで取り込む実機確認（条件 C2）を PO が 2026-12-04 に PASS したため、検証済みにした。現状は、REV-40〜48・50・52〜56 が検証済み、REV-49・51（native の実排他・2 プロセス・本物のクラッシュが NOT VERIFIED）と REV-57（一度でも承認された結合引用は解除を拒否する、PO 決定 2026-12-04。実機は NOT VERIFIED）が実装済み。REV-42〜51 は specs/reviewer-supplement.md（REV-48〜51 は Desktop の自動テストのみ。ネイティブの書き込み調整の経路と実機は NOT VERIFIED）。実機確認：REV-40・41・52 と、REV-42〜51 の補足の適用・再補足・同期は、PO が 2026-12-03 にビルド 3ae45e8 で PASS（引用ライブラリ・Bundle 取り込み・ローカル日付を含む）。native の実排他・2 プロセス・OneDrive/日本語パスの rename と、REV-01〜39、REV-53・55 の実機は NOT VERIFIED（REV-54・56 は C2 で実 Collector 出力の取り込みを PASS。余分なバイトの拒否を実機で断らせた確認は無い）（自動テストのみ）。SET（v0.2.2 設定パネル。旧表記 v0.2.1、hotfix が 0.2.1 になったため繰り下げ）は SET-01〜16 がすべて検証済み（SET-01〜15 は最終チェック 2026-12-01、smoke は Electron で実行済み。SET-16 は Product Owner の実機確認 2026-12-07 で PASS）。THM（v0.2.3 トークン基盤とテーマ、specs/theme.md）は THM-01〜10 がすべて検証済み（Product Owner の Windows 実機確認 2026-12-07、ビルド c948abe で全項目 PASS）。
 
 ## テストが無い要件
 - INS-02（未署名）、LIC-01〜LIC-04：テストなし。
+- REV-01（スマホ表記）：専用テストなし。
 
 ## 要確認の重点（詳細は各ファイル末尾）
 1. 解決：PO 判断（2026-11-25）で、対応ブラウザーは Chrome・Edge・Vivaldi の 3 つ（登録先キーは Chrome と Edge の 2 つ。Vivaldi は Chrome のキーを借りる。Vivaldi は実機でも確認済み）、コードを正とする（collector.md 冒頭、#1）。
@@ -70,3 +154,6 @@
 4. 解決：PO 判断（2026-11-25、D075）で CLA 相当を採用（license.md #2）。
 5. D074「進めない」と、ウィザードの Vivaldi の抜け道コードの関係（wizard.md #3）。
 6. 未署名・SmartScreen の注意書きは README.md:43 にある。導入ガイドに実行手順まで書くかは未決定（installer.md #3）。
+7. REV：結合引用は開始ページだけが Shelf に届く、Shelf 同期済みの結合引用の解除が Shelf に及ばない問題（解決：PO 決定 2026-12-04 で承認歴のある結合引用の解除を拒否、REV-57。Shelf の取り下げ契約は別スライス）、画面操作に Command Registry の ID が無い、MAGINALIA_IDE/plan への書き戻しが未了（reviewer.md「未解決の判断」）。
+8. SET（設定パネル）：Ctrl+W のフック 1 行を SET-12 の例外として認めるか、文書が無いときの Ctrl+W、smoke で検証できなくなった 3 件、実機未確認の項目（settings-panel.md の SET-01・SET-12・SET-14 の備考）。
+9. 解決：PO 判断（2026-12-07）で、THM（テーマ）は夜テーマを 0.2.3 に同梱、テーマ画面の Figma 設計は後で、文字（フォント）は D-05 決定後に #56 で扱う（theme.md「決定事項」）。
