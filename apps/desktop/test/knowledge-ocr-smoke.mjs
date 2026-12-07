@@ -24,6 +24,19 @@ function check(name, ok, detail = "") {
   results.push({ name, ok, detail });
   process.stdout.write(`${ok ? "PASS" : "FAIL"} ${name}${detail ? ` — ${detail}` : ""}\n`);
 }
+function skip(name, detail) {
+  results.push({ name, ok: true, skipped: true, detail });
+  process.stdout.write(`SKIP ${name} — ${detail}\n`);
+}
+// The fake runtime is a script with a shebang; Windows cannot start it as an .exe, so those checks are skipped there
+// (the real NDLOCR-Lite is tried by hand in the 0.2.11 notebook).
+const FAKE_RUNTIME_SUPPORTED = process.platform !== "win32";
+const FAKE_NAMES = [
+  "with a verified runtime the page is recognised",
+  "the document now holds OCR text with its provenance and is complete",
+  "no set-aside folder is left behind",
+  "the recognised text is found by the knowledge search"
+];
 
 function pngHeader(width, height) {
   const bytes = Buffer.alloc(33);
@@ -122,6 +135,10 @@ try {
   check("palette finds 資料の文字認識をやり直す（OCR）", ocrHit.includes("資料の文字認識をやり直す"), JSON.stringify(ocrHit.slice(0, 120)));
   check("running OCR without a runtime leaves the document unchanged", await waitStatus("変わりませんでした"), await statusText());
 
+  if (!FAKE_RUNTIME_SUPPORTED) {
+    for (const name of FAKE_NAMES) skip(name, "Windows では偽の実行ファイルを起動できないため省略");
+    throw Object.assign(new Error("done"), { done: true });
+  }
   await installFakeRuntime(root, path.join(profile, "ndlocr.json"));
   await palette("文字認識");
   check("with a verified runtime the page is recognised", await waitStatus("文字にしました"), await statusText());
@@ -138,6 +155,7 @@ try {
   const found = await page.waitForFunction(() => (document.querySelector(".knowledge-results")?.textContent ?? "").includes("新聞"), undefined, { timeout: 5_000 }).then(() => true, () => false);
   check("the recognised text is found by the knowledge search", found, await page.locator(".knowledge-results").innerText().catch(() => ""));
 } catch (error) {
+  if (error?.done) { /* finished early on purpose */ } else
   check("smoke ran to completion", false, error instanceof Error ? error.message.split("\n")[0] : String(error));
 } finally {
   await app?.close().catch(() => undefined);
@@ -146,7 +164,8 @@ try {
   }
 }
 const failed = results.filter((result) => !result.ok);
-process.stdout.write(`${failed.length === 0 ? "MAGINALIA_KNOWLEDGE_OCR_SMOKE_OK" : "MAGINALIA_KNOWLEDGE_OCR_SMOKE_FAILED"} ${results.length - failed.length}/${results.length}\n`);
+const skipped = results.filter((result) => result.skipped).length;
+process.stdout.write(`${failed.length === 0 ? "MAGINALIA_KNOWLEDGE_OCR_SMOKE_OK" : "MAGINALIA_KNOWLEDGE_OCR_SMOKE_FAILED"} ${results.length - failed.length - skipped}/${results.length}${skipped > 0 ? ` (skipped ${skipped})` : ""}\n`);
 const jsonIndex = process.argv.indexOf("--json");
 if (jsonIndex > 0) await writeFile(process.argv[jsonIndex + 1], JSON.stringify(results, null, 2), "utf8");
 process.exitCode = failed.length === 0 ? 0 : 1;
