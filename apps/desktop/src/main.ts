@@ -19,6 +19,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { mkdir, realpath, writeFile } from "node:fs/promises";
 import * as path from "node:path";
+import { pathToFileURL } from "node:url";
 import { PRODUCT_DISPLAY_NAME, brandVersionString } from "./branding";
 import { findApplicationIconPath, findBrandAssetPath } from "./brand-assets";
 import {
@@ -1421,12 +1422,55 @@ let hSmokeFinished = false;
 let h5SmokeFinished = false;
 let workdeskPersistenceSmokeFinished = false;
 
+/** The renderer document URL without query or hash (smoke runs add a query). */
+function rendererDocumentUrl(url: string): string | null {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "file:") return null;
+    // Compare the decoded file path: Electron's loadFile and pathToFileURL may
+    // escape non-ASCII folder names differently; Windows paths ignore case.
+    const decoded = decodeURIComponent(parsed.pathname).normalize("NFC");
+    return `${parsed.host}|${process.platform === "win32" ? decoded.toLowerCase() : decoded}`;
+  } catch {
+    return null;
+  }
+}
+
+let trustedRendererDocumentUrl: string | null = null;
+
+function isTrustedRendererUrl(url: string): boolean {
+  return trustedRendererDocumentUrl !== null && rendererDocumentUrl(url) === trustedRendererDocumentUrl;
+}
+
 function isLiveMainWindowSender(owner: object): owner is WebContents {
   const window = mainWindow;
   if (window === null || window.isDestroyed()) return false;
   const sender = window.webContents;
-  return sender === owner && !sender.isDestroyed();
+  return sender === owner && !sender.isDestroyed() && isTrustedRendererUrl(sender.getURL());
 }
+
+/**
+ * Every main-window IPC request must come from the main window's top frame
+ * while it shows MAGINALIA's own page. Requests from any other WebContents,
+ * from a subframe, or from a page the window was navigated to are refused.
+ */
+function isTrustedMainWindowEvent(event: Electron.IpcMainInvokeEvent): boolean {
+  if (!isLiveMainWindowSender(event.sender)) return false;
+  const frame = event.senderFrame;
+  return frame !== null && frame === event.sender.mainFrame && isTrustedRendererUrl(frame.url);
+}
+
+/** `ipcMain.handle` for main-window channels, with the sender check applied to every request. */
+const mainWindowIpc = {
+  handle(channel: string, listener: (event: Electron.IpcMainInvokeEvent, ...args: any[]) => unknown): void {
+    ipcMain.handle(channel, (event, ...args: unknown[]) => {
+      if (!isTrustedMainWindowEvent(event)) {
+        throw new Error("MAGINALIA_IPC_UNTRUSTED_SENDER");
+      }
+      return listener(event, ...args);
+    });
+  }
+};
 
 app.on("second-instance", () => {
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -1766,29 +1810,29 @@ async function logWorkdeskPersistenceDiagnostic(action: "open" | "restore", resu
 }
 
 function registerMarkdownIpc(): void {
-  ipcMain.handle(UPDATE_APPLICATION_MENU_CHANNEL, createApplicationMenuUpdateHandler(
+  mainWindowIpc.handle(UPDATE_APPLICATION_MENU_CHANNEL, createApplicationMenuUpdateHandler(
     () => mainWindow === null || mainWindow.isDestroyed() ? null : mainWindow.webContents,
     installNativeApplicationMenu
   ));
-  ipcMain.handle(CONFIGURE_COLLECTOR_SAVE_DESTINATION_CHANNEL, async (event): Promise<CollectorSaveDestinationIpcResult> => {
+  mainWindowIpc.handle(CONFIGURE_COLLECTOR_SAVE_DESTINATION_CHANNEL, async (event): Promise<CollectorSaveDestinationIpcResult> => {
     if (event.sender !== mainWindow?.webContents) return { kind: "error" };
     return runCollectorSaveDestinationCommand(configureCollectorSaveDestination);
   });
-  ipcMain.handle(CLEAR_COLLECTOR_SAVE_DESTINATION_CHANNEL, async (event): Promise<CollectorSaveDestinationIpcResult> => {
+  mainWindowIpc.handle(CLEAR_COLLECTOR_SAVE_DESTINATION_CHANNEL, async (event): Promise<CollectorSaveDestinationIpcResult> => {
     if (event.sender !== mainWindow?.webContents) return { kind: "error" };
     return runCollectorSaveDestinationCommand(clearCollectorSaveDestination);
   });
-  ipcMain.handle(COLLECTOR_INTEGRATION_CHANNEL, handleCollectorIntegrationRequest);
-  ipcMain.handle(GET_COLLECTOR_NOTICES_CHANNEL, async (event, ...args: readonly unknown[]): Promise<readonly CollectorNotice[]> => {
+  mainWindowIpc.handle(COLLECTOR_INTEGRATION_CHANNEL, handleCollectorIntegrationRequest);
+  mainWindowIpc.handle(GET_COLLECTOR_NOTICES_CHANNEL, async (event, ...args: readonly unknown[]): Promise<readonly CollectorNotice[]> => {
     if (args.length !== 0 || !isLiveMainWindowSender(event.sender)) return [];
     // The first request proves a notice surface exists: only now may the one-time alpha1 notice be spent.
     return collectorIntegration?.connectNoticeSurface() ?? [];
   });
-  ipcMain.handle(DISMISS_COLLECTOR_NOTICE_CHANNEL, async (event, noticeId: unknown, ...args: readonly unknown[]): Promise<readonly CollectorNotice[]> => {
+  mainWindowIpc.handle(DISMISS_COLLECTOR_NOTICE_CHANNEL, async (event, noticeId: unknown, ...args: readonly unknown[]): Promise<readonly CollectorNotice[]> => {
     if (args.length !== 0 || !isLiveMainWindowSender(event.sender)) return [];
     return collectorIntegration?.dismissNotice(noticeId) ?? [];
   });
-  ipcMain.handle(OPEN_BUNDLED_MANUAL_CHANNEL, async (event) => {
+  mainWindowIpc.handle(OPEN_BUNDLED_MANUAL_CHANNEL, async (event) => {
     if (event.sender !== mainWindow?.webContents) return { kind: "error" as const };
     const manualPath = app.isPackaged
       ? resolvePackagedRuntimePaths(process.resourcesPath).manualPdfPath
@@ -1801,7 +1845,7 @@ function registerMarkdownIpc(): void {
       return { kind: "error" as const };
     }
   });
-  ipcMain.handle(GET_FIRST_RUN_STATUS_CHANNEL, async (event) => {
+  mainWindowIpc.handle(GET_FIRST_RUN_STATUS_CHANNEL, async (event) => {
     if (event.sender !== mainWindow?.webContents) return { kind: "error" as const, message: "設定画面を確認できませんでした。" };
     try {
       const journal = await firstRunJournal.load();
@@ -1812,32 +1856,32 @@ function registerMarkdownIpc(): void {
       return { kind: "error" as const, message: "設定を読み取れませんでした。選んだ場所のデータは変更していません。もう一度お試しください。" };
     }
   });
-  ipcMain.handle(RUN_FIRST_RUN_SETUP_CHANNEL, async (event, choices: unknown) => {
+  mainWindowIpc.handle(RUN_FIRST_RUN_SETUP_CHANNEL, async (event, choices: unknown) => {
     if (event.sender !== mainWindow?.webContents || !isFirstRunChoices(choices)) {
       return { kind: "error" as const, message: "設定内容を確認できませんでした。画面を閉じず、もう一度お試しください。" };
     }
     return createFirstRunCoordinator(event.sender).run(event.sender, choices);
   });
-  ipcMain.handle(OPEN_MARKDOWN_CHANNEL, handleOpenMarkdown);
-  ipcMain.handle(SAVE_MARKDOWN_CHANNEL, handleSaveMarkdown);
-  ipcMain.handle(OPEN_DOCUMENT_CHANNEL, documentWorkspaceHandlers.openDocument);
-  ipcMain.handle(OPEN_MANUSCRIPT_CHANNEL, documentWorkspaceHandlers.openManuscript);
-  ipcMain.handle(LIST_EXPLORER_CHANNEL, explorerHandlers.listExplorer);
-  ipcMain.handle(CREATE_EXPLORER_FOLDER_CHANNEL, explorerHandlers.createFolder);
-  ipcMain.handle(DELETE_EXPLORER_FILE_CHANNEL, explorerHandlers.deleteFile);
-  ipcMain.handle(MOVE_EXPLORER_ENTRY_CHANNEL, explorerHandlers.moveEntry);
-  ipcMain.handle(OPEN_PROJECT_CHANNEL, projectHandlers.openProject);
-  ipcMain.handle(CREATE_PROJECT_CHANNEL, projectHandlers.createProject);
-  ipcMain.handle(RESTORE_PROJECT_CHANNEL, projectHandlers.restoreProject);
-  ipcMain.handle(OPEN_PROJECT_FILE_CHANNEL, projectHandlers.openProjectFile);
-  ipcMain.handle(CREATE_PROJECT_FILE_CHANNEL, projectHandlers.createProjectFile);
+  mainWindowIpc.handle(OPEN_MARKDOWN_CHANNEL, handleOpenMarkdown);
+  mainWindowIpc.handle(SAVE_MARKDOWN_CHANNEL, handleSaveMarkdown);
+  mainWindowIpc.handle(OPEN_DOCUMENT_CHANNEL, documentWorkspaceHandlers.openDocument);
+  mainWindowIpc.handle(OPEN_MANUSCRIPT_CHANNEL, documentWorkspaceHandlers.openManuscript);
+  mainWindowIpc.handle(LIST_EXPLORER_CHANNEL, explorerHandlers.listExplorer);
+  mainWindowIpc.handle(CREATE_EXPLORER_FOLDER_CHANNEL, explorerHandlers.createFolder);
+  mainWindowIpc.handle(DELETE_EXPLORER_FILE_CHANNEL, explorerHandlers.deleteFile);
+  mainWindowIpc.handle(MOVE_EXPLORER_ENTRY_CHANNEL, explorerHandlers.moveEntry);
+  mainWindowIpc.handle(OPEN_PROJECT_CHANNEL, projectHandlers.openProject);
+  mainWindowIpc.handle(CREATE_PROJECT_CHANNEL, projectHandlers.createProject);
+  mainWindowIpc.handle(RESTORE_PROJECT_CHANNEL, projectHandlers.restoreProject);
+  mainWindowIpc.handle(OPEN_PROJECT_FILE_CHANNEL, projectHandlers.openProjectFile);
+  mainWindowIpc.handle(CREATE_PROJECT_FILE_CHANNEL, projectHandlers.createProjectFile);
   // Workdesk responses are explicit data-transfer objects. Cloning here also
   // makes the main/preload boundary reject any accidental service object
   // before Electron attempts to serialize it for a renderer.
   const workdeskIpc = <T>(handler: (event: Electron.IpcMainInvokeEvent, ...args: readonly unknown[]) => Promise<T>) =>
     async (event: Electron.IpcMainInvokeEvent, ...args: readonly unknown[]): Promise<T> =>
       structuredClone(await handler(event, ...args));
-  ipcMain.handle(OPEN_WORKDESK_CHANNEL, async (event, ...args) => {
+  mainWindowIpc.handle(OPEN_WORKDESK_CHANNEL, async (event, ...args) => {
     const result = await workdeskIpc(workdeskHandlers.openWorkdesk)(event, ...args);
     await logWorkdeskPersistenceDiagnostic("open", result);
     return result;
