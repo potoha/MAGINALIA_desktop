@@ -5,6 +5,23 @@ import { defineConfig } from "vite";
 const desktopRoot = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig(({ mode }) => {
+  if (mode === "vivliostyle") {
+    // 0.2.4: the Vivliostyle typesetting page loaded by the hidden PDF window.
+    return {
+      root: desktopRoot,
+      build: {
+        outDir: path.join(desktopRoot, "dist/vivliostyle"),
+        emptyOutDir: true,
+        lib: {
+          entry: path.join(desktopRoot, "src/features/export-pdf/page/vivliostyle-page.ts"),
+          name: "MaginaliaVivliostylePage",
+          formats: ["iife"],
+          fileName: () => "vivliostyle-page.js"
+        }
+      }
+    };
+  }
+
   if (mode === "preload") {
     return {
       root: desktopRoot,

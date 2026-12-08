@@ -219,6 +219,8 @@ import {
 } from "./application-menu-contract";
 import { createSettingsPanelPreloadApi, type SettingsPanelPreloadApi } from "./features/settings-panel/shared/preload-api";
 import { createThemePreloadApi, type ThemePreloadApi } from "./features/theme/shared/preload-api";
+import { createExportPresetsPreloadApi, type ExportPresetsPreloadApi } from "./features/export-presets/shared/preload-api";
+import { createKnowledgePreloadApi, type KnowledgePreloadApi } from "./features/knowledge/shared/preload-api";
 
 export const OPEN_MARKDOWN_CHANNEL = "maginalia:open-markdown";
 export const SAVE_MARKDOWN_CHANNEL = "maginalia:save-markdown";
@@ -533,6 +535,8 @@ export type CompleteMarkdownPreloadApi = MarkdownPreloadApi & {
   onAutosaveFlushRequest(callback: AutosaveFlushCallback): EventUnsubscribe;
   settingsPanel: SettingsPanelPreloadApi;
   theme: ThemePreloadApi;
+  exportPresets: ExportPresetsPreloadApi;
+  knowledge: KnowledgePreloadApi;
 };
 
 export type MarkdownInvoke = (channel: string, ...args: readonly unknown[]) => Promise<unknown>;
@@ -734,5 +738,7 @@ export function createMarkdownPreloadApi(
     },
     settingsPanel: createSettingsPanelPreloadApi(invoke),
     theme: createThemePreloadApi(invoke),
+    exportPresets: createExportPresetsPreloadApi(invoke),
+    knowledge: createKnowledgePreloadApi(invoke),
   };
 }

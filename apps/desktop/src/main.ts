@@ -52,6 +52,8 @@ import { FileProjectPathStore, ProjectService } from "./project-service";
 import { FileWorkdeskPathStore, WorkdeskService } from "./workdesk-service";
 import { registerSettingsPanelMain } from "./features/settings-panel/main/register-main";
 import { registerThemeMain } from "./features/theme/main/theme-main";
+import { registerExportPresetsMain } from "./features/export-presets/main/export-presets-main";
+import { registerKnowledgeMain } from "./features/knowledge/main/knowledge-main";
 import {
   COPY_WORKDESK_FILE_TO_PROJECT_CHANNEL,
   CREATE_WORKDESK_CHANNEL,
@@ -182,7 +184,7 @@ import {
   WRITE_EXPORT_CHANNEL,
   createExportHandlers
 } from "./export-ipc";
-import { writePdfWithElectron, writePdfWithVivliostyle } from "./export-pdf";
+import { writePdfWithVivliostyle, writePdfWithVivliostyleEngine } from "./export-pdf";
 import { writeDocxWithPandoc } from "./export-docx";
 import {
   INVOKE_MOD_COMMAND_CHANNEL,
@@ -1218,9 +1220,10 @@ const exportHandlers = createExportHandlers({
   },
   resolveProjectAsset: (owner, projectId, relativePath) =>
     projectAssetService.resolveForOwner(owner, projectId, relativePath),
-  writePdf: (outputPath, document, settings, images) => app.isPackaged || process.env.MAGINALIA_SMOKE_ELECTRON_PDF === "1"
-    ? writePdfWithElectron(outputPath, document, settings, createIsolatedPdfWindow, undefined, images)
-    : writePdfWithVivliostyle(outputPath, document, settings, undefined, {}, images),
+  // 0.2.4 (EXP-04): one PDF engine, Vivliostyle, in development and in the packaged app.
+  writePdf: (outputPath, document, settings, images) => !app.isPackaged && process.env.MAGINALIA_PDF_ENGINE === "vivliostyle-cli"
+    ? writePdfWithVivliostyle(outputPath, document, settings, undefined, {}, images)
+    : writePdfWithVivliostyleEngine(outputPath, document, settings, createIsolatedPdfWindow, path.join(__dirname, "..", "vivliostyle", "vivliostyle-page.js"), undefined, images),
   writeDocx: (outputPath, document, settings, images) => app.isPackaged
     ? writeDocxWithPandoc(outputPath, document, settings, resolvePackagedRuntimePaths(process.resourcesPath).pandocExecutable, images)
     : writeDocxWithPandoc(outputPath, document, settings, undefined, images)
@@ -1839,6 +1842,8 @@ function registerMarkdownIpc(): void {
   ipcMain.handle(USE_REPOSITORY_SHELF_CHANNEL, repositoryHandlers.useRepositoryShelf);
   registerSettingsPanelMain({ ipcMain, getUserDataPath: () => userDataPath, resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId), electron: { dialog, BrowserWindow }, isTrustedSender: isLiveMainWindowSender });
   registerThemeMain({ ipcMain, getUserDataPath: () => userDataPath, electron: { dialog, BrowserWindow }, isTrustedSender: isLiveMainWindowSender });
+  registerExportPresetsMain({ ipcMain, resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId), isTrustedSender: isLiveMainWindowSender });
+  registerKnowledgeMain({ ipcMain, resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId), electron: { dialog, BrowserWindow }, isTrustedSender: isLiveMainWindowSender });
 }
 
 function unregisterMarkdownIpc(): void {
