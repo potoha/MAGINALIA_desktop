@@ -961,22 +961,37 @@ const explorerHandlers = createExplorerHandlers({
       await explorerExcludedRelativeRoots(owner, documentId)
     );
     if (resolved.kind !== "resolved") return resolved;
+    // Stop saves into the item first (running ones finish), so an autosave cannot
+    // recreate the file after it went to the Recycle Bin.
+    const detached = await markdownFileService.detachSessionsUnder(owner, resolved.canonicalPath);
     try {
       await shell.trashItem(resolved.canonicalPath);
     } catch {
+      markdownFileService.reattachSessions(detached);
       return { kind: "error" as const, code: "explorer-entry-unavailable" as const, message: "The item could not be moved to the Recycle Bin. It was not deleted." };
     }
     return { kind: "deleted" as const, entryId, refreshed: await explorerRefreshedFiles(owner, documentId) };
   },
   moveEntry: async (owner, request) => {
+    const excluded = await explorerExcludedRelativeRoots(owner, request.documentId);
+    // Sessions of files at the old place are retired before the rename (running
+    // saves finish first). The renderer reopens moved tabs under the new name;
+    // a later file created at the old path then opens with its own content.
+    const source = await documentWorkspaceService.resolveExplorerEntryPath(owner, request.documentId, request.entryId, excluded);
+    const detached = source.kind === "resolved"
+      ? await markdownFileService.detachSessionsUnder(owner, source.canonicalPath)
+      : undefined;
     const moved = await documentWorkspaceService.moveExplorerEntryForOwner(
       owner,
       request.documentId,
       request.entryId,
       request.parentEntryId,
       request.name,
-      await explorerExcludedRelativeRoots(owner, request.documentId)
+      excluded
     );
+    if (moved.kind !== "moved" || moved.previousRelativeName === moved.entry.relativeName) {
+      if (detached !== undefined) markdownFileService.reattachSessions(detached);
+    }
     if (moved.kind !== "moved") return moved;
     const changed = moved.previousRelativeName !== moved.entry.relativeName;
     const referencingFileCount = changed && moved.entry.kind !== "file"
