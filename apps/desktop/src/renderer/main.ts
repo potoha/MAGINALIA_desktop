@@ -82,6 +82,7 @@ import { registerSettingsPanel } from "../features/settings-panel/renderer/regis
 import { registerTheme } from "../features/theme/renderer/register";
 import { registerExportPresets } from "../features/export-presets/renderer/register";
 import { registerKnowledge } from "../features/knowledge/renderer/register";
+import { registerModManager } from "../features/mod-manager/renderer/register";
 import { registerSpecialSyntax } from "../features/special-syntax/renderer/register";
 import { createEditorSurface, registerCm6Editor } from "../features/cm6-editor/renderer/register";
 import { registerQuoteInsertion } from "../features/quote-insertion/renderer/register";
@@ -2420,6 +2421,18 @@ for (const action of [
 const themeFeature = registerTheme({ document, commandRegistry, api: window.maginalia.theme, openSettingsCategory: (category) => settingsPanel.openCategory(category), reportStatus: ({ level, message }) => { if (level !== "info") documentStatus.dataset.state = "error"; documentStatus.textContent = message; } });
 const exportPresetsFeature = registerExportPresets({ commandRegistry, settingsRegistry, api: window.maginalia.exportPresets, getProjectId: () => projectController?.getState().project?.projectId ?? null, subscribeContext: (listener) => commandContext.onDidChange(listener), openSettingsCategory: (category) => settingsPanel.openCategory(category), reportStatus: ({ level, message }) => { if (level !== "info") documentStatus.dataset.state = "error"; documentStatus.textContent = message; } });
 registerKnowledge({ document, commandRegistry, api: window.maginalia.knowledge, getProjectId: () => projectController?.getState().project?.projectId ?? null, reportStatus: ({ level, message }) => { if (level !== "info") documentStatus.dataset.state = "error"; documentStatus.textContent = message; } });
+// MOD manager (0.2.17): palette commands, MOD dialogs and export hooks. ModController is created later, so
+// every dependency on it is read when called.
+const modManager = registerModManager({
+  document,
+  commandRegistry,
+  api: window.maginalia.modManager,
+  refresh: async () => { await modController?.load(); },
+  openFolder: async () => { await modController?.openFolder(); },
+  reload: async () => { await modController?.reload(); },
+  hasTransforms: (stage) => modController?.getState().snapshot.contributions.some((entry) => entry.contribution.kind === "transform" && entry.contribution.stage === stage) ?? false,
+  reportStatus: ({ level, message }) => { if (level === "error") documentStatus.dataset.state = "error"; documentStatus.textContent = message; }
+});
 const settingsPanel = registerSettingsPanel({
   extraCategories: [themeFeature.category, exportPresetsFeature.category],
   document,
@@ -4375,7 +4388,7 @@ function getRepositoryApi(): RepositoryControllerApi | null {
 const standaloneWorkbenchSmoke = new URLSearchParams(window.location.search).get("smoke") === "workbench";
 const modApi = getModApi();
 if (modApi && !standaloneWorkbenchSmoke) {
-  modController = new ModController({ api: modApi, writing: controller, view: modView });
+  modController = new ModController({ api: modApi, writing: controller, view: modView, ui: modManager.ui });
   modHostAvailable = true;
   updateCommandContext();
   openModsFolderButton.addEventListener("click", () => {
@@ -4934,7 +4947,8 @@ if (exportApi) {
     writing: controller,
     view: exportView,
     compose: (document) => composeSyncedMarkdown(document.currentText, document.documentId),
-    getPresentationSettings: () => currentExportPresentationSettings
+    getPresentationSettings: () => currentExportPresentationSettings,
+    ...(modManager.exportHooks === undefined ? {} : { modHooks: modManager.exportHooks })
   });
   commandAvailability.export = true;
   updateCommandContext();

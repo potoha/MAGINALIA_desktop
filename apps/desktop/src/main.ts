@@ -57,6 +57,7 @@ import { registerBibliographyMain } from "./features/bibliography/main/bibliogra
 import { registerLibraryIndexMain } from "./features/library-index/main/library-index-main";
 import { withRecordMemos } from "./features/library-index/main/builder";
 import { registerKnowledgeMain } from "./features/knowledge/main/knowledge-main";
+import { createModStateStore, electronModManagerUi, registerModManagerMain } from "./features/mod-manager/main/mod-manager-main";
 import { createNdlocrEngine } from "./features/knowledge/main/ocr/ndlocr-engine";
 import { commitShelfQuoteWithNativeLock } from "./shelf-native-write-lock";
 import { registerShelfCaptureMain, ShelfCaptureTargetError } from "./features/shelf-capture/main/shelf-capture-main";
@@ -204,7 +205,7 @@ import {
   type ModCapabilityResponse,
   type ModCapabilityResponseRequest
 } from "./mod-ipc";
-import { ModHost } from "./mod-host";
+import { ModHost, type ModCapabilityRequest } from "./mod-host";
 import {
   CREATE_REPOSITORY_CHANNEL,
   CREATE_REPOSITORY_HISTORY_CHANNEL,
@@ -1321,7 +1322,7 @@ function resolveModCapability(requestId: string, response: ModCapabilityResponse
 
 function requestRendererModCapability(
   modId: string,
-  request: { readonly kind: "open-document-view" | "close-view" | "get-active-document"; readonly requestId: string; readonly value: unknown }
+  request: ModCapabilityRequest
 ): Promise<ModCapabilityResponse> {
   const window = mainWindow;
   if (window === null || window.isDestroyed()) {
@@ -1332,7 +1333,7 @@ function requestRendererModCapability(
     const timer = setTimeout(() => {
       pendingModCapabilities.delete(requestId);
       resolve({ kind: "error", message: "The Mod capability request timed out." });
-    }, 5_000);
+    }, request.kind === "ui-pick" || request.kind === "ui-input" ? 600_000 : 5_000); // a person answers dialogs
     pendingModCapabilities.set(requestId, { modId, resolve, timer });
     try {
       window.webContents.send(MOD_CAPABILITY_REQUEST_CHANNEL, {
@@ -1349,8 +1350,10 @@ function requestRendererModCapability(
   });
 }
 
+const modStateStore = createModStateStore(userDataPath);
 const modHost = new ModHost({
   userDataPath,
+  readDisabled: () => modStateStore.readDisabled(),
   onCapabilityRequest: (modId, request) => requestRendererModCapability(modId, request),
   onError: (message, error) => console.error(
     `MAGINALIA_MOD_ERROR ${message}${error instanceof Error ? ` ${error.message}` : error === undefined ? "" : ` ${JSON.stringify(error)}`}`
@@ -1879,6 +1882,7 @@ function registerMarkdownIpc(): void {
     }
   });
   registerKnowledgeMain({ ipcMain, resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId), electron: { dialog, BrowserWindow }, isTrustedSender: isLiveMainWindowSender, storeOptions: { ocr: createNdlocrEngine({ configPath: getDesktopConfigurationPaths().ndlocrConfigPath }) } });
+  registerModManagerMain({ ipcMain, userDataPath, host: modHost, state: modStateStore, ui: electronModManagerUi({ dialog, BrowserWindow, shell }), isTrustedSender: isLiveMainWindowSender });
   registerShelfCaptureMain({
     ipcMain,
     isTrustedSender: isLiveMainWindowSender,

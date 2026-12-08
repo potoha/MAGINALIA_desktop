@@ -4,6 +4,7 @@ import { serializeQuoteRef } from "@maginalia/writing-core";
 import type { ReviewerQuotation } from "../reviewer-ipc";
 import type { ResolvedQuoteRef, ReviewerResolutionResult } from "../reviewer-resolution";
 import {
+  planExportQuoteHookItems,
   renderResolvedMarkdown,
   renderResolvedProvenance,
   renderResolvedQuote,
@@ -280,5 +281,36 @@ describe("resolved Markdown renderer", () => {
     expect(result.text).not.toContain("secret.md");
     expect(result.text).toContain("`[[code]]`");
     expect(result.text).toContain("[[fenced]]");
+  });
+});
+
+describe("MOD export.quote hook (0.2.17)", () => {
+  it("hands over each quotation in reading order with the auto-completed citation, and applies overrides", () => {
+    const first = marker(ANNOTATION_A);
+    const second = marker(ANNOTATION_B);
+    const text = `${first}\n\n${second}\n`;
+    const refs = [
+      resolved(ANNOTATION_A, text.indexOf(first), "散文の引用"),
+      resolved(ANNOTATION_B, text.indexOf(second), "春すぎて\n夏来にけらし", sourceB)
+    ];
+    const items = planExportQuoteHookItems(snapshot(text), success(text, refs, [sourceA, sourceB]));
+    expect(items.map((item) => [item.index, item.text, item.display])).toEqual([[0, "散文の引用", "block"], [1, "春すぎて\n夏来にけらし", "block"]]);
+    expect(items[0]?.provenance).toBe("（ウンベルト・エーコ『開かれた作品』青土社、1990年、p.42）");
+    expect(items[1]?.citation).toEqual({ authors: ["第二著者"], title: "第二の本", publisher: "出版社", publishedDate: "", pageLabel: "42" });
+
+    const result = renderResolvedMarkdown(snapshot(text), success(text, refs, [sourceA, sourceB]), {
+      quoteOverrides: new Map([[1, { text: "春すぎて / 夏来にけらし", provenance: "（第二著者『第二の本』より孫引き）" }]])
+    });
+    expect(result.kind).toBe("rendered");
+    if (result.kind !== "rendered") return;
+    expect(result.text).toContain("> 散文の引用");
+    expect(result.text).toContain("> 春すぎて / 夏来にけらし");
+    expect(result.text).toContain("（第二著者『第二の本』より孫引き）");
+    expect(result.text).not.toContain("> 夏来にけらし");
+  });
+
+  it("hands over nothing when the render would block", () => {
+    const first = marker(ANNOTATION_A);
+    expect(planExportQuoteHookItems(snapshot(first), { kind: "error", code: "transport-failed", message: "x" } as ReviewerResolutionResult)).toEqual([]);
   });
 });

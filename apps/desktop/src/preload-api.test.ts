@@ -148,6 +148,7 @@ describe("preload boundary", () => {
       "theme",
       "exportPresets",
       "knowledge",
+      "modManager",
       "shelfCapture",
       "bibliography",
       "libraryIndex"

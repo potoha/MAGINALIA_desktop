@@ -223,6 +223,7 @@ import { createExportPresetsPreloadApi, type ExportPresetsPreloadApi } from "./f
 import { createBibliographyPreloadApi, type BibliographyPreloadApi } from "./features/bibliography/shared/preload-api";
 import { createLibraryIndexPreloadApi, type LibraryIndexPreloadApi } from "./features/library-index/shared/preload-api";
 import { createKnowledgePreloadApi, type KnowledgePreloadApi } from "./features/knowledge/shared/preload-api";
+import { createModManagerPreloadApi, type ModManagerPreloadApi } from "./features/mod-manager/shared/preload-api";
 import { createShelfCapturePreloadApi, type ShelfCapturePreloadApi } from "./features/shelf-capture/shared/preload-api";
 
 export const OPEN_MARKDOWN_CHANNEL = "maginalia:open-markdown";
@@ -540,6 +541,7 @@ export type CompleteMarkdownPreloadApi = MarkdownPreloadApi & {
   theme: ThemePreloadApi;
   exportPresets: ExportPresetsPreloadApi;
   knowledge: KnowledgePreloadApi;
+  modManager: ModManagerPreloadApi;
   shelfCapture: ShelfCapturePreloadApi;
   bibliography: BibliographyPreloadApi;
   libraryIndex: LibraryIndexPreloadApi;
@@ -746,6 +748,7 @@ export function createMarkdownPreloadApi(
     theme: createThemePreloadApi(invoke),
     exportPresets: createExportPresetsPreloadApi(invoke),
     knowledge: createKnowledgePreloadApi(invoke),
+    modManager: createModManagerPreloadApi(invoke),
     shelfCapture: createShelfCapturePreloadApi(invoke),
     bibliography: createBibliographyPreloadApi(invoke),
     libraryIndex: createLibraryIndexPreloadApi(invoke),

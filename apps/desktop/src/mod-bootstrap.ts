@@ -14,6 +14,7 @@ import type {
   ModCommandContribution,
   ModContextMenuContribution,
   ModManifest,
+  ModTransformContribution,
   ModUtilityBarContribution,
   ModViewContribution,
   ModViewRegion
@@ -62,7 +63,58 @@ interface ShutdownMessage {
   readonly protocol: typeof MOD_HOST_PROTOCOL;
 }
 
-type HostMessage = CapabilityResponseMessage | InvokeCommandMessage | ShutdownMessage;
+interface InvokeTransformMessage {
+  readonly kind: "invoke-transform";
+  readonly protocol: typeof MOD_HOST_PROTOCOL;
+  readonly requestId: string;
+  readonly transformId: string;
+  readonly input: unknown;
+}
+
+type HostMessage = CapabilityResponseMessage | InvokeCommandMessage | InvokeTransformMessage | ShutdownMessage;
+
+type CapabilityKind =
+  | "open-document-view" | "close-view" | "get-active-document"
+  | "get-selection" | "get-document-text" | "replace-selection"
+  | "ui-pick" | "ui-input" | "ui-notify" | "storage-get" | "storage-set";
+
+// Duplicated from features/mod-manager/shared/mod-contract.ts on purpose: the bootstrap stays self-contained.
+const TRANSFORM_STAGES = ["export.quote", "export.document"] as const;
+const PERMISSIONS = ["editor.read", "editor.write", "export.transform"] as const;
+
+export interface ModSelection {
+  readonly documentId: string;
+  readonly text: string;
+  readonly start: number;
+  readonly end: number;
+}
+
+export interface ModPickItem {
+  readonly id: string;
+  readonly label: string;
+  readonly detail?: string;
+}
+
+/** 0.2.17 editor access. Needs "editor.read" / "editor.write" in the manifest. */
+export interface ModEditorApi {
+  getSelection(): Promise<ModSelection | null>;
+  getDocumentText(): Promise<{ readonly documentId: string; readonly text: string } | null>;
+  /** Replace the current selection (or insert at the caret) as one undo step. */
+  replaceSelection(text: string): Promise<{ readonly kind: "applied" } | { readonly kind: "error"; readonly message: string }>;
+}
+
+/** 0.2.17 minimal UI. The renderer draws it; the MOD only gets the answer (null when cancelled). */
+export interface ModUiApi {
+  pick(request: { readonly title: string; readonly items: readonly ModPickItem[] }): Promise<string | null>;
+  input(request: { readonly title: string; readonly value?: string; readonly placeholder?: string }): Promise<string | null>;
+  notify(message: string): Promise<void>;
+}
+
+/** 0.2.17 per-MOD JSON storage kept by the host (1 MB). Setting null deletes the key. */
+export interface ModStorageApi {
+  get(key: string): Promise<unknown>;
+  set(key: string, value: unknown): Promise<void>;
+}
 
 export interface ModDocumentViewRequest {
   readonly documentId?: string;
@@ -83,6 +135,15 @@ export interface ModCapabilityApi {
 }
 
 export interface ModContributionApi extends ModCapabilityApi {
+  readonly editor: ModEditorApi;
+  readonly ui: ModUiApi;
+  readonly storage: ModStorageApi;
+  /** The manifest the host validated (id, name, version, permissions…). */
+  readonly manifest: ModManifest;
+  registerTransform(
+    contribution: Omit<ModTransformContribution, "kind">,
+    handler: (input: unknown) => unknown | Promise<unknown>,
+  ): void;
   registerCommand(
     contribution: Omit<ModCommandContribution, "kind">,
     handler: (args: readonly unknown[]) => unknown | Promise<unknown>,
@@ -132,7 +193,10 @@ function isStartMessage(value: unknown): value is StartMessage {
 
 function isValidManifest(value: unknown): value is ModManifest {
   if (!isRecord(value)
-    || Object.keys(value).sort().join("\u0000") !== ["apiVersion", "id", "main", "name", "version"].join("\u0000")
+    || !onlyKeys(value, ["apiVersion", "id", "main", "name", "version"], ["apiVersion", "id", "main", "name", "version", "description", "permissions"])
+    || (value.description !== undefined && (typeof value.description !== "string" || value.description.length > 500))
+    || (value.permissions !== undefined && (!Array.isArray(value.permissions)
+      || !value.permissions.every((item) => (PERMISSIONS as readonly unknown[]).includes(item))))
     || typeof value.id !== "string"
     || !/^[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9]+(?:-[a-z0-9]+)*)+$/u.test(value.id)
     || typeof value.name !== "string"
@@ -182,6 +246,28 @@ function isInvokeCommand(value: unknown): value is InvokeCommandMessage {
     && typeof value.requestId === "string"
     && typeof value.commandId === "string"
     && Array.isArray(value.args);
+}
+
+function isInvokeTransform(value: unknown): value is InvokeTransformMessage {
+  return isRecord(value)
+    && value.kind === "invoke-transform"
+    && value.protocol === MOD_HOST_PROTOCOL
+    && typeof value.requestId === "string"
+    && typeof value.transformId === "string"
+    && "input" in value;
+}
+
+function validateTransform(value: Omit<ModTransformContribution, "kind">, ownerId: string): Omit<ModTransformContribution, "kind"> {
+  if (!isRecord(value)
+    || !onlyKeys(value, ["id", "stage"], ["id", "stage", "title", "order"])
+    || !isCommandId(value.id) || !value.id.startsWith(`${ownerId}.`)
+    || !(TRANSFORM_STAGES as readonly unknown[]).includes(value.stage)
+    || (value.title !== undefined && !isTitle(value.title)) || !isOrder(value.order)) {
+    throw new Error("Invalid Mod transform contribution.");
+  }
+  return Object.freeze({ id: value.id, stage: value.stage,
+    ...(value.title === undefined ? {} : { title: value.title }),
+    ...(value.order === undefined ? {} : { order: value.order }) });
 }
 
 function isShutdown(value: unknown): value is ShutdownMessage {
@@ -314,7 +400,8 @@ export function installModBootstrap(
   let modId: string | undefined;
   let deactivate: (() => void | Promise<void>) | undefined;
   const commands = new Map<string, (args: readonly unknown[]) => unknown | Promise<unknown>>();
-  const contributions: Array<ModCommandContribution | ModContextMenuContribution | ModUtilityBarContribution | ModViewContribution> = [];
+  const transforms = new Map<string, (input: unknown) => unknown | Promise<unknown>>();
+  const contributions: Array<ModCommandContribution | ModContextMenuContribution | ModUtilityBarContribution | ModViewContribution | ModTransformContribution> = [];
   const pendingCapabilities = new Map<string, {
     readonly resolve: (value: unknown) => void;
     readonly reject: (error: Error) => void;
@@ -330,7 +417,7 @@ export function installModBootstrap(
     scheduleExit(() => exit(1));
   };
 
-  const requestCapability = (capability: "open-document-view" | "close-view" | "get-active-document", value: unknown): Promise<unknown> => {
+  const requestCapability = (capability: CapabilityKind, value: unknown): Promise<unknown> => {
     if (modId === undefined || finished) return Promise.reject(new Error("Mod capability is unavailable."));
     const requestId = `capability-${nextRequest++}`;
     return new Promise((resolve, reject) => {
@@ -362,6 +449,32 @@ export function installModBootstrap(
     deactivate = loaded.deactivate
       ?? (typeof defaultExport === "object" && defaultExport !== null ? defaultExport.deactivate : undefined);
     const api: ModContributionApi = {
+      manifest: message.manifest,
+      editor: {
+        getSelection: () => requestCapability("get-selection", null) as Promise<ModSelection | null>,
+        getDocumentText: () => requestCapability("get-document-text", null) as Promise<{ readonly documentId: string; readonly text: string } | null>,
+        replaceSelection: (text) => {
+          if (typeof text !== "string") return Promise.reject(new Error("replaceSelection needs a string."));
+          return requestCapability("replace-selection", { text }) as Promise<{ readonly kind: "applied" }>;
+        }
+      },
+      ui: {
+        pick: (request) => requestCapability("ui-pick", request) as Promise<string | null>,
+        input: (request) => requestCapability("ui-input", request) as Promise<string | null>,
+        notify: async (text) => { await requestCapability("ui-notify", { message: text }); }
+      },
+      storage: {
+        get: (key) => requestCapability("storage-get", key),
+        set: async (key, value) => { await requestCapability("storage-set", { key, value: value === undefined ? null : value }); }
+      },
+      registerTransform: (value, handler): void => {
+        if (finished || activationCommitted) throw new Error("Mod activation is finished.");
+        if (typeof handler !== "function") throw new Error("A Mod transform needs a handler.");
+        const contribution = validateTransform(value, message.modId);
+        if (transforms.has(contribution.id)) throw new Error(`Duplicate Mod transform: ${contribution.id}.`);
+        transforms.set(contribution.id, handler);
+        contributions.push({ kind: "transform", ...contribution });
+      },
       registerCommand: (value, handler): void => {
         if (finished || activationCommitted) throw new Error("Mod activation is finished.");
         const contribution = validateCommand(value, message.modId);
@@ -452,6 +565,21 @@ export function installModBootstrap(
           requestId: message.requestId,
           result: { kind: "error", message: asErrorMessage(error) }
         });
+      }
+      return;
+    }
+    if (isInvokeTransform(message)) {
+      const handler = transforms.get(message.transformId);
+      let result: unknown;
+      try {
+        result = handler === undefined ? { kind: "error", message: "Mod transform is unavailable." } : await handler(message.input);
+      } catch (error) {
+        result = { kind: "error", message: asErrorMessage(error) };
+      }
+      try {
+        port.postMessage({ kind: "transform-result", protocol: MOD_HOST_PROTOCOL, requestId: message.requestId, result });
+      } catch {
+        port.postMessage({ kind: "transform-result", protocol: MOD_HOST_PROTOCOL, requestId: message.requestId, result: { kind: "error", message: "The transform result could not be sent." } });
       }
       return;
     }

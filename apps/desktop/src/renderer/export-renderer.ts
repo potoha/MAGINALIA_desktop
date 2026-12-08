@@ -22,6 +22,7 @@ import {
   type CitationOccurrence
 } from "../features/citation-notation/shared/notation";
 import { parseMarkdownHeading } from "./markdown-structure";
+import type { ExportQuoteHookItem, ModExportFormat } from "../features/mod-manager/shared/mod-contract";
 import { isMarkdownFenceClosing, openingMarkdownFence } from "./markdown-fence";
 
 /** The immutable input captured from the active DocumentSession at export start. */
@@ -155,12 +156,12 @@ function normalizeEol(value: string, eol: string): string {
 export function renderResolvedQuote(
   resolved: ResolvedQuoteRef,
   eol = "\n",
-  provenanceText?: string
+  provenanceText?: string,
+  textOverride?: string
 ): string {
   // 0.2.7 (QIN-02): an excerpt shows only its parts joined with （中略）. A stale excerpt never reaches
   // here (the resolvers report it unresolved), but fall back to nothing rather than the whole text.
-  const shown = quoteTextFor(resolved.quotation.quote, resolved.quoteRef);
-  const text = shown.kind === "text" ? shown.text : "";
+  const text = textOverride ?? shownQuoteText(resolved);
   const provenance = provenanceText ?? renderResolvedProvenance(resolved);
   if (resolved.quoteRef.display === "inline") {
     // QIN-04: inside the sentence as 「…」（出典）, on one line.
@@ -171,6 +172,11 @@ export function renderResolvedQuote(
   const lines = quote.split(eol).map((line) => `> ${escapeMarkdownLiteral(line)}`);
   const block = lines.join(eol);
   return provenance.length === 0 ? block : `${block}${eol}${eol}${provenance}`;
+}
+
+function shownQuoteText(resolved: ResolvedQuoteRef): string {
+  const shown = quoteTextFor(resolved.quotation.quote, resolved.quoteRef);
+  return shown.kind === "text" ? shown.text : "";
 }
 
 /**
@@ -347,16 +353,23 @@ function sameOccurrence(left: ResolvedQuoteRef, right: ResolvedQuoteRef): boolea
     && left.occurrence.marker === right.occurrence.marker;
 }
 
-function replaceResolvedQuoteMarkers(
-  text: string,
-  resolved: readonly ResolvedQuoteRef[],
-  eol: string,
-  notation: CitationNotation
-): string | null {
+function orderedQuotes(resolved: readonly ResolvedQuoteRef[]): readonly ResolvedQuoteRef[] | null {
   const ordered = [...resolved].sort((left, right) => left.occurrence.offset - right.occurrence.offset);
   for (let index = 1; index < ordered.length; index += 1) {
     if (sameOccurrence(ordered[index - 1], ordered[index])) return null;
   }
+  return ordered;
+}
+
+function replaceResolvedQuoteMarkers(
+  text: string,
+  resolved: readonly ResolvedQuoteRef[],
+  eol: string,
+  notation: CitationNotation,
+  overrides?: ReadonlyMap<number, ExportQuoteOverride>
+): string | null {
+  const ordered = orderedQuotes(resolved);
+  if (ordered === null) return null;
   // CNT-01〜05: decide 初出／短縮／同上 in the order the reader meets the quotations in this composed text.
   const provenance = planCitationNotations(ordered.map(citationOccurrenceOf), {
     notation,
@@ -365,13 +378,55 @@ function replaceResolvedQuoteMarkers(
 
   let output = text;
   for (let index = ordered.length - 1; index >= 0; index -= 1) {
-    const item = ordered[index];
+    const item = ordered[index]!;
     const start = item.occurrence.offset;
     const end = start + item.occurrence.marker.length;
-    output = `${output.slice(0, start)}${renderResolvedQuote(item, eol, provenance[index]!.text)}${output.slice(end)}`;
+    // 0.2.17: a MOD's export.quote hook may replace the shown text and/or the citation text.
+    const override = overrides?.get(index);
+    const rendered = renderResolvedQuote(item, eol, override?.provenance ?? provenance[index]!.text, override?.text);
+    output = `${output.slice(0, start)}${rendered}${output.slice(end)}`;
   }
   return output;
 }
+
+/**
+ * 0.2.17: what the export.quote MOD hook sees, in reading order — the same text and citation the export
+ * would use. Returns [] when there is nothing to hand over (no quotations, or the render would block).
+ */
+export function planExportQuoteHookItems(
+  snapshot: ExportDocumentSnapshot,
+  resolution: ReviewerResolutionResult,
+  options: ExportRenderOptions = {}
+): readonly ExportQuoteHookItem[] {
+  if (resolution.kind !== "resolved" || resolution.unresolved.length > 0 || !hasValidSnapshot(snapshot)) return [];
+  const ordered = orderedQuotes(resolution.resolved);
+  if (ordered === null || ordered.length === 0) return [];
+  const notation = isCitationNotation(options.citationNotation) ? options.citationNotation : DEFAULT_CITATION_NOTATION;
+  const provenance = planCitationNotations(ordered.map(citationOccurrenceOf), {
+    notation,
+    headingOffsets: markdownHeadingOffsets(snapshot.currentText)
+  });
+  return Object.freeze(ordered.map((item, index) => {
+    const authors = (item.source.authors.length > 0 ? item.source.authors : item.quotation.authors)
+      .map(cleanExternalText)
+      .filter((author) => author.length > 0);
+    return Object.freeze({
+      index,
+      display: item.quoteRef.display === "inline" ? "inline" as const : "block" as const,
+      text: shownQuoteText(item),
+      provenance: provenance[index]!.text,
+      citation: Object.freeze({
+        authors: Object.freeze(authors),
+        title: cleanExternalText(item.source.title) || cleanExternalText(item.quotation.title),
+        publisher: cleanExternalText(item.source.publisher),
+        publishedDate: cleanExternalText(item.source.publishedDate),
+        pageLabel: cleanExternalText(item.quotation.pageLabel)
+      })
+    });
+  }));
+}
+
+export type { ModExportFormat };
 
 function resolutionErrorMessage(failure: ReviewerResolutionFailure): string {
   return failure.message.length > 0
@@ -387,6 +442,16 @@ function resolutionErrorMessage(failure: ReviewerResolutionFailure): string {
 export interface ExportRenderOptions {
   /** 表記の自動補完（CNT-01）。Omitted or invalid: the default notation. */
   readonly citationNotation?: CitationNotation;
+  /**
+   * 0.2.17: MOD export.quote results by reading-order index. `text` is plain text (escaped like the
+   * original); `provenance` is Markdown and used as given.
+   */
+  readonly quoteOverrides?: ReadonlyMap<number, ExportQuoteOverride>;
+}
+
+export interface ExportQuoteOverride {
+  readonly text?: string;
+  readonly provenance?: string;
 }
 
 export function renderResolvedMarkdown(
@@ -449,7 +514,7 @@ export function renderResolvedMarkdown(
   }
 
   const eol = preferredEol(snapshot.currentText);
-  const replaced = replaceResolvedQuoteMarkers(snapshot.currentText, resolution.resolved, eol, notation);
+  const replaced = replaceResolvedQuoteMarkers(snapshot.currentText, resolution.resolved, eol, notation, options.quoteOverrides);
   if (replaced === null) {
     return blocked(
       "resolution-incomplete",
