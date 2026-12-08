@@ -1,6 +1,6 @@
 // Real Electron check of the File Explorer (0.2.x explorer improvement) and the Workdesk breadcrumb.
 // Driven by Playwright's Electron support; folder pickers are answered in the main process.
-// Usage: npm run build && node test/explorer-smoke.mjs [--shots <dir>]
+// Usage: npm run build && node test/explorer-smoke.mjs [--shots <dir>] [--json <file>] [--keep]
 import { mkdtemp, mkdir, writeFile, readdir, access, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -31,7 +31,7 @@ await writeFile(path.join(project, "資料", "論文.pdf"), "pdf");
 await writeFile(path.join(project, "Thumbs.db"), "x");
 await writeFile(path.join(project, ".DS_Store"), "x");
 const results = [];
-const check = (name, ok, detail = "") => { results.push({ name, ok }); console.log(`${ok ? "PASS" : "FAIL"} ${name}${detail ? " — " + detail : ""}`); };
+const check = (name, ok, detail = "") => { results.push({ name, ok, detail: String(detail) }); console.log(`${ok ? "PASS" : "FAIL"} ${name}${detail ? " — " + detail : ""}`); };
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;
 const app = await _electron.launch({ executablePath: electronExecutable, cwd: desktopRoot, env, args: ["--no-sandbox", `--user-data-dir=${path.join(root, "profile")}`, mainPath] });
@@ -181,9 +181,11 @@ try {
   await page.screenshot({ path: path.join(shots, "07-workdesk-projects-collapsed.png") });
 } finally {
   await app.close().catch(() => {});
-  await rm(root, { recursive: true, force: true }).catch(() => {});
+  if (!process.argv.includes("--keep")) await rm(root, { recursive: true, force: true }).catch(() => {});
 }
 const failed = results.filter((r) => !r.ok).length;
+const jsonIndex = process.argv.indexOf("--json");
+if (jsonIndex > 0) await writeFile(process.argv[jsonIndex + 1], JSON.stringify(results, null, 2), "utf8");
 console.log(`${results.length - failed}/${results.length} PASS (screenshots: ${shots})`);
 if (!failed) console.log("MAGINALIA_ELECTRON_EXPLORER_SMOKE_OK");
 process.exitCode = failed ? 1 : 0;
