@@ -115,7 +115,7 @@ export function registerAutosaveHistoryMain(options: RegisterAutosaveHistoryOpti
       timers.clearTimeout(current.timer);
       current.timer = null;
     }
-    if (current.running) await current.running;
+    while (current.running) await current.running;
     let created = false;
     const run = (async () => {
       current.dirty = false;

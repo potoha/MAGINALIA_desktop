@@ -7,6 +7,7 @@
  */
 
 import { promises as nodeFs } from "node:fs";
+import { join } from "node:path";
 
 import git from "isomorphic-git";
 
@@ -74,22 +75,33 @@ export async function fastForwardMain(rootReal: string, expectedLocal: string, t
 
   const changes = await workingTreeChanges(rootReal);
   if (changes.modified > 0) return false;
-  if (changes.untracked > 0) {
-    const incoming = new Set(await git.listFiles({ fs, dir: rootReal, ref: target }));
-    const matrix = await git.statusMatrix({ fs, dir: rootReal, ref: MAIN_REF });
-    for (const [path, head, workdir] of matrix) {
-      if (head === 0 && workdir === 2 && incoming.has(path)) return false;
+  // Any path the fast-forward would newly create must not exist on disk yet
+  // (covers ignored files and case-insensitive file systems).
+  const current = new Set(await git.listFiles({ fs, dir: rootReal, ref: expectedLocal }));
+  for (const path of await git.listFiles({ fs, dir: rootReal, ref: target })) {
+    if (current.has(path)) continue;
+    try {
+      await nodeFs.lstat(join(rootReal, ...path.split("/")));
+      return false;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT" && (error as NodeJS.ErrnoException).code !== "ENOTDIR") return false;
     }
   }
 
   await git.writeRef({ fs, dir: rootReal, ref: MAIN_REF, value: target, force: true });
   try {
     await git.checkout({ fs, dir: rootReal, ref: "main", noUpdateHead: true, dryRun: true });
-    await git.checkout({ fs, dir: rootReal, ref: "main", noUpdateHead: true });
   } catch {
     // Put main back; the working tree is untouched by a failed dry run.
     await git.writeRef({ fs, dir: rootReal, ref: MAIN_REF, value: expectedLocal, force: true });
     return false;
+  }
+  try {
+    await git.checkout({ fs, dir: rootReal, ref: "main", noUpdateHead: true });
+  } catch {
+    // The real checkout may have changed files: do not hide that.
+    await git.writeRef({ fs, dir: rootReal, ref: MAIN_REF, value: expectedLocal, force: true });
+    throw new SyncFailure("local-history");
   }
   if (await readMain(rootReal) !== target) throw new SyncFailure("local-history");
   return true;

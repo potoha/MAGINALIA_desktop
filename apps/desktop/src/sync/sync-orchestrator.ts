@@ -225,6 +225,7 @@ export async function runSync(root: string, deps: SyncDeps, options: SyncRunOpti
             const repository = await deps.hosting.getRepository(target.token, entry.owner, entry.repo);
             if (!repository) return result(state("NEEDS_REVIEW", "remote-missing"), "guide-relink", { localHead, remoteHead });
             if (!repository.isPrivate) return result(state("NEEDS_REVIEW", "remote-public"), "blocked", { localHead, remoteHead });
+            if (repository.ownerId !== entry.accountId) return result(state("NEEDS_REVIEW", "account-mismatch"), "skipped");
             // EXT-02 pre-check: the remote is still where the decision saw it.
             const before = await deps.transport.remoteMain(target, options.signal);
             if (before !== remoteHead) {

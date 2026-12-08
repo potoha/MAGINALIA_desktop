@@ -10,6 +10,7 @@
  * be logged.
  */
 
+import { randomUUID } from "node:crypto";
 import { promises as nodeFs } from "node:fs";
 import { join } from "node:path";
 
@@ -80,7 +81,7 @@ export async function ensureBackupGitignore(root: string, kind: RepositoryKind):
   const missing = GITIGNORE_DEFAULTS[kind].filter((line) => !present.has(line));
   if (missing.every((line) => line.startsWith("#"))) return false;
   const separator = contents === "" || contents.endsWith("\n") ? "" : "\n";
-  const temporary = `${path}.${process.pid}.${Date.now()}.tmp`;
+  const temporary = `${path}.${process.pid}.${randomUUID()}.tmp`;
   await nodeFs.writeFile(temporary, `${contents}${separator}${missing.join("\n")}\n`, { encoding: "utf8", flag: "wx" });
   try {
     await nodeFs.rename(temporary, path);
@@ -175,8 +176,9 @@ export async function scanOutgoing(
   let scanned = 0;
 
   async function visitTree(treeOid: string, prefix: string): Promise<void> {
-    if (seenTrees.has(treeOid)) return;
-    seenTrees.add(treeOid);
+    const treeKey = `${prefix}\0${treeOid}`;
+    if (seenTrees.has(treeKey)) return;
+    seenTrees.add(treeKey);
     const { tree } = await git.readTree({ fs, dir: rootReal, oid: treeOid });
     for (const entry of tree) {
       const path = prefix ? `${prefix}/${entry.path}` : entry.path;

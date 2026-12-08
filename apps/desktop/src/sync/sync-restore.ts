@@ -100,6 +100,7 @@ export async function restoreBackup(
     const repository = await deps.hosting.getRepository(loaded.credential.token, owner, repo);
     if (!repository) return { kind: "failed", code: "not-found" };
     if (!repository.isPrivate) return { kind: "failed", code: "repository-not-private" };
+    if (repository.ownerId !== loaded.credential.accountId) return { kind: "failed", code: "not-found" };
 
     const target = { url: deps.endpoints.gitUrl(owner, repo), token: loaded.credential.token };
     await deps.transport.cloneMain(emptyDir, target);

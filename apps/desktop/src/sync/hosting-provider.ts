@@ -90,6 +90,7 @@ export class GitHubHostingProvider implements HostingProvider {
           ...(body === undefined ? {} : { "content-type": "application/json" }),
         },
         body: body === undefined ? undefined : JSON.stringify(body),
+        redirect: "error",
       });
     } catch {
       throw new SyncFailure("offline");

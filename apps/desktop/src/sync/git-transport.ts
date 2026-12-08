@@ -17,7 +17,7 @@
  */
 
 import { promises as nodeFs } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 import git, { type HttpClient, type GitHttpRequest, type GitHttpResponse } from "isomorphic-git";
 
@@ -134,20 +134,25 @@ export function createSyncHttpClient(endpoints: HostingEndpoints, signal?: Abort
  * are refused.
  */
 function virtualRefspecFs(rootReal: string): { promises: typeof nodeFs } {
-  const configPath = join(rootReal, ".git", "config");
+  const normalize = (value: string): string => {
+    const resolved = resolve(value);
+    return process.platform === "win32" ? resolved.toLowerCase() : resolved;
+  };
+  const configPath = normalize(join(rootReal, ".git", "config"));
+  const isConfig = (path: unknown): boolean => typeof path === "string" && normalize(path) === configPath;
   const addition = `\n[remote "origin"]\n\tfetch = +${MAIN_REF}:${SYNC_TRACKING_REF}\n`;
   const promises = new Proxy(nodeFs, {
     get(target, key, receiver) {
       if (key === "readFile") {
         return async (path: unknown, options?: unknown) => {
           const value = await target.readFile(path as string, options as never);
-          if (String(path) !== configPath) return value;
+          if (!isConfig(path)) return value;
           return typeof value === "string" ? value + addition : Buffer.concat([value as Buffer, Buffer.from(addition)]);
         };
       }
       if (key === "writeFile") {
         return async (path: unknown, ...rest: unknown[]) => {
-          if (String(path) === configPath) throw new SyncFailure("unknown");
+          if (isConfig(path)) throw new SyncFailure("unknown");
           return (target.writeFile as (...args: unknown[]) => Promise<void>)(path, ...rest);
         };
       }

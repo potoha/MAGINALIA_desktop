@@ -17,6 +17,7 @@ import { SyncFailure } from "./sync-redaction.js";
 export type FetchLike = (input: string, init?: {
   method?: string;
   headers?: Record<string, string>;
+  redirect?: "error" | "follow" | "manual";
   body?: string;
   signal?: AbortSignal;
 }) => Promise<{ status: number; headers: { get(name: string): string | null }; text(): Promise<string> }>;
@@ -75,6 +76,7 @@ async function postForm(
         "content-type": "application/x-www-form-urlencoded",
       },
       body: new URLSearchParams(form).toString(),
+      redirect: "error",
       signal,
     });
   } catch {

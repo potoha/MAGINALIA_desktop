@@ -225,6 +225,7 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
 
   let signIn: SignInSession | null = null;
   let restoreListing: readonly HostingRepository[] = [];
+  const setupInFlight = new Set<string>();
 
   /** Owner and kind of each Workdesk / Shelf root seen, for re-reading after a fast-forward. */
   const folderOwners = new Map<string, { owner: object; target: Exclude<BackupTarget, "project"> }>();
@@ -352,7 +353,14 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
     if (!isBackupProjectRequest(request)) return genericError;
     const root = await rootFor(event.sender, request);
     if (!root) return { kind: "error", message: OPEN_FIRST[backupTargetOf(request)].create, status: null };
-    const outcome = await setupBackupDestination(root, ensureDeps());
+    if (setupInFlight.has(root)) return genericError;
+    setupInFlight.add(root);
+    let outcome;
+    try {
+      outcome = await setupBackupDestination(root, ensureDeps());
+    } finally {
+      setupInFlight.delete(root);
+    }
     const message = setupMessage(outcome);
     const status = await statusFor(root, outcome.kind === "created" ? outcome.sync : null);
     return message.ok ? { kind: "done", message: message.message, status } : { kind: "error", message: message.message, status };
@@ -373,6 +381,9 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
     const d = ensureDeps();
     await disconnect(d.credentials);
     tokenForRedaction = null;
+    restoreListing = [];
+    signIn?.cancel();
+    signIn = null;
     return { kind: "done", message: "接続を解除しました。この端末の接続情報を削除しました。バックアップ先のデータは削除していません。", status: await statusFor(null) };
   }));
 

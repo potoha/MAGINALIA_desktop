@@ -371,6 +371,7 @@ export async function startFakeGitHost(options) {
     const chunks = [];
     child.stdout.on("data", (chunk) => chunks.push(chunk));
     child.stderr.on("data", (chunk) => log(`[git-http-backend] ${chunk.toString("utf8").trim()}`));
+    child.stdin.on("error", () => {});
     child.stdin.end(body);
     await new Promise((resolve) => child.on("close", resolve));
     const output = Buffer.concat(chunks);
