@@ -8,6 +8,7 @@ import { parseMarkdownInlines, type MarkdownInline } from "./renderer/markdown-i
 import { assertExportImagesResolved, type ExportImageAssets } from "./export-project-images";
 import { isMarkdownFenceClosing, openingMarkdownFence, parseMarkdownHeading } from "./renderer/markdown-fence";
 import { parseMarkdownListItem } from "./renderer/markdown-structure";
+import { parseSpecialSyntax, rewrite } from "./features/special-syntax/shared/special-syntax";
 import type { ExportDocumentBlock, ExportDocumentModel, ExportDocumentTable } from "./renderer/export-document-model";
 import { EXPORT_FONT_STACKS, type ExportPresentationSettings, type ExportPaperSize } from "./export-presentation-settings";
 
@@ -29,6 +30,10 @@ function html(value: string): string {
     .replace(/>/gu, "&gt;")
     .replace(/"/gu, "&quot;")
     .replace(/'/gu, "&#39;");
+}
+
+function htmlText(value: string): string {
+  return html(value);
 }
 
 function cssString(value: string): string {
@@ -60,8 +65,35 @@ function renderInlines(nodes: readonly MarkdownInline[], images: ExportImageAsse
   }).join("");
 }
 
-function inline(value: string, images: ExportImageAssets): string {
+function plainInline(value: string, images: ExportImageAssets): string {
   return renderInlines(parseMarkdownInlines(value), images);
+}
+
+const PLACEHOLDER_BASE = 0xe000;
+
+/**
+ * Inline Markdown with the special syntax (#120): ruby becomes `<ruby>` (mono ruby one `<rt>` per character),
+ * notes become Vivliostyle footnotes. Each construct is swapped for a private-use placeholder before the
+ * ordinary inline parse, so emphasis around it still pairs, and is rendered back into the escaped output.
+ */
+function inline(value: string, images: ExportImageAssets): string {
+  const spans = parseSpecialSyntax(value).filter((span) => span.kind === "ruby" || span.kind === "note");
+  if (spans.length === 0 || /[\uE000-\uF8FF]/u.test(value)) return plainInline(value, images);
+  const rendered: string[] = [];
+  const source = rewrite(value, spans, (span) => {
+    if (span.kind === "ruby") {
+      const base = Array.from(span.base);
+      const html = span.mono
+        ? base.map((char, index) => `${plainInline(char, images)}<rt>${htmlText(span.ruby[index] ?? "")}</rt>`).join("")
+        : `${plainInline(span.base, images)}<rt>${htmlText(span.ruby.join(""))}</rt>`;
+      rendered.push(`<ruby>${html}</ruby>`);
+    } else if (span.kind === "note") {
+      const body = inline(value.slice(span.bodyFrom, span.bodyTo), images);
+      rendered.push(`<span class="footnote note-${span.placement}">${body}</span>`);
+    }
+    return String.fromCharCode(PLACEHOLDER_BASE + rendered.length - 1);
+  });
+  return plainInline(source, images).replace(/[\uE000-\uF8FF]/gu, (char) => rendered[char.charCodeAt(0) - PLACEHOLDER_BASE] ?? "");
 }
 
 const SHORT_TABLE_CELL_LENGTH = 6;
@@ -200,7 +232,9 @@ th, td { border: 1px solid #888; padding: 0.25em 0.5em; vertical-align: top; ove
 th { background: #eee; }
 .cell-short { white-space: nowrap; overflow-wrap: normal; }
 td img, th img { max-inline-size: 100%; }
-${vertical ? "pre { writing-mode: horizontal-tb; }\n" : ""}img { max-width: 100%; max-height: ${printableImageHeight}mm; width: auto; height: auto; object-fit: contain; vertical-align: middle; break-inside: avoid; }
+.footnote { float: footnote; font-size: 0.8em; line-height: 1.5; text-indent: 0; }
+ruby rt { font-size: 0.5em; }
+${vertical ? "pre { writing-mode: horizontal-tb; }\nem { font-style: normal; text-emphasis: filled sesame; }\n" : ""}img { max-width: 100%; max-height: ${printableImageHeight}mm; width: auto; height: auto; object-fit: contain; vertical-align: middle; break-inside: avoid; }
 </style></head><body>${body}</body></html>`;
 }
 

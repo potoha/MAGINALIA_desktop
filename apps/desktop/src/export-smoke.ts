@@ -460,7 +460,7 @@ export async function runExportSmoke(window: BrowserWindow, fixtureRoot: string)
   const outputA = await readFile(path.join(root, "export-1.resolved.md"), "utf8");
   assertIncludes(outputA, `> ${EXPORT_SMOKE_QUOTE}`, "resolved quotation output");
   assertIncludes(outputA, `> ${EXPORT_SMOKE_DIRTY_CHILD_QUOTE}`, "dirty child-session quotation output");
-  assertIncludes(outputA, `（${EXPORT_SMOKE_AUTHOR}『${EXPORT_SMOKE_TITLE}』、p.${EXPORT_SMOKE_PAGE}）`, "human-readable provenance output");
+  assertIncludes(outputA, `（${EXPORT_SMOKE_AUTHOR}『${EXPORT_SMOKE_TITLE}』Export Smoke Publisher、2024年、p.${EXPORT_SMOKE_PAGE}）`, "human-readable provenance output");
   assertIncludes(outputA, `- ${EXPORT_SMOKE_AUTHOR}『${EXPORT_SMOKE_TITLE}』 Export Smoke Publisher、2024。`, "bibliography output");
   assertIncludes(outputA, dirtySentinel.trim(), "dirty currentText output");
   assertIncludes(outputA, "Synced child prose", "composed child prose output");

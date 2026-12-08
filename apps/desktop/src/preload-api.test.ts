@@ -7,6 +7,7 @@ import {
   LIST_EXPLORER_CHANNEL,
   CREATE_EXPLORER_FOLDER_CHANNEL,
   DELETE_EXPLORER_FILE_CHANNEL,
+  MOVE_EXPLORER_ENTRY_CHANNEL,
   OPEN_PROJECT_CHANNEL,
   CREATE_PROJECT_CHANNEL,
   RESTORE_PROJECT_CHANNEL,
@@ -93,6 +94,7 @@ describe("preload boundary", () => {
       "listExplorer",
       "createExplorerFolder",
       "deleteExplorerFile",
+      "moveExplorerEntry",
       "openProject",
       "createProject",
       "restoreProject",
@@ -147,7 +149,11 @@ describe("preload boundary", () => {
       "settingsPanel",
       "theme",
       "exportPresets",
-      "knowledge"
+      "knowledge",
+      "modManager",
+      "shelfCapture",
+      "bibliography",
+      "libraryIndex"
     ]);
     await api.getFirstRunStatus();
     await api.runFirstRunSetup({ workdeskMode: "new", privateShelfMode: "existing", registerPublicShelf: false });
@@ -165,6 +171,7 @@ describe("preload boundary", () => {
     await api.listExplorer({ documentId: "00000000-0000-4000-8000-000000000000" });
     await api.createExplorerFolder({ documentId: "00000000-0000-4000-8000-000000000000", parentEntryId: null, name: "資料" });
     await api.deleteExplorerFile({ documentId: "00000000-0000-4000-8000-000000000000", entryId: "11111111-1111-4111-8111-111111111111" });
+    await api.moveExplorerEntry({ documentId: "00000000-0000-4000-8000-000000000000", entryId: "11111111-1111-4111-8111-111111111111", parentEntryId: null, name: "史料.md" });
     await api.openProject();
     await api.createProject({ title: "Coffee" });
     await api.restoreProject();
@@ -243,7 +250,8 @@ describe("preload boundary", () => {
         fontSize: 10.5,
         lineHeight: 1.7,
         writingMode: "horizontal",
-        columns: 1
+        columns: 1,
+        citationNotation: "author-date"
       }
     });
     await api.resolveInternalLink({ projectId: "77777777-7777-4777-8777-777777777777", target: "notes/eco.md" });
@@ -302,6 +310,7 @@ describe("preload boundary", () => {
       { channel: LIST_EXPLORER_CHANNEL, args: [{ documentId: "00000000-0000-4000-8000-000000000000" }] },
       { channel: CREATE_EXPLORER_FOLDER_CHANNEL, args: [{ documentId: "00000000-0000-4000-8000-000000000000", parentEntryId: null, name: "資料" }] },
       { channel: DELETE_EXPLORER_FILE_CHANNEL, args: [{ documentId: "00000000-0000-4000-8000-000000000000", entryId: "11111111-1111-4111-8111-111111111111" }] },
+      { channel: MOVE_EXPLORER_ENTRY_CHANNEL, args: [{ documentId: "00000000-0000-4000-8000-000000000000", entryId: "11111111-1111-4111-8111-111111111111", parentEntryId: null, name: "史料.md" }] },
       { channel: OPEN_PROJECT_CHANNEL, args: [] },
       { channel: CREATE_PROJECT_CHANNEL, args: [{ title: "Coffee" }] },
       { channel: RESTORE_PROJECT_CHANNEL, args: [] },
@@ -412,7 +421,8 @@ describe("preload boundary", () => {
             fontSize: 10.5,
             lineHeight: 1.7,
             writingMode: "horizontal",
-            columns: 1
+            columns: 1,
+            citationNotation: "author-date"
           }
         }]
       },

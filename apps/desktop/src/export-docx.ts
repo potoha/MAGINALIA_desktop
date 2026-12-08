@@ -9,6 +9,7 @@ import { commitStagedArtifact } from "./export-artifact-transaction";
 import type { ExportPresentationSettings, ExportPaperSize } from "./export-presentation-settings";
 import { parseMarkdownInlines, safeExternalHref, type MarkdownInline } from "./renderer/markdown-inline";
 import { parseMarkdownHeading, parseMarkdownListItem } from "./renderer/markdown-structure";
+import { prepareSpecialSyntaxForPandoc } from "./features/special-syntax/shared/special-syntax";
 import type { ExportDocumentBlock, ExportDocumentModel } from "./renderer/export-document-model";
 import { serializeExportDocumentModel } from "./renderer/export-document-model";
 import {
@@ -489,7 +490,8 @@ export async function writeDocxWithPandoc(
   const stagedDocxPath = path.join(workspace, "resolved.docx");
   try {
     const resources = await materializeDocxImages(workspace, model, settings, images);
-    const pandocMarkdown = resources.size === 0 ? markdown : markdownWithDocxImages(model, images, resources);
+    // Notes lose their placement prefix and ruby becomes 親（るび） (#120); retreat is already stripped.
+    const pandocMarkdown = prepareSpecialSyntaxForPandoc(resources.size === 0 ? markdown : markdownWithDocxImages(model, images, resources));
     await writeFile(sourcePath, pandocMarkdown, "utf8");
     // Pandoc's documented reference-doc workflow supplies the styles and
     // section defaults; it remains the only Markdown-to-DOCX content writer.

@@ -1,0 +1,9 @@
+{
+  "id": "dev.maginalia.example-hooks",
+  "name": "MOD の作り方の見本",
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "main": "index.js",
+  "description": "MOD API 0.2.17 の見本です。選択範囲を「」で囲むコマンドと、書き出しの整形フックを 2 つ持ちます。",
+  "permissions": ["editor.read", "editor.write", "export.transform"]
+}

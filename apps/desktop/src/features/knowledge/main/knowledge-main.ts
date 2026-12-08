@@ -7,11 +7,13 @@ import {
   KNOWLEDGE_GET_CHANNEL,
   KNOWLEDGE_IMPORT_CHANNEL,
   KNOWLEDGE_LIST_CHANNEL,
+  KNOWLEDGE_OCR_CHANNEL,
   KNOWLEDGE_SEARCH_CHANNEL,
   type KnowledgeGetResult,
   type KnowledgeImportOutcome,
   type KnowledgeImportResult,
   type KnowledgeListResult,
+  type KnowledgeOcrResult,
   type KnowledgeSearchResult
 } from "../shared/ipc-contract";
 import { SOURCE_EXTENSIONS } from "../shared/normalized-document";
@@ -67,7 +69,7 @@ export function electronKnowledgePicker(host: KnowledgeElectronHost): PickKnowle
       title: "資料を取り込む",
       properties: ["openFile", "multiSelections"],
       filters: [
-        { name: "Markdown・DOCX・PDF", extensions: Object.values(SOURCE_EXTENSIONS).flat().map((extension) => extension.slice(1)) }
+        { name: "Markdown・DOCX・PDF・画像（PNG・JPEG）", extensions: Object.values(SOURCE_EXTENSIONS).flat().map((extension) => extension.slice(1)) }
       ]
     };
     const owner = host.BrowserWindow.fromWebContents(event.sender);
@@ -135,6 +137,15 @@ export function createKnowledgeHandlers(options: KnowledgeMainOptions) {
       const { hits, total } = await storeFor(root).search(query);
       return { kind: "ok", hits, total };
     },
+    async runOcr(event: KnowledgeInvokeEvent, request: unknown): Promise<KnowledgeOcrResult> {
+      if (!trusted(event)) return REFUSED;
+      const root = await rootFor(event, request);
+      if (root === "invalid") return REFUSED;
+      if (root === null) return { kind: "no-project" };
+      const documentId = typeof request === "object" && request !== null ? (request as { documentId?: unknown }).documentId : undefined;
+      if (documentId !== undefined && (typeof documentId !== "string" || !/^doc-[0-9a-f]{16}$/u.test(documentId))) return REFUSED;
+      return { kind: "done", outcomes: await storeFor(root).runOcr(documentId as string | undefined) };
+    },
     async get(event: KnowledgeInvokeEvent, request: unknown): Promise<KnowledgeGetResult> {
       if (!trusted(event)) return REFUSED;
       const root = await rootFor(event, request);
@@ -162,7 +173,8 @@ export function registerKnowledgeMain(options: Omit<KnowledgeMainOptions, "pickF
     [KNOWLEDGE_IMPORT_CHANNEL, handlers.importFiles],
     [KNOWLEDGE_LIST_CHANNEL, handlers.list],
     [KNOWLEDGE_SEARCH_CHANNEL, handlers.search],
-    [KNOWLEDGE_GET_CHANNEL, handlers.get]
+    [KNOWLEDGE_GET_CHANNEL, handlers.get],
+    [KNOWLEDGE_OCR_CHANNEL, handlers.runOcr]
   ];
   for (const [channel, handler] of routes) {
     options.ipcMain.removeHandler(channel);

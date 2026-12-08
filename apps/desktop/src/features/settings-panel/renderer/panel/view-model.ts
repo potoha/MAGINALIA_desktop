@@ -5,6 +5,7 @@
  * a plain description of what to draw out. No DOM, no storage. The DOM adapter
  * (panel-view.ts) only turns this into elements and routes events back.
  */
+import { CITATION_NOTATION_LABELS } from "../../../citation-notation/shared/notation";
 import {
   EXPORT_FONT_FAMILY_LABELS,
   EXPORT_FONT_SIZE_RANGE_PT,
@@ -115,7 +116,8 @@ const VALUE_LABELS: Readonly<Record<string, Readonly<Record<string, string>>>> =
   "maginalia.export.orientation": { portrait: "縦向き", landscape: "横向き" },
   "maginalia.export.body-font": EXPORT_FONT_FAMILY_LABELS,
   "maginalia.export.heading-font": EXPORT_FONT_FAMILY_LABELS,
-  "maginalia.export.writing-mode": { horizontal: "横書き", vertical: "縦書き" }
+  "maginalia.export.writing-mode": { horizontal: "横書き", vertical: "縦書き" },
+  "maginalia.export.citation-notation": CITATION_NOTATION_LABELS
 };
 
 const MARGIN_CONSTRAINTS: NumberConstraints = { min: EXPORT_MARGIN_RANGE_MM.min, max: EXPORT_MARGIN_RANGE_MM.max, step: 1 };

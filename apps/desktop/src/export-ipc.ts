@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { describeExportWriteError } from "./export-error-message";
 import { lstat, realpath, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
 import * as path from "node:path";
 import { MAX_MARKDOWN_BYTES } from "./markdown-ipc";
@@ -479,11 +480,7 @@ export class ExportService {
         code: "write-failed",
         message: error instanceof ExportImageError
           ? error.message
-          : format === "pdf"
-          ? "PDFを書き出せませんでした。保存先を確認して、もう一度お試しください。"
-          : format === "docx"
-            ? "DOCXを書き出せませんでした。保存先を確認して、もう一度お試しください。"
-            : "The exported Markdown could not be written. Check the destination and try again."
+          : describeExportWriteError(error, format === "pdf" ? "pdf" : format === "docx" ? "docx" : "markdown")
       };
     }
     this.pendingByOwner.get(owner)?.delete(request.exportId);

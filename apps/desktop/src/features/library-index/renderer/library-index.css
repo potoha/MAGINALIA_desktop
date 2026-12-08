@@ -1,0 +1,10 @@
+/* Library Index (0.2.15, #45): minimal; the UI renewal comes later. */
+.library-index-dialog { width: min(52rem, 92vw); max-height: 86vh; overflow: auto; }
+.library-index-help, .library-index-summary, .library-index-count { font-size: 0.85em; margin: 0.3em 0; }
+.library-index-query { width: 100%; font-size: 1em; padding: 0.3em; box-sizing: border-box; }
+.library-index-results { padding-left: 1.5em; }
+.library-index-result { margin: 0.4em 0; }
+.library-index-kind { display: inline-block; min-width: 6em; font-size: 0.8em; opacity: 0.8; }
+.library-index-name { font-weight: 600; margin-right: 0.5em; }
+.library-index-detail { display: block; font-size: 0.85em; opacity: 0.85; }
+.library-index-open { margin-left: 0.5em; }

@@ -1,3 +1,4 @@
+import { quoteTextFor } from "@maginalia/writing-core";
 import type { ResolvedQuoteRef, UnresolvedQuoteRef } from "../reviewer-resolution";
 import type { WritingDirection } from "./renderer-preferences";
 import {
@@ -116,7 +117,8 @@ function tableStart(lines: readonly string[], index: number): {
 }
 
 function isStructuralInline(node: MarkdownInline): boolean {
-  if (node.kind === "local-media" || node.kind === "quote-ref") return true;
+  if (node.kind === "local-media") return true;
+  if (node.kind === "quote-ref") return node.quote.display !== "inline";
   if (node.kind === "link") return node.embed !== undefined;
   if (node.kind === "strong" || node.kind === "emphasis") {
     return node.children.length > 0 && node.children.every(isStructuralInline);
@@ -1001,6 +1003,19 @@ function appendInlines(
         break;
       }
       case "quote-ref": {
+        if (node.quote.display === "inline") {
+          // 0.2.7 (QIN-04): an inline quotation stays inside the sentence as 「…」（出典）.
+          const inline = document.createElement("span");
+          inline.className = `rendered-quote-ref inline ${node.quote.state}`;
+          inline.dataset.quoteState = node.quote.state;
+          if (node.quote.state === "resolved" && node.quote.text !== undefined) {
+            const body = document.createElement("q"); body.textContent = `「${node.quote.text}」`; inline.append(body);
+            if (node.quote.provenance) { const cue = document.createElement("span"); cue.className = "quote-provenance"; cue.textContent = `（${node.quote.provenance}）`; inline.append(cue); }
+          } else {
+            inline.textContent = `〔${node.quote.reason ?? "Quotation unresolved."}〕`;
+          }
+          parent.append(inline); break;
+        }
         const quote = document.createElement("aside");
         quote.className = `rendered-quote-ref ${node.quote.state}`;
         quote.dataset.quoteState = node.quote.state;
@@ -1217,10 +1232,21 @@ export function createPreviewQuoteMap(
     const title = clean(item.quotation.title);
     const page = clean(item.quotation.pageLabel);
     const cue = [authors, title ? `『${title}』` : "", page ? `p.${page}` : ""].filter(Boolean).join("、");
-    quotes.set(item.occurrence.marker, Object.freeze({ state: "resolved", text: item.quotation.quote, provenance: cue || undefined }));
+    // Defensive: a malformed IPC answer without its QuoteRef shows the whole quotation as a block.
+    const quoteRef = item.quoteRef as typeof item.quoteRef | null;
+    const display = quoteRef?.display === "inline" ? "inline" as const : undefined;
+    const text = quoteRef === null ? { kind: "text" as const, text: item.quotation.quote } : quoteTextFor(item.quotation.quote, quoteRef);
+    quotes.set(item.occurrence.marker, Object.freeze(text.kind === "text"
+      ? { state: "resolved" as const, display, text: text.text, provenance: cue || undefined }
+      : { state: "unresolved" as const, display, reason: text.message }));
   }
   for (const item of unresolved) {
-    quotes.set(item.occurrence.marker, Object.freeze({ state: "unresolved", reason: "Quotation unresolved." }));
+    const display = item.quoteRef?.display === "inline" ? "inline" as const : undefined;
+    quotes.set(item.occurrence.marker, Object.freeze({
+      state: "unresolved",
+      display,
+      reason: item.code === "excerpt-stale" ? "引用元の文が変わったため、引用した部分を確かめられません。引用を挿入し直してください。" : "Quotation unresolved."
+    }));
   }
   if (failureMessage !== undefined) {
     // Resolution errors affect only visible QuoteRef placeholders, never the rest of the document.

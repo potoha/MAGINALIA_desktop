@@ -190,8 +190,8 @@ export class ShelfLocationRegistry {
       return Object.freeze({
         kind: "error",
         message: code === "ENOENT"
-          ? `Shelf configuration not found:\n${this.resolvedFilePath}`
-          : `Shelf configuration could not be read:\n${this.resolvedFilePath}`,
+          ? `本棚（Private Shelf）の場所がまだ決まっていません。本棚を設定してから、もう一度お試しください。\n${this.resolvedFilePath}`
+          : `本棚（Private Shelf）の設定ファイルを読めませんでした。\n${this.resolvedFilePath}`,
       });
     }
 
