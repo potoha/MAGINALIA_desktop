@@ -2,13 +2,14 @@ import { access, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises
 import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
+import { pathToFileURL } from "node:url";
 import { commitStagedArtifact } from "./export-artifact-transaction";
 import { parseMarkdownInlines, type MarkdownInline } from "./renderer/markdown-inline";
 import { assertExportImagesResolved, type ExportImageAssets } from "./export-project-images";
 import { isMarkdownFenceClosing, openingMarkdownFence, parseMarkdownHeading } from "./renderer/markdown-fence";
 import { parseMarkdownListItem } from "./renderer/markdown-structure";
 import type { ExportDocumentBlock, ExportDocumentModel, ExportDocumentTable } from "./renderer/export-document-model";
-import type { ExportPresentationSettings, ExportPaperSize } from "./export-presentation-settings";
+import { EXPORT_FONT_STACKS, type ExportPresentationSettings, type ExportPaperSize } from "./export-presentation-settings";
 
 const PAGE_DIMENSIONS: Readonly<Record<ExportPaperSize, readonly [number, number]>> = Object.freeze({
   A3: [297, 420],
@@ -63,12 +64,23 @@ function inline(value: string, images: ExportImageAssets): string {
   return renderInlines(parseMarkdownInlines(value), images);
 }
 
+const SHORT_TABLE_CELL_LENGTH = 6;
+
+/**
+ * Tables (EXP-12): on vertical pages a table inherits vertical-rl, so the Markdown rows become columns read
+ * right to left (the header row is the rightmost column) without any authoring change. In both directions the
+ * table is limited to the line length, every cell wraps instead of overflowing, the header repeats on each page
+ * and a long table continues on the next page, so no row, column or cell is cut off.
+ */
 function tableHtml(table: ExportDocumentTable | undefined, images: ExportImageAssets): string {
   // Tables are parsed once while constructing ExportDocumentModel. The PDF
   // adapter consumes that typed projection and must not parse table grammar.
   if (table === undefined) throw new Error("PDF export received a table block without its Export Document Model projection.");
+  // Short cells (numbers, years, codes) stay on one line so a long neighbour cannot squeeze them into
+  // fragments; every other cell may wrap anywhere, which keeps the table within the line length.
+  const shortCell = (cell: string): boolean => Array.from(cell.trim()).length <= SHORT_TABLE_CELL_LENGTH && !/!\[/u.test(cell);
   const row = (cells: readonly string[], tag: "th" | "td"): string =>
-    `<tr>${cells.map((cell) => `<${tag}>${inline(cell, images)}</${tag}>`).join("")}</tr>`;
+    `<tr>${cells.map((cell) => `<${tag}${shortCell(cell) ? ' class="cell-short"' : ""}>${inline(cell, images)}</${tag}>`).join("")}</tr>`;
   return `<table><thead>${row(table.header, "th")}</thead><tbody>${table.rows.map((cells) => row(cells, "td")).join("")}</tbody></table>`;
 }
 
@@ -163,45 +175,110 @@ export function renderExportDocumentHtml(
   const body = model.blocks.map((block) => blockHtml(block, images)).join("\n");
   const [shortHeight, longHeight] = PAGE_DIMENSIONS[settings.paperSize];
   const pageHeight = settings.orientation === "portrait" ? longHeight : shortHeight;
-  const printableImageHeight = Math.max(50, pageHeight - 38);
+  const { margins } = settings;
+  const printableImageHeight = Math.max(50, pageHeight - margins.top - margins.bottom);
+  const bodyFont = EXPORT_FONT_STACKS[settings.bodyFont];
+  const headingFont = EXPORT_FONT_STACKS[settings.headingFont];
+  const vertical = settings.writingMode === "vertical";
+  // Running headers and page numbers stay horizontal, also on vertical pages.
+  const marginBox = `font-family: ${bodyFont}; font-size: 9pt; writing-mode: horizontal-tb;`;
   return `<!doctype html><html lang="ja"><head><meta charset="utf-8"><style>
-@page { size: ${pageSize(settings)}; margin: 18mm 16mm 20mm; ${headerCss} }
-html { font-family: sans-serif; }
-body { color: #111; line-height: 1.6; }
+@page { size: ${pageSize(settings)}; margin: ${margins.top}mm ${margins.right}mm ${margins.bottom}mm ${margins.left}mm; ${headerCss} }
+@page { @top-left { ${marginBox} } @top-center { ${marginBox} } @top-right { ${marginBox} } @bottom-center { ${marginBox} } }
+html { font-family: ${bodyFont}; font-size: ${settings.fontSize}pt;${vertical ? " writing-mode: vertical-rl; text-orientation: mixed;" : ""} }
+body { color: #111; line-height: ${settings.lineHeight}; margin: 0;${settings.columns > 1 ? ` column-count: ${settings.columns}; column-gap: 2em;` : ""} }
+p { margin: 0 0 0.5em; }
 .body-paragraph { white-space: pre-wrap; ${settings.paragraphIndent ? "text-indent: 1em;" : ""} }
-h1, h2, h3, h4, h5, h6 { break-after: avoid; }
-blockquote { margin: 1em 2em; border-left: 0.2em solid #888; padding-left: 1em; }
-pre { white-space: pre-wrap; font-family: monospace; background: #f5f5f5; padding: 0.7em; }
-table { border-collapse: collapse; width: 100%; }
-th, td { border: 1px solid #888; padding: 0.25em 0.5em; vertical-align: top; }
+h1, h2, h3, h4, h5, h6 { font-family: ${headingFont}; line-height: 1.4; break-after: avoid; }
+h1 { font-size: 1.6em; } h2 { font-size: 1.35em; } h3 { font-size: 1.15em; } h4, h5, h6 { font-size: 1em; }
+blockquote { margin-block: 1em; margin-inline: 2em; border-inline-start: 0.2em solid #888; padding-inline-start: 1em; }
+pre { white-space: pre-wrap; font-family: monospace; font-size: 0.9em; line-height: 1.5; background: #f5f5f5; padding: 0.7em; }
+table { border-collapse: collapse; inline-size: 100%; max-inline-size: 100%; table-layout: auto; line-height: 1.5; }
+thead { display: table-header-group; }
+tr { break-inside: avoid; }
+th, td { border: 1px solid #888; padding: 0.25em 0.5em; vertical-align: top; overflow-wrap: anywhere; word-break: normal; line-break: strict; }
 th { background: #eee; }
-img { max-width: 100%; max-height: ${printableImageHeight}mm; width: auto; height: auto; object-fit: contain; vertical-align: middle; break-inside: avoid; }
+.cell-short { white-space: nowrap; overflow-wrap: normal; }
+td img, th img { max-inline-size: 100%; }
+${vertical ? "pre { writing-mode: horizontal-tb; }\n" : ""}img { max-width: 100%; max-height: ${printableImageHeight}mm; width: auto; height: auto; object-fit: contain; vertical-align: middle; break-inside: avoid; }
 </style></head><body>${body}</body></html>`;
 }
 
-/** Render a PDF with Electron's bundled Chromium, keeping all artifacts outside the user's Project. */
-export async function writePdfWithElectron(
+/** Status the Vivliostyle page publishes on `window` (src/features/export-pdf/page/vivliostyle-page.ts). */
+export type VivliostylePageStatus =
+  | { readonly state: "loading" }
+  | { readonly state: "complete"; readonly pages: number }
+  | { readonly state: "error"; readonly message: string };
+
+/** The host page the hidden window loads: the resolved document as data, then the Vivliostyle bundle. */
+export function renderVivliostyleHostHtml(documentHtml: string, pageScriptUrl: string): string {
+  // JSON inside a script element: escape "<" so authored text can never close the element.
+  const input = JSON.stringify(documentHtml).replace(/</gu, "\\u003c").replace(/\u2028/gu, "\\u2028").replace(/\u2029/gu, "\\u2029");
+  return `<!doctype html><html lang="ja"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' file:; style-src 'unsafe-inline'; img-src data: file:; font-src data: file:">
+<style>html, body { margin: 0; padding: 0; }</style></head>
+<body><div id="vivliostyle-viewport"></div>
+<script>window.__MAGINALIA_VIVLIOSTYLE_INPUT__ = ${input};</script>
+<script src="${html(pageScriptUrl)}"></script></body></html>`;
+}
+
+const WAIT_FOR_VIVLIOSTYLE = `new Promise((resolve) => {
+  const tick = () => {
+    const status = window.__MAGINALIA_VIVLIOSTYLE_STATUS__;
+    if (status && status.state !== "loading") {
+      Promise.all([document.fonts.ready, ...Array.from(document.images, (image) => image.decode().catch(() => undefined))])
+        .then(() => resolve(status), () => resolve(status));
+      return;
+    }
+    setTimeout(tick, 50);
+  };
+  tick();
+})`;
+
+function isVivliostylePageStatus(value: unknown): value is VivliostylePageStatus {
+  if (value === null || typeof value !== "object") return false;
+  const state = (value as { state?: unknown }).state;
+  return state === "complete" || state === "error" || state === "loading";
+}
+
+/**
+ * The single PDF engine (0.2.4, EXP-04 / Product Owner decision 2026-12-06:
+ * Vivliostyle). Vivliostyle's layout engine (@vivliostyle/core, bundled with
+ * the app) typesets every page inside an isolated, hidden Electron window, and
+ * Chromium's printToPDF writes those pages with the CSS page size. Development
+ * and the packaged app use the same code path, so the output is the same, and
+ * no separate Chromium or CLI has to be installed. All artifacts stay outside
+ * the user's Project; the destination is replaced only after a valid PDF exists.
+ */
+export async function writePdfWithVivliostyleEngine(
   outputPath: string,
   model: ExportDocumentModel,
   settings: ExportPresentationSettings,
   createWindow: () => ElectronPdfWindow,
+  pageScriptPath: string,
   timeoutMs = 120_000,
   images: ExportImageAssets = new Map(),
 ): Promise<void> {
-  const temporaryRoot = await mkdtemp(path.join(tmpdir(), "maginalia-electron-pdf-日本語-"));
-  const htmlPath = path.join(temporaryRoot, "resolved.html");
+  const documentHtml = renderExportDocumentHtml(model, settings, images);
+  const temporaryRoot = await mkdtemp(path.join(tmpdir(), "maginalia-vivliostyle-pdf-日本語-"));
+  const hostPath = path.join(temporaryRoot, "host.html");
   const stagedPdfPath = path.join(temporaryRoot, "resolved.pdf");
   let window: ElectronPdfWindow | undefined;
   try {
-    await writeFile(htmlPath, renderExportDocumentHtml(model, settings, images), "utf8");
+    await writeFile(hostPath, renderVivliostyleHostHtml(documentHtml, pathToFileURL(pageScriptPath).href), "utf8");
     window = createWindow();
-    await withTimeout(window.loadFile(htmlPath), timeoutMs, "PDFの準備に時間がかかっています。もう一度お試しください。");
+    await withTimeout(window.loadFile(hostPath), timeoutMs, "PDFの準備に時間がかかっています。もう一度お試しください。");
     if (window.isDestroyed()) throw new Error("The PDF rendering window closed before the document loaded.");
-    await withTimeout(
-      window.webContents.executeJavaScript("Promise.all([document.fonts.ready, ...Array.from(document.images, image => image.decode())]).then(() => true)"),
+    const status = await withTimeout(
+      window.webContents.executeJavaScript(WAIT_FOR_VIVLIOSTYLE),
       timeoutMs,
-      "PDFの文字を準備できませんでした。もう一度お試しください。",
+      "PDFの組版に時間がかかっています。もう一度お試しください。",
     );
+    if (!isVivliostylePageStatus(status) || status.state !== "complete") {
+      const detail = isVivliostylePageStatus(status) && status.state === "error" ? `（${status.message}）` : "";
+      throw new Error(`PDFを組版できませんでした${detail}。`);
+    }
+    if (status.pages < 1) throw new Error("PDFを組版できませんでした（ページがありません）。");
     const printed = await withTimeout(window.webContents.printToPDF({
       displayHeaderFooter: false,
       landscape: settings.orientation === "landscape",
@@ -211,7 +288,7 @@ export async function writePdfWithElectron(
     }), timeoutMs, "PDFを書き出せませんでした。保存先を確認して、もう一度お試しください。");
     const bytes = Buffer.from(printed);
     if (bytes.length < 5 || !bytes.subarray(0, 5).equals(Buffer.from("%PDF-"))) {
-      throw new Error("Electron did not create a valid PDF.");
+      throw new Error("Vivliostyle did not create a valid PDF.");
     }
     await writeFile(stagedPdfPath, bytes, { flag: "wx" });
     await commitPdf(stagedPdfPath, outputPath);
@@ -286,7 +363,11 @@ async function runVivliostyle(executable: string, args: readonly string[], worki
 /** Backwards-compatible PDF entry point over the shared export transaction. */
 export const commitPdf = commitStagedArtifact;
 
-/** Main-process adapter. Vivliostyle owns the actual PDF/typesetting boundary. */
+/**
+ * Development-only comparison path: the external Vivliostyle CLI. Used only
+ * when `MAGINALIA_PDF_ENGINE=vivliostyle-cli`; the app itself always uses
+ * `writePdfWithVivliostyleEngine`.
+ */
 export async function writePdfWithVivliostyle(
   outputPath: string,
   model: ExportDocumentModel,

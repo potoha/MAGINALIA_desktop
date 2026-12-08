@@ -145,7 +145,9 @@ describe("preload boundary", () => {
       "useRepositoryShelf",
       "onAutosaveFlushRequest",
       "settingsPanel",
-      "theme"
+      "theme",
+      "exportPresets",
+      "knowledge"
     ]);
     await api.getFirstRunStatus();
     await api.runFirstRunSetup({ workdeskMode: "new", privateShelfMode: "existing", registerPublicShelf: false });
@@ -234,7 +236,14 @@ describe("preload boundary", () => {
         orientation: "portrait",
         paragraphIndent: true,
         header: { left: "", center: "", right: "" },
-        pageNumber: true
+        pageNumber: true,
+        margins: { top: 25, right: 22, bottom: 25, left: 22 },
+        bodyFont: "mincho",
+        headingFont: "gothic",
+        fontSize: 10.5,
+        lineHeight: 1.7,
+        writingMode: "horizontal",
+        columns: 1
       }
     });
     await api.resolveInternalLink({ projectId: "77777777-7777-4777-8777-777777777777", target: "notes/eco.md" });
@@ -396,7 +405,14 @@ describe("preload boundary", () => {
             orientation: "portrait",
             paragraphIndent: true,
             header: { left: "", center: "", right: "" },
-            pageNumber: true
+            pageNumber: true,
+            margins: { top: 25, right: 22, bottom: 25, left: 22 },
+            bodyFont: "mincho",
+            headingFont: "gothic",
+            fontSize: 10.5,
+            lineHeight: 1.7,
+            writingMode: "horizontal",
+            columns: 1
           }
         }]
       },
