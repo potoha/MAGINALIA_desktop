@@ -259,7 +259,7 @@ import {
   isAutosaveFlushResponseRequest,
   type AutosaveFlushResponseResult
 } from "./autosave-ipc";
-import { AutosaveShutdownCoordinator } from "./autosave-shutdown";
+import { AutosaveShutdownCoordinator, WindowCloseFlushGuard } from "./autosave-shutdown";
 import { establishApplicationIdentity, MAGINALIA_APPLICATION_NAME } from "./application-identity";
 import { E2E_ISOLATION_ROOT_ENV, enforceE2EIsolationBeforeStartup } from "./e2e-isolation";
 import { FirstRunCoordinator } from "./first-run-coordinator";
@@ -2849,7 +2849,38 @@ function createMainWindow(): BrowserWindow {
     (error: unknown) => rendererStartupGate.failRendererLoad(error),
   );
 
+  // Windows/Linux destroy the last window before before-quit runs, so the quit
+  // handshake alone would skip the flush. Hold the close until pending saves
+  // finish. Smoke runs keep their own window lifecycle.
+  const closeGuard = new WindowCloseFlushGuard({
+    requestFlush: () => requestRendererAutosaveFlush(window),
+    close: () => {
+      if (!window.isDestroyed()) window.close();
+    },
+    onFailure: async () => {
+      if (window.isDestroyed()) return true;
+      window.focus();
+      const choice = await dialog.showMessageBox(window, {
+        type: "warning",
+        title: MAGINALIA_APPLICATION_NAME,
+        message: "保存できていない変更があります。",
+        detail: "このまま閉じると、保存できていない変更は失われます。閉じずに戻ると、保存をやり直せます。",
+        buttons: ["閉じずに戻る", "保存せずに閉じる"],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true
+      });
+      return choice.response === 1;
+    }
+  });
+  mainWindowCloseGuard = closeGuard;
+  window.on("close", (event) => {
+    if (smokeMode || window.webContents.isDestroyed() || window.webContents.isCrashed()) return;
+    closeGuard.onClose(event);
+  });
+
   window.on("closed", () => {
+    if (mainWindowCloseGuard === closeGuard) mainWindowCloseGuard = null;
     if (settingsSmokeRequested && !settingsSmokeFinished) {
       failSettingsSmoke(new Error("Settings smoke window closed before completion."));
     }
@@ -2907,6 +2938,7 @@ function openMainWindow(): void {
 }
 
 const AUTOSAVE_QUIT_TIMEOUT_MS = 15_000;
+let mainWindowCloseGuard: WindowCloseFlushGuard | null = null;
 
 function requestRendererAutosaveFlush(window: BrowserWindow): Promise<boolean> {
   if (window.isDestroyed() || window.webContents.isDestroyed()) return Promise.resolve(true);
@@ -2943,7 +2975,11 @@ const autosaveShutdown = new AutosaveShutdownCoordinator({
       return false;
     }
   },
-  quit: () => app.quit(),
+  quit: () => {
+    // The quit handshake already flushed; the window close that follows must not ask again.
+    mainWindowCloseGuard?.allowClose();
+    app.quit();
+  },
   onFailure: () => {
     if (mainWindow !== null && !mainWindow.isDestroyed()) mainWindow.focus();
   }
