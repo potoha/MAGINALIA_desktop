@@ -9,6 +9,7 @@ import {
   type ExportPresentationMargins,
   type ExportPresentationSettings
 } from "../export-presentation-settings";
+import { CITATION_NOTATIONS } from "../features/citation-notation/shared/notation";
 import type { SettingValue, SettingWriteResult, SettingsRegistry } from "./settings-registry";
 
 export const EXPORT_SETTING_IDS = Object.freeze({
@@ -28,7 +29,8 @@ export const EXPORT_SETTING_IDS = Object.freeze({
   fontSize: "maginalia.export.font-size",
   lineHeight: "maginalia.export.line-height",
   writingMode: "maginalia.export.writing-mode",
-  columns: "maginalia.export.columns"
+  columns: "maginalia.export.columns",
+  citationNotation: "maginalia.export.citation-notation"
 } as const);
 
 export type ExportSettingId = typeof EXPORT_SETTING_IDS[keyof typeof EXPORT_SETTING_IDS];
@@ -46,6 +48,7 @@ export interface ExportPresentationPatch {
   readonly lineHeight?: number;
   readonly writingMode?: string;
   readonly columns?: number;
+  readonly citationNotation?: string;
 }
 
 export interface ExportPresentationSettingsStore {
@@ -229,6 +232,18 @@ function registerExtendedExportSettings(
   }, {
     getValue: () => store.get().columns,
     setValue: (value: number) => store.update({ columns: value })
+  });
+  registry.register({
+    id: EXPORT_SETTING_IDS.citationNotation,
+    title: "引用の出典の表記",
+    description: "書き出しのたびに、本文の順に出典の表記を付け直します。初出は完全な形、2回目からは短い形、直前と同じ出典は「同上」にします。章を並べ替えても付け直されます。原稿は変わりません。",
+    type: "enum",
+    options: CITATION_NOTATIONS,
+    defaultValue: DEFAULT_EXPORT_PRESENTATION_SETTINGS.citationNotation,
+    ...common
+  }, {
+    getValue: () => store.get().citationNotation,
+    setValue: (value: string) => store.update({ citationNotation: value })
   });
 }
 

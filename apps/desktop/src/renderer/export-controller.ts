@@ -127,7 +127,10 @@ export class ExportController {
 
     // Snapshot the settings with the document before asynchronous resolution.
     // A UI change during export applies to the next export, not this one.
-    const presentationSettings = format === "markdown" ? undefined : this.readPresentationSettings();
+    const currentSettings = this.readPresentationSettings();
+    const presentationSettings = format === "markdown" ? undefined : currentSettings;
+    // CNT-01: the citation notation applies to every format, Markdown included.
+    const citationNotation = currentSettings.citationNotation;
 
     const document = this.writing.getDocumentState();
     if (document === null) {
@@ -200,7 +203,7 @@ export class ExportController {
 
     let rendered;
     try {
-      rendered = renderResolvedMarkdown(composedSnapshot, resolved.resolution);
+      rendered = renderResolvedMarkdown(composedSnapshot, resolved.resolution, { citationNotation });
     } catch {
       this.finish({
         status: "error",

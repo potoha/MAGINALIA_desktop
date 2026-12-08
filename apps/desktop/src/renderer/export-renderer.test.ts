@@ -96,7 +96,7 @@ describe("resolved Markdown renderer", () => {
     expect(result.kind).toBe("rendered");
     if (result.kind !== "rendered") return;
     expect(result.text).toContain("> 引用本文");
-    expect(result.text).toContain("（ウンベルト・エーコ『開かれた作品』、p.42）");
+    expect(result.text).toContain("（ウンベルト・エーコ『開かれた作品』青土社、1990年、p.42）");
     expect(result.text).not.toContain(quoteMarker);
     expect(result.text).not.toContain(ANNOTATION_A);
     expect(result.text).not.toContain("source-page-internal");

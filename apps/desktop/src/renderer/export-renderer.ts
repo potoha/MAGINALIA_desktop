@@ -14,6 +14,15 @@ import {
 } from "./reference-list";
 import { renderInternalLinksForExport } from "../project-links";
 import { createExportDocumentModel, serializeExportDocumentModel } from "./export-document-model";
+import {
+  DEFAULT_CITATION_NOTATION,
+  isCitationNotation,
+  planCitationNotations,
+  type CitationNotation,
+  type CitationOccurrence
+} from "../features/citation-notation/shared/notation";
+import { parseMarkdownHeading } from "./markdown-structure";
+import { isMarkdownFenceClosing, openingMarkdownFence } from "./markdown-fence";
 
 /** The immutable input captured from the active DocumentSession at export start. */
 export interface ExportDocumentSnapshot {
@@ -145,13 +154,14 @@ function normalizeEol(value: string, eol: string): string {
  */
 export function renderResolvedQuote(
   resolved: ResolvedQuoteRef,
-  eol = "\n"
+  eol = "\n",
+  provenanceText?: string
 ): string {
   // 0.2.7 (QIN-02): an excerpt shows only its parts joined with （中略）. A stale excerpt never reaches
   // here (the resolvers report it unresolved), but fall back to nothing rather than the whole text.
   const shown = quoteTextFor(resolved.quotation.quote, resolved.quoteRef);
   const text = shown.kind === "text" ? shown.text : "";
-  const provenance = renderResolvedProvenance(resolved);
+  const provenance = provenanceText ?? renderResolvedProvenance(resolved);
   if (resolved.quoteRef.display === "inline") {
     // QIN-04: inside the sentence as 「…」（出典）, on one line.
     const inline = normalizeQuoteText(text).replace(/\s*(?:\r\n|\r|\n)\s*/gu, " ");
@@ -182,6 +192,46 @@ export function renderResolvedProvenance(resolved: ResolvedQuoteRef): string {
   if (title.length > 0) body += `『${escapeProvenanceField(title)}』`;
   if (pageLabel.length > 0) body += `${body.length > 0 ? "、" : ""}p.${escapeProvenanceField(pageLabel)}`;
   return body.length === 0 ? "" : `（${body}）`;
+}
+
+/** Cleaned, Markdown-escaped citation fields of one resolved quotation (CNT-01). No ids leave this function. */
+function citationOccurrenceOf(resolved: ResolvedQuoteRef): CitationOccurrence {
+  const quotation = resolved.quotation;
+  const source = resolved.source;
+  const authors = (source.authors.length > 0 ? source.authors : quotation.authors)
+    .map(cleanExternalText)
+    .filter((author) => author.length > 0)
+    .map(escapeProvenanceField);
+  return Object.freeze({
+    sourceKey: source.id,
+    authors: Object.freeze(authors),
+    title: escapeProvenanceField(cleanExternalText(source.title) || cleanExternalText(quotation.title)),
+    publisher: escapeProvenanceField(cleanExternalText(source.publisher)),
+    publishedDate: cleanExternalText(source.publishedDate),
+    pageLabel: escapeProvenanceField(cleanExternalText(quotation.pageLabel)),
+    offset: resolved.occurrence.offset
+  });
+}
+
+/** Offsets of ATX heading lines outside fenced code; a heading resets 「同上」 (CNT-04). */
+export function markdownHeadingOffsets(text: string): readonly number[] {
+  const offsets: number[] = [];
+  let fence: ReturnType<typeof openingMarkdownFence> = null;
+  let cursor = 0;
+  while (cursor < text.length) {
+    let lineEnd = cursor;
+    while (lineEnd < text.length && text[lineEnd] !== "\r" && text[lineEnd] !== "\n") lineEnd += 1;
+    const line = text.slice(cursor, lineEnd);
+    if (fence !== null) {
+      if (isMarkdownFenceClosing(line, fence)) fence = null;
+    } else {
+      const opening = openingMarkdownFence(line);
+      if (opening !== null) fence = opening;
+      else if (parseMarkdownHeading(line) !== null) offsets.push(cursor);
+    }
+    cursor = lineEnd + (text[lineEnd] === "\r" && text[lineEnd + 1] === "\n" ? 2 : 1);
+  }
+  return offsets;
 }
 
 function dedupeSources(sources: readonly Source[]): Source[] {
@@ -300,19 +350,25 @@ function sameOccurrence(left: ResolvedQuoteRef, right: ResolvedQuoteRef): boolea
 function replaceResolvedQuoteMarkers(
   text: string,
   resolved: readonly ResolvedQuoteRef[],
-  eol: string
+  eol: string,
+  notation: CitationNotation
 ): string | null {
   const ordered = [...resolved].sort((left, right) => left.occurrence.offset - right.occurrence.offset);
   for (let index = 1; index < ordered.length; index += 1) {
     if (sameOccurrence(ordered[index - 1], ordered[index])) return null;
   }
+  // CNT-01〜05: decide 初出／短縮／同上 in the order the reader meets the quotations in this composed text.
+  const provenance = planCitationNotations(ordered.map(citationOccurrenceOf), {
+    notation,
+    headingOffsets: markdownHeadingOffsets(text)
+  });
 
   let output = text;
   for (let index = ordered.length - 1; index >= 0; index -= 1) {
     const item = ordered[index];
     const start = item.occurrence.offset;
     const end = start + item.occurrence.marker.length;
-    output = `${output.slice(0, start)}${renderResolvedQuote(item, eol)}${output.slice(end)}`;
+    output = `${output.slice(0, start)}${renderResolvedQuote(item, eol, provenance[index]!.text)}${output.slice(end)}`;
   }
   return output;
 }
@@ -328,10 +384,17 @@ function resolutionErrorMessage(failure: ReviewerResolutionFailure): string {
  * already-computed Reviewer resolution result, and returns ordinary Markdown
  * or an explicit block.  It never mutates the input snapshot or editor state.
  */
+export interface ExportRenderOptions {
+  /** 表記の自動補完（CNT-01）。Omitted or invalid: the default notation. */
+  readonly citationNotation?: CitationNotation;
+}
+
 export function renderResolvedMarkdown(
   snapshot: ExportDocumentSnapshot,
-  resolution: ReviewerResolutionResult
+  resolution: ReviewerResolutionResult,
+  options: ExportRenderOptions = {}
 ): ExportRenderResult {
+  const notation = isCitationNotation(options.citationNotation) ? options.citationNotation : DEFAULT_CITATION_NOTATION;
   if (!hasValidSnapshot(snapshot)) {
     return blocked("invalid-snapshot", "The active document snapshot is invalid. The Markdown was not exported.");
   }
@@ -349,7 +412,7 @@ export function renderResolvedMarkdown(
       resolved: [],
       unresolved: []
     };
-    return renderResolvedMarkdown(snapshot, noQuoteResolution);
+    return renderResolvedMarkdown(snapshot, noQuoteResolution, options);
   }
 
   if (resolution.unresolved.length > 0) {
@@ -386,7 +449,7 @@ export function renderResolvedMarkdown(
   }
 
   const eol = preferredEol(snapshot.currentText);
-  const replaced = replaceResolvedQuoteMarkers(snapshot.currentText, resolution.resolved, eol);
+  const replaced = replaceResolvedQuoteMarkers(snapshot.currentText, resolution.resolved, eol, notation);
   if (replaced === null) {
     return blocked(
       "resolution-incomplete",

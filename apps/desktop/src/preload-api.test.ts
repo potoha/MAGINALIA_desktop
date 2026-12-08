@@ -246,7 +246,8 @@ describe("preload boundary", () => {
         fontSize: 10.5,
         lineHeight: 1.7,
         writingMode: "horizontal",
-        columns: 1
+        columns: 1,
+        citationNotation: "author-date"
       }
     });
     await api.resolveInternalLink({ projectId: "77777777-7777-4777-8777-777777777777", target: "notes/eco.md" });
@@ -415,7 +416,8 @@ describe("preload boundary", () => {
             fontSize: 10.5,
             lineHeight: 1.7,
             writingMode: "horizontal",
-            columns: 1
+            columns: 1,
+            citationNotation: "author-date"
           }
         }]
       },
