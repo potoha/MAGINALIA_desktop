@@ -6,6 +6,7 @@ import {
   clipboard,
   dialog,
   ipcMain,
+  safeStorage,
   shell,
   type IpcMainInvokeEvent,
   type LoadFileOptions,
@@ -52,6 +53,8 @@ import { FileProjectPathStore, ProjectService } from "./project-service";
 import { FileWorkdeskPathStore, WorkdeskService } from "./workdesk-service";
 import { registerSettingsPanelMain } from "./features/settings-panel/main/register-main";
 import { registerThemeMain } from "./features/theme/main/theme-main";
+import { registerBackupSyncMain, type BackupSyncMainRegistration } from "./features/backup-sync/main/backup-sync-main";
+import { registerAutosaveHistoryMain, type AutosaveHistoryRegistration } from "./features/autosave-history/main/autosave-history-main";
 import { registerExportPresetsMain } from "./features/export-presets/main/export-presets-main";
 import { registerKnowledgeMain } from "./features/knowledge/main/knowledge-main";
 import {
@@ -210,6 +213,7 @@ import {
   createRepositoryHandlers
 } from "./repository-ipc";
 import { LocalRepositoryService } from "./repository-service";
+import { readIdentity as readRepositoryIdentity } from "./repository-local-history";
 import { createSecureWebPreferences } from "./security";
 import {
   parseQuotationSmokeMode,
@@ -1710,6 +1714,9 @@ async function logWorkdeskPersistenceDiagnostic(action: "open" | "restore", resu
   })}`);
 }
 
+let backupSync: BackupSyncMainRegistration | undefined;
+let autosaveHistory: AutosaveHistoryRegistration | undefined;
+
 function registerMarkdownIpc(): void {
   ipcMain.handle(UPDATE_APPLICATION_MENU_CHANNEL, createApplicationMenuUpdateHandler(
     () => mainWindow === null || mainWindow.isDestroyed() ? null : mainWindow.webContents,
@@ -1842,11 +1849,56 @@ function registerMarkdownIpc(): void {
   ipcMain.handle(USE_REPOSITORY_SHELF_CHANNEL, repositoryHandlers.useRepositoryShelf);
   registerSettingsPanelMain({ ipcMain, getUserDataPath: () => userDataPath, resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId), electron: { dialog, BrowserWindow }, isTrustedSender: isLiveMainWindowSender });
   registerThemeMain({ ipcMain, getUserDataPath: () => userDataPath, electron: { dialog, BrowserWindow }, isTrustedSender: isLiveMainWindowSender });
+  autosaveHistory ??= registerAutosaveHistoryMain({
+    ipcMain,
+    resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId),
+    chooseEmptyFolder: async (sender) => {
+      const owner = BrowserWindow.fromWebContents(sender as WebContents);
+      const options: OpenDialogOptions = { title: "書き出し先の空のフォルダを選択", properties: ["openDirectory", "createDirectory"] };
+      const result = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options);
+      return result.canceled || result.filePaths.length !== 1 ? null : result.filePaths[0] ?? null;
+    },
+    isTrustedSender: isLiveMainWindowSender
+  });
+  backupSync ??= registerBackupSyncMain({
+    ipcMain,
+    getUserDataPath: () => userDataPath,
+    safeStorage,
+    openExternal: (url) => shell.openExternal(url),
+    chooseEmptyFolder: async (sender) => {
+      const owner = BrowserWindow.fromWebContents(sender as WebContents);
+      const options: OpenDialogOptions = { title: "復元先の空のフォルダを選択", properties: ["openDirectory", "createDirectory"] };
+      const result = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options);
+      return result.canceled || result.filePaths.length !== 1 ? null : result.filePaths[0] ?? null;
+    },
+    resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId),
+    resolveFolderRoot: async (owner, target) => {
+      if (target === "workdesk") {
+        const workdesk = await workdeskService.restorePrimary().catch(() => undefined);
+        return workdesk && "identity" in workdesk ? workdesk.canonicalRoot : null;
+      }
+      const shelf = await getActivePrivateShelfForDesktop(owner).catch(() => undefined);
+      return shelf && shelf.kind === "private-shelf" && !shelf.folderIdentityRecovery ? shelf.canonicalRoot : null;
+    },
+    historyOptions: async (root) => {
+      const identity = await readRepositoryIdentity(root);
+      return identity.kind === "workbench" ? { excludedDirectories: await workdeskService.historyExcludedChildDirectories(root, identity) } : undefined;
+    },
+    afterFastForward: async (owner, target) => {
+      if (target === "shelf") await libraryService.reloadForOwner(owner);
+    },
+    isTrustedSender: isLiveMainWindowSender,
+    isPackaged: app.isPackaged
+  });
   registerExportPresetsMain({ ipcMain, resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId), isTrustedSender: isLiveMainWindowSender });
   registerKnowledgeMain({ ipcMain, resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId), electron: { dialog, BrowserWindow }, isTrustedSender: isLiveMainWindowSender });
 }
 
 function unregisterMarkdownIpc(): void {
+  backupSync?.dispose();
+  backupSync = undefined;
+  autosaveHistory?.dispose();
+  autosaveHistory = undefined;
   ipcMain.removeHandler(UPDATE_APPLICATION_MENU_CHANNEL);
   ipcMain.removeHandler(OPEN_BUNDLED_MANUAL_CHANNEL);
   ipcMain.removeHandler(CONFIGURE_COLLECTOR_SAVE_DESTINATION_CHANNEL);
@@ -2833,6 +2885,14 @@ const autosaveShutdown = new AutosaveShutdownCoordinator({
       ? true
       : await requestRendererAutosaveFlush(window);
     if (!autosaveFlushed) return false;
+    // Backup: one budgeted Sync per folder with unsent saves (F16). It never
+    // blocks quitting beyond its budget and never fails the shutdown.
+    // Fine-grained History: one last checkpoint per project with unrecorded saves (#64).
+    await Promise.race([
+      autosaveHistory?.flushAll().catch(() => undefined),
+      new Promise<void>((resolve) => setTimeout(resolve, 5000)),
+    ]);
+    await backupSync?.shutdown().catch(() => undefined);
     // before-quit is the real awaitable lifecycle boundary. The manager first
     // requests graceful sidecar shutdown and escalates only after its bound.
     try {

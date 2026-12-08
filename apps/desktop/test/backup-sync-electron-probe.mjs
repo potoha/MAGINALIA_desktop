@@ -1,0 +1,206 @@
+// End-to-end probe for the backup flow in the real (unpackaged) Electron app,
+// against the loopback fake git host (test/fake-git-host.mjs). No real GitHub.
+//
+// Drives: first-run wizard -> tutorial project -> backup status button in the toolbar
+// -> "GitHub と接続する" (device flow) -> approve -> "このプロジェクトのバックアップ先を作成"
+// -> add a file -> "今すぐ同期" -> the fake host's repository has both commits.
+//
+// Usage: node test/backup-sync-electron-probe.mjs [--out <dir>] [--json <file>]
+//   Windows: works as is (safeStorage uses DPAPI).
+//   Linux:   safeStorage needs an unlocked Secret Service, e.g.
+//     dbus-run-session -- bash -c 'eval "$(echo -n test | gnome-keyring-daemon --unlock --components=secrets)"; xvfb-run -a node test/backup-sync-electron-probe.mjs'
+//   Env: PLAYWRIGHT_MODULE (default "playwright"; "playwright-core" also works).
+// Leaves everything it creates under --out (a temp folder by default); deletes nothing.
+import { execFile } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+
+import { startFakeGitHost } from "./fake-git-host.mjs";
+
+const execFileAsync = promisify(execFile);
+const args = process.argv.slice(2);
+const argValue = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
+const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const out = path.resolve(argValue("--out") ?? path.join(os.tmpdir(), "maginalia-backup-e2e"));
+const jsonPath = argValue("--json");
+fs.mkdirSync(out, { recursive: true });
+const work = fs.mkdtempSync(path.join(out, "run-"));
+const userData = path.join(work, "profile");
+const docs = path.join(work, "docs");
+fs.mkdirSync(docs, { recursive: true });
+
+const results = [];
+function check(name, ok, detail = "") {
+  results.push({ name, ok: Boolean(ok), detail: String(detail) });
+  console.log(`${ok ? "PASS" : "FAIL"}  ${name}  ${String(detail).slice(0, 300)}`);
+}
+function save() {
+  if (jsonPath) fs.writeFileSync(jsonPath, JSON.stringify(results, null, 2) + "\n", "utf8");
+}
+
+const { _electron: electron } = await import(process.env.PLAYWRIGHT_MODULE ?? "playwright");
+const host = await startFakeGitHost({ root: path.join(work, "host") });
+const electronBin = path.join(desktop, "..", "..", "node_modules", "electron", "dist", process.platform === "win32" ? "electron.exe" : "electron");
+const launchArgs = [`--user-data-dir=${userData}`, path.join(desktop, "dist", "main", "main.js")];
+if (process.platform === "linux") launchArgs.unshift("--no-sandbox", "--password-store=gnome-libsecret");
+const env = { ...process.env, MAGINALIA_TEST_SYNC_HOST: host.url, MAGINALIA_TEST_SYNC_CLIENT_ID: host.clientId };
+delete env.ELECTRON_RUN_AS_NODE;
+
+let app;
+try {
+  app = await electron.launch({ executablePath: electronBin, args: launchArgs, cwd: desktop, env, timeout: 90000 });
+  // Folder pickers return fresh folders under docs; the browser is not opened.
+  await app.evaluate(({ dialog, shell }, dir) => {
+    const nodeFs = process.mainModule.require("node:fs");
+    const nodePath = process.mainModule.require("node:path");
+    let n = 0;
+    dialog.showOpenDialog = async () => { const p = nodePath.join(dir, "pick" + (++n)); nodeFs.mkdirSync(p, { recursive: true }); return { canceled: false, filePaths: [p] }; };
+    shell.openExternal = async (url) => { globalThis.__opened = (globalThis.__opened ?? []).concat(url); };
+  }, docs);
+  const shot = (page, name) => page.screenshot({ path: path.join(out, name) }).catch(() => undefined);
+  const findWindow = async (pred, tries = 60) => {
+    for (let i = 0; i < tries; i++) {
+      const w = app.windows().find((x) => pred(x.url()));
+      if (w) return w;
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    return null;
+  };
+
+  let page = await findWindow((u) => u.includes("index.html"));
+  await page.waitForTimeout(1500);
+  await page.getByRole("button", { name: "保存場所を選んで設定する" }).click({ timeout: 30000 });
+  await page.getByRole("button", { name: "MAGINALIAを開く" }).click({ timeout: 60000 });
+  page = await findWindow((u) => u.includes("index.html") && !u.includes("setup="), 80);
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().forEach((w) => w.setSize(1400, 900)));
+  await page.waitForTimeout(4000);
+
+  const status = page.locator("#backup-status");
+  await status.waitFor({ timeout: 30000 });
+  const inToolbar = await status.evaluate((el) => Boolean(el.closest("#workbench-toolbar")));
+  check("status button visible in the toolbar", (await status.isVisible()) && inToolbar, await status.textContent());
+  await shot(page, "backup-01-toolbar.png");
+
+  await status.focus();
+  await page.keyboard.press("Enter");
+  const dlg = page.locator("#backup-dialog");
+  await dlg.waitFor({ timeout: 10000 });
+  const text = async () => (await dlg.innerText()).replace(/\n+/g, " / ");
+  check("dialog opens from the keyboard and explains the repo permission", (await text()).includes("「repo」権限"), await text());
+  await shot(page, "backup-02-dialog.png");
+
+  await dlg.getByRole("button", { name: "GitHub と接続する" }).click();
+  await dlg.locator(".backup-code").waitFor({ timeout: 20000 });
+  const opened = await app.evaluate(() => globalThis.__opened ?? []);
+  const code = await dlg.locator(".backup-code").textContent();
+  check("device code shown and the verification page requested", /^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code ?? "") && opened.length === 1, `${code} ${opened}`);
+  await shot(page, "backup-03-code.png");
+
+  host.controls.device("approved");
+  await dlg.getByText("として接続しました").waitFor({ timeout: 40000 });
+  check("approval detected; account name shown", (await text()).includes(`接続中のアカウント：${host.login}`), await text());
+
+  await dlg.getByRole("button", { name: "このプロジェクトのバックアップ先を作成" }).click();
+  await dlg.getByText("最初のバックアップを送りました").waitFor({ timeout: 60000 }).catch(() => undefined);
+  const created = await text();
+  const repoDirOf = () => {
+    const ownerDir = path.join(work, "host", "repos", host.login);
+    const names = fs.existsSync(ownerDir) ? fs.readdirSync(ownerDir).filter((n) => n.endsWith(".git")) : [];
+    return names.length === 1 ? path.join(ownerDir, names[0]) : null;
+  };
+  const repoDir = repoDirOf();
+  const record = repoDir ? host.controls.repoRecord(host.login, path.basename(repoDir, ".git")) : null;
+  check("destination created (private) and first backup sent", created.includes("最初のバックアップを送りました") && (await status.textContent()) === "同期済み" && record?.private === true,
+    `${created} | repo=${repoDir ? path.basename(repoDir) : "none"} private=${record?.private}`);
+  await shot(page, "backup-04-created.png");
+
+  const gitLog = async () => repoDir ? (await execFileAsync("git", ["--git-dir", repoDir, "rev-list", "--count", "main"])).stdout.trim() : "0";
+  const gitFiles = async () => repoDir ? (await execFileAsync("git", ["--git-dir", repoDir, "ls-tree", "-r", "--name-only", "main"])).stdout : "";
+  const firstFiles = await gitFiles();
+  check("first backup holds the project and its .magi, not assets/", firstFiles.includes("project.magi") && firstFiles.includes("manuscript.md") && !firstFiles.includes("assets/"), firstFiles.split("\n").filter(Boolean).length + " files");
+
+  const projectsDir = path.join(docs, "pick1", "projects");
+  const projectDir = path.join(projectsDir, fs.readdirSync(projectsDir)[0]);
+  fs.writeFileSync(path.join(projectDir, "notes", "e2e-memo.md"), "# 追記メモ\n通し確認で追加。\n", "utf8");
+  await dlg.getByRole("button", { name: "今すぐ同期" }).click();
+  await page.waitForTimeout(6000);
+  const afterFiles = await gitFiles();
+  const count = await gitLog();
+  check("sync now sends the new file as a second commit", afterFiles.includes("notes/e2e-memo.md") && count === "2" && (await status.textContent()) === "同期済み", `commits=${count}`);
+  await shot(page, "backup-05-synced.png");
+
+  // Workdesk and Shelf: switch the dialog's folder and create their destinations.
+  const filesOf = async (name) => {
+    const dir = path.join(work, "host", "repos", host.login, name);
+    if (!fs.existsSync(dir)) return null;
+    return (await execFileAsync("git", ["--git-dir", dir, "ls-tree", "-r", "--name-only", "main"])).stdout.split("\n").filter(Boolean);
+  };
+  const reposNow = () => fs.readdirSync(path.join(work, "host", "repos", host.login)).filter((n) => n.endsWith(".git"));
+  fs.writeFileSync(path.join(docs, "pick2", "covers-test.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+  for (const [target, label, button] of [["workdesk", "Workdesk", "Workdesk のバックアップ先を作成"], ["shelf", "書架", "書架のバックアップ先を作成"]]) {
+    await dlg.locator(`.backup-targets button[data-target="${target}"]`).click();
+    const create = dlg.getByRole("button", { name: button });
+    await create.waitFor({ timeout: 15000 }).catch(() => undefined);
+    const shown = await text();
+    await shot(page, `backup-06-${target}-before.png`);
+    if (!(await create.count())) { check(`${label}: destination created`, false, shown); continue; }
+    await create.click();
+    await dlg.getByText("最初のバックアップを送りました").waitFor({ timeout: 60000 }).catch(() => undefined);
+    const repo = reposNow().find((n) => n.startsWith(`maginalia-${target}-`));
+    const files = repo ? await filesOf(repo) : null;
+    await shot(page, `backup-07-${target}-created.png`);
+    if (target === "workdesk") {
+      check("Workdesk: destination created; child Projects (projects/) not sent", Boolean(files) && files.includes("workdesk.magi") && !files.some((f) => f.startsWith("projects/")) && (await text()).includes("同期済み"), `${repo} ${files?.length} files`);
+    } else {
+      check("Shelf: destination created; records sent, images not sent", Boolean(files) && files.includes("library.json") && files.some((f) => f.startsWith("books/")) && !files.some((f) => /\.(png|jpe?g|pdf)$/i.test(f)) && (await text()).includes("同期済み"), `${repo} ${files?.length} files`);
+    }
+  }
+  check("toolbar button still shows the project", (await status.textContent()) === "同期済み", await status.textContent());
+  await dlg.locator('.backup-targets button[data-target="project"]').click();
+
+  // #64 layer 2: fine-grained local History from the Command Palette.
+  await dlg.getByRole("button", { name: "閉じる" }).click();
+  const palette = async (title) => {
+    await page.keyboard.press("Control+Shift+P");
+    const input = page.locator(".command-palette > input");
+    await input.waitFor({ timeout: 10000 });
+    await input.fill(title);
+    await page.waitForTimeout(400);
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(1500);
+  };
+  fs.writeFileSync(path.join(projectDir, "notes", "細かい履歴.md"), "# 途中\n", "utf8");
+  await palette("細かい履歴に今すぐ記録");
+  const autosaveRef = path.join(projectDir, ".git", "refs", "maginalia", "autosave");
+  const autosaveMade = fs.existsSync(autosaveRef);
+  await palette("細かい履歴を見る");
+  const historyDialog = page.locator("#autosave-history-dialog");
+  await historyDialog.waitFor({ timeout: 10000 }).catch(() => undefined);
+  const historyText = (await historyDialog.innerText().catch(() => "")).replace(/\n+/g, " / ");
+  await shot(page, "backup-08-autosave-history.png");
+  const remoteRefs = (await execFileAsync("git", ["--git-dir", repoDir, "for-each-ref", "--format=%(refname)"])).stdout.trim();
+  check("fine-grained history: recorded from the palette, listed, and kept local (not sent)", autosaveMade && historyText.includes("この時点を書き出す") && remoteRefs === "refs/heads/main", `${autosaveMade} | ${historyText.slice(0, 120)} | remote=${remoteRefs}`);
+  await historyDialog.getByRole("button", { name: "閉じる" }).click().catch(() => undefined);
+
+  const gitConfig = fs.readFileSync(path.join(projectDir, ".git", "config"), "utf8");
+  check("no remote URL or token in the project's .git/config", !/url\s*=|127\.0\.0\.1|token/i.test(gitConfig), gitConfig.replace(/\s+/g, " ").slice(0, 200));
+  const leaked = [];
+  for (const dir of [docs]) {
+    const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) { if (e.name !== "objects") walk(p); } else if (e.isFile() && fs.statSync(p).size < 2_000_000) { const t = fs.readFileSync(p, "latin1"); if (t.includes("gho_")) leaked.push(path.relative(work, p)); } } };
+    walk(dir);
+  }
+  const credFile = path.join(userData, "sync-credentials.bin");
+  const credText = fs.existsSync(credFile) ? fs.readFileSync(credFile, "latin1") : "";
+  check("token is stored encrypted only (no plain token in the folders or the credential file)", fs.existsSync(credFile) && !credText.includes("gho_") && leaked.length === 0, `credentials=${fs.existsSync(credFile)} leaked=${leaked}`);
+} catch (error) {
+  check("probe finished without an exception", false, error?.stack ?? String(error));
+} finally {
+  save();
+  if (app) await app.close().catch(() => undefined);
+  await host.stop().catch(() => undefined);
+  console.log("work folder (kept):", work);
+}
+process.exit(results.every((r) => r.ok) ? 0 : 1);
