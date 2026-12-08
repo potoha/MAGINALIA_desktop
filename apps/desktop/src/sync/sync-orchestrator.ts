@@ -123,7 +123,6 @@ export const FAST_FORWARD_TRIGGERS: ReadonlySet<SyncTrigger> = new Set(["explici
 
 export async function runSync(root: string, deps: SyncDeps, options: SyncRunOptions): Promise<SyncRunResult> {
   const { logger } = deps;
-  const isSetup = options.trigger === "setup";
   const now = deps.now ?? (() => new Date());
   try {
     // Identity and remote registration.
@@ -183,7 +182,7 @@ export async function runSync(root: string, deps: SyncDeps, options: SyncRunOpti
           : await computeRelation(rootReal, localHead, fetched.remoteHead);
         const remoteHead = fetched?.remoteHead ?? null;
         const unsaved = deps.hasUnsavedEdits?.(root) ?? false;
-        const decision = decideSync({ relation, hasUnsavedEdits: unsaved, isSetup });
+        const decision = decideSync({ relation, hasUnsavedEdits: unsaved, isSetup: options.trigger === "setup" || entry.lastSyncedCommit === null });
         logger.log({ event: "sync.decided", fields: { round, unsaved } , note: `${options.trigger} ${relation} ${decision.action.kind}` });
 
         switch (decision.action.kind) {

@@ -2888,7 +2888,10 @@ const autosaveShutdown = new AutosaveShutdownCoordinator({
     // Backup: one budgeted Sync per folder with unsent saves (F16). It never
     // blocks quitting beyond its budget and never fails the shutdown.
     // Fine-grained History: one last checkpoint per project with unrecorded saves (#64).
-    await autosaveHistory?.flushAll().catch(() => undefined);
+    await Promise.race([
+      autosaveHistory?.flushAll().catch(() => undefined),
+      new Promise<void>((resolve) => setTimeout(resolve, 5000)),
+    ]);
     await backupSync?.shutdown().catch(() => undefined);
     // before-quit is the real awaitable lifecycle boundary. The manager first
     // requests graceful sidecar shutdown and escalates only after its bound.

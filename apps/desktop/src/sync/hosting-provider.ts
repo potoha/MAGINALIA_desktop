@@ -11,6 +11,8 @@ import { assertAllowedUrl, assertOwnerAndRepo, type HostingEndpoints } from "./h
 import type { FetchLike } from "./device-flow.js";
 import { SyncFailure } from "./sync-redaction.js";
 
+const REQUEST_TIMEOUT_MS = 30_000;
+
 export interface HostingAccount {
   readonly accountId: string;
   readonly login: string;
@@ -91,6 +93,7 @@ export class GitHubHostingProvider implements HostingProvider {
         },
         body: body === undefined ? undefined : JSON.stringify(body),
         redirect: "error",
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
     } catch {
       throw new SyncFailure("offline");
