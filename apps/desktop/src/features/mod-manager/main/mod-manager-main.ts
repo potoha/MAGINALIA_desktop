@@ -3,7 +3,7 @@
  * (to the OS trash), and run formatting hooks for the renderer's export. The renderer never sends or
  * receives a path. Every channel checks the sender; without `isTrustedSender` every request is refused.
  *
- * Safety (D-MOD-01, provisional until the PO answers): a MOD runs in a separate utility process but with
+ * Safety (D-MOD-01, PO decision 2026-12-08): a MOD runs in a separate utility process but with
  * the user's own rights, so installing shows a warning with the declared permissions and needs a yes.
  * Editor text and export hooks are refused unless the manifest declares them (mod-host.ts).
  */
