@@ -1,0 +1,33 @@
+/* Number notation (0.2.18). Minimal; theme tokens only. */
+.notation-dialog {
+  width: min(40rem, 92vw);
+  max-height: 86vh;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-ink-primary);
+  background: var(--color-surface);
+}
+.notation-dialog::backdrop { background: rgb(0 0 0 / 0.2); }
+.notation-review { margin-block-end: var(--space-4); margin-block-start: auto; }
+.notation-title { margin: 0 0 var(--space-2); font-size: var(--font-size-heading); }
+.notation-intro, .notation-progress { margin: 0 0 var(--space-2); color: var(--color-ink-muted); }
+.notation-field { margin: 0 0 var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-sm); }
+.notation-choice { display: block; padding: 2px 0; }
+.notation-choice input { margin-inline-end: var(--space-1); }
+.notation-number { width: 5em; font: inherit; }
+.notation-context { margin: 0 0 var(--space-2); padding: var(--space-2); font-size: 1.1em; background: var(--color-surface-muted, transparent); border-radius: var(--radius-sm); }
+.notation-target { padding: 0 2px; color: inherit; background: var(--color-accent-surface); outline: 1px solid var(--color-accent-border); }
+.notation-note { margin: 0 0 var(--space-2); }
+.notation-note[data-verdict="ask"] { color: var(--color-danger); }
+.notation-choices, .notation-actions, .notation-exclude { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+.notation-actions { justify-content: flex-end; margin-top: var(--space-3); }
+.notation-exclude-word { flex: 1; min-width: 8em; font: inherit; }
+.notation-button { padding: var(--space-1) var(--space-2); font: inherit; color: inherit; background: transparent; border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); cursor: pointer; }
+.notation-button:hover { background: var(--color-accent-surface); }
+.notation-button:focus-visible { outline: 2px solid var(--color-focus-ring, var(--color-accent-border)); outline-offset: 2px; }
+.notation-primary { font-weight: 600; }
+.notation-era-choices { flex-direction: column; align-items: stretch; }
+.notation-area { display: block; margin-top: var(--space-2); }
+.notation-textarea { display: block; width: 100%; box-sizing: border-box; font: inherit; }
+.notation-builtin { margin-top: var(--space-1); color: var(--color-ink-muted); font-size: 0.9em; }

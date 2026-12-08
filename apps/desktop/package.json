@@ -50,6 +50,7 @@
     "smoke:quote-insertion": "npm run build && node test/quote-insertion-smoke.mjs",
     "smoke:insertion-ui": "npm run build && node test/insertion-ui-smoke.mjs",
     "smoke:preflight": "npm run build && node test/preflight-smoke.mjs",
+    "smoke:number-notation": "npm run build && node test/number-notation-smoke.mjs",
     "smoke:quote-length": "npm run build && node test/quote-length-smoke.mjs",
     "smoke:shelf-capture": "npm run build && node test/shelf-capture-smoke.mjs",
     "smoke:project-excerpt": "npm run build && node test/project-excerpt-smoke.mjs",
