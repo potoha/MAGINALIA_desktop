@@ -236,7 +236,7 @@ function registerExtendedExportSettings(
   registry.register({
     id: EXPORT_SETTING_IDS.citationNotation,
     title: "引用の出典の表記",
-    description: "書き出しのたびに、本文の順に出典の表記を付け直します。初出は完全な形、2回目からは短い形、直前と同じ出典は「同上」にします。章を並べ替えても付け直されます。原稿は変わりません。",
+    description: "初出は完全な形、2回目からは短い形、直前と同じ出典は「同上」。書き出しのたびに本文の順で付け直します。",
     type: "enum",
     options: CITATION_NOTATIONS,
     defaultValue: DEFAULT_EXPORT_PRESENTATION_SETTINGS.citationNotation,

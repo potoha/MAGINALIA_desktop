@@ -87,7 +87,8 @@
     "start": "electron dist/main/main.js",
     "build:vivliostyle": "vite build --mode vivliostyle",
     "smoke:quote-excerpt": "npm run build && node test/quote-excerpt-smoke.mjs",
-    "smoke:library-index": "npm run build && node test/library-index-smoke.mjs"
+    "smoke:library-index": "npm run build && node test/library-index-smoke.mjs",
+    "smoke:citation-notation": "npm run build && node test/citation-notation-smoke.mjs"
   },
   "devDependencies": {
     "@types/node": "22.20.2",

@@ -19,7 +19,7 @@
 
 ### CNT-01 書き出しのたびに表記を決め直す
 - 受け入れ条件：原稿の QuoteRef（ID）は変えず、書き出し（Markdown・PDF・Word）のときに、同期ブロックを展開し退避を除いた本文を先頭から読み、引用ごとに出典の表記を決める。原稿・本棚・参考文献の一覧は変えない。
-- テスト：`features/citation-notation/citation-notation.test.ts`、`test/export-smoke.mjs`
+- テスト：`features/citation-notation/citation-notation.test.ts`、`test/citation-notation-smoke.mjs`（`npm run smoke:citation-notation`）、`test/export-smoke.mjs`
 
 ### CNT-02 初出は完全な形、2 回目からは短い形（著者年方式）
 - 受け入れ条件：ある出典が最初に出たときは D-CNT-02 の完全な形。2 回目以降は「（著者 2020、p.N）」。著者が 2 人以上なら「一人目ほか」。年が無ければ「（著者『題』、p.N）」、著者が無ければ「『題』」。D-CNT-04 の a・b。

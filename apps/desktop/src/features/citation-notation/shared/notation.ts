@@ -23,9 +23,9 @@ export const CITATION_NOTATIONS: readonly CitationNotation[] = Object.freeze(["a
 export const DEFAULT_CITATION_NOTATION: CitationNotation = "author-date";
 
 export const CITATION_NOTATION_LABELS: Readonly<Record<CitationNotation, string>> = Object.freeze({
-  "author-date": "著者年方式（2回目から「著者 2020」、続けては「同上」）",
-  ibid: "前掲方式（2回目から「著者、前掲書」、続けては「同上」）",
-  full: "毎回完全な形（短くしない）"
+  "author-date": "著者年方式（著者 2020）",
+  ibid: "前掲方式（著者、前掲書）",
+  full: "毎回完全な形"
 });
 
 export function isCitationNotation(value: unknown): value is CitationNotation {
