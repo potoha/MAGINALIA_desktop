@@ -4,7 +4,8 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { serializeQuoteRef } from "@maginalia/writing-core";
 import { LIBRARY_INDEX_COMMANDS } from "./manifest";
-import { buildLibraryIndex, linkCitations, markdownEntries, shelfEntries } from "./main/builder";
+import { parseQuoteRef } from "@maginalia/writing-core";
+import { buildLibraryIndex, linkCitations, markdownEntries, shelfEntries, withRecordMemos } from "./main/builder";
 import { createLibraryIndexHandlers } from "./main/library-index-main";
 import { LIBRARY_INDEX_SEARCH_CHANNEL } from "./shared/ipc-contract";
 import { parseLibraryIndex, parseQuery, searchIndex, serializeLibraryIndex, type LibraryIndexFile } from "./shared/model";
@@ -56,7 +57,7 @@ describe("index file (LIX-01)", () => {
 describe("building from portable files (LIX-03)", () => {
   it("reads documents and QuoteRef uses, and links quotes to the Projects that use them (either id)", () => {
     const project = { key: "project:a", title: "卒論", root: "/x" };
-    const doc = markdownEntries(project, "章/第一章.md", `# 第一章\n\n本文。\n\n${MARKER}\n`);
+    const doc = markdownEntries(project, "章/第一章.md", `# 第一章\n\n本文。\n\n${MARKER}\n`, parseQuoteRef);
     expect(doc.map((entry) => entry.kind)).toEqual(["document", "citation"]);
     expect(doc[1]).toMatchObject({ relativePath: "章/第一章.md", line: 5, quoteId: "rev-1" });
     const linked = linkCitations([...shelfEntries(SHELF), ...doc], new Map([["project:a", "卒論"]]));
@@ -161,5 +162,13 @@ describe("module surface (LIX-05)", () => {
   });
   it("has two namespaced palette commands", () => {
     expect(LIBRARY_INDEX_COMMANDS.map((command) => command.id)).toEqual(["maginalia.libraryIndex.search", "maginalia.libraryIndex.rebuild"]);
+  });
+
+  it("puts a Format v0.1 annotation's private memo back from the snapshot records", () => {
+    const entities = { books: [{ id: "isbn:9784000000005", title: "本" }], annotations: [{ id: "ann:A", source: "isbn:9784000000005", quote: "引用文" }, { id: "ann:B", source: "isbn:9784000000005", quote: "別", privateMemo: "元のメモ" }] };
+    const merged = withRecordMemos(entities, [{ annotationId: "ann:A", privateMemo: "記録のメモ" }, { annotationId: "ann:B", privateMemo: "上書きしない" }]);
+    expect(merged.annotations.map((a) => a.privateMemo)).toEqual(["記録のメモ", "元のメモ"]);
+    expect(shelfEntries(merged).find((e) => e.quoteId === "ann:A")?.fields.memo).toBe("記録のメモ");
+    expect(withRecordMemos(entities, [])).toBe(entities);
   });
 });

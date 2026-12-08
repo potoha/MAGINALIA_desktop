@@ -5,7 +5,7 @@
  */
 import { lstat, readdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { parseQuoteRef } from "@maginalia/writing-core";
+import type { QuoteRef } from "@maginalia/writing-core" with { "resolution-mode": "import" };
 import { BIBLIOGRAPHY_RELATIVE_PATH, parseBibliographyFile } from "../../bibliography/shared/schema";
 import type { IndexEntry, IndexFields, IndexSourceStatus, LibraryIndexFile } from "../shared/model";
 import { LIBRARY_INDEX_VERSION, MAX_INDEX_ENTRIES } from "../shared/model";
@@ -15,6 +15,14 @@ export const MAX_MARKDOWN_BYTES = 4 * 1024 * 1024;
 export const MAX_MATERIALS = 2_000;
 const MAX_TEXT_FIELD = 4_000;
 const MAX_DEPTH = 12;
+
+/** writing-core is an ES module and the main process is CommonJS, so it is loaded with a dynamic import (as in shelf-resolution.ts). */
+export type QuoteRefParser = (marker: string) => QuoteRef | null;
+let quoteRefParserPromise: Promise<QuoteRefParser> | undefined;
+export async function loadQuoteRefParser(): Promise<QuoteRefParser> {
+  quoteRefParserPromise ??= import("@maginalia/writing-core").then((core) => core.parseQuoteRef);
+  return quoteRefParserPromise;
+}
 
 /** The parts of a Shelf book and annotation the index reads (both the 0.1 and 0.4 shapes). */
 export interface ShelfBookLike {
@@ -55,6 +63,23 @@ function compact(fields: IndexFields): IndexFields {
     if (typeof value === "string" && value.trim().length > 0) out[key as keyof IndexFields] = value;
   }
   return out;
+}
+
+/**
+ * The canonical Shelf snapshot of a Format v0.1 annotation keeps only its identity and quotation; its private memo
+ * lives in the snapshot's records. Put the memo back on the annotation so `memo:` finds it (read-only, in memory).
+ */
+export function withRecordMemos(entities: ShelfEntitiesLike, records: readonly { readonly annotationId: string; readonly privateMemo?: string }[]): ShelfEntitiesLike {
+  const memos = new Map<string, string>();
+  for (const record of records) if (typeof record.privateMemo === "string" && record.privateMemo.trim().length > 0) memos.set(record.annotationId, record.privateMemo);
+  if (memos.size === 0) return entities;
+  return {
+    books: entities.books,
+    annotations: entities.annotations.map((annotation) => {
+      const memo = memos.get(annotation.id);
+      return memo === undefined || annotation.privateMemo !== undefined ? annotation : { ...annotation, privateMemo: memo };
+    })
+  };
 }
 
 export function shelfEntries(entities: ShelfEntitiesLike): IndexEntry[] {
@@ -106,7 +131,7 @@ export function shelfEntries(entities: ShelfEntitiesLike): IndexEntry[] {
 const MARKER = /<!-- maginalia:quote-ref v\d+ [^\n]*?-->/gu;
 
 /** Title, headings-as-text, and QuoteRef uses of one Markdown file (pure). */
-export function markdownEntries(project: IndexProject, relativePath: string, text: string): IndexEntry[] {
+export function markdownEntries(project: IndexProject, relativePath: string, text: string, parseQuoteRef: QuoteRefParser): IndexEntry[] {
   const lines = text.split(/\r?\n/u);
   const heading = lines.find((line) => /^#\s+\S/u.test(line));
   const title = heading === undefined ? path.posix.basename(relativePath).replace(/\.(md|markdown)$/iu, "") : heading.replace(/^#\s+/u, "").trim();
@@ -206,12 +231,13 @@ async function materialEntries(project: IndexProject): Promise<IndexEntry[]> {
   return entries;
 }
 
-export async function projectEntries(project: IndexProject): Promise<IndexEntry[]> {
+export async function projectEntries(project: IndexProject, parseQuoteRef?: QuoteRefParser): Promise<IndexEntry[]> {
   if (!await isPlainDirectory(project.root)) throw new Error("Project のフォルダが見つかりません。");
+  const parse = parseQuoteRef ?? await loadQuoteRefParser();
   const entries: IndexEntry[] = [];
   for (const relativePath of await listMarkdown(project.root)) {
     const text = await readSmallText(path.join(project.root, ...relativePath.split("/")), MAX_MARKDOWN_BYTES).catch(() => null);
-    if (text !== null) entries.push(...markdownEntries(project, relativePath, text));
+    if (text !== null) entries.push(...markdownEntries(project, relativePath, text, parse));
   }
   entries.push(...await referenceEntries(project));
   entries.push(...await materialEntries(project));

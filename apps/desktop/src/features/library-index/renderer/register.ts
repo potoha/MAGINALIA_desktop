@@ -143,7 +143,6 @@ export function registerLibraryIndex(deps: RegisterLibraryIndexDeps): () => void
     description: command.description,
     category: LIBRARY_INDEX_CATEGORY,
     keywords: command.keywords,
-    when: command.when
   }, () => handlers[command.id]!()));
   return () => { for (const dispose of disposers.splice(0).reverse()) dispose(); };
 }

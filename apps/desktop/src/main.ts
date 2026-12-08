@@ -55,6 +55,7 @@ import { registerThemeMain } from "./features/theme/main/theme-main";
 import { registerExportPresetsMain } from "./features/export-presets/main/export-presets-main";
 import { registerBibliographyMain } from "./features/bibliography/main/bibliography-main";
 import { registerLibraryIndexMain } from "./features/library-index/main/library-index-main";
+import { withRecordMemos } from "./features/library-index/main/builder";
 import { registerKnowledgeMain } from "./features/knowledge/main/knowledge-main";
 import { createNdlocrEngine } from "./features/knowledge/main/ocr/ndlocr-engine";
 import { commitShelfQuoteWithNativeLock } from "./shelf-native-write-lock";
@@ -1860,7 +1861,7 @@ function registerMarkdownIpc(): void {
     isTrustedSender: isLiveMainWindowSender,
     readShelf: async (owner) => {
       const active = await getConfiguredPrivateShelf().getActive(owner);
-      return active.kind === "private-shelf" ? active.entities : { unavailable: "本棚が設定されていないか、開けません。" };
+      return active.kind === "private-shelf" ? withRecordMemos(active.entities, active.records) : { unavailable: "本棚が設定されていないか、開けません。" };
     },
     registeredProjects: async () => {
       const workdesk = await workdeskService.restorePrimary().catch(() => undefined);

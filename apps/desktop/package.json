@@ -86,7 +86,8 @@
     "prestart": "npm run build --prefix ../.. --workspaces --if-present",
     "start": "electron dist/main/main.js",
     "build:vivliostyle": "vite build --mode vivliostyle",
-    "smoke:quote-excerpt": "npm run build && node test/quote-excerpt-smoke.mjs"
+    "smoke:quote-excerpt": "npm run build && node test/quote-excerpt-smoke.mjs",
+    "smoke:library-index": "npm run build && node test/library-index-smoke.mjs"
   },
   "devDependencies": {
     "@types/node": "22.20.2",
