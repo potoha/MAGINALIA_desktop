@@ -2728,8 +2728,11 @@ registerLibraryIndex({
     const navigation = projectController;
     if (navigation === undefined) return false;
     const files = navigation.getState().files;
-    const file = files.find((entry) => entry.displayName === relativePath)
-      ?? files.find((entry) => entry.displayName === relativePath.split("/").pop());
+    // Windows names may come back with "\\" separators or another Unicode form; compare them the same way (0.2.15 h3).
+    const same = (value: string): string => value.replace(/\\/gu, "/").normalize("NFC");
+    const wanted = same(relativePath);
+    const file = files.find((entry) => same(entry.displayName) === wanted)
+      ?? files.find((entry) => same(entry.displayName).split("/").pop() === wanted.split("/").pop());
     if (file === undefined) return false;
     await navigation.openFile(file.fileId);
     const active = controller.getDocumentState();

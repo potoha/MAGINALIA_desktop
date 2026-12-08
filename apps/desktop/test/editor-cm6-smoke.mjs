@@ -178,10 +178,19 @@ try {
   await page.keyboard.press("End");
   for (let index = 0; index < 7; index += 1) await page.keyboard.press("ArrowLeft");
   for (let index = 0; index < 6; index += 1) await page.keyboard.press("Shift+ArrowLeft");
-  if (process.env.SMOKE_DEBUG) process.stdout.write(`SELECTION ${await page.evaluate(() => String(window.getSelection()))}\n`);
-  await palette("選択範囲を半角にする");
+  // Windows (2026-12-08) left the text unchanged here; record what was selected and what the palette offered.
+  await page.waitForTimeout(300);
+  const halfSelection = await page.evaluate(() => String(window.getSelection()));
+  await page.keyboard.press("Control+Shift+P");
+  const halfInput = page.locator(".command-palette input").first();
+  await halfInput.waitFor({ timeout: 5_000 });
+  await halfInput.fill("選択範囲を半角にする");
+  await page.waitForTimeout(400);
+  const halfPalette = (await page.locator(".command-palette").first().innerText()).slice(0, 80).replace(/\n/gu, " / ");
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(300);
   const half = await save();
-  check("half-width command converts the selection", half.includes("全角のABC123を半角にする。"), JSON.stringify(half.match(/全角の.*?。/u)?.[0]));
+  check("half-width command converts the selection", half.includes("全角のABC123を半角にする。"), JSON.stringify({ text: half.match(/全角の.*?。/u)?.[0], selection: halfSelection, palette: halfPalette }));
 
   if (shotsDir) await page.screenshot({ path: path.join(shotsDir, "cm6-live-preview.png") });
 

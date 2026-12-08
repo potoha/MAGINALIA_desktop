@@ -48,9 +48,12 @@ export class ContextMenuSurface {
   }
 
   private clampToViewport(x: number, y: number): void {
-    const rect = this.root.getBoundingClientRect();
     const view = this.root.ownerDocument.defaultView;
     if (!view) return;
+    // A long menu in a small window scrolls inside the window instead of running off its bottom (0.2.8 h3).
+    this.root.style.maxHeight = `${Math.max(80, view.innerHeight - 16)}px`;
+    this.root.style.overflowY = "auto";
+    const rect = this.root.getBoundingClientRect();
     const maxLeft = Math.max(8, view.innerWidth - rect.width - 8);
     const maxTop = Math.max(8, view.innerHeight - rect.height - 8);
     this.root.style.left = `${Math.min(Math.max(8, x), maxLeft)}px`;

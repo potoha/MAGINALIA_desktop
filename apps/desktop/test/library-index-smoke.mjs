@@ -158,6 +158,25 @@ try {
   const editorOpened = await page.waitForFunction(() => (document.querySelector(".maginalia-cm6 .cm-content, .monaco-editor .view-lines")?.textContent ?? "").includes("古文書の読み方"), undefined, { timeout: 15_000 }).then(() => true, () => false);
   check("開く opens the document of the open Project", editorOpened && await page.locator(dialogSel).count() === 0);
 
+  // 開く on a usage (citation) moves the caret to that line of 本稿.md (PO 2026-12-08: h3 FAIL on Windows).
+  // 本稿.md is opened first, as a person usually has it open already.
+  await page.getByText("本稿.md", { exact: true }).first().click();
+  await page.waitForFunction(() => (document.querySelector(".maginalia-cm6 .cm-content")?.textContent ?? "").includes("歴史叙述"), undefined, { timeout: 15_000 }).catch(() => undefined);
+  await page.locator(".cm-line", { hasText: "結論の段落" }).click();
+  await palette("ライブラリ索引で探す");
+  await page.locator(dialogSel).waitFor({ timeout: 5_000 });
+  await search(page, "知らぬ対話");
+  await page.locator(`${dialogSel} .library-index-result[data-kind="citation"]`).first().locator(".library-index-open").click();
+  const usageOpened = await page.waitForFunction(() => (document.querySelector(".maginalia-cm6 .cm-content")?.textContent ?? "").includes("歴史叙述"), undefined, { timeout: 15_000 }).then(() => true, () => false);
+  await page.waitForTimeout(300);
+  await page.keyboard.type("★");
+  await page.waitForTimeout(200);
+  const caretLine = await page.evaluate(() => [...document.querySelectorAll(".maginalia-cm6 .cm-line")].findIndex((line) => (line.textContent ?? "").includes("★")));
+  const caretLineText = await page.evaluate(() => [...document.querySelectorAll(".maginalia-cm6 .cm-line")].find((line) => (line.textContent ?? "").includes("★"))?.textContent ?? "");
+  await page.keyboard.press("Control+Z");
+  await page.waitForTimeout(200);
+  check("開く on a usage opens 本稿.md with the caret on the usage line", usageOpened && caretLine === 4 && await page.locator(dialogSel).count() === 0, JSON.stringify({ usageOpened, caretLine, caretLineText }));
+
   // Rebuild picks up a new document.
   await writeFile(path.join(projectRoot, "追記.md"), "# 追記\n\n新しく書いた鵺の段落。\n", "utf8");
   const rebuildHit = await palette("ライブラリ索引を作り直す");

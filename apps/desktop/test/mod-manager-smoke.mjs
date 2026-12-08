@@ -80,9 +80,15 @@ try {
   let page = await launch();
   const palette = async (query, { enter = true } = {}) => {
     if (await page.locator("dialog[open]").count() > 0) { await page.keyboard.press("Escape"); await page.waitForTimeout(300); }
-    await page.keyboard.press("Control+Shift+P");
+    // Windows (2026-12-08): right after a restart the first Ctrl+Shift+P can be lost or toggle a palette that is
+    // still open, which timed out here. Close a visible palette first and press again once before giving up.
     const input = page.locator(".command-palette input").first();
-    await input.waitFor({ timeout: 5_000 });
+    if (await input.isVisible().catch(() => false)) { await page.keyboard.press("Escape"); await page.waitForTimeout(300); }
+    await page.keyboard.press("Control+Shift+P");
+    if (!(await input.waitFor({ timeout: 5_000 }).then(() => true, () => false))) {
+      await page.keyboard.press("Control+Shift+P");
+      await input.waitFor({ timeout: 10_000 });
+    }
     await page.waitForTimeout(200);
     await input.fill(`>${query}`);
     await page.waitForTimeout(400);

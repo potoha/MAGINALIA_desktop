@@ -74,7 +74,8 @@ describe("MOD package staging", () => {
       const staged = await stageFolder(path.join(root, "src"), path.join(root, "stage"));
       expect(staged).toMatchObject({ kind: "staged", manifest: { id: "dev.example.poetry" }, fileCount: 2 });
       expect((await readdir(path.join(root, "stage"))).sort()).toEqual(["dist", "maginalia.mod.json"]);
-      await symlink(path.join(root, "src", "dist"), path.join(root, "src", "link"));
+      // A junction needs no special privilege on Windows (a plain symlink fails with EPERM there without Developer Mode).
+      await symlink(path.join(root, "src", "dist"), path.join(root, "src", "link"), process.platform === "win32" ? "junction" : "dir");
       expect(await stageFolder(path.join(root, "src"), path.join(root, "stage2"))).toMatchObject({ kind: "invalid", message: expect.stringContaining("リンク") });
     });
   });

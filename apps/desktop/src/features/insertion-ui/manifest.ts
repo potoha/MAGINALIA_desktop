@@ -131,6 +131,8 @@ export const INSERTION_MENU = Object.freeze([
   { id: "insertion.menu.selection.emphasis", location: "editor.selection", command: "maginalia.authoring.insertEmphasisNote", group: "editorial", order: 30 },
   { id: "insertion.menu.caret.ruby", location: "editor.caret", command: "maginalia.authoring.insertRuby", group: "authoring", order: 30 },
   { id: "insertion.menu.caret.note", location: "editor.caret", command: "maginalia.authoring.insertNote", group: "authoring", order: 40 },
+  { id: "insertion.menu.caret.headnote", location: "editor.caret", command: "maginalia.authoring.insertHeadNote", group: "authoring", order: 41 },
+  { id: "insertion.menu.caret.footnote", location: "editor.caret", command: "maginalia.authoring.insertFootNote", group: "authoring", order: 42 },
   { id: "insertion.menu.caret.quote-inline", location: "editor.caret", command: "maginalia.quote.insertSelectedInline", group: "quote", order: 10 },
   { id: "insertion.menu.caret.quote-part", location: "editor.caret", command: "maginalia.quote.insertSelectedPart", group: "quote", order: 20 }
 ] as const);

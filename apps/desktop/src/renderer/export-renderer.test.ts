@@ -311,6 +311,6 @@ describe("MOD export.quote hook (0.2.17)", () => {
 
   it("hands over nothing when the render would block", () => {
     const first = marker(ANNOTATION_A);
-    expect(planExportQuoteHookItems(snapshot(first), { kind: "error", code: "transport-failed", message: "x" } as ReviewerResolutionResult)).toEqual([]);
+    expect(planExportQuoteHookItems(snapshot(first), { kind: "error", code: "transport-failed", message: "x" } as unknown as ReviewerResolutionResult)).toEqual([]);
   });
 });
