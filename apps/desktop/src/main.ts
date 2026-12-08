@@ -35,7 +35,9 @@ import {
   createExplorerHandlers,
   CREATE_EXPLORER_FOLDER_CHANNEL,
   DELETE_EXPLORER_FILE_CHANNEL,
+  MOVE_EXPLORER_ENTRY_CHANNEL,
   LIST_EXPLORER_CHANNEL,
+  type ExplorerRefreshedFiles,
   OPEN_DOCUMENT_CHANNEL,
   OPEN_MANUSCRIPT_CHANNEL
 } from "./document-workspace-ipc";
@@ -53,7 +55,14 @@ import { FileWorkdeskPathStore, WorkdeskService } from "./workdesk-service";
 import { registerSettingsPanelMain } from "./features/settings-panel/main/register-main";
 import { registerThemeMain } from "./features/theme/main/theme-main";
 import { registerExportPresetsMain } from "./features/export-presets/main/export-presets-main";
+import { registerBibliographyMain } from "./features/bibliography/main/bibliography-main";
+import { registerLibraryIndexMain } from "./features/library-index/main/library-index-main";
+import { withRecordMemos } from "./features/library-index/main/builder";
 import { registerKnowledgeMain } from "./features/knowledge/main/knowledge-main";
+import { createModStateStore, electronModManagerUi, registerModManagerMain } from "./features/mod-manager/main/mod-manager-main";
+import { createNdlocrEngine } from "./features/knowledge/main/ocr/ndlocr-engine";
+import { commitShelfQuoteWithNativeLock } from "./shelf-native-write-lock";
+import { registerShelfCaptureMain, ShelfCaptureTargetError } from "./features/shelf-capture/main/shelf-capture-main";
 import {
   COPY_WORKDESK_FILE_TO_PROJECT_CHANNEL,
   CREATE_WORKDESK_CHANNEL,
@@ -198,7 +207,7 @@ import {
   type ModCapabilityResponse,
   type ModCapabilityResponseRequest
 } from "./mod-ipc";
-import { ModHost } from "./mod-host";
+import { ModHost, type ModCapabilityRequest } from "./mod-host";
 import {
   CREATE_REPOSITORY_CHANNEL,
   CREATE_REPOSITORY_HISTORY_CHANNEL,
@@ -222,6 +231,7 @@ import {
   parseRepositorySmokeMode,
   parseShelfSmokeMode,
   parseWritingSmokeMode,
+  parseEditorSmokeMode,
   parseWorkspaceSmokeMode,
   parseWorkdeskPersistenceSmokeMode
 } from "./smoke-mode";
@@ -296,6 +306,7 @@ const firstRunRestoreSmoke = process.argv.includes("--first-run-restore-smoke");
 const settingsSmokeRequested = process.argv.includes("--smoke-settings") || process.argv.includes("--smoke-settings-restore");
 const settingsSmokeRestore = process.argv.includes("--smoke-settings-restore");
 const writingSmoke = parseWritingSmokeMode(process.argv);
+const editorSmoke = parseEditorSmokeMode(process.argv);
 const workspaceSmoke = parseWorkspaceSmokeMode(process.argv);
 const quotationSmoke = parseQuotationSmokeMode(process.argv);
 const projectSmoke = parseProjectSmokeMode(process.argv);
@@ -315,6 +326,7 @@ let hSmokeWorkdeskRoot: string | null = hSmoke.acceptance ? hSmoke.rootPath ?? n
 let hSmokeProjectRoot: string | null = hSmoke.acceptance ? hSmoke.projectRootPath ?? null : null;
 const hSmokeProjectRoots: string[] = [];
 const smokeMode = quickSmokeMode
+  || editorSmoke.requested
   || settingsSmokeRequested
   || writingSmoke.requested
   || workspaceSmoke.requested
@@ -942,7 +954,7 @@ const explorerHandlers = createExplorerHandlers({
     return documentWorkspaceService.createFolderForOwner(owner, documentId, parentEntryId, name);
   },
   deleteFile: async (owner, documentId, entryId) => {
-    const resolved = await documentWorkspaceService.resolveExplorerFilePath(
+    const resolved = await documentWorkspaceService.resolveExplorerEntryPath(
       owner,
       documentId,
       entryId,
@@ -951,12 +963,37 @@ const explorerHandlers = createExplorerHandlers({
     if (resolved.kind !== "resolved") return resolved;
     try {
       await shell.trashItem(resolved.canonicalPath);
-      return { kind: "deleted" as const, entryId };
     } catch {
-      return { kind: "error" as const, code: "explorer-entry-unavailable" as const, message: "The file could not be moved to the Recycle Bin. It was not deleted." };
+      return { kind: "error" as const, code: "explorer-entry-unavailable" as const, message: "The item could not be moved to the Recycle Bin. It was not deleted." };
     }
+    return { kind: "deleted" as const, entryId, refreshed: await explorerRefreshedFiles(owner, documentId) };
+  },
+  moveEntry: async (owner, request) => {
+    const moved = await documentWorkspaceService.moveExplorerEntryForOwner(
+      owner,
+      request.documentId,
+      request.entryId,
+      request.parentEntryId,
+      request.name,
+      await explorerExcludedRelativeRoots(owner, request.documentId)
+    );
+    if (moved.kind !== "moved") return moved;
+    const changed = moved.previousRelativeName !== moved.entry.relativeName;
+    const referencingFileCount = changed && moved.entry.kind !== "file"
+      ? await projectService.countPathReferencesForOwner(owner, request.documentId, moved.previousRelativeName, moved.entry.kind === "folder").catch(() => 0)
+      : 0;
+    return { ...moved, refreshed: await explorerRefreshedFiles(owner, request.documentId), referencingFileCount };
   }
 });
+
+async function explorerRefreshedFiles(owner: object, documentId: string): Promise<ExplorerRefreshedFiles | null> {
+  try {
+    const refreshed = await projectService.refreshFilesForOwner(owner, documentId);
+    return refreshed.kind === "opened" ? { files: refreshed.files } : null;
+  } catch {
+    return null;
+  }
+}
 const projectHandlers = createProjectHandlers({
   pickProjectFolder: () => ((projectSmoke.requested && !projectSmoke.restore)
       || shelfSmoke.requested
@@ -1312,7 +1349,7 @@ function resolveModCapability(requestId: string, response: ModCapabilityResponse
 
 function requestRendererModCapability(
   modId: string,
-  request: { readonly kind: "open-document-view" | "close-view" | "get-active-document"; readonly requestId: string; readonly value: unknown }
+  request: ModCapabilityRequest
 ): Promise<ModCapabilityResponse> {
   const window = mainWindow;
   if (window === null || window.isDestroyed()) {
@@ -1323,7 +1360,7 @@ function requestRendererModCapability(
     const timer = setTimeout(() => {
       pendingModCapabilities.delete(requestId);
       resolve({ kind: "error", message: "The Mod capability request timed out." });
-    }, 5_000);
+    }, request.kind === "ui-pick" || request.kind === "ui-input" ? 600_000 : 5_000); // a person answers dialogs
     pendingModCapabilities.set(requestId, { modId, resolve, timer });
     try {
       window.webContents.send(MOD_CAPABILITY_REQUEST_CHANNEL, {
@@ -1340,8 +1377,10 @@ function requestRendererModCapability(
   });
 }
 
+const modStateStore = createModStateStore(userDataPath);
 const modHost = new ModHost({
   userDataPath,
+  readDisabled: () => modStateStore.readDisabled(),
   onCapabilityRequest: (modId, request) => requestRendererModCapability(modId, request),
   onError: (message, error) => console.error(
     `MAGINALIA_MOD_ERROR ${message}${error instanceof Error ? ` ${error.message}` : error === undefined ? "" : ` ${JSON.stringify(error)}`}`
@@ -1579,6 +1618,7 @@ function completeH5Smoke(): void {
 }
 
 async function handleOpenMarkdown(event: IpcMainInvokeEvent): Promise<OpenMarkdownResult> {
+  if (editorSmoke.requested && editorSmoke.filePath) return markdownFileService.openForOwner(event.sender, editorSmoke.filePath);
   if (writingSmoke.requested) {
     if (!writingSmoke.filePath) {
       return {
@@ -1770,6 +1810,7 @@ function registerMarkdownIpc(): void {
   ipcMain.handle(LIST_EXPLORER_CHANNEL, explorerHandlers.listExplorer);
   ipcMain.handle(CREATE_EXPLORER_FOLDER_CHANNEL, explorerHandlers.createFolder);
   ipcMain.handle(DELETE_EXPLORER_FILE_CHANNEL, explorerHandlers.deleteFile);
+  ipcMain.handle(MOVE_EXPLORER_ENTRY_CHANNEL, explorerHandlers.moveEntry);
   ipcMain.handle(OPEN_PROJECT_CHANNEL, projectHandlers.openProject);
   ipcMain.handle(CREATE_PROJECT_CHANNEL, projectHandlers.createProject);
   ipcMain.handle(RESTORE_PROJECT_CHANNEL, projectHandlers.restoreProject);
@@ -1843,7 +1884,50 @@ function registerMarkdownIpc(): void {
   registerSettingsPanelMain({ ipcMain, getUserDataPath: () => userDataPath, resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId), electron: { dialog, BrowserWindow }, isTrustedSender: isLiveMainWindowSender });
   registerThemeMain({ ipcMain, getUserDataPath: () => userDataPath, electron: { dialog, BrowserWindow }, isTrustedSender: isLiveMainWindowSender });
   registerExportPresetsMain({ ipcMain, resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId), isTrustedSender: isLiveMainWindowSender });
-  registerKnowledgeMain({ ipcMain, resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId), electron: { dialog, BrowserWindow }, isTrustedSender: isLiveMainWindowSender });
+  registerBibliographyMain({ ipcMain, resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId), isTrustedSender: isLiveMainWindowSender });
+  // 0.2.15 (#45): a rebuildable cache over the Private Shelf and the Projects' files; never an authority.
+  registerLibraryIndexMain({
+    ipcMain,
+    indexDirectory: path.join(userDataPath, "library-index"),
+    isTrustedSender: isLiveMainWindowSender,
+    readShelf: async (owner) => {
+      const active = await getConfiguredPrivateShelf().getActive(owner);
+      return active.kind === "private-shelf" ? withRecordMemos(active.entities, active.records) : { unavailable: "本棚が設定されていないか、開けません。" };
+    },
+    registeredProjects: async () => {
+      const workdesk = await workdeskService.restorePrimary().catch(() => undefined);
+      if (workdesk === undefined || "kind" in workdesk) return [];
+      const listed = await workdeskService.listRegisteredProjects(workdesk);
+      return Promise.all(listed.map(async (project) => ({
+        projectIdentityId: project.projectIdentityId,
+        title: project.title,
+        root: project.available ? await workdeskService.resolveRegisteredProject(workdesk, project.projectIdentityId).then((boundary) => boundary.canonicalRoot, () => null) : null
+      })));
+    },
+    resolveOpenProject: async (owner, projectId) => {
+      const resolved = await documentWorkspaceService.resolveDocumentRoot(owner, projectId);
+      return resolved.kind === "resolved" ? { root: resolved.canonicalRoot, title: path.basename(resolved.canonicalRoot) } : null;
+    }
+  });
+  registerKnowledgeMain({ ipcMain, resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId), electron: { dialog, BrowserWindow }, isTrustedSender: isLiveMainWindowSender, storeOptions: { ocr: createNdlocrEngine({ configPath: getDesktopConfigurationPaths().ndlocrConfigPath }) } });
+  registerModManagerMain({ ipcMain, userDataPath, host: modHost, state: modStateStore, ui: electronModManagerUi({ dialog, BrowserWindow, shell }), isTrustedSender: isLiveMainWindowSender });
+  registerShelfCaptureMain({
+    ipcMain,
+    isTrustedSender: isLiveMainWindowSender,
+    // Same Shelf identity checks and write coordination as Reviewer materialization; the write itself is the
+    // Collector's web-quote writer under the native Shelf mutex (no second Shelf writer).
+    resolveTarget: async () => {
+      const owner = mainWindow?.webContents;
+      if (owner === undefined || owner.isDestroyed()) throw new ShelfCaptureTargetError("shelf-unavailable", "The Desktop window is unavailable.");
+      const active = await getConfiguredPrivateShelf().getActive(owner);
+      if (active.kind !== "private-shelf") {
+        throw new ShelfCaptureTargetError(await getConfiguredPrivateShelf().isPrivateShelfUnconfigured() ? "shelf-unconfigured" : "shelf-unavailable", "The Private Shelf is not available.");
+      }
+      const coordination = await getReviewerShelfWriteCoordination(active.canonicalRoot);
+      return { shelfRoot: active.canonicalRoot, expectedShelfId: coordination.expectedShelfId, coordinationRoot: coordination.coordinationRoot };
+    },
+    writeQuote: (request) => commitShelfQuoteWithNativeLock(request)
+  });
 }
 
 function unregisterMarkdownIpc(): void {
@@ -2163,6 +2247,7 @@ function createMainWindow(): BrowserWindow {
     title: MAGINALIA_APPLICATION_NAME,
     ...(icon === null ? {} : { icon }),
     show: writingSmoke.requested
+      || editorSmoke.requested
       || workspaceSmoke.requested
       || projectSmoke.requested
       || quotationSmoke.requested
@@ -2716,7 +2801,8 @@ function createMainWindow(): BrowserWindow {
     window.webContents.once("unresponsive", () => failQuickSmoke("renderer became unresponsive"));
   }
 
-  const loadOptions: LoadFileOptions | undefined = writingSmoke.requested
+  // The externally driven editor smoke reuses the writing-smoke renderer path (direct Open of the fixture).
+  const loadOptions: LoadFileOptions | undefined = writingSmoke.requested || editorSmoke.requested
     ? { query: { smoke: "writing" } }
     : workspaceSmoke.requested
       ? { query: { smoke: "workspace" } }

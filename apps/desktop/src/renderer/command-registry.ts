@@ -66,6 +66,17 @@ function validDescriptor(value: CommandDescriptor): boolean {
 export class CommandRegistry {
   private readonly commands = new Map<string, RegisteredCommand>();
   private readonly listeners = new Set<() => void>();
+  /** 0.2.8 (#160): extra search keywords contributed for a command registered elsewhere (e.g. Japanese). */
+  private readonly extraKeywords = new Map<string, Set<readonly string[]>>();
+
+  /** Add search keywords to a command id (registered now or later); returns a disposer. */
+  public addKeywords(id: string, keywords: readonly string[]): () => void {
+    const entry = Object.freeze(keywords.filter((value) => typeof value === "string" && value.trim().length > 0).map((value) => value.trim()));
+    let set = this.extraKeywords.get(id);
+    if (set === undefined) { set = new Set(); this.extraKeywords.set(id, set); }
+    set.add(entry);
+    return () => { set!.delete(entry); };
+  }
 
   public register(descriptor: CommandDescriptor, handler: CommandHandler, origin: CommandOrigin = "core"): () => void {
     if (!validDescriptor(descriptor)) throw new Error("Invalid command descriptor.");
@@ -129,7 +140,8 @@ export class CommandRegistry {
         { value: descriptor.category ?? "", weight: 280 },
         { value: descriptor.description ?? "", weight: 240 },
         { value: descriptor.id, weight: 180 },
-        ...(descriptor.keywords ?? []).map((value) => ({ value, weight: 140 }))
+        ...(descriptor.keywords ?? []).map((value) => ({ value, weight: 140 })),
+        ...[...(this.extraKeywords.get(descriptor.id) ?? [])].flat().map((value) => ({ value, weight: 140 }))
       ];
       let relevance = 0;
       const titlePositions = new Map<number, number>();

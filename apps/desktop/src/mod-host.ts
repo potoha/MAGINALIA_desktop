@@ -1,6 +1,19 @@
 import { createRequire } from "node:module";
-import { lstat, mkdir, readFile, readdir, realpath, stat } from "node:fs/promises";
+import { lstat, mkdir, readFile, readdir, realpath, rename, stat, writeFile } from "node:fs/promises";
 import * as path from "node:path";
+import {
+  MOD_PERMISSIONS,
+  MOD_TRANSFORM_STAGES,
+  CAPABILITY_PERMISSION,
+  MOD_CAPABILITY_KINDS,
+  isModCapabilityKind,
+  isModPermission,
+  isModTransformStage,
+  validateTransformOutput,
+  type ModCapabilityKind,
+  type ModPermission,
+  type ModTransformStage
+} from "./features/mod-manager/shared/mod-contract";
 
 /**
  * The host side of the pre-alpha Mod boundary.
@@ -25,6 +38,10 @@ const MAX_CONTRIBUTIONS = 200;
 const MAX_TITLE_LENGTH = 160;
 const DEFAULT_START_TIMEOUT_MS = 5_000;
 const DEFAULT_STOP_TIMEOUT_MS = 1_000;
+const DEFAULT_TRANSFORM_TIMEOUT_MS = 3_000;
+const DEFAULT_COMMAND_TIMEOUT_MS = 600_000;
+const MAX_STORAGE_BYTES = 1024 * 1024;
+const STORAGE_KEY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
 
 const nodeRequire = createRequire(__filename);
 
@@ -34,7 +51,14 @@ export interface ModManifest {
   readonly version: string;
   readonly apiVersion: typeof MOD_API_VERSION;
   readonly main: string;
+  /** 0.2.17: optional one-paragraph description shown in the MOD list. */
+  readonly description?: string;
+  /** 0.2.17: what the MOD may ask the host for (editor text, export hooks). Omitted means none. */
+  readonly permissions?: readonly ModPermission[];
 }
+
+export { MOD_PERMISSIONS, MOD_TRANSFORM_STAGES };
+export type { ModPermission, ModTransformStage };
 
 export type ModManifestParseResult =
   | { readonly kind: "valid"; readonly manifest: ModManifest }
@@ -82,7 +106,20 @@ export interface ModViewContribution {
   readonly groupId?: string;
 }
 
-export type ModContribution = ModCommandContribution | ModContextMenuContribution | ModUtilityBarContribution | ModViewContribution;
+/**
+ * 0.2.17: a formatting hook. The host calls the MOD's handler with declarative data at the named stage
+ * (see features/mod-manager/shared/mod-contract.ts) and validates what comes back. Requires the
+ * "export.transform" permission.
+ */
+export interface ModTransformContribution {
+  readonly kind: "transform";
+  readonly id: string;
+  readonly stage: ModTransformStage;
+  readonly title?: string;
+  readonly order?: number;
+}
+
+export type ModContribution = ModCommandContribution | ModContextMenuContribution | ModUtilityBarContribution | ModViewContribution | ModTransformContribution;
 
 /** A contribution after its owning Mod has been attached. */
 export interface ModContributionRegistration {
@@ -103,8 +140,11 @@ export type ModStatus = {
   readonly id: string | null;
   readonly name: string | null;
   readonly version: string | null;
-  readonly state: "active" | "error";
+  /** "disabled": valid but turned off by the user (0.2.17); its code is not started. */
+  readonly state: "active" | "error" | "disabled";
   readonly error?: string;
+  readonly description?: string;
+  readonly permissions?: readonly ModPermission[];
 };
 
 export interface ModHostSnapshot {
@@ -113,8 +153,11 @@ export interface ModHostSnapshot {
   readonly error?: string;
 }
 
+export { MOD_CAPABILITY_KINDS, isModCapabilityKind };
+export type { ModCapabilityKind };
+
 export interface ModCapabilityRequest {
-  readonly kind: "open-document-view" | "close-view" | "get-active-document";
+  readonly kind: ModCapabilityKind;
   readonly requestId: string;
   readonly value: unknown;
 }
@@ -139,6 +182,24 @@ export interface ModHostOptions {
     request: ModCapabilityRequest,
   ) => Promise<ModCapabilityResponse> | ModCapabilityResponse;
   readonly onError?: (message: string, error?: unknown) => void;
+  /** 0.2.17: ids the user turned off; read on every reload. Omitted: nothing is disabled. */
+  readonly readDisabled?: () => Promise<ReadonlySet<string>>;
+  /** 0.2.17: where per-MOD storage lives. Defaults to <userData>/mod-data. */
+  readonly modDataDirectory?: string;
+  readonly transformTimeoutMs?: number;
+  readonly commandTimeoutMs?: number;
+}
+
+export interface ModTransformFailure {
+  readonly modId: string;
+  readonly transformId: string;
+  readonly message: string;
+}
+
+export interface ModTransformRun {
+  readonly output: unknown;
+  readonly applied: readonly string[];
+  readonly failures: readonly ModTransformFailure[];
 }
 
 export interface ModUtilityProcess {
@@ -207,6 +268,13 @@ interface WorkerShutdownAckMessage {
   readonly protocol: typeof MOD_HOST_PROTOCOL;
 }
 
+interface WorkerTransformResultMessage {
+  readonly kind: "transform-result";
+  readonly protocol: typeof MOD_HOST_PROTOCOL;
+  readonly requestId: string;
+  readonly result: unknown;
+}
+
 interface WorkerCommandResultMessage {
   readonly kind: "command-result";
   readonly protocol: typeof MOD_HOST_PROTOCOL;
@@ -220,7 +288,8 @@ type WorkerMessage =
   | WorkerFailureMessage
   | WorkerCapabilityMessage
   | WorkerShutdownAckMessage
-  | WorkerCommandResultMessage;
+  | WorkerCommandResultMessage
+  | WorkerTransformResultMessage;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -272,8 +341,20 @@ function validLocation(value: unknown): value is string {
 
 /** Validate the small, versioned manifest without applying defaults. */
 export function parseModManifest(value: unknown): ModManifestParseResult {
-  if (!isPlainRecord(value) || !isExactKeys(value, ["id", "name", "version", "apiVersion", "main"])) {
-    return { kind: "invalid", message: "Manifest must contain exactly id, name, version, apiVersion, and main." };
+  if (!isPlainRecord(value)
+    || !hasOnlyKeys(value, ["id", "name", "version", "apiVersion", "main"], ["id", "name", "version", "apiVersion", "main", "description", "permissions"])) {
+    return { kind: "invalid", message: "Manifest must contain id, name, version, apiVersion, and main (description and permissions are optional)." };
+  }
+  if (value.description !== undefined
+    && (typeof value.description !== "string" || value.description.length === 0 || value.description.length > 500 || value.description.includes("\u0000"))) {
+    return { kind: "invalid", message: "Manifest description must be text of at most 500 characters." };
+  }
+  if (value.permissions !== undefined
+    && (!Array.isArray(value.permissions)
+      || value.permissions.length > MOD_PERMISSIONS.length
+      || !value.permissions.every(isModPermission)
+      || new Set(value.permissions).size !== value.permissions.length)) {
+    return { kind: "invalid", message: `Manifest permissions must be a list of: ${MOD_PERMISSIONS.join(", ")}.` };
   }
   if (typeof value.id !== "string" || !MOD_ID_PATTERN.test(value.id)) {
     return { kind: "invalid", message: "Manifest id must be a lowercase namespaced identifier." };
@@ -309,9 +390,15 @@ export function parseModManifest(value: unknown): ModManifestParseResult {
       name: value.name,
       version: value.version,
       apiVersion: MOD_API_VERSION,
-      main: value.main
+      main: value.main,
+      ...(value.description === undefined ? {} : { description: value.description as string }),
+      ...(value.permissions === undefined ? {} : { permissions: Object.freeze([...(value.permissions as ModPermission[])]) })
     })
   };
+}
+
+export function modHasPermission(manifest: ModManifest, permission: ModPermission): boolean {
+  return manifest.permissions?.includes(permission) === true;
 }
 
 export function isModManifest(value: unknown): value is ModManifest {
@@ -440,13 +527,19 @@ function isWorkerCapability(value: unknown): value is WorkerCapabilityMessage {
     && value.protocol === MOD_HOST_PROTOCOL
     && typeof value.modId === "string"
     && typeof value.requestId === "string"
-    && (value.capability === "open-document-view"
-      || value.capability === "close-view"
-      || value.capability === "get-active-document");
+    && isModCapabilityKind(value.capability);
 }
 
 function isWorkerShutdownAck(value: unknown): value is WorkerShutdownAckMessage {
   return isRecord(value) && value.kind === "shutdown-ack" && value.protocol === MOD_HOST_PROTOCOL;
+}
+
+function isWorkerTransformResult(value: unknown): value is WorkerTransformResultMessage {
+  return isRecord(value)
+    && value.kind === "transform-result"
+    && value.protocol === MOD_HOST_PROTOCOL
+    && typeof value.requestId === "string"
+    && "result" in value;
 }
 
 function isWorkerCommandResult(value: unknown): value is WorkerCommandResultMessage {
@@ -515,6 +608,20 @@ function validateContribution(value: unknown, modId: string): ModContribution | 
       ...(value.order === undefined ? {} : { order: value.order })
     });
   }
+  if (value.kind === "transform") {
+    if (!hasOnlyKeys(value, ["kind", "id", "stage"], ["kind", "id", "stage", "title", "order"])
+      || typeof value.id !== "string"
+      || !value.id.startsWith(`${modId}.`)
+      || !CONTRIBUTION_ID_PATTERN.test(value.id)
+      || !isModTransformStage(value.stage)
+      || !boundedOptionalText(value.title, MAX_TITLE_LENGTH)
+      || !validOrder(value.order)) return undefined;
+    return Object.freeze({
+      kind: "transform", id: value.id, stage: value.stage,
+      ...(value.title === undefined ? {} : { title: value.title }),
+      ...(value.order === undefined ? {} : { order: value.order })
+    });
+  }
   if (value.kind === "view") {
     if ((!isExactKeys(value, ["kind", "id", "title", "region"])
       && !isExactKeys(value, ["kind", "id", "title", "region", "groupId"]))
@@ -535,13 +642,16 @@ function validateContribution(value: unknown, modId: string): ModContribution | 
   return undefined;
 }
 
-function validateCommit(value: WorkerCommitMessage, expectedModId: string): readonly ModContribution[] | undefined {
+function validateCommit(value: WorkerCommitMessage, expectedModId: string, manifest?: ModManifest): readonly ModContribution[] | undefined {
   if (value.modId !== expectedModId || value.contributions.length > MAX_CONTRIBUTIONS) return undefined;
+  const mayTransform = manifest === undefined || modHasPermission(manifest, "export.transform");
   const contributions: ModContribution[] = [];
   const ids = new Set<string>();
   for (const raw of value.contributions) {
     const contribution = validateContribution(raw, expectedModId);
     if (contribution === undefined || ids.has(`${contribution.kind}:${contribution.id}`)) return undefined;
+    // A formatting hook without the declared permission fails the whole activation (no silent drop).
+    if (contribution.kind === "transform" && !mayTransform) return undefined;
     ids.add(`${contribution.kind}:${contribution.id}`);
     contributions.push(contribution);
   }
@@ -571,6 +681,13 @@ function defaultBootstrapPath(): string {
 
 function timeoutValue(value: number | undefined, fallback: number): number {
   return Number.isSafeInteger(value) && value !== undefined && value > 0 ? value : fallback;
+}
+
+function manifestDetails(manifest: ModManifest): Pick<ModStatus, "description" | "permissions"> {
+  return {
+    ...(manifest.description === undefined ? {} : { description: manifest.description }),
+    ...(manifest.permissions === undefined ? {} : { permissions: manifest.permissions })
+  };
 }
 
 function statusForCandidate(candidate: ModCandidateResult): ModStatus {
@@ -665,9 +782,66 @@ export class ModHost {
     commandId: string,
     args: readonly unknown[] = [],
   ): Promise<unknown> {
+    // 0.2.17: a command may wait for the person (api.ui.pick / input), so it gets ten minutes, not five seconds.
+    return this.request(modId, "command", { kind: "invoke-command", commandId, args }, timeoutValue(this.options.commandTimeoutMs, DEFAULT_COMMAND_TIMEOUT_MS));
+  }
+
+  /** 0.2.17: ask one MOD's formatting hook to transform `input`. Rejects on timeout or a crashed worker. */
+  public async invokeTransform(modId: string, transformId: string, input: unknown): Promise<unknown> {
+    return this.request(modId, "transform", { kind: "invoke-transform", transformId, input },
+      timeoutValue(this.options.transformTimeoutMs, DEFAULT_TRANSFORM_TIMEOUT_MS));
+  }
+
+  /**
+   * 0.2.17: run every active MOD's hook for `stage`, in (order, MOD id, hook id) order, each one on the
+   * previous output. A hook that fails, times out or returns something invalid is skipped and reported;
+   * the text it was given passes on unchanged, so a broken MOD can never block an export.
+   */
+  public async runTransforms(stage: ModTransformStage, input: unknown): Promise<ModTransformRun> {
+    const hooks: Array<{ readonly modId: string; readonly contribution: ModTransformContribution }> = [];
+    for (const [modId, runtime] of this.runtimes) {
+      if (runtime.disposed) continue;
+      for (const contribution of runtime.contributions) {
+        if (contribution.kind === "transform" && contribution.stage === stage) hooks.push({ modId, contribution });
+      }
+    }
+    hooks.sort((left, right) => (left.contribution.order ?? 0) - (right.contribution.order ?? 0)
+      || left.modId.localeCompare(right.modId, "en")
+      || left.contribution.id.localeCompare(right.contribution.id, "en"));
+    let current = input;
+    const applied: string[] = [];
+    const failures: ModTransformFailure[] = [];
+    for (const hook of hooks) {
+      try {
+        const raw = await this.invokeTransform(hook.modId, hook.contribution.id, current);
+        if (isRecord(raw) && raw.kind === "error") {
+          failures.push({ modId: hook.modId, transformId: hook.contribution.id, message: typeof raw.message === "string" ? raw.message.slice(0, 300) : "The MOD reported an error." });
+          continue;
+        }
+        const validated = validateTransformOutput(stage, current, raw);
+        if (validated.kind === "invalid") {
+          failures.push({ modId: hook.modId, transformId: hook.contribution.id, message: validated.message });
+          continue;
+        }
+        current = validated.value;
+        applied.push(hook.contribution.id);
+      } catch (error) {
+        failures.push({ modId: hook.modId, transformId: hook.contribution.id, message: error instanceof Error ? error.message : "The MOD hook failed." });
+      }
+    }
+    return Object.freeze({ output: current, applied: Object.freeze(applied), failures: Object.freeze(failures) });
+  }
+
+  private request(
+    modId: string,
+    label: "command" | "transform",
+    payload: Record<string, unknown>,
+    timeoutMs: number,
+  ): Promise<unknown> {
     const runtime = this.runtimes.get(modId);
-    if (runtime === undefined || runtime.disposed) throw new Error("Mod command is unavailable.");
-    const requestId = `command-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    if (runtime === undefined || runtime.disposed) return Promise.reject(new Error(`Mod ${label} is unavailable.`));
+    const requestId = `${label}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    const isResult = label === "command" ? isWorkerCommandResult : isWorkerTransformResult;
     return new Promise((resolve, reject) => {
       let settled = false;
       const finish = (callback: () => void): void => {
@@ -681,23 +855,17 @@ export class ModHost {
       const onMessage = (...messageArgs: unknown[]): void => {
         if (settled) return;
         const message = unwrapWorkerMessage(messageArgs);
-        if (!isWorkerCommandResult(message) || message.requestId !== requestId) return;
+        if (!isResult(message) || message.requestId !== requestId) return;
         finish(() => resolve(message.result));
       };
-      const onExit = (): void => finish(() => reject(new Error("Mod worker exited while running a command.")));
-      const timer = setTimeout(() => finish(() => reject(new Error("Mod command timed out."))), 5_000);
+      const onExit = (): void => finish(() => reject(new Error(`Mod worker exited while running a ${label}.`)));
+      const timer = setTimeout(() => finish(() => reject(new Error(`Mod ${label} timed out.`))), timeoutMs);
       runtime.worker.on("message", onMessage);
       runtime.worker.once("exit", onExit);
       try {
-        runtime.worker.postMessage({
-          kind: "invoke-command",
-          protocol: MOD_HOST_PROTOCOL,
-          requestId,
-          commandId,
-          args
-        });
+        runtime.worker.postMessage({ ...payload, protocol: MOD_HOST_PROTOCOL, requestId });
       } catch (error) {
-        finish(() => reject(error instanceof Error ? error : new Error("Mod command could not be sent.")));
+        finish(() => reject(error instanceof Error ? error : new Error(`Mod ${label} could not be sent.`)));
       }
     });
   }
@@ -722,6 +890,15 @@ export class ModHost {
       return this.snapshot();
     }
 
+    let disabled: ReadonlySet<string> = new Set();
+    try {
+      disabled = (await this.options.readDisabled?.()) ?? new Set();
+    } catch (error) {
+      // An unreadable state file must not turn every MOD on silently: start none and say why.
+      this.hostError = "The MOD on/off settings could not be read; no MOD was started.";
+      this.options.onError?.(this.hostError, error);
+      disabled = new Set(candidates.flatMap((candidate) => candidate.candidate === undefined ? [] : [candidate.candidate.manifest.id]));
+    }
     const statuses: ModStatus[] = [];
     const next = new Map<string, ValidModRuntime>();
     const seenIds = new Set<string>();
@@ -743,6 +920,18 @@ export class ModHost {
         continue;
       }
       seenIds.add(modId);
+      const details = manifestDetails(candidate.candidate.manifest);
+      if (disabled.has(modId)) {
+        statuses.push({
+          directoryName: candidate.directoryName,
+          id: modId,
+          name: candidate.candidate.manifest.name,
+          version: candidate.candidate.manifest.version,
+          state: "disabled",
+          ...details
+        });
+        continue;
+      }
       try {
         const runtime = await this.startRuntime(candidate.candidate);
         next.set(modId, runtime);
@@ -751,7 +940,8 @@ export class ModHost {
           id: modId,
           name: candidate.candidate.manifest.name,
           version: candidate.candidate.manifest.version,
-          state: "active"
+          state: "active",
+          ...details
         });
       } catch (error) {
         const message = error instanceof Error ? error.message : "Mod activation failed.";
@@ -761,7 +951,8 @@ export class ModHost {
           name: candidate.candidate.manifest.name,
           version: candidate.candidate.manifest.version,
           state: "error",
-          error: message
+          error: message,
+          ...details
         });
         this.options.onError?.(`Mod ${modId} failed to activate.`, error);
       }
@@ -818,7 +1009,7 @@ export class ModHost {
             finishReject(new Error("Mod capability request has the wrong owner."));
             return;
           }
-          void this.handleCapability(worker, message, candidate.manifest.id);
+          void this.handleCapability(worker, message, candidate.manifest);
           return;
         }
         if (isWorkerFailure(message)) {
@@ -850,7 +1041,7 @@ export class ModHost {
             finishReject(new Error("Mod worker committed before ready."));
             return;
           }
-          const contributions = validateCommit(message, candidate.manifest.id);
+          const contributions = validateCommit(message, candidate.manifest.id, candidate.manifest);
           if (contributions === undefined) {
             finishReject(new Error("Mod contribution commit was invalid."));
             return;
@@ -861,7 +1052,7 @@ export class ModHost {
           worker.on("message", (...runtimeArgs: unknown[]) => {
             const runtimeMessage = unwrapWorkerMessage(runtimeArgs);
             if (isWorkerCapability(runtimeMessage) && runtimeMessage.modId === candidate.manifest.id) {
-              void this.handleCapability(worker, runtimeMessage, candidate.manifest.id);
+              void this.handleCapability(worker, runtimeMessage, candidate.manifest);
             }
           });
           worker.on("exit", (code) => {
@@ -881,12 +1072,17 @@ export class ModHost {
   private async handleCapability(
     worker: ModUtilityProcess,
     message: WorkerCapabilityMessage,
-    expectedModId: string,
+    manifest: ModManifest,
   ): Promise<void> {
-    if (message.modId !== expectedModId) return;
+    if (message.modId !== manifest.id) return;
     let response: ModCapabilityResponse;
+    const permission = CAPABILITY_PERMISSION[message.capability];
     try {
-      response = this.options.onCapabilityRequest === undefined
+      response = permission !== undefined && !modHasPermission(manifest, permission)
+        ? { kind: "error", message: `This MOD did not declare the "${permission}" permission.` }
+        : message.capability === "storage-get" || message.capability === "storage-set"
+        ? await this.handleStorage(manifest.id, message.capability, message.value)
+        : this.options.onCapabilityRequest === undefined
         ? { kind: "error", message: "The Mod capability is unavailable." }
         : await this.options.onCapabilityRequest(message.modId, {
           kind: message.capability,
@@ -906,6 +1102,47 @@ export class ModHost {
     } catch {
       // The worker may have exited while the callback was running.
     }
+  }
+
+  /** Directory of per-MOD storage files: <userData>/mod-data/<mod id>.json. Never inside the MOD folder. */
+  public get modDataDirectory(): string {
+    return this.options.modDataDirectory ?? path.join(path.resolve(this.options.userDataPath), "mod-data");
+  }
+
+  /** 0.2.17: a small JSON key/value store per MOD, owned by the host so a MOD needs no file access for it. */
+  private async handleStorage(modId: string, kind: "storage-get" | "storage-set", value: unknown): Promise<ModCapabilityResponse> {
+    const file = path.join(this.modDataDirectory, `${modId}.json`);
+    const readAll = async (): Promise<Record<string, unknown>> => {
+      try {
+        const parsed = JSON.parse(await readFile(file, "utf8")) as unknown;
+        return isPlainRecord(parsed) ? parsed : {};
+      } catch {
+        return {};
+      }
+    };
+    if (kind === "storage-get") {
+      if (!(typeof value === "string" && STORAGE_KEY_PATTERN.test(value))) return { kind: "error", message: "The storage key is invalid." };
+      const all = await readAll();
+      return { kind: "ok", value: Object.hasOwn(all, value) ? all[value] : null };
+    }
+    if (!isPlainRecord(value) || !isExactKeys(value, ["key", "value"]) || typeof value.key !== "string" || !STORAGE_KEY_PATTERN.test(value.key)) {
+      return { kind: "error", message: "The storage request is invalid." };
+    }
+    const all = await readAll();
+    if (value.value === null) delete all[value.key];
+    else all[value.key] = value.value;
+    let serialized: string;
+    try {
+      serialized = JSON.stringify(all, null, 2);
+    } catch {
+      return { kind: "error", message: "The storage value must be JSON." };
+    }
+    if (Buffer.byteLength(serialized, "utf8") > MAX_STORAGE_BYTES) return { kind: "error", message: "The MOD storage is full (1 MB)." };
+    await mkdir(this.modDataDirectory, { recursive: true });
+    const temporary = `${file}.${process.pid}.${Date.now()}.tmp`;
+    await writeFile(temporary, serialized, "utf8");
+    await rename(temporary, file);
+    return { kind: "ok", value: null };
   }
 
   private removeRuntimeAfterCrash(modId: string, code: number): void {

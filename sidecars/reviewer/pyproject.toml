@@ -18,7 +18,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-test = ["httpx>=0.27,<1", "pytest>=8,<9"]
+test = ["httpx>=0.27,<1", "pytest>=8,<9", "numpy>=1.26,<3"]
+# Page layout probe (縦書き/横書き・段組み before NDLOCR-Lite): python -m marginalia_reviewer.layout_probe
+layout = ["numpy>=1.26,<3"]
 
 [project.scripts]
 marginalia-review = "marginalia_reviewer.__main__:main"

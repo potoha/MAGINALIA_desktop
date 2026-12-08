@@ -6,7 +6,7 @@ import type { KnowledgeDocumentSummary, KnowledgeImportOutcome, KnowledgeSearchH
 import type { KnowledgePreloadApi } from "../shared/preload-api";
 import { UNKNOWN, type NormalizedDocument } from "../shared/normalized-document";
 
-const FORMAT_LABELS: Readonly<Record<string, string>> = { markdown: "Markdown", docx: "DOCX", pdf: "PDF" };
+const FORMAT_LABELS: Readonly<Record<string, string>> = { markdown: "Markdown", docx: "DOCX", pdf: "PDF", image: "画像" };
 const KIND_LABELS: Readonly<Record<string, string>> = { heading: "見出し", paragraph: "本文", "list-item": "箇条書き", quote: "引用", code: "コード", table: "表", figure: "図" };
 
 /** One-line import report. Exported for tests. */
@@ -60,7 +60,7 @@ export function createKnowledgeDialog(deps: KnowledgeDialogDeps): KnowledgeDialo
   const closeButton = el(doc, "button", "knowledge-button knowledge-close", "閉じる");
   closeButton.type = "button";
   header.append(title, importButton, closeButton);
-  const intro = el(doc, "p", "knowledge-intro", "Markdown・DOCX・文字の入った PDF を、このプロジェクトに取り込んで検索できます。元のファイルは変更せず、写しと読み取った内容をプロジェクトの .maginalia/knowledge に保存します。スキャン画像の PDF の文字認識（OCR）は後の版で対応します。");
+  const intro = el(doc, "p", "knowledge-intro", "Markdown・DOCX・PDF・画像（PNG・JPEG）を、このプロジェクトに取り込んで検索できます。元のファイルは変更せず、写しと読み取った内容をプロジェクトの .maginalia/knowledge に保存します。スキャンした PDF や画像は、文字認識（OCR）の部品があれば文字にし、無ければ画像のまま保存して後から「資料の文字認識をやり直す」で文字にできます。");
   const status = el(doc, "p", "knowledge-status");
   status.setAttribute("role", "status");
   status.setAttribute("aria-live", "polite");

@@ -83,7 +83,9 @@ export type QuoteRefUnresolvedCode =
   | "isbn-invalid"
   | "publication-unavailable"
   | "publication-malformed"
-  | "publication-mismatch";
+  | "publication-mismatch"
+  /** 0.2.7: the QuoteRef excerpt no longer matches the quotation text (QIN-02). */
+  | "excerpt-stale";
 
 export interface ResolvedQuoteRef {
   readonly occurrence: QuoteRefOccurrence;
@@ -451,6 +453,10 @@ export function createReviewerResolutionAdapter(
         continue;
       }
       const source = publication.source;
+      if (quoteRef.excerpt !== undefined && writingCore.quoteTextFor(quotation.quote, quoteRef).kind === "stale") {
+        unresolved.push({ occurrence, quoteRef, code: "excerpt-stale" });
+        continue;
+      }
       sourceById.set(source.id, source);
       resolved.push({ occurrence, quoteRef, quotation, source });
     }

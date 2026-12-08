@@ -1,0 +1,38 @@
+/* CodeMirror editor (0.2.5). Colours come from the theme tokens, so every theme applies. */
+.editor[data-editor-engine] { position: relative; }
+.editor-engine { position: absolute; inset: 0; }
+.maginalia-cm6 { height: 100%; font-size: 16px; color: var(--color-ink-document); background: var(--color-surface-input); }
+.maginalia-cm6.cm-focused { outline: none; }
+.maginalia-cm6 .cm-scroller { font-family: "Yu Mincho", "YuMincho", "Hiragino Mincho ProN", "Noto Serif CJK JP", serif; line-height: 1.8; padding: 16px 0; }
+.maginalia-cm6 .cm-content { padding: 0 24px; caret-color: var(--color-ink-primary); }
+.maginalia-cm6 .cm-cursor { border-left-color: var(--color-ink-primary); }
+.maginalia-cm6 .cm-selectionBackground, .maginalia-cm6.cm-focused .cm-selectionBackground { background: var(--color-selection); }
+.maginalia-cm6 .cm-placeholder { color: var(--color-ink-placeholder); }
+.maginalia-cm6 .cm-panels { background: var(--color-surface); color: var(--color-ink-primary); border-color: var(--color-border-default); }
+.maginalia-cm6 .cm-searchMatch { background: var(--color-highlight); }
+.maginalia-cm6 .cm-md-h { font-family: "Yu Gothic", "YuGothic", "Hiragino Sans", "Noto Sans CJK JP", sans-serif; font-weight: 700; color: var(--color-ink-primary); }
+.maginalia-cm6 .cm-md-h1 { font-size: 1.6em; }
+.maginalia-cm6 .cm-md-h2 { font-size: 1.35em; }
+.maginalia-cm6 .cm-md-h3 { font-size: 1.15em; }
+.maginalia-cm6 .cm-md-em { font-style: italic; }
+.maginalia-cm6 .cm-md-strong { font-weight: 700; }
+.maginalia-cm6 .cm-md-strike { text-decoration: line-through; }
+.maginalia-cm6 .cm-md-code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 0.9em; background: var(--color-surface-subtle); border-radius: 3px; }
+.maginalia-cm6 .cm-md-link { color: var(--color-accent); text-decoration: underline; }
+.maginalia-cm6 .cm-md-quote { border-inline-start: 3px solid var(--color-border-strong); color: var(--color-ink-blockquote); }
+.maginalia-cm6 .cm-md-fence { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 0.9em; background: var(--color-surface-subtle); }
+.maginalia-cm6 .cm-md-bullet { display: inline-block; min-width: 1ch; color: var(--color-ink-muted, inherit); }
+.maginalia-cm6 .cm-md-list-mark { color: var(--color-ink-muted, inherit); }
+.maginalia-cm6 .cm-md-hr-rule { display: inline-block; width: 100%; height: 0; border-top: 1px solid var(--color-border-strong); vertical-align: middle; }
+.maginalia-cm6 .cm-md-image { padding: 0 0.3em; border: 1px solid var(--color-border-strong); border-radius: 3px; font-size: 0.9em; color: var(--color-ink-muted, inherit); }
+.maginalia-cm6 .cm-mg-quote { background: var(--color-accent-surface); border-inline-start: 3px solid var(--color-accent-border); padding: 0 0.3em; border-radius: 3px; color: var(--color-ink-quote); }
+.maginalia-cm6 .cm-mg-quote[data-quote-state="unresolved"] { color: var(--color-danger); }
+.maginalia-cm6 .cm-mg-quote-cue { color: var(--color-ink-muted); font-size: 0.85em; }
+.maginalia-cm6 .cm-mg-quote[data-quote-display="inline"] { border-inline-start: 0; border-bottom: 1px dotted var(--color-accent-border); border-radius: 0; padding: 0; background: none; }
+.maginalia-cm6 .cm-mg-synced { background: var(--color-surface-subtle); border: 1px dashed var(--color-border-strong); padding: 0 0.3em; border-radius: 3px; color: var(--color-ink-secondary); }
+.maginalia-cm6 .cm-mg-retreat { color: var(--color-ink-faint); background: var(--color-surface-subtle); }
+.maginalia-cm6 .cm-mg-retreat-mark, .maginalia-cm6 .cm-mg-syntax-mark { color: var(--color-ink-placeholder); }
+.maginalia-cm6 .cm-mg-memo { color: var(--color-ink-faint); background: var(--color-surface-subtle); border-radius: 3px; }
+.maginalia-cm6 .cm-mg-note { color: var(--color-ink-secondary); text-decoration: underline dotted var(--color-border-strong); }
+.maginalia-cm6 .cm-mg-note-call { font-size: 0.7em; vertical-align: super; color: var(--color-accent); margin-inline-end: 0.1em; }
+.maginalia-cm6 .cm-mg-ruby rt { font-size: 0.5em; }

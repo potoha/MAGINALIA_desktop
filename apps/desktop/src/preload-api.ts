@@ -9,7 +9,10 @@ import {
   LIST_EXPLORER_CHANNEL,
   CREATE_EXPLORER_FOLDER_CHANNEL,
   DELETE_EXPLORER_FILE_CHANNEL,
+  MOVE_EXPLORER_ENTRY_CHANNEL,
   type OpenDocumentResult,
+  type ExplorerMoveEntryRequest,
+  type ExplorerMoveEntryResult,
   type ExplorerDeleteFileRequest,
   type ExplorerDeleteFileResult,
   type ExplorerCreateFolderRequest,
@@ -220,7 +223,11 @@ import {
 import { createSettingsPanelPreloadApi, type SettingsPanelPreloadApi } from "./features/settings-panel/shared/preload-api";
 import { createThemePreloadApi, type ThemePreloadApi } from "./features/theme/shared/preload-api";
 import { createExportPresetsPreloadApi, type ExportPresetsPreloadApi } from "./features/export-presets/shared/preload-api";
+import { createBibliographyPreloadApi, type BibliographyPreloadApi } from "./features/bibliography/shared/preload-api";
+import { createLibraryIndexPreloadApi, type LibraryIndexPreloadApi } from "./features/library-index/shared/preload-api";
 import { createKnowledgePreloadApi, type KnowledgePreloadApi } from "./features/knowledge/shared/preload-api";
+import { createModManagerPreloadApi, type ModManagerPreloadApi } from "./features/mod-manager/shared/preload-api";
+import { createShelfCapturePreloadApi, type ShelfCapturePreloadApi } from "./features/shelf-capture/shared/preload-api";
 
 export const OPEN_MARKDOWN_CHANNEL = "maginalia:open-markdown";
 export const SAVE_MARKDOWN_CHANNEL = "maginalia:save-markdown";
@@ -229,7 +236,8 @@ export {
   OPEN_MANUSCRIPT_CHANNEL,
   LIST_EXPLORER_CHANNEL,
   CREATE_EXPLORER_FOLDER_CHANNEL,
-  DELETE_EXPLORER_FILE_CHANNEL
+  DELETE_EXPLORER_FILE_CHANNEL,
+  MOVE_EXPLORER_ENTRY_CHANNEL
 } from "./document-workspace-ipc";
 export {
   CREATE_PROJECT_CHANNEL,
@@ -407,6 +415,7 @@ export interface MarkdownPreloadApi {
   listExplorer?(request: ExplorerListRequest): Promise<ExplorerListResult>;
   createExplorerFolder?(request: ExplorerCreateFolderRequest): Promise<CreateFolderResult>;
   deleteExplorerFile?(request: ExplorerDeleteFileRequest): Promise<ExplorerDeleteFileResult>;
+  moveExplorerEntry?(request: ExplorerMoveEntryRequest): Promise<ExplorerMoveEntryResult>;
   openProject?(): Promise<ProjectOpenResult>;
   createProject?(request: CreateProjectRequest): Promise<ProjectCreateResultWithCancel>;
   restoreProject?(): Promise<ProjectRestoreResult>;
@@ -483,6 +492,7 @@ export type CompleteMarkdownPreloadApi = MarkdownPreloadApi & {
   listExplorer(request: ExplorerListRequest): Promise<ExplorerListResult>;
   createExplorerFolder(request: ExplorerCreateFolderRequest): Promise<CreateFolderResult>;
   deleteExplorerFile(request: ExplorerDeleteFileRequest): Promise<ExplorerDeleteFileResult>;
+  moveExplorerEntry(request: ExplorerMoveEntryRequest): Promise<ExplorerMoveEntryResult>;
   openProject(): Promise<ProjectOpenResult>;
   createProject(request: CreateProjectRequest): Promise<ProjectCreateResultWithCancel>;
   restoreProject(): Promise<ProjectRestoreResult>;
@@ -537,6 +547,10 @@ export type CompleteMarkdownPreloadApi = MarkdownPreloadApi & {
   theme: ThemePreloadApi;
   exportPresets: ExportPresetsPreloadApi;
   knowledge: KnowledgePreloadApi;
+  modManager: ModManagerPreloadApi;
+  shelfCapture: ShelfCapturePreloadApi;
+  bibliography: BibliographyPreloadApi;
+  libraryIndex: LibraryIndexPreloadApi;
 };
 
 export type MarkdownInvoke = (channel: string, ...args: readonly unknown[]) => Promise<unknown>;
@@ -609,6 +623,7 @@ export function createMarkdownPreloadApi(
     listExplorer: (request) => invoke(LIST_EXPLORER_CHANNEL, request) as Promise<ExplorerListResult>,
     createExplorerFolder: (request) => invoke(CREATE_EXPLORER_FOLDER_CHANNEL, request) as Promise<CreateFolderResult>,
     deleteExplorerFile: (request) => invoke(DELETE_EXPLORER_FILE_CHANNEL, request) as Promise<ExplorerDeleteFileResult>,
+    moveExplorerEntry: (request) => invoke(MOVE_EXPLORER_ENTRY_CHANNEL, request) as Promise<ExplorerMoveEntryResult>,
     openProject: () => invoke(OPEN_PROJECT_CHANNEL) as Promise<ProjectOpenResult>,
     createProject: (request) => invoke(CREATE_PROJECT_CHANNEL, request) as Promise<ProjectCreateResultWithCancel>,
     restoreProject: () => invoke(RESTORE_PROJECT_CHANNEL) as Promise<ProjectRestoreResult>,
@@ -740,5 +755,9 @@ export function createMarkdownPreloadApi(
     theme: createThemePreloadApi(invoke),
     exportPresets: createExportPresetsPreloadApi(invoke),
     knowledge: createKnowledgePreloadApi(invoke),
+    modManager: createModManagerPreloadApi(invoke),
+    shelfCapture: createShelfCapturePreloadApi(invoke),
+    bibliography: createBibliographyPreloadApi(invoke),
+    libraryIndex: createLibraryIndexPreloadApi(invoke),
   };
 }

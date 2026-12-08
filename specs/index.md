@@ -152,6 +152,109 @@
 | KNW-06 | 取り込みの安全（形式の確認・上限・パスを渡さない） | specs/knowledge-importer.md | 検証済み |
 | KNW-07 | 取り込んだ資料の検索 | specs/knowledge-importer.md | 検証済み |
 | KNW-08 | 「資料」ダイアログとコマンド、IPC | specs/knowledge-importer.md | 検証済み |
+| SYN-01 | 記法の解釈（%%・注・ルビ） | specs/special-syntax.md | 実装済み |
+| SYN-02 | 退避・メモは書き出しに出ない | specs/special-syntax.md | 実装済み |
+| SYN-03 | 注とルビの PDF 組版 | specs/special-syntax.md | 実装済み |
+| SYN-04 | DOCX での注とルビ | specs/special-syntax.md | 実装済み |
+| SYN-05 | 退避・メモの切り替えコマンド（Ctrl+Shift+5） | specs/special-syntax.md | 実装済み |
+| SYN-06 | 半角化コマンド | specs/special-syntax.md | 実装済み |
+| SYN-07 | エディタでの特殊記法の表示 | specs/special-syntax.md | 実装済み |
+| EDT-01 | WritingSurface 契約（バイト一致） | specs/cm6-editor.md | 実装済み |
+| EDT-02 | エンジンの切り替え（Monaco／CodeMirror） | specs/cm6-editor.md | 実装済み |
+| EDT-03 | ライブプレビュー | specs/cm6-editor.md | 実装済み |
+| EDT-04 | MAGINALIA の記法の表示と編集単位 | specs/cm6-editor.md | 実装済み |
+| EDT-05 | 括弧の自動補完と日本語 IME | specs/cm6-editor.md | 実装済み |
+| EDT-06 | アウトラインの字下げ | specs/cm6-editor.md | 実装済み |
+| EDT-07 | 検索・置換と元に戻す | specs/cm6-editor.md | 実装済み |
+| EDT-08 | 独立モジュール | specs/cm6-editor.md | 実装済み |
+| EDT-09 | 既定のエディタを CodeMirror に（0.2.6、仮置き） | specs/cm6-editor.md | 実装済み |
+| EDT-10 | ライブプレビューの箇条書き・区切り線・画像 | specs/cm6-editor.md | 実装済み |
+| EDT-11 | 既定にする前の確認（解決済みの引用・検索・長文の入力遅延） | specs/cm6-editor.md | 実装済み |
+| QIN-01 | QuoteRef v2（文中・一部） | specs/quote-insertion.md | 実装済み |
+| QIN-02 | 一部の引用の文（中略・前略・後略、変わったら未解決） | specs/quote-insertion.md | 実装済み |
+| QIN-03 | 文中に挿入と、文中／段落の切り替え | specs/quote-insertion.md | 実装済み |
+| QIN-04 | 文中の引用の表示と書き出し | specs/quote-insertion.md | 実装済み |
+| QIN-05 | 一部を挿入（最低限のダイアログ） | specs/quote-insertion.md | 実装済み |
+| QIN-06 | 独立モジュール | specs/quote-insertion.md | 実装済み |
+| IUI-01 | 執筆の記法の挿入コマンド（ルビ・注・頭注・脚注） | specs/insertion-ui.md | 実装済み |
+| IUI-02 | 書式と挿入のツールバー | specs/insertion-ui.md | 実装済み |
+| IUI-03 | 右クリックのメニュー | specs/insertion-ui.md | 実装済み |
+| IUI-04 | パレットから全部叩ける | specs/insertion-ui.md | 実装済み |
+| IUI-05 | 独立モジュール | specs/insertion-ui.md | 実装済み |
+| IUI-06 | 引用者注記のコマンド（〔 〕・（ママ）・（傍点引用者）） | specs/insertion-ui.md | 実装済み |
+| PRE-01 | 未解決の引用を一覧にする | specs/preflight.md | 実装済み |
+| PRE-02 | 注の問題を一覧にする | specs/preflight.md | 実装済み |
+| PRE-03 | 空のリンク・画像 | specs/preflight.md | 実装済み |
+| PRE-04 | 書き出しに出ない部分は対象外 | specs/preflight.md | 実装済み |
+| PRE-05 | 一覧から場所へ移る | specs/preflight.md | 実装済み |
+| PRE-06 | 独立モジュール | specs/preflight.md | 実装済み |
+| PRE-07 | 長すぎる文中の引用 | specs/preflight.md | 実装済み |
+| QIN-07 | 長さによる文中→段落の自動切り替え | specs/quote-insertion.md | 実装済み |
+| QIN-08 | 原稿の引用から一部を切り出す | specs/quote-insertion.md | 実装済み |
+| SHC-01 | コマンドと右クリック | specs/selection-capture.md | 実装済み |
+| SHC-02 | ダイアログ | specs/selection-capture.md | 実装済み |
+| SHC-03 | 書き込み（Collector と同じ書き手） | specs/selection-capture.md | 実装済み |
+| SHC-04 | 失敗とフィードバック | specs/selection-capture.md | 実装済み |
+| SHC-05 | 独立モジュール | specs/selection-capture.md | 実装済み |
+| PEX-01 | コマンド | specs/selection-capture.md | 実装済み |
+| PEX-02 | ダイアログ | specs/selection-capture.md | 実装済み |
+| PEX-03 | 挿入（固定、元に戻す 1 回） | specs/selection-capture.md | 実装済み |
+| PEX-04 | 独立モジュール | specs/selection-capture.md | 実装済み |
+| OCR-01 | 画像（PNG・JPEG）の取り込み | specs/knowledge-importer.md | 実装済み |
+| OCR-02 | スキャン PDF のページを OCR | specs/knowledge-importer.md | 実装済み |
+| OCR-03 | NDLOCR-Lite の検査と起動 | specs/knowledge-importer.md | 実装済み |
+| OCR-04 | OCR 段落と来歴 | specs/knowledge-importer.md | 実装済み |
+| OCR-05 | 部品が無い・失敗しても取り込みは止めない | specs/knowledge-importer.md | 実装済み |
+| OCR-06 | 「資料の文字認識をやり直す」コマンド | specs/knowledge-importer.md | 実装済み |
+| OCR-07 | OCR した文字の検索と契約の検査 | specs/knowledge-importer.md | 実装済み |
+| OCR-08 | 独立モジュール | specs/knowledge-importer.md | 実装済み |
+| CIT-01 | この引用を使っている文書を探す | specs/citation-uses.md | 実装済み |
+| CIT-02 | 使用箇所を開いて引用にカーソルを置く | specs/citation-uses.md | 実装済み |
+| CIT-03 | Project の引用一覧（出典ごと） | specs/citation-uses.md | 実装済み |
+| CIT-04 | 壊れた先でも記録を消さない | specs/citation-uses.md | 実装済み |
+| CIT-05 | 独立モジュール | specs/citation-uses.md | 実装済み |
+| FIX-01 | Shelf 検索の正規化と ID 一致（#116） | specs/citation-uses.md | 実装済み |
+| FIX-02 | 書き出し失敗の原因別の文言（#116） | specs/citation-uses.md | 実装済み |
+| BIB-01 | 参考文献のファイルの契約 | specs/bibliography.md | 実装済み |
+| BIB-02 | 修正と手入力を解決結果に当てる | specs/bibliography.md | 実装済み |
+| BIB-03 | 参考文献の不足を確かめる | specs/bibliography.md | 実装済み |
+| BIB-04 | 参考文献を見る・直す・手で追加 | specs/bibliography.md | 実装済み |
+| BIB-05 | IPC と独立モジュール | specs/bibliography.md | 実装済み |
+| STA-01 | 日ごとの執筆の記録 | specs/writing-stats.md | 実装済み |
+| STA-02 | 執筆の記録を見る | specs/writing-stats.md | 実装済み |
+| STA-03 | 称号 | specs/writing-stats.md | 実装済み |
+| STA-04 | 記録のオン・オフと消去 | specs/writing-stats.md | 実装済み |
+| STA-05 | 独立モジュール | specs/writing-stats.md | 実装済み |
+| LIX-01 | 索引ファイル（控え）の読み書きと作り直し | specs/library-index.md | 実装済み |
+| LIX-02 | 本棚と Project からの索引の作成 | specs/library-index.md | 実装済み |
+| LIX-03 | 欄で絞れる検索 | specs/library-index.md | 実装済み |
+| LIX-04 | パレットのコマンドと検索ダイアログ | specs/library-index.md | 実装済み |
+| LIX-05 | 独立モジュール | specs/library-index.md | 実装済み |
+| CNT-01 | 書き出しのたびに表記を決め直す | specs/citation-notation.md | 実装済み |
+| CNT-02 | 初出は完全な形、2 回目からは短い形（著者年方式） | specs/citation-notation.md | 実装済み |
+| CNT-03 | 前掲方式 | specs/citation-notation.md | 実装済み |
+| CNT-04 | 同上 | specs/citation-notation.md | 実装済み |
+| CNT-05 | 並べ替えに追従する | specs/citation-notation.md | 実装済み |
+| CNT-06 | 設定（引用の出典の表記） | specs/citation-notation.md | 実装済み |
+| MOD-01 | 有効・無効 | specs/mod-manager.md | 実装済み |
+| MOD-02 | フォルダから導入 | specs/mod-manager.md | 実装済み |
+| MOD-03 | ZIP から導入 | specs/mod-manager.md | 実装済み |
+| MOD-04 | 削除（ごみ箱へ） | specs/mod-manager.md | 実装済み |
+| MOD-05 | 一覧（パレットから） | specs/mod-manager.md | 実装済み |
+| MOD-06 | 権限 | specs/mod-manager.md | 実装済み |
+| MOD-07 | 整形フック（孫引き・詩歌の MOD のための拡張点） | specs/mod-manager.md | 実装済み |
+| MOD-08 | MOD API の追加 | specs/mod-manager.md | 実装済み |
+| NUM-01 | 漢数字 → 算用数字（1 件ずつ） | specs/number-notation.md | 実装済み |
+| NUM-02 | 除外辞書と尋ねる語 | specs/number-notation.md | 実装済み |
+| NUM-03 | 算用数字 → 漢数字（1 件ずつ） | specs/number-notation.md | 実装済み |
+| NUM-04 | 漢数字の書き方を揃える | specs/number-notation.md | 実装済み |
+| NUM-05 | 和暦・西暦の換算（この箇所） | specs/number-notation.md | 実装済み |
+| NUM-06 | 英数字の半角・全角を揃える | specs/number-notation.md | 実装済み |
+| LAY-01 | 縦書き・横書きの判別 | specs/layout-probe.md | 実装済み |
+| LAY-02 | 段の数 | specs/layout-probe.md | 実装済み |
+| LAY-03 | 段ごとの切り出し | specs/layout-probe.md | 実装済み |
+| LAY-04 | 段ごとの OCR と連結 | specs/layout-probe.md | 実装済み |
+| LAY-05 | 精度を測る仕組み | specs/layout-probe.md | 実装済み |
 | SYNC-01 | 1 フォルダ = 1 リモートの対応 | specs/git-sync.md | 実装済み |
 | SYNC-02 | .magi の UUID で対応し、対応表は machine-local に置く | specs/git-sync.md | 実装済み |
 | SYNC-03 | リモート URL を .git/config に書かない。コピーに接続先が付かない | specs/git-sync.md | 未着手 |
@@ -161,7 +264,7 @@
 | SYNC-27 | diverged では両方の履歴を保ち、何も変更しない | specs/git-sync.md | 実装済み |
 | SYNC-28 | fast-forward のみで進める | specs/git-sync.md | 実装済み |
 
-合計 151 要件（COL 17、WIZ 13、INS 6、LIC 4、REV 57、SET 16、THM 10、EXP 12、KNW 8、SYNC 8）。実装済み 79、未着手 2、検証済み 70、廃止 0。REV（Reviewer、v0.2.1）の REV-01〜39 は specs/reviewer.md で、すべて実装済み止まり。2026-12-04 の最終チェック（Opus 判定、HEAD da9e4ed）で、REV-40〜48・50・52・53・55 を検証済みにした。REV-54・56 は、実 Collector 出力の .magicap を da9e4ed のビルドで取り込む実機確認（条件 C2）を PO が 2026-12-04 に PASS したため、検証済みにした。現状は、REV-40〜48・50・52〜56 が検証済み、REV-49・51（native の実排他・2 プロセス・本物のクラッシュが NOT VERIFIED）と REV-57（一度でも承認された結合引用は解除を拒否する、PO 決定 2026-12-04。実機は NOT VERIFIED）が実装済み。REV-42〜51 は specs/reviewer-supplement.md（REV-48〜51 は Desktop の自動テストのみ。ネイティブの書き込み調整の経路と実機は NOT VERIFIED）。実機確認：REV-40・41・52 と、REV-42〜51 の補足の適用・再補足・同期は、PO が 2026-12-03 にビルド 3ae45e8 で PASS（引用ライブラリ・Bundle 取り込み・ローカル日付を含む）。native の実排他・2 プロセス・OneDrive/日本語パスの rename と、REV-01〜39、REV-53・55 の実機は NOT VERIFIED（REV-54・56 は C2 で実 Collector 出力の取り込みを PASS。余分なバイトの拒否を実機で断らせた確認は無い）（自動テストのみ）。SET（v0.2.2 設定パネル。旧表記 v0.2.1、hotfix が 0.2.1 になったため繰り下げ）は SET-01〜16 がすべて検証済み（SET-01〜15 は最終チェック 2026-12-01、smoke は Electron で実行済み。SET-16 は Product Owner の実機確認 2026-12-07 で PASS）。THM（v0.2.3 トークン基盤とテーマ、specs/theme.md）は THM-01〜10 がすべて検証済み（Product Owner の Windows 実機確認 2026-12-07、ビルド c948abe で全項目 PASS）。EXP（v0.2.4 書き出し設定の拡張とプリセット、specs/export-settings.md）は EXP-01〜12 が検証済み（Windows 実機ノート 2026-12-07、ビルド 1037d58、自動 16 項目 PASS と PO の目視 OK）。KNW（v0.2.4 資料の取り込み、specs/knowledge-importer.md）は KNW-01〜08 が検証済み（同じ実機ノート）。
+合計 254 要件（COL 17、WIZ 13、INS 6、LIC 4、REV 57、SET 16、THM 10、EXP 12、KNW 8、SYN 7、EDT 11、QIN 8、IUI 6、PRE 7、SHC 5、PEX 4、OCR 8、CIT 5、FIX 2、BIB 5、STA 5、LIX 5、CNT 6、MOD 8、NUM 6、LAY 5、SYNC 8）。実装済み 182、未着手 2、検証済み 70、廃止 0。REV（Reviewer、v0.2.1）の REV-01〜39 は specs/reviewer.md で、すべて実装済み止まり。2026-12-04 の最終チェック（Opus 判定、HEAD da9e4ed）で、REV-40〜48・50・52・53・55 を検証済みにした。REV-54・56 は、実 Collector 出力の .magicap を da9e4ed のビルドで取り込む実機確認（条件 C2）を PO が 2026-12-04 に PASS したため、検証済みにした。現状は、REV-40〜48・50・52〜56 が検証済み、REV-49・51（native の実排他・2 プロセス・本物のクラッシュが NOT VERIFIED）と REV-57（一度でも承認された結合引用は解除を拒否する、PO 決定 2026-12-04。実機は NOT VERIFIED）が実装済み。REV-42〜51 は specs/reviewer-supplement.md（REV-48〜51 は Desktop の自動テストのみ。ネイティブの書き込み調整の経路と実機は NOT VERIFIED）。実機確認：REV-40・41・52 と、REV-42〜51 の補足の適用・再補足・同期は、PO が 2026-12-03 にビルド 3ae45e8 で PASS（引用ライブラリ・Bundle 取り込み・ローカル日付を含む）。native の実排他・2 プロセス・OneDrive/日本語パスの rename と、REV-01〜39、REV-53・55 の実機は NOT VERIFIED（REV-54・56 は C2 で実 Collector 出力の取り込みを PASS。余分なバイトの拒否を実機で断らせた確認は無い）（自動テストのみ）。SET（v0.2.2 設定パネル。旧表記 v0.2.1、hotfix が 0.2.1 になったため繰り下げ）は SET-01〜16 がすべて検証済み（SET-01〜15 は最終チェック 2026-12-01、smoke は Electron で実行済み。SET-16 は Product Owner の実機確認 2026-12-07 で PASS）。THM（v0.2.3 トークン基盤とテーマ、specs/theme.md）は THM-01〜10 がすべて検証済み（Product Owner の Windows 実機確認 2026-12-07、ビルド c948abe で全項目 PASS）。EXP（v0.2.4 書き出し設定の拡張とプリセット、specs/export-settings.md）は EXP-01〜12 が検証済み（Windows 実機ノート 2026-12-07、ビルド 1037d58、自動 16 項目 PASS と PO の目視 OK）。KNW（v0.2.4 資料の取り込み、specs/knowledge-importer.md）は KNW-01〜08 が検証済み（同じ実機ノート）。SYN（v0.2.5 特殊記法、specs/special-syntax.md）は SYN-01〜07、EDT（v0.2.5 CodeMirror エディタ、specs/cm6-editor.md）は EDT-01〜08 が実装済み（Linux の Electron スモーク 22/22 PASS、Windows 実機と日本語 IME の実機は未確認）。EDT-09〜11（v0.2.6、CodeMirror を既定にする判断の準備）は実装済み（Linux の Electron スモーク 23/23 と 13/13 PASS、20 万字の入力遅延は中央値 約 19ms・p95 約 32ms。Windows 実機は未確認）。QIN（v0.2.7 引用の挿入、specs/quote-insertion.md）は QIN-01〜06 が実装済み（Linux の Electron スモーク 16/16 PASS、Windows 実機と日本語 IME は未確認）。IUI（v0.2.8 挿入 UI、specs/insertion-ui.md）は IUI-01〜05 が実装済み（Linux の Electron スモーク 14/14 PASS、Windows 実機は未確認）。IUI-06（v0.2.9 引用者注記）と PRE（v0.2.9 書き出し前のチェック、specs/preflight.md）の PRE-01〜07、QIN-07（長さによる文中→段落の自動切り替え）は実装済み（Linux の Electron スモーク 12/12・6/6 PASS、Windows 実機は未確認）。SHC（v0.2.10 選んだ文を Shelf に追加）と PEX（v0.2.10 Project の文書の一部を挿入、specs/selection-capture.md）は SHC-01〜05・PEX-01〜04 が実装済み（Linux の Electron スモーク 9/9・13/13 PASS。Shelf への実際の書き込みは Windows 実機で未確認）。OCR（v0.2.11 資料の文字認識、specs/knowledge-importer.md）は OCR-01〜08 が実装済み（Linux の Electron スモーク 13/13 PASS、偽の NDLOCR 実行ファイルで確認。本物の NDLOCR-Lite と Windows 実機は未確認）。CIT（v0.2.12 引用の使用箇所と Project の引用一覧、specs/citation-uses.md）の CIT-01〜05 と FIX（#116 の不具合修正）の FIX-01〜02 は実装済み（Linux の Electron スモーク 15/15 PASS、Windows 実機は未確認）。BIB（v0.2.13 参考文献の確認・修正・手入力、specs/bibliography.md）は BIB-01〜05 が実装済み（Linux の Electron スモーク 14/14 PASS、Windows 実機は未確認）。STA（v0.2.14 執筆の記録、specs/writing-stats.md）は STA-01〜05 が実装済み（Linux の Electron スモーク 11/11 PASS、Windows 実機と日本語 IME は未確認）。QIN-08（v0.2.14 追加、PO 依頼：原稿に入っている引用から一部を切り出す）は実装済み（Linux の Electron スモーク 12/12 PASS、Windows 実機は未確認）。LIX（v0.2.15 ライブラリ索引、specs/library-index.md）は LIX-01〜05 が実装済み（Linux の Electron スモーク 22/22 PASS、Windows 実機は未確認）。CNT（v0.2.16 表記の自動補完、specs/citation-notation.md）は CNT-01〜06 が実装済み（Linux の Electron スモーク 16/16 PASS、Windows 実機は未確認）。MOD（v0.2.17 MOD ローダーと MOD 管理、specs/mod-manager.md）は MOD-01〜08 が実装済み（Linux の Electron スモーク 18/18 PASS、Windows 実機は未確認。安全対策 D-MOD-01 は PO 決定 2026-12-08（導入時の警告＋権限の宣言））。NUM（v0.2.18 数字表記の統一、specs/number-notation.md）は NUM-01〜06 が実装済み（Linux の Electron スモーク 23/23 PASS、Windows 実機は未確認）。LAY（v0.2.19 仮、段組み・縦横の自動判別、specs/layout-probe.md）は LAY-01〜05 が実装済み（コンテナで評価 133 枚と別の 89 枚がすべて正解、本物の NDLOCR-Lite 1.3.1 で段ごと OCR を確認。Windows 実機は未確認）。
 
 ## テストが無い要件
 - INS-02（未署名）、LIC-01〜LIC-04：テストなし。

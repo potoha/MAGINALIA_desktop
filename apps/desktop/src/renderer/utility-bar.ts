@@ -18,6 +18,9 @@ export interface UtilityBarOptions {
   readonly onError?: (message: string) => void;
 }
 
+/** 0.2.8 (#160): accessible names for toolbar groups, contributed by the insertion UI. */
+export type UtilityGroupLabeler = (group: string) => string | undefined;
+
 /**
  * Compact, contribution-ID based command surface.  It owns no editing logic:
  * every click routes through CommandRegistry.execute().
@@ -25,11 +28,40 @@ export interface UtilityBarOptions {
 export class UtilityBar {
   private readonly contributions = new Map<string, UtilityBarContribution>();
   private readonly groups = new Map<string, HTMLSpanElement>();
+  private groupLabeler: UtilityGroupLabeler = () => undefined;
 
   public constructor(private readonly options: UtilityBarOptions) {
     this.options.root.classList.add("editor-utility-bar");
     this.options.root.setAttribute("aria-label", "Editor commands");
+    // 0.2.8: one Tab stop; arrow keys move between commands (WAI-ARIA toolbar pattern).
+    this.options.root.setAttribute("role", "toolbar");
+    this.options.root.addEventListener("keydown", (event) => this.onKeyDown(event));
     this.options.commandRegistry.onDidChange(() => this.render());
+  }
+
+  public setAccessibleName(name: string): void { this.options.root.setAttribute("aria-label", name); }
+
+  public setGroupLabeler(labeler: UtilityGroupLabeler): () => void {
+    this.groupLabeler = labeler;
+    this.render();
+    return () => { if (this.groupLabeler === labeler) { this.groupLabeler = () => undefined; this.render(); } };
+  }
+
+  private buttons(): HTMLButtonElement[] {
+    return [...this.options.root.querySelectorAll<HTMLButtonElement>("button.editor-utility-command")];
+  }
+
+  private onKeyDown(event: KeyboardEvent): void {
+    const buttons = this.buttons();
+    const index = buttons.indexOf(event.target as HTMLButtonElement);
+    if (index < 0) return;
+    const next = event.key === "ArrowRight" ? index + 1 : event.key === "ArrowLeft" ? index - 1
+      : event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : null;
+    if (next === null) return;
+    event.preventDefault();
+    const target = buttons[(next + buttons.length) % buttons.length]!;
+    for (const button of buttons) button.tabIndex = button === target ? 0 : -1;
+    target.focus();
   }
 
   public register(contribution: UtilityBarContribution): () => void {
@@ -57,6 +89,7 @@ export class UtilityBar {
       .sort((left, right) => left.group.localeCompare(right.group)
         || (left.order ?? 0) - (right.order ?? 0)
         || left.id.localeCompare(right.id));
+    const focused = (this.options.root.ownerDocument.activeElement as HTMLElement | null)?.dataset?.utilityContribution;
     this.options.root.replaceChildren();
     this.groups.clear();
     for (const entry of entries) {
@@ -65,6 +98,9 @@ export class UtilityBar {
         group = document.createElement("span");
         group.className = "editor-utility-group";
         group.dataset.utilityGroup = entry.group;
+        group.setAttribute("role", "group");
+        const groupName = this.groupLabeler(entry.group);
+        if (groupName !== undefined) group.setAttribute("aria-label", groupName);
         this.groups.set(entry.group, group);
         this.options.root.append(group);
       }
@@ -83,5 +119,9 @@ export class UtilityBar {
       });
       group.append(button);
     }
+    const buttons = this.buttons();
+    const keep = buttons.find((button) => button.dataset.utilityContribution === focused);
+    buttons.forEach((button, index) => { button.tabIndex = (keep === undefined ? index === 0 : button === keep) ? 0 : -1; });
+    keep?.focus();
   }
 }

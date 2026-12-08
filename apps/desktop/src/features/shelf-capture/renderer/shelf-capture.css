@@ -1,0 +1,35 @@
+/* 「選んだ文を Shelf に追加」(0.2.10). Minimal on purpose; theme tokens only. */
+.shelf-capture-dialog {
+  width: min(40rem, 92vw);
+  max-height: 88vh;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-ink-primary);
+  background: var(--color-surface);
+}
+.shelf-capture-dialog::backdrop { background: rgb(0 0 0 / 0.35); }
+.shelf-capture-title { margin: 0 0 var(--space-2); font-size: var(--font-size-heading); }
+.shelf-capture-help, .shelf-capture-label { display: block; margin: var(--space-2) 0 var(--space-1, 4px); color: var(--color-ink-muted); }
+.shelf-capture-quote, .shelf-capture-input { width: 100%; box-sizing: border-box; font: inherit; line-height: 1.6; }
+.shelf-capture-quote { resize: vertical; }
+.shelf-capture-error { min-height: 1.4em; color: var(--color-danger); }
+.shelf-capture-actions { display: flex; gap: var(--space-2); justify-content: flex-end; margin-top: var(--space-3); }
+.shelf-capture-button:focus-visible, .shelf-capture-input:focus-visible { outline: 2px solid var(--color-focus-ring, var(--color-accent-border)); outline-offset: 2px; }
+.shelf-capture-notice {
+  position: fixed;
+  bottom: 28px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(640px, 90vw);
+  padding: 8px 14px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-ink-primary);
+  box-shadow: 0 2px 10px #0003;
+  z-index: 50;
+  font-size: 13px;
+}
+.shelf-capture-notice[data-state="error"] { border-color: var(--color-danger); }
+.shelf-capture-notice[hidden] { display: none; }

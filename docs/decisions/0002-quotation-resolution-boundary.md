@@ -57,3 +57,30 @@ deferred.
 The existing literal `insertQuotation` API and its tests remain as a legacy
 compatibility path.  They are not used by the Slice C Normal Shelf flow and
 are retained until a separately approved migration removes them.
+
+## 0.2.7 amendment: QuoteRef v2 (inline display and excerpts)
+
+Date: 2026-12-07 (agent proposal, pending Product Owner confirmation; #126, specs/quote-insertion.md)
+
+A whole quotation inserted as its own block keeps the exact v1 marker. Only an
+inline quotation or a quotation excerpt uses a v2 marker:
+
+```text
+<!-- maginalia:quote-ref v2 {"quoteId":"<opaque>","mode":"normal","display":"inline","excerpt":{"ranges":[[0,2],[3,5]],"lead":false,"tail":true,"basis":"10:83870a47"}} -->
+```
+
+- `quoteId` stays the opaque annotation id; `mode` stays `normal`.
+- `display` is present only as `inline`. Block is the absence of the field.
+- `excerpt.ranges` are sorted, non-empty, non-touching UTF-16 ranges over the
+  quotation text; they are shown joined with （中略）, framed by （前略）/（後略）
+  when `lead`/`tail` are true. `basis` is `<length>:<FNV-1a 32>` of the whole
+  quotation text at insertion time.
+- The marker still carries no quotation text, title, authors or page.
+- Each version's payload is closed: unknown fields, a v2 marker that v1 can
+  express, and an explicit `display: "block"` are rejected (left untouched).
+  Builds before 0.2.7 do not parse v2 and show it unresolved rather than wrong.
+- When the Shelf quotation text no longer matches `basis`, every resolver
+  reports `excerpt-stale` (unresolved). The excerpt is never re-guessed, and
+  export blocks like any unresolved QuoteRef.
+- Modifications such as 〔ママ〕 or emphasis by the author are out of scope for
+  0.2.7 (designed with the 0.2.8 insertion UI, #160).

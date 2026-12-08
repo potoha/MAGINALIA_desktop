@@ -1,0 +1,78 @@
+/* MOD manager and MOD dialogs (0.2.17). Minimal on purpose: the UI renewal restyles it. Theme tokens only. */
+.mod-manager-dialog,
+.mod-prompt-dialog {
+  width: min(48rem, 92vw);
+  max-height: 86vh;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-ink-primary);
+  background: var(--color-surface);
+}
+
+.mod-manager-dialog::backdrop,
+.mod-prompt-dialog::backdrop {
+  background: rgb(0 0 0 / 0.35);
+}
+
+.mod-manager-header,
+.mod-manager-actions,
+.mod-manager-row-actions,
+.mod-prompt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.mod-manager-title,
+.mod-prompt-title {
+  flex: 1;
+  margin: 0;
+  font-size: var(--font-size-heading);
+}
+
+.mod-manager-intro,
+.mod-manager-meta,
+.mod-manager-status,
+.mod-prompt-detail {
+  color: var(--color-ink-secondary);
+}
+
+.mod-manager-status { min-height: 1.5em; }
+
+.mod-manager-list,
+.mod-prompt-items {
+  margin: var(--space-3) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mod-manager-row {
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--color-border-divider);
+}
+
+.mod-manager-name { font-weight: var(--font-weight-label); }
+.mod-manager-row[data-state="error"] .mod-manager-state,
+.mod-manager-error { color: var(--color-ink-primary); font-weight: var(--font-weight-label); }
+
+.mod-prompt-items button {
+  display: block;
+  width: 100%;
+  text-align: start;
+}
+
+.mod-prompt-input { width: 100%; }
+
+.mod-notice {
+  position: fixed;
+  inset-block-end: var(--space-4);
+  inset-inline-end: var(--space-4);
+  max-width: 28rem;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-ink-primary);
+  background: var(--color-surface);
+}
