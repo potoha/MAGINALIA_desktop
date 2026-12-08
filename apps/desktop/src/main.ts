@@ -35,7 +35,9 @@ import {
   createExplorerHandlers,
   CREATE_EXPLORER_FOLDER_CHANNEL,
   DELETE_EXPLORER_FILE_CHANNEL,
+  MOVE_EXPLORER_ENTRY_CHANNEL,
   LIST_EXPLORER_CHANNEL,
+  type ExplorerRefreshedFiles,
   OPEN_DOCUMENT_CHANNEL,
   OPEN_MANUSCRIPT_CHANNEL
 } from "./document-workspace-ipc";
@@ -952,7 +954,7 @@ const explorerHandlers = createExplorerHandlers({
     return documentWorkspaceService.createFolderForOwner(owner, documentId, parentEntryId, name);
   },
   deleteFile: async (owner, documentId, entryId) => {
-    const resolved = await documentWorkspaceService.resolveExplorerFilePath(
+    const resolved = await documentWorkspaceService.resolveExplorerEntryPath(
       owner,
       documentId,
       entryId,
@@ -961,12 +963,37 @@ const explorerHandlers = createExplorerHandlers({
     if (resolved.kind !== "resolved") return resolved;
     try {
       await shell.trashItem(resolved.canonicalPath);
-      return { kind: "deleted" as const, entryId };
     } catch {
-      return { kind: "error" as const, code: "explorer-entry-unavailable" as const, message: "The file could not be moved to the Recycle Bin. It was not deleted." };
+      return { kind: "error" as const, code: "explorer-entry-unavailable" as const, message: "The item could not be moved to the Recycle Bin. It was not deleted." };
     }
+    return { kind: "deleted" as const, entryId, refreshed: await explorerRefreshedFiles(owner, documentId) };
+  },
+  moveEntry: async (owner, request) => {
+    const moved = await documentWorkspaceService.moveExplorerEntryForOwner(
+      owner,
+      request.documentId,
+      request.entryId,
+      request.parentEntryId,
+      request.name,
+      await explorerExcludedRelativeRoots(owner, request.documentId)
+    );
+    if (moved.kind !== "moved") return moved;
+    const changed = moved.previousRelativeName !== moved.entry.relativeName;
+    const referencingFileCount = changed && moved.entry.kind !== "file"
+      ? await projectService.countPathReferencesForOwner(owner, request.documentId, moved.previousRelativeName, moved.entry.kind === "folder").catch(() => 0)
+      : 0;
+    return { ...moved, refreshed: await explorerRefreshedFiles(owner, request.documentId), referencingFileCount };
   }
 });
+
+async function explorerRefreshedFiles(owner: object, documentId: string): Promise<ExplorerRefreshedFiles | null> {
+  try {
+    const refreshed = await projectService.refreshFilesForOwner(owner, documentId);
+    return refreshed.kind === "opened" ? { files: refreshed.files } : null;
+  } catch {
+    return null;
+  }
+}
 const projectHandlers = createProjectHandlers({
   pickProjectFolder: () => ((projectSmoke.requested && !projectSmoke.restore)
       || shelfSmoke.requested
@@ -1783,6 +1810,7 @@ function registerMarkdownIpc(): void {
   ipcMain.handle(LIST_EXPLORER_CHANNEL, explorerHandlers.listExplorer);
   ipcMain.handle(CREATE_EXPLORER_FOLDER_CHANNEL, explorerHandlers.createFolder);
   ipcMain.handle(DELETE_EXPLORER_FILE_CHANNEL, explorerHandlers.deleteFile);
+  ipcMain.handle(MOVE_EXPLORER_ENTRY_CHANNEL, explorerHandlers.moveEntry);
   ipcMain.handle(OPEN_PROJECT_CHANNEL, projectHandlers.openProject);
   ipcMain.handle(CREATE_PROJECT_CHANNEL, projectHandlers.createProject);
   ipcMain.handle(RESTORE_PROJECT_CHANNEL, projectHandlers.restoreProject);

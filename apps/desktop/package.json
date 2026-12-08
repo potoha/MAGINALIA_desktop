@@ -61,6 +61,7 @@
     "smoke:mod-manager": "npm run build && node test/mod-manager-smoke.mjs",
     "smoke:workspace": "npm run build && node test/workspace-smoke.mjs",
     "smoke:project": "npm run build && node test/project-smoke.mjs",
+    "smoke:explorer": "npm run build && node test/explorer-smoke.mjs",
     "smoke:quotation": "npm run build && node test/quotation-smoke.mjs",
     "smoke:repository": "npm run build && node test/repository-smoke.mjs",
     "smoke:shelf": "npm run build && node test/shelf-smoke.mjs",
