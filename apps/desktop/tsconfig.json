@@ -25,6 +25,7 @@
     "src/renderer/**/*.d.ts",
     "src/security.ts",
     "src/**/*.test.ts",
-    "vite.config.mts"
+    "vite.config.mts",
+    "src/features/export-pdf/page/**/*.ts"
   ]
 }

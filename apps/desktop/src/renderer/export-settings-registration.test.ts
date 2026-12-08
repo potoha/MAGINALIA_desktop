@@ -13,7 +13,7 @@ function setup(options: { readonly failPersistence?: boolean } = {}) {
   let current: ExportPresentationSettings = DEFAULT_EXPORT_PRESENTATION_SETTINGS;
   const persisted: ExportPresentationSettings[] = [];
   const update = vi.fn((patch: ExportPresentationPatch) => {
-    const next = createExportPresentationSettings({ ...current, ...patch, header: { ...current.header, ...patch.header } });
+    const next = createExportPresentationSettings({ ...current, ...patch, header: { ...current.header, ...patch.header }, margins: { ...current.margins, ...patch.margins } });
     if (options.failPersistence === true) throw new Error("設定を保存できませんでした。");
     persisted.push(next);
     current = next;
@@ -83,5 +83,23 @@ describe("Export presentation settings single writer", () => {
     expect(onFailure).toHaveBeenCalledWith("設定を保存できませんでした。", expect.objectContaining({ kind: "failed" }));
     expect(registry.setValue(EXPORT_SETTING_IDS.orientation, "landscape")).toMatchObject({ kind: "failed", message: "設定を保存できませんでした。" });
     expect(current().orientation).toBe(DEFAULT_EXPORT_PRESENTATION_SETTINGS.orientation);
+  });
+
+  it("edits margins, fonts, size and line height through the registry and rejects out-of-range values (EXP-01..03)", () => {
+    const { registry, current } = setup();
+    expect(registry.setValue(EXPORT_SETTING_IDS.marginLeft, 30)).toMatchObject({ kind: "updated" });
+    expect(current().margins).toEqual({ ...DEFAULT_EXPORT_PRESENTATION_SETTINGS.margins, left: 30 });
+    expect(registry.setValue(EXPORT_SETTING_IDS.bodyFont, "biz-ud-mincho")).toMatchObject({ kind: "updated" });
+    expect(registry.setValue(EXPORT_SETTING_IDS.headingFont, "mincho")).toMatchObject({ kind: "updated" });
+    expect(registry.setValue(EXPORT_SETTING_IDS.fontSize, 12)).toMatchObject({ kind: "updated" });
+    expect(registry.setValue(EXPORT_SETTING_IDS.lineHeight, 2)).toMatchObject({ kind: "updated" });
+    expect(current()).toMatchObject({ bodyFont: "biz-ud-mincho", headingFont: "mincho", fontSize: 12, lineHeight: 2 });
+
+    const tooSmall = registry.setValue(EXPORT_SETTING_IDS.marginTop, 2);
+    expect(tooSmall).toMatchObject({ kind: "invalid" });
+    expect(registry.setValue(EXPORT_SETTING_IDS.fontSize, 40)).toMatchObject({ kind: "invalid" });
+    expect(registry.setValue(EXPORT_SETTING_IDS.bodyFont, "comic")).toMatchObject({ kind: "invalid" });
+    expect(current().margins.top).toBe(DEFAULT_EXPORT_PRESENTATION_SETTINGS.margins.top);
+    expect(current().fontSize).toBe(12);
   });
 });

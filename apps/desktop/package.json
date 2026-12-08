@@ -13,12 +13,13 @@
     "isomorphic-git": "1.41.9",
     "monaco-editor": "0.53.0",
     "sharp": "^0.34.5",
+    "unpdf": "2.2.3",
     "yaml": "2.8.3"
   },
   "scripts": {
     "postinstall": "install-electron",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.main.json --noEmit",
-    "build": "npm run build:main && npm run build:renderer",
+    "build": "npm run build:main && npm run build:renderer && npm run build:vivliostyle",
     "build:main": "tsc -p tsconfig.main.json && npm run build:preload",
     "build:preload": "vite build --mode preload",
     "build:renderer": "npm run build:brand-assets && vite build",
@@ -63,10 +64,12 @@
     "smoke:collector-host": "node scripts/smoke-collector-host.mjs",
     "smoke:h5": "npm run build && node test/h5-smoke.mjs",
     "prestart": "npm run build --prefix ../.. --workspaces --if-present",
-    "start": "electron dist/main/main.js"
+    "start": "electron dist/main/main.js",
+    "build:vivliostyle": "vite build --mode vivliostyle"
   },
   "devDependencies": {
     "@types/node": "22.20.2",
+    "@vivliostyle/core": "2.47.2",
     "electron": "44.3.0",
     "electron-builder": "^26.15.3",
     "node-gyp": "12.4.0",

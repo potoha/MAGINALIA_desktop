@@ -49,7 +49,7 @@ for (const entry of localPackages) {
   const record = JSON.parse(packed.stdout)[0];
   dependencies[entry.name] = `file:./vendor/${record.filename}`;
 }
-for (const name of ["fflate", "isomorphic-git", "monaco-editor", "sharp", "yaml"]) {
+for (const name of ["fflate", "isomorphic-git", "monaco-editor", "sharp", "unpdf", "yaml"]) {
   const version = lock.packages[`apps/desktop/node_modules/${name}`]?.version
     ?? lock.packages[`node_modules/${name}`]?.version;
   if (typeof version !== "string") throw new Error(`The workspace lockfile has no exact runtime version for ${name}.`);

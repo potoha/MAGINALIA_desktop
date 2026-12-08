@@ -1,6 +1,12 @@
 import {
   DEFAULT_EXPORT_PRESENTATION_SETTINGS,
+  EXPORT_FONT_FAMILIES,
+  EXPORT_FONT_SIZE_RANGE_PT,
+  EXPORT_LINE_HEIGHT_RANGE,
+  EXPORT_MARGIN_RANGE_MM,
+  EXPORT_WRITING_MODES,
   EXPORT_PAPER_SIZES,
+  type ExportPresentationMargins,
   type ExportPresentationSettings
 } from "../export-presentation-settings";
 import type { SettingValue, SettingWriteResult, SettingsRegistry } from "./settings-registry";
@@ -12,7 +18,17 @@ export const EXPORT_SETTING_IDS = Object.freeze({
   headerLeft: "maginalia.export.header-left",
   headerCenter: "maginalia.export.header-center",
   headerRight: "maginalia.export.header-right",
-  pageNumber: "maginalia.export.page-number"
+  pageNumber: "maginalia.export.page-number",
+  marginTop: "maginalia.export.margin-top",
+  marginRight: "maginalia.export.margin-right",
+  marginBottom: "maginalia.export.margin-bottom",
+  marginLeft: "maginalia.export.margin-left",
+  bodyFont: "maginalia.export.body-font",
+  headingFont: "maginalia.export.heading-font",
+  fontSize: "maginalia.export.font-size",
+  lineHeight: "maginalia.export.line-height",
+  writingMode: "maginalia.export.writing-mode",
+  columns: "maginalia.export.columns"
 } as const);
 
 export type ExportSettingId = typeof EXPORT_SETTING_IDS[keyof typeof EXPORT_SETTING_IDS];
@@ -23,6 +39,13 @@ export interface ExportPresentationPatch {
   readonly paragraphIndent?: boolean;
   readonly header?: { readonly left?: string; readonly center?: string; readonly right?: string };
   readonly pageNumber?: boolean;
+  readonly margins?: Partial<ExportPresentationMargins>;
+  readonly bodyFont?: string;
+  readonly headingFont?: string;
+  readonly fontSize?: number;
+  readonly lineHeight?: number;
+  readonly writingMode?: string;
+  readonly columns?: number;
 }
 
 export interface ExportPresentationSettingsStore {
@@ -101,6 +124,111 @@ export function registerExportPresentationSettings(registry: SettingsRegistry, s
   }, {
     getValue: () => store.get().pageNumber,
     setValue: (value: boolean) => store.update({ pageNumber: value })
+  });
+  registerExtendedExportSettings(registry, store, common);
+}
+
+function rangeValidator(range: { readonly min: number; readonly max: number }, unit: string): (value: number) => string | null {
+  return (value) => value >= range.min && value <= range.max ? null : `${range.min}〜${range.max}${unit}の範囲で入力してください。`;
+}
+
+/** 0.2.4 (#127, EXP-01..03): margins, font roles, body size and line height. Rows appear in the 書き出し category. */
+function registerExtendedExportSettings(
+  registry: SettingsRegistry,
+  store: ExportPresentationSettingsStore,
+  common: { readonly category: string; readonly scope: "user"; readonly owner: string }
+): void {
+  const marginValidator = rangeValidator(EXPORT_MARGIN_RANGE_MM, "mm");
+  for (const [side, id, label] of [
+    ["top", EXPORT_SETTING_IDS.marginTop, "上"],
+    ["bottom", EXPORT_SETTING_IDS.marginBottom, "下"],
+    ["left", EXPORT_SETTING_IDS.marginLeft, "左"],
+    ["right", EXPORT_SETTING_IDS.marginRight, "右"]
+  ] as const) {
+    registry.register({
+      id,
+      title: `余白（${label}）`,
+      description: `PDF のページの${label}の余白を mm で指定します（${EXPORT_MARGIN_RANGE_MM.min}〜${EXPORT_MARGIN_RANGE_MM.max}）。`,
+      type: "number",
+      defaultValue: DEFAULT_EXPORT_PRESENTATION_SETTINGS.margins[side],
+      validate: marginValidator,
+      ...common
+    }, {
+      getValue: () => store.get().margins[side],
+      setValue: (value: number) => store.update({ margins: { [side]: value } })
+    });
+  }
+  registry.register({
+    id: EXPORT_SETTING_IDS.bodyFont,
+    title: "本文の書体",
+    description: "PDF の本文に使う書体です。日本語の書体を選べます。",
+    type: "enum",
+    options: EXPORT_FONT_FAMILIES,
+    defaultValue: DEFAULT_EXPORT_PRESENTATION_SETTINGS.bodyFont,
+    ...common
+  }, {
+    getValue: () => store.get().bodyFont,
+    setValue: (value: string) => store.update({ bodyFont: value })
+  });
+  registry.register({
+    id: EXPORT_SETTING_IDS.headingFont,
+    title: "見出しの書体",
+    description: "PDF の見出しに使う書体です。",
+    type: "enum",
+    options: EXPORT_FONT_FAMILIES,
+    defaultValue: DEFAULT_EXPORT_PRESENTATION_SETTINGS.headingFont,
+    ...common
+  }, {
+    getValue: () => store.get().headingFont,
+    setValue: (value: string) => store.update({ headingFont: value })
+  });
+  registry.register({
+    id: EXPORT_SETTING_IDS.fontSize,
+    title: "文字サイズ",
+    description: `PDF の本文の文字サイズをポイントで指定します（${EXPORT_FONT_SIZE_RANGE_PT.min}〜${EXPORT_FONT_SIZE_RANGE_PT.max}）。見出しは本文に比例します。`,
+    type: "number",
+    defaultValue: DEFAULT_EXPORT_PRESENTATION_SETTINGS.fontSize,
+    validate: rangeValidator(EXPORT_FONT_SIZE_RANGE_PT, "pt"),
+    ...common
+  }, {
+    getValue: () => store.get().fontSize,
+    setValue: (value: number) => store.update({ fontSize: value })
+  });
+  registry.register({
+    id: EXPORT_SETTING_IDS.lineHeight,
+    title: "行間",
+    description: `PDF の本文の行の高さを、文字サイズの倍率で指定します（${EXPORT_LINE_HEIGHT_RANGE.min}〜${EXPORT_LINE_HEIGHT_RANGE.max}）。`,
+    type: "number",
+    defaultValue: DEFAULT_EXPORT_PRESENTATION_SETTINGS.lineHeight,
+    validate: rangeValidator(EXPORT_LINE_HEIGHT_RANGE, ""),
+    ...common
+  }, {
+    getValue: () => store.get().lineHeight,
+    setValue: (value: number) => store.update({ lineHeight: value })
+  });
+  registry.register({
+    id: EXPORT_SETTING_IDS.writingMode,
+    title: "組み方向",
+    description: "PDF を横書きで組むか、縦書き（右から左へ読み進める）で組むかを選びます。",
+    type: "enum",
+    options: EXPORT_WRITING_MODES,
+    defaultValue: DEFAULT_EXPORT_PRESENTATION_SETTINGS.writingMode,
+    ...common
+  }, {
+    getValue: () => store.get().writingMode,
+    setValue: (value: string) => store.update({ writingMode: value })
+  });
+  registry.register({
+    id: EXPORT_SETTING_IDS.columns,
+    title: "段組",
+    description: "PDF の本文を何段に組むかを指定します（1〜3）。縦書きでは段が上下に並びます。",
+    type: "number",
+    defaultValue: DEFAULT_EXPORT_PRESENTATION_SETTINGS.columns,
+    validate: (value) => value === 1 || value === 2 || value === 3 ? null : "1、2、3 のいずれかを入力してください。",
+    ...common
+  }, {
+    getValue: () => store.get().columns,
+    setValue: (value: number) => store.update({ columns: value })
   });
 }
 

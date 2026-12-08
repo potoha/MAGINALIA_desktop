@@ -26,7 +26,7 @@ describe("theme module boundary (THM-10)", () => {
   it("the application files gain only the registration calls", () => {
     const renderer = readFileSync(path.join(srcRoot, "renderer/main.ts"), "utf8");
     expect(renderer.match(/registerTheme\(/gu)).toHaveLength(1);
-    expect(renderer).toContain("extraCategories: [themeFeature.category],");
+    expect(renderer).toContain("extraCategories: [themeFeature.category");
     const main = readFileSync(path.join(srcRoot, "main.ts"), "utf8");
     expect(main.match(/registerThemeMain\(/gu)).toHaveLength(1);
     const preload = readFileSync(path.join(srcRoot, "preload-api.ts"), "utf8");
