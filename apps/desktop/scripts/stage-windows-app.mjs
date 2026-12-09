@@ -3,10 +3,8 @@ import { spawn } from "node:child_process";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { stageShelfMutexAddon } from "./shelf-mutex-addon.mjs";
-import { stageWindowsIntegrationAddon } from "./windows-integration-addon.mjs";
 import { parseCollectorZipFlag } from "./collector-payload.mjs";
 import { stageCollectorPayload } from "./stage-collector-payload.mjs";
-import { embedCollectorPayload } from "./embed-collector-payload.mjs";
 
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 const desktopRoot = path.resolve(scriptDirectory, "..");
@@ -25,13 +23,10 @@ await access(path.join(runtimeRoot, "reviewer", "marginalia-reviewer.exe"));
 // before staging anything if it is missing or not the expected /MT N-API build.
 const shelfMutex = await stageShelfMutexAddon({ desktopRoot, repositoryRoot, runtimeRoot });
 process.stdout.write(`Shelf mutex addon staged: sha256=${shelfMutex.sha256} bytes=${shelfMutex.bytes}\n`);
-// Collector wizard integration (WP-3): same fail-closed rule for the Windows integration addon.
-const windowsIntegration = await stageWindowsIntegrationAddon({ desktopRoot, repositoryRoot, runtimeRoot });
-process.stdout.write(`Windows integration addon staged: sha256=${windowsIntegration.sha256} bytes=${windowsIntegration.bytes}\n`);
-// Collector wizard integration (WP-4): Host payload + pinned Collector extension + descriptor, verified before staging.
+// Collector (WP-4, shrink K1): Host payload + static manifest + pinned Collector extension, verified before staging.
 // `--collector-zip <absolute path>` is a build-time flag for a release that is not published yet; it is still checked against the pinned SHA-256.
 const collector = await stageCollectorPayload({ desktopRoot, runtimeRoot, localZip: parseCollectorZipFlag(process.argv.slice(2)), shelfMutexSha256: shelfMutex.sha256 });
-process.stdout.write(`Collector payload staged: ${collector.descriptor.payloadId} extension ${collector.descriptor.extension.version} (${collector.descriptor.extension.id}) zip=${collector.source} sha256=${collector.descriptor.extension.zipSha256}\n`);
+process.stdout.write(`Collector payload staged: extension ${collector.extension.version} (${collector.extension.id}) zip=${collector.source} sha256=${collector.extension.zipSha256}\n`);
 await rm(stageRoot, { recursive: true, force: true });
 await mkdir(vendorRoot, { recursive: true });
 
@@ -65,8 +60,6 @@ const stagedManifest = {
 };
 await writeFile(path.join(stageRoot, "package.json"), `${JSON.stringify(stagedManifest, null, 2)}\n`, "utf8");
 await cp(path.join(desktopRoot, "dist"), path.join(stageRoot, "dist"), { recursive: true });
-// WP-5c: the descriptor is a compiled constant of the STAGED main bundle (design 2.1); fails the stage when it cannot be embedded.
-await embedCollectorPayload({ distMainDirectory: path.join(stageRoot, "dist", "main"), descriptor: collector.descriptor });
 await runCaptured(process.execPath, [process.env.npm_execpath, "install", "--omit=dev", "--no-audit", "--no-fund", "--ignore-scripts"], stageRoot);
 await writeThirdPartyNotices();
 process.stdout.write(`Allowlisted app staged in ${stageRoot}\n`);

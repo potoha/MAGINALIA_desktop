@@ -44,18 +44,21 @@ remain manual acceptance steps.
 ## Collector payload (WP-4)
 
 The Desktop installer carries the Collector Native Messaging Host and the Collector
-Chrome extension as read-only resources. Nothing is registered or written outside the
-install directory by the installer; the app places and registers the Host at runtime
-(`collector-wizard-integration-design.md` sections 2 and 3). The earlier standalone
+Chrome extension as resources, and (since Collector shrink K1, see `collector-shrink.md`)
+**registers the Host itself**: `packaging/collector-install.nsh` writes the HKCU Chrome and
+Edge keys to `$INSTDIR\resources\collector-host\org.maginalia.collector.json` on install
+and removes them (only when the value is ours) on a real uninstall. Install is per user only.
+The app no longer places, updates, repairs or registers anything. The earlier standalone
 Host installer (`installer.nsi`, `dist:collector-host`) no longer exists.
 
 Resources layout (`extraResources`):
 
 ```text
-<resources>/collector-host/        MAGINALIA-Collector-Host.exe, shelf_mutex.node,
+<resources>/collector-host/        MAGINALIA-Collector-Host.exe, org.maginalia.collector.json
+                                   (static manifest, relative path), shelf_mutex.node,
                                    LICENSE.txt, NOTICE.txt, NODE-LICENSE.txt, PROVENANCE.txt
 <resources>/collector-extension/   the exact Collector release file list, verbatim bytes
-<resources>/collector-payload.json descriptor (hashes), informational copy of compiled constants
+                                   (the folder the user loads into the browser)
 ```
 
 `dist:windows` flow with the payload:
@@ -78,7 +81,9 @@ Resources layout (`extraResources`):
      digits mapped `0-f` to `a-p`) equals the pin and the Host constant
      `COLLECTOR_EXTENSION_ID`;
    - the Host `shelf_mutex.node` is byte-identical to the staged Shelf mutex addon.
-   Any mismatch fails the build. `collector-payload.json` is generated here.
+   - the committed manifest `packaging/collector-host/org.maginalia.collector.json` has
+     exactly the expected fields and the Host constant as its only allowed origin.
+   Any mismatch fails the build. (There is no descriptor or compiled hash since K1.)
 4. `package:windows:installer` / `package:windows:dir` (unchanged).
 
 Pin data lives in `packaging/runtime-versions.json` under `collectorExtension`
@@ -100,21 +105,13 @@ only replaces the download. There is no environment-variable or runtime equivale
 no unpinned mode. To run the whole chain with a local ZIP, run the `dist:windows`
 steps individually (the flag reaches only the stage step).
 
-### Descriptor
-
-`collector-payload.json` follows design section 2.1 exactly (`version`, `payloadId`,
-`host`, `extension`, `protocol`). The JSON Schema is
-`packaging/collector-payload.schema.json` and a typed example is
-`packaging/collector-payload.example.json`. The Host's allowed origin list is not part
-of the descriptor; it stays in the Host source (`collector-native-host-product.ts`).
-
 ### Verifying a built package
 
 `node scripts/verify-packaged-collector-payload.mjs <absolute win-unpacked directory>`
-is read-only and executes nothing. It re-hashes the Host files and the extension tree
-against the descriptor, checks the descriptor against the pin and the Host constant,
-requires exactly the expected regular files, and checks that the Host addon equals
-`<resources>/shelf-mutex/shelf_mutex.node`.
+is read-only and executes nothing. It requires exactly the expected regular files in
+`collector-host` (including the committed manifest) and the pinned file list in
+`collector-extension`, checks the extension manifest's version and key against the pin,
+and checks that the Host addon equals `<resources>/shelf-mutex/shelf_mutex.node`.
 
 ### What remains manual or NOT VERIFIED
 

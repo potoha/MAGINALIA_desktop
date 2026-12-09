@@ -63,8 +63,7 @@ import {
   FIRST_RUN_COLLECTOR_HEADING,
   bindFirstRunCollectorGuide,
 } from "./first-run-collector-guide";
-import { createCollectorWizardOpener, dispatchCollectorNoticeAction, registerCollectorIntegrationCommands } from "./collector-integration-commands";
-import { createCollectorNoticePresenter, startCollectorNotices } from "./collector-notices-surface";
+import { createCollectorWizardOpener, registerCollectorCommands } from "./collector-commands";
 import { registerLinkCommands, OPEN_EXTERNAL_LINK_COMMAND_ID, OPEN_INTERNAL_LINK_AT_CURSOR_COMMAND_ID, OPEN_EXTERNAL_LINK_AT_CURSOR_COMMAND_ID, OPEN_INTERNAL_LINK_COMMAND_ID } from "./link-commands";
 import {
   INSERT_PROJECT_SEARCH_SELECTION_COMMAND_ID,
@@ -2137,25 +2136,11 @@ commandRegistry.register({
 }, async () => {
   await window.maginalia.clearCollectorSaveDestination?.();
 });
-registerCollectorIntegrationCommands(commandRegistry, {
-  run: typeof window.maginalia.runCollectorIntegration === "function" ? (request) => window.maginalia.runCollectorIntegration!(request) : null,
-  dismiss: typeof window.maginalia.dismissCollectorNotice === "function" ? (noticeId) => window.maginalia.dismissCollectorNotice!(noticeId) : null,
-  // Both calls are optional in the preload API: without them the commands report "unavailable" instead of opening a dead wizard.
+registerCollectorCommands(commandRegistry, {
+  run: typeof window.maginalia.runCollectorLink === "function" ? (request) => window.maginalia.runCollectorLink!(request) : null,
+  // Both calls are optional in the preload API: without them the command reports "unavailable" instead of opening a dead wizard.
   openWizard: createCollectorWizardOpener(window.maginalia),
-  report: (message) => {
-    documentStatus.dataset.state = "saved";
-    documentStatus.textContent = message;
-  }
 });
-// Collector notices: asked for once per renderer start; every notice button runs its command ID through the registry.
-if (!firstRunMode) {
-  startCollectorNotices({
-    api: window.maginalia,
-    present: createCollectorNoticePresenter(document, (action) => {
-      void dispatchCollectorNoticeAction(action, executeCommand);
-    })
-  });
-}
 commandRegistry.register({
   id: "maginalia.workdesk.open",
   title: "Open Workdesk",
