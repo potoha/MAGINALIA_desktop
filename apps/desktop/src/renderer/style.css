@@ -3001,6 +3001,16 @@ body.first-run-mode #app {
   cursor: pointer;
 }
 
+.collector-wizard-button[aria-pressed="true"] {
+  border-width: 2px;
+  border-color: currentColor;
+  font-weight: 600;
+}
+
+.collector-wizard-button[aria-pressed="true"]::before {
+  content: "✓ ";
+}
+
 .collector-wizard-button-primary {
   border-color: var(--wizard-focus);
   color: var(--color-on-emphasis);

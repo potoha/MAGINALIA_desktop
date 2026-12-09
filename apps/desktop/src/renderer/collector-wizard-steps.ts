@@ -140,7 +140,7 @@ function buildView(state: WizardState): Omit<WizardView, "message" | "problem"> 
       {
         kind: "steps",
         items: [
-          `下の「拡張機能の画面を開く」を押します（開かないときは、${browser.displayName} のアドレス欄に ${browser.extensionsAddress} と入力します）。`,
+          `下の「${browser.displayName} で拡張機能の画面を開く」を押します（開かないときは、${browser.displayName} のアドレス欄に ${browser.extensionsAddress} と入力します）。`,
           `${browser.developerModeLocation}にある「${browser.developerModeLabel}」をオンにします。`,
           `「${browser.loadUnpackedLabel}」を押します。`,
           "フォルダーを選ぶ画面が出たら、下の「フォルダーの場所をコピー」を押し、画面上のアドレス欄に貼り付けて Enter を押し、「フォルダーの選択」を押します。",
