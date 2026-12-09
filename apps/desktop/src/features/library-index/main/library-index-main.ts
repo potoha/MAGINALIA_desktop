@@ -12,7 +12,7 @@
 import { createHash } from "node:crypto";
 import { readFile, rename, stat } from "node:fs/promises";
 import path from "node:path";
-import { writeFileAtomic } from "../../settings-panel/main/atomic-file";
+import { writeFileAtomic } from "../../../atomic-file";
 import { buildLibraryIndex, type IndexProject, type ShelfEntitiesLike } from "./builder";
 import {
   LIBRARY_INDEX_REBUILD_CHANNEL,

@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import * as path from "node:path";
 import type { FolderMarker, RepositoryIdentity } from "@maginalia/repository-core" with { "resolution-mode": "import" };
 import { assertSafeRoot, readIdentity } from "./repository-filesystem.js";
+import { writeFileAtomic } from "./atomic-file.js";
 import { createFolderMarker, FolderMarkerError, inspectFolderMarkers, repositoryIdentityFromMarker, resolveFolderMarker } from "./folder-identity.js";
 
 type RepositoryCore = typeof import("@maginalia/repository-core", { with: { "resolution-mode": "import" } });
@@ -820,15 +821,8 @@ export class WorkdeskService {
     }
     const directory = path.join(workdesk.canonicalRoot, ".maginalia");
     const indexPath = path.join(directory, "workdesk-projects.json");
-    await fs.mkdir(directory, { recursive: true });
-    const temporary = `${indexPath}.${process.pid}.tmp`;
-    await fs.writeFile(temporary, `${JSON.stringify(checked, null, 2)}\n`, { encoding: "utf8", flag: "wx" });
-    try {
-      await fs.rename(temporary, indexPath);
-    } catch (error) {
-      await fs.unlink(temporary).catch(() => undefined);
-      throw error;
-    }
+    // Unique temporary name per write (review M-5): a leftover `<pid>.tmp` can no longer block saving.
+    await writeFileAtomic(indexPath, `${JSON.stringify(checked, null, 2)}\n`);
   }
 
   /**
@@ -849,14 +843,7 @@ export class WorkdeskService {
     }
     if (contents.split(/\r?\n/u).some((line) => line.trim() === "projects/")) return;
     const separator = contents.endsWith("\n") ? "" : "\n";
-    const temporary = `${ignorePath}.${process.pid}.tmp`;
-    await fs.writeFile(temporary, `${contents}${separator}projects/\n`, { encoding: "utf8", flag: "wx" });
-    try {
-      await fs.rename(temporary, ignorePath);
-    } catch (error) {
-      await fs.unlink(temporary).catch(() => undefined);
-      throw error;
-    }
+    await writeFileAtomic(ignorePath, `${contents}${separator}projects/\n`);
   }
 
   public async restorePrimary(): Promise<WorkdeskOpenBoundary | undefined> {
@@ -1263,6 +1250,12 @@ export class WorkdeskService {
     if (!isUuid(projectIdentityId)) {
       throw new WorkdeskBoundaryError("invalid-project", "The Project identity is invalid.");
     }
+    // Review M-5: the same per-Workdesk queue as registration, so a register and an unregister
+    // never read the index at the same time and drop each other's change.
+    await this.serializeRegistration(workdesk.canonicalRoot, () => this.unregisterProjectNow(workdesk, projectIdentityId));
+  }
+
+  private async unregisterProjectNow(workdesk: ValidatedWorkdesk, projectIdentityId: string): Promise<void> {
     const current = await this.loadPortableIndex(workdesk);
     if (!current.projects.some((entry) => entry.projectIdentityId.toLowerCase() === projectIdentityId.toLowerCase())) {
       throw new WorkdeskBoundaryError("invalid-project", "This Project is not registered with the Workdesk.");
