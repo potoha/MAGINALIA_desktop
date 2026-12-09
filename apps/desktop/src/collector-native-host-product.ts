@@ -8,7 +8,7 @@
  * - The configuration is the Desktop-written #87 Shelf binding, read through
  *   `readCollectorShelfConfiguration`. Paths come only from the native LocalAppData
  *   known folder. This entry reads no environment variable, cwd or descriptor file;
- *   it has no test gate and no recovery probe (those stay in `collector-native-host.ts`).
+ *   it has no test gate and no recovery probe (the test-only entry was removed in Collector shrink K2).
  * - The protocol is `maginalia.collector.experimental.v1` (`health`, `configured_shelf`,
  *   `save_web_quote`, and the additive `host_info`, which also records the fixed,
  *   data-free contact record in `collector-contact-record.ts`) and uses the shared core.
