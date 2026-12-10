@@ -148,7 +148,7 @@ try {
   check("CNT-01 Markdown export with the default notation writes a file", a !== null);
   const full1 = "（夏目漱石『私の個人主義』青空文庫、1914年、p.12）";
   check("CNT-02 the first occurrence is the full form", a?.includes(`「私はこの自己本位という言葉を自分の手に握ってから大変強くなりました。」${full1}`), a?.split("\n").find((l) => l.startsWith("漱石は")));
-  check("CNT-04 the same source right after is 同上 with the new page", a?.includes("「自己本位」（同上、p.13）"));
+  check("CNT-04 author-date does not use 同上: the same source right after is 著者 年 with the new page", a?.includes("「自己本位」（夏目漱石 1914、p.13）") && !a?.includes("同上"));
   check("CNT-02 a later occurrence after another source is short (author-date)", a?.includes("（夏目漱石 1914、p.12）"), a?.split("\n").find((l) => l.startsWith("再び")));
   check("CNT-02 same author and year are told apart as 1911a / 1911b", a?.includes("「日本の現代の開化は外発的である。」（夏目漱石 1911a、p.5）"), a?.split("\n").find((l) => l.startsWith("再び")));
   check("CNT-01 no QuoteRef marker or annotation id reaches the export", a !== null && !a.includes("maginalia:quote-ref") && !a.includes("ann:"));
@@ -172,7 +172,7 @@ try {
   const kaikaIndexFull = c === null || c === undefined ? -1 : c.indexOf("『現代日本の開化』");
   const kojinIndexFull = c === null || c === undefined ? -1 : c.indexOf("『私の個人主義』");
   check("CNT-05 after reordering, the forms follow the new order (第二章 now holds the first full forms)", fukuzawaFirst && kaikaFull && kaikaIndexFull >= 0 && kaikaIndexFull < kojinIndexFull, c?.split("\n").filter((l) => l.includes("」（")).join(" / "));
-  check("CNT-04 同上 still follows within the moved chapter", c?.includes("「自己本位」（同上、p.13）"));
+  check("CNT-04 in 前掲方式, 同上 still follows within the moved chapter", c?.includes("「自己本位」（同上、p.13）"));
 
   // Full notation never shortens.
   check("CNT-06 the notation can be set to 毎回完全な形", await setNotation("full"));

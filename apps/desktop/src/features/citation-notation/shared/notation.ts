@@ -8,8 +8,9 @@
  * - 初出：完全な形（著者『題』出版社、年、p.N）。
  * - 2 回目以降：著者年方式なら「著者 2020」、前掲方式なら「著者、前掲書」。
  *   同じ著者・同じ年の別の本は 2020a・2020b と出てきた順に分ける（著者年方式）。
- * - 直前の引用と同じ出典なら「同上」（ページが同じならページも省く）。
+ * - 前掲方式だけ、直前の引用と同じ出典なら「同上」（ページが同じならページも省く）。
  *   見出しをまたぐと「同上」にしない（章・節が変わったら出典を名前で示し直す）。
+ *   著者年方式は「同上」を使わず、続けて引いても「著者 2020、p.N」で示す（PO 2026-12-08、D-CNT-06）。
  *
  * 章を並べ替えても、並べ替えた後の順で読み直すので、初出・前掲・同上が付け直される。
  * 原稿・本棚・参考文献の一覧は変えない。
@@ -23,8 +24,8 @@ export const CITATION_NOTATIONS: readonly CitationNotation[] = Object.freeze(["a
 export const DEFAULT_CITATION_NOTATION: CitationNotation = "author-date";
 
 export const CITATION_NOTATION_LABELS: Readonly<Record<CitationNotation, string>> = Object.freeze({
-  "author-date": "著者年方式（著者 2020）",
-  ibid: "前掲方式（著者、前掲書）",
+  "author-date": "著者年方式（著者 2020。同上は使わない）",
+  ibid: "前掲方式（著者、前掲書。続けては同上）",
   full: "毎回完全な形"
 });
 
@@ -162,7 +163,8 @@ export function planCitationNotations(
     let result: PlannedCitation;
     if (!seen.has(item.sourceKey)) {
       result = { form: "full", text: fullCitation(item) };
-    } else if (previous !== null
+    } else if (notation === "ibid"
+      && previous !== null
       && previous.sourceKey === item.sourceKey
       && !headingBetween(headings, previous.offset, item.offset)) {
       const samePage = previous.pageLabel === item.pageLabel;
