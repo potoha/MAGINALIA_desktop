@@ -1,6 +1,7 @@
 import { createRequire } from "node:module";
-import { lstat, mkdir, readFile, readdir, realpath, rename, stat, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, readdir, realpath, stat } from "node:fs/promises";
 import * as path from "node:path";
+import { KeyedSerialQueue, writeFileAtomic } from "./atomic-file";
 import {
   MOD_PERMISSIONS,
   MOD_TRANSFORM_STAGES,
@@ -706,6 +707,7 @@ export class ModHost {
 
   private readonly options: ModHostOptions;
   private readonly runtimes = new Map<string, ValidModRuntime>();
+  private readonly storageQueue = new KeyedSerialQueue();
   private readonly listeners = new Set<(snapshot: ModHostSnapshot) => void>();
   private statuses: readonly ModStatus[] = [];
   private hostError: string | undefined;
@@ -1109,26 +1111,46 @@ export class ModHost {
     return this.options.modDataDirectory ?? path.join(path.resolve(this.options.userDataPath), "mod-data");
   }
 
-  /** 0.2.17: a small JSON key/value store per MOD, owned by the host so a MOD needs no file access for it. */
-  private async handleStorage(modId: string, kind: "storage-get" | "storage-set", value: unknown): Promise<ModCapabilityResponse> {
+  /**
+   * 0.2.17: a small JSON key/value store per MOD, owned by the host so a MOD needs no file access for it.
+   * Requests for one MOD run one at a time, so two parallel `storage.set()` calls never lose an update,
+   * and a file that cannot be read (other than "does not exist yet") is reported instead of being
+   * treated as empty: treating it as empty would overwrite every stored key on the next set.
+   */
+  private handleStorage(modId: string, kind: "storage-get" | "storage-set", value: unknown): Promise<ModCapabilityResponse> {
+    return this.storageQueue.run(modId, () => this.handleStorageNow(modId, kind, value));
+  }
+
+  private async handleStorageNow(modId: string, kind: "storage-get" | "storage-set", value: unknown): Promise<ModCapabilityResponse> {
     const file = path.join(this.modDataDirectory, `${modId}.json`);
-    const readAll = async (): Promise<Record<string, unknown>> => {
+    const unreadable: ModCapabilityResponse = { kind: "error", message: "The MOD storage could not be read. Try again later." };
+    const readAll = async (): Promise<Record<string, unknown> | null> => {
+      let text: string;
       try {
-        const parsed = JSON.parse(await readFile(file, "utf8")) as unknown;
+        text = await readFile(file, "utf8");
+      } catch (error: unknown) {
+        const code = error !== null && typeof error === "object" && "code" in error ? (error as { code?: unknown }).code : undefined;
+        return code === "ENOENT" ? {} : null;
+      }
+      try {
+        const parsed = JSON.parse(text) as unknown;
         return isPlainRecord(parsed) ? parsed : {};
       } catch {
+        // A damaged file (not a transient read failure) starts over, as before.
         return {};
       }
     };
     if (kind === "storage-get") {
       if (!(typeof value === "string" && STORAGE_KEY_PATTERN.test(value))) return { kind: "error", message: "The storage key is invalid." };
       const all = await readAll();
+      if (all === null) return unreadable;
       return { kind: "ok", value: Object.hasOwn(all, value) ? all[value] : null };
     }
     if (!isPlainRecord(value) || !isExactKeys(value, ["key", "value"]) || typeof value.key !== "string" || !STORAGE_KEY_PATTERN.test(value.key)) {
       return { kind: "error", message: "The storage request is invalid." };
     }
     const all = await readAll();
+    if (all === null) return unreadable;
     if (value.value === null) delete all[value.key];
     else all[value.key] = value.value;
     let serialized: string;
@@ -1138,10 +1160,11 @@ export class ModHost {
       return { kind: "error", message: "The storage value must be JSON." };
     }
     if (Buffer.byteLength(serialized, "utf8") > MAX_STORAGE_BYTES) return { kind: "error", message: "The MOD storage is full (1 MB)." };
-    await mkdir(this.modDataDirectory, { recursive: true });
-    const temporary = `${file}.${process.pid}.${Date.now()}.tmp`;
-    await writeFile(temporary, serialized, "utf8");
-    await rename(temporary, file);
+    try {
+      await writeFileAtomic(file, serialized);
+    } catch {
+      return { kind: "error", message: "The MOD storage could not be saved. Try again later." };
+    }
     return { kind: "ok", value: null };
   }
 
