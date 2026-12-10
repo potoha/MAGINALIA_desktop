@@ -43,6 +43,8 @@ export interface IndexSourceStatus {
   readonly status: "ok" | "unavailable";
   readonly message?: string;
   readonly entries: number;
+  /** What the source looked like when it was read (file names, sizes, times), to notice a change without re-reading it. */
+  readonly fingerprint?: string;
 }
 
 export interface LibraryIndexFile {
@@ -101,7 +103,8 @@ function validSource(value: unknown): IndexSourceStatus | null {
   if (candidate.status !== "ok" && candidate.status !== "unavailable") return null;
   const entries = typeof candidate.entries === "number" && Number.isSafeInteger(candidate.entries) && candidate.entries >= 0 ? candidate.entries : 0;
   const message = clean(candidate.message, 600);
-  return { kind: candidate.kind, key, title, status: candidate.status, entries, ...(message === undefined ? {} : { message }) };
+  const fingerprint = clean(candidate.fingerprint, 128);
+  return { kind: candidate.kind, key, title, status: candidate.status, entries, ...(message === undefined ? {} : { message }), ...(fingerprint === undefined ? {} : { fingerprint }) };
 }
 
 export type ParsedIndex =
@@ -177,47 +180,81 @@ const KIND_ALIASES: Readonly<Record<string, IndexEntryKind>> = Object.freeze({
 export interface QueryTerm {
   readonly field: IndexField | "kind" | null;
   readonly value: string;
+  /** `-word` or `-field:value`: the entry must NOT match. */
+  readonly negate?: boolean;
+  /** Written in quotes (a phrase). */
+  readonly quoted?: boolean;
 }
 
-/** `author:山田 "時代の子" year:2020` → typed terms; unknown prefixes stay free text. Quotes keep spaces. */
+/**
+ * `author:山田 "時代の子" year:1950..1970 -memo:未読 kind:本,引用` → typed terms; unknown prefixes stay free text.
+ * Quotes keep spaces. A leading `-` excludes. `kind:` takes a comma list (any of them). `year:` takes `a..b`, `a..`, `..b`.
+ */
 export function parseQuery(query: string): QueryTerm[] {
   const terms: QueryTerm[] = [];
-  const pattern = /(?:([^\s:：]+)[:：])?(?:"([^"]*)"|“([^”]*)”|「([^」]*)」|(\S+))/gu;
+  const pattern = /(-)?(?:([^\s:："“「-][^\s:：]*)[:：])?(?:"([^"]*)"|“([^”]*)”|「([^」]*)」|(\S+))/gu;
   for (const match of query.slice(0, MAX_QUERY_CHARS).matchAll(pattern)) {
-    const prefix = match[1];
-    const value = (match[2] ?? match[3] ?? match[4] ?? match[5] ?? "").trim();
+    const negate = match[1] === "-";
+    const prefix = match[2];
+    const value = (match[3] ?? match[4] ?? match[5] ?? match[6] ?? "").trim();
     const field = prefix === undefined ? null : QUERY_FIELD_ALIASES[foldText(prefix)] ?? QUERY_FIELD_ALIASES[prefix] ?? undefined;
+    const quoted = match[3] !== undefined || match[4] !== undefined || match[5] !== undefined;
+    const extra = { ...(negate ? { negate: true } : {}), ...(quoted && prefix === undefined ? { quoted: true } : {}) };
     if (field === undefined) {
       const whole = `${prefix}:${value}`.trim();
-      if (whole.length > 0) terms.push({ field: null, value: whole });
+      if (whole.length > 0) terms.push({ field: null, value: whole, ...extra });
       continue;
     }
-    if (value.length > 0) terms.push({ field, value });
+    if (value.length > 0) terms.push({ field, value, ...extra });
   }
   return terms;
+}
+
+/** Quote a value for the query box when it holds a space or a quote mark. */
+export function quoteQueryValue(value: string): string {
+  const text = value.trim();
+  if (text.length === 0) return "";
+  if (/[\s"]/u.test(text)) return `「${text.replace(/[「」]/gu, "")}」`;
+  return text;
 }
 
 function fieldMatches(entry: IndexEntry, field: IndexField, value: string): boolean {
   const text = entry.fields[field];
   if (text === undefined) return false;
+  if (field === "year") {
+    const range = /^(\d{1,4})?\s*(?:\.\.|〜|~|－|–)\s*(\d{1,4})?$/u.exec(foldText(value));
+    if (range !== null && (range[1] !== undefined || range[2] !== undefined)) {
+      const year = /\d{4}/u.exec(foldText(text));
+      if (year === null) return false;
+      const n = Number(year[0]);
+      return (range[1] === undefined || n >= Number(range[1])) && (range[2] === undefined || n <= Number(range[2]));
+    }
+  }
   return field === "isbn" ? foldIsbn(text).includes(foldIsbn(value)) : foldText(text).includes(foldText(value));
 }
 
-function termMatches(entry: IndexEntry, term: QueryTerm): boolean {
-  if (term.field === "kind") {
-    const kind = KIND_ALIASES[foldText(term.value)] ?? KIND_ALIASES[term.value];
-    return kind !== undefined && entry.kind === kind;
-  }
+function kindsOf(value: string): IndexEntryKind[] {
+  return value.split(/[,、，]/u).map((part) => KIND_ALIASES[foldText(part.trim())] ?? KIND_ALIASES[part.trim()]).filter((kind): kind is IndexEntryKind => kind !== undefined);
+}
+
+function positiveMatch(entry: IndexEntry, term: QueryTerm): boolean {
+  if (term.field === "kind") return kindsOf(term.value).includes(entry.kind);
   if (term.field !== null) return fieldMatches(entry, term.field, term.value);
   return INDEX_FIELDS.some((field) => fieldMatches(entry, field, term.value));
 }
 
+function termMatches(entry: IndexEntry, term: QueryTerm): boolean {
+  const hit = positiveMatch(entry, term);
+  return term.negate === true ? !hit : hit;
+}
+
 const KIND_ORDER: Readonly<Record<IndexEntryKind, number>> = { book: 0, quote: 1, reference: 2, material: 3, document: 4, citation: 5 };
+export const KIND_SEQUENCE: readonly IndexEntryKind[] = Object.freeze(["book", "quote", "citation", "document", "reference", "material"]);
 
 function score(entry: IndexEntry, terms: readonly QueryTerm[]): number {
   let value = KIND_ORDER[entry.kind];
   for (const term of terms) {
-    if (term.field === null && entry.fields.title !== undefined && foldText(entry.fields.title).includes(foldText(term.value))) value -= 10;
+    if (term.negate !== true && term.field === null && entry.fields.title !== undefined && foldText(entry.fields.title).includes(foldText(term.value))) value -= 10;
   }
   return value;
 }
@@ -225,15 +262,30 @@ function score(entry: IndexEntry, terms: readonly QueryTerm[]): number {
 export interface SearchOutcome {
   readonly results: readonly IndexEntry[];
   readonly total: number;
+  /** How many of the matches are of each kind (before the result limit). */
+  readonly counts: Readonly<Partial<Record<IndexEntryKind, number>>>;
 }
 
-/** Every term must match (AND). Title hits first, then by kind. An empty query matches nothing. */
-export function searchIndex(entries: readonly IndexEntry[], query: string, limit: number = MAX_SEARCH_RESULTS): SearchOutcome {
+/**
+ * Every term must match (AND); `-` terms must not. Title hits first, then by kind. A query of only exclusions, or an
+ * empty one, matches nothing. `onlyKinds` narrows the results (the counts still cover every kind).
+ */
+export function searchIndex(entries: readonly IndexEntry[], query: string, limit: number = MAX_SEARCH_RESULTS, onlyKinds?: readonly IndexEntryKind[]): SearchOutcome {
   const terms = parseQuery(query);
-  if (terms.length === 0) return { results: [], total: 0 };
+  if (!terms.some((term) => term.negate !== true)) return { results: [], total: 0, counts: {} };
   const matched = entries.filter((entry) => terms.every((term) => termMatches(entry, term)));
-  const ranked = matched.map((entry, index) => ({ entry, index, score: score(entry, terms) }))
+  const counts: Partial<Record<IndexEntryKind, number>> = {};
+  for (const entry of matched) counts[entry.kind] = (counts[entry.kind] ?? 0) + 1;
+  const narrowed = onlyKinds === undefined || onlyKinds.length === 0 ? matched : matched.filter((entry) => onlyKinds.includes(entry.kind));
+  const ranked = narrowed.map((entry, index) => ({ entry, index, score: score(entry, terms) }))
     .sort((left, right) => left.score - right.score || left.index - right.index)
     .map((item) => item.entry);
-  return { results: ranked.slice(0, limit), total: matched.length };
+  return { results: ranked.slice(0, limit), total: narrowed.length, counts };
+}
+
+/** The words a result should show highlighted: free and text-field terms that are not exclusions. */
+export function highlightTerms(query: string): string[] {
+  // Numbers and codes (page, ISBN, URL, year) are not marked: "page:40" would light up every 40 in an ISBN.
+  const unmarked = new Set<QueryTerm["field"]>(["kind", "year", "locator", "isbn", "url"]);
+  return parseQuery(query).filter((term) => term.negate !== true && !unmarked.has(term.field)).map((term) => term.value).filter((value) => value.length > 0);
 }

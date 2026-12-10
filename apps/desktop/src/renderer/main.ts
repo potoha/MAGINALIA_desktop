@@ -2743,8 +2743,26 @@ registerLibraryIndex({
     }
     return true;
   },
+  // Another Project of the active Workdesk (the index key is `project:<identity, lower case>`).
+  canOpenProject: (projectKey) => registeredProjectForIndexKey(projectKey) !== null,
+  openProject: async (projectKey) => {
+    const project = registeredProjectForIndexKey(projectKey);
+    if (project === null) return false;
+    if (activeWorkdeskProjectIdentityId !== project.projectIdentityId) {
+      await executeCommand("maginalia.workdesk.openProject", { projectIdentityId: project.projectIdentityId });
+    }
+    return activeWorkdeskProjectIdentityId === project.projectIdentityId && projectController !== undefined;
+  },
+  runCommand: (id) => executeCommand(id),
+  copyText: (text) => navigator.clipboard.writeText(text),
   reportStatus: ({ level, message }) => { documentStatus.dataset.state = level === "error" ? "error" : ""; documentStatus.textContent = message; }
 });
+function registeredProjectForIndexKey(projectKey: string): { readonly projectIdentityId: string } | null {
+  const desk = activeWorkdesk;
+  if (desk === null || !projectKey.startsWith("project:")) return null;
+  const wanted = projectKey.slice("project:".length);
+  return desk.projects.find((project) => project.available && project.projectIdentityId.toLowerCase() === wanted) ?? null;
+}
 registerBibliography({
   document,
   commandRegistry,
