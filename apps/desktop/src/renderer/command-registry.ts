@@ -1,4 +1,5 @@
 import { matchesWhen, type CommandContext } from "./command-context";
+import { foldKana, tokenToKana } from "./kana";
 
 export interface CommandDescriptor {
   readonly id: string;
@@ -68,6 +69,17 @@ export class CommandRegistry {
   private readonly listeners = new Set<() => void>();
   /** 0.2.8 (#160): extra search keywords contributed for a command registered elsewhere (e.g. Japanese). */
   private readonly extraKeywords = new Map<string, Set<readonly string[]>>();
+  /** Hiragana readings of a command's name, so romaji ("hozon") and kana ("ほぞん") reach it. */
+  private readonly extraReadings = new Map<string, Set<readonly string[]>>();
+
+  /** Add hiragana readings (e.g. "ほぞん") to a command id (registered now or later); returns a disposer. */
+  public addReadings(id: string, readings: readonly string[]): () => void {
+    const entry = Object.freeze(readings.filter((value) => typeof value === "string" && value.trim().length > 0).map((value) => foldKana(value.trim().normalize("NFKC"))));
+    let set = this.extraReadings.get(id);
+    if (set === undefined) { set = new Set(); this.extraReadings.set(id, set); }
+    set.add(entry);
+    return () => { set!.delete(entry); };
+  }
 
   /** Add search keywords to a command id (registered now or later); returns a disposer. */
   public addKeywords(id: string, keywords: readonly string[]): () => void {
@@ -149,6 +161,7 @@ export class CommandRegistry {
       const descriptionPositions = new Map<number, number>();
       let matchesEveryToken = true;
 
+      const readings = [...(this.extraReadings.get(descriptor.id) ?? [])].flat();
       for (const token of tokens) {
         let bestScore = Number.NEGATIVE_INFINITY;
         for (const field of fields) {
@@ -156,13 +169,25 @@ export class CommandRegistry {
           if (match === null) continue;
           bestScore = Math.max(bestScore, field.weight + match.score);
         }
+        // Romaji / kana: "hozon" and "ほぞん" reach 「保存」 through its reading; katakana and hiragana titles match directly.
+        const kana = tokenToKana(token);
+        if (kana !== null) {
+          for (const field of fields) {
+            const match = fuzzyTextMatch(field.value, kana, true);
+            if (match !== null) bestScore = Math.max(bestScore, field.weight + match.score);
+          }
+          for (const reading of readings) {
+            const match = fuzzyTextMatch(reading, kana, true);
+            if (match !== null) bestScore = Math.max(bestScore, 620 + match.score);
+          }
+        }
         if (!Number.isFinite(bestScore)) {
           matchesEveryToken = false;
           break;
         }
         relevance += bestScore;
 
-        collectPositions(titlePositions, fuzzyTextMatch(descriptor.title, token));
+        collectPositions(titlePositions, fuzzyTextMatch(descriptor.title, token) ?? (kana === null ? null : fuzzyTextMatch(descriptor.title, kana, true)));
         collectPositions(categoryPositions, fuzzyTextMatch(descriptor.category ?? "", token));
         collectPositions(descriptionPositions, fuzzyTextMatch(descriptor.description ?? "", token));
       }
@@ -251,7 +276,8 @@ export function searchCommandText(value: string, query: string): CommandTextSear
   const positions = new Map<number, number>();
   let relevance = 0;
   for (const token of tokens) {
-    const match = fuzzyTextMatch(value, token);
+    const kana = tokenToKana(token);
+    const match = fuzzyTextMatch(value, token) ?? (kana === null ? null : fuzzyTextMatch(value, kana, true));
     if (match === null) return null;
     relevance += match.score;
     collectPositions(positions, match);
@@ -263,16 +289,16 @@ export function searchCommandText(value: string, query: string): CommandTextSear
   };
 }
 
-function fuzzyTextMatch(text: string, needle: string): FuzzyTextMatch | null {
+function fuzzyTextMatch(text: string, needle: string, kana = false): FuzzyTextMatch | null {
   const characters: NormalizedCharacter[] = [];
   let offset = 0;
   for (const original of Array.from(text)) {
-    for (const value of Array.from(original.toLocaleLowerCase())) {
+    for (const value of Array.from(kana ? foldKana(original.toLocaleLowerCase()) : original.toLocaleLowerCase())) {
       characters.push({ value, start: offset, end: offset + original.length });
     }
     offset += original.length;
   }
-  const query = Array.from(needle.toLocaleLowerCase());
+  const query = Array.from(kana ? foldKana(needle.toLocaleLowerCase()) : needle.toLocaleLowerCase());
   if (query.length === 0 || query.length > characters.length) return null;
 
   const values = characters.map(({ value }) => value);

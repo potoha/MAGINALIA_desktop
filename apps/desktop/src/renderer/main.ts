@@ -55,6 +55,7 @@ import { resolvePreviewInternalLinks } from "./preview-links";
 import { importDroppedImageIntoDocument } from "./dropped-image";
 import { stripDerivedReferenceList } from "./reference-list";
 import { ContextKeyService } from "./command-context";
+import { COMMAND_READINGS } from "./command-readings";
 import { CommandRegistry, type CommandArgs } from "./command-registry";
 import { registerDocumentTabCommands, ACTIVATE_DOCUMENT_COMMAND_ID } from "./document-tab-commands";
 import {
@@ -1522,6 +1523,8 @@ verticalDirectionButton.addEventListener("click", () => void executeCommand("mag
 // into Monaco.  Later toolbar/menu contributions use this same registry.
 const commandContext = new ContextKeyService();
 const commandRegistry = new CommandRegistry();
+// Romaji / kana reach (UI policy 4): "hozon" and "ほぞん" both find 「保存」.
+for (const [id, readings] of Object.entries(COMMAND_READINGS)) commandRegistry.addReadings(id, readings);
 let repositoryController: RepositoryController | undefined;
 let repositoryReadyForHistory = false;
 let modHostAvailable = false;
