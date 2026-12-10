@@ -1,6 +1,6 @@
-import { randomUUID } from "node:crypto";
-import { link, lstat, mkdir, open, readFile, readdir, realpath, rename, unlink, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, readdir, realpath } from "node:fs/promises";
 import * as path from "node:path";
+import { writeFileAtomic, writeFileExclusive } from "./atomic-file.js";
 import { createFolderMarker, inspectFolderMarkers } from "./folder-identity.js";
 import { materializeTutorialShelfSeed, type TutorialSeedResult } from "./tutorial-seed.js";
 
@@ -82,65 +82,16 @@ export class FirstRunJournalStore {
 
   public async save(journal: FirstRunJournal): Promise<void> {
     if (!validJournal(journal)) throw new FirstRunSetupError("初回設定の保存内容を確認できませんでした。");
-    await mkdir(path.dirname(this.filePath), { recursive: true });
-    const temporary = `${this.filePath}.${randomUUID()}.tmp`;
-    await writeFile(temporary, `${JSON.stringify(journal, null, 2)}\n`, { encoding: "utf8", flag: "wx" });
-    try {
-      await rename(temporary, this.filePath);
-    } catch (error: unknown) {
-      await unlink(temporary).catch(() => undefined);
-      throw error;
-    }
+    await writeFileAtomic(this.filePath, `${JSON.stringify(journal, null, 2)}\n`);
   }
 }
 
 async function writeUtf8Exclusive(directory: string, filename: string, contents: string): Promise<boolean> {
-  const destination = path.join(directory, filename);
-  const temporary = path.join(directory, `.${filename}.${randomUUID()}.tmp`);
-  let handle: Awaited<ReturnType<typeof open>> | undefined;
-  try {
-    handle = await open(temporary, "wx", 0o644);
-    await handle.writeFile(contents, "utf8");
-    await handle.sync();
-    await handle.close();
-    handle = undefined;
-    try {
-      await link(temporary, destination);
-      return true;
-    } catch (error: unknown) {
-      const code = error !== null && typeof error === "object" && "code" in error ? error.code : undefined;
-      if (code === "EEXIST") return false;
-      throw error;
-    }
-  } finally {
-    await handle?.close().catch(() => undefined);
-    await unlink(temporary).catch(() => undefined);
-  }
+  return await writeFileExclusive(path.join(directory, filename), contents) === "created";
 }
 
 async function writeBufferExclusive(destination: string, contents: Buffer): Promise<boolean> {
-  const directory = path.dirname(destination);
-  await mkdir(directory, { recursive: true });
-  const temporary = path.join(directory, `.${path.basename(destination)}.${randomUUID()}.tmp`);
-  let handle: Awaited<ReturnType<typeof open>> | undefined;
-  try {
-    handle = await open(temporary, "wx", 0o644);
-    await handle.writeFile(contents);
-    await handle.sync();
-    await handle.close();
-    handle = undefined;
-    try {
-      await link(temporary, destination);
-      return true;
-    } catch (error: unknown) {
-      const code = error !== null && typeof error === "object" && "code" in error ? error.code : undefined;
-      if (code === "EEXIST") return false;
-      throw error;
-    }
-  } finally {
-    await handle?.close().catch(() => undefined);
-    await unlink(temporary).catch(() => undefined);
-  }
+  return await writeFileExclusive(destination, contents) === "created";
 }
 
 async function assertSafeDirectory(root: string, create: boolean): Promise<string> {

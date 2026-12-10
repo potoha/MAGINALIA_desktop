@@ -1,4 +1,5 @@
-import { lstat, mkdir, readFile, writeFile } from "node:fs/promises";
+import { lstat, readFile } from "node:fs/promises";
+import { KeyedSerialQueue, writeFileAtomic, writeFileExclusive } from "./atomic-file.js";
 import * as path from "node:path";
 import { parseDocument, stringify } from "yaml";
 
@@ -164,6 +165,9 @@ function serializeConfig(config: ShelfLocationRegistryConfig): string {
  * Machine-local registry location configuration. It intentionally stores no
  * Shelf data, indexes, or selected document state.
  */
+/** shelf_location.yml is replaced atomically, one read-modify-write at a time per file (review M-1). */
+const SHELF_LOCATION_WRITES = new KeyedSerialQueue();
+
 export class ShelfLocationRegistry {
   private readonly resolvedFilePath: string;
 
@@ -218,15 +222,11 @@ export class ShelfLocationRegistry {
       if (code !== "ENOENT") return this.load();
     }
     try {
-      await mkdir(path.dirname(this.resolvedFilePath), { recursive: true });
-      await writeFile(this.resolvedFilePath, serializeConfig(EMPTY_CONFIG), { encoding: "utf8", flag: "wx" });
-    } catch (error: unknown) {
-      const code = error !== null && typeof error === "object" && "code" in error
-        ? (error as { readonly code?: unknown }).code
-        : undefined;
-      if (code !== "EEXIST") {
-        return Object.freeze({ kind: "error", message: "Shelfの保存設定を作成できませんでした。" });
-      }
+      // Created complete or not at all; an existing file is never replaced (review M-1).
+      await SHELF_LOCATION_WRITES.run(this.resolvedFilePath, () =>
+        writeFileExclusive(this.resolvedFilePath, serializeConfig(EMPTY_CONFIG)));
+    } catch {
+      return Object.freeze({ kind: "error", message: "Shelfの保存設定を作成できませんでした。" });
     }
     return this.load();
   }
@@ -242,18 +242,20 @@ export class ShelfLocationRegistry {
         message: `Private Shelf registry must be an absolute path:\n${this.resolvedFilePath}`,
       });
     }
-    const loaded = await this.load();
-    if (loaded.kind === "error") return loaded;
-    const config = withPrivateShelfRegistry(loaded.config, path.resolve(registry));
-    try {
-      await writeFile(this.resolvedFilePath, serializeConfig(config), "utf8");
-      return Object.freeze({ kind: "loaded", config: copyConfig(config) });
-    } catch {
-      return Object.freeze({
-        kind: "error",
-        message: `Private Shelf configuration could not be saved:\n${this.resolvedFilePath}`,
-      });
-    }
+    return SHELF_LOCATION_WRITES.run(this.resolvedFilePath, async (): Promise<ShelfLocationRegistryResult> => {
+      const loaded = await this.load();
+      if (loaded.kind === "error") return loaded;
+      const config = withPrivateShelfRegistry(loaded.config, path.resolve(registry));
+      try {
+        await writeFileAtomic(this.resolvedFilePath, serializeConfig(config));
+        return Object.freeze({ kind: "loaded", config: copyConfig(config) });
+      } catch {
+        return Object.freeze({
+          kind: "error",
+          message: `Private Shelf configuration could not be saved:\n${this.resolvedFilePath}`,
+        });
+      }
+    });
   }
 
   /** Persist an explicitly selected Public Shelf folder without changing Private Shelf metadata. */
@@ -261,14 +263,16 @@ export class ShelfLocationRegistry {
     if (!path.isAbsolute(registry)) {
       return Object.freeze({ kind: "error", message: "Public Shelfの保存場所を確認できませんでした。" });
     }
-    const loaded = await this.load();
-    if (loaded.kind === "error") return loaded;
-    const config = withPublicShelfRegistry(loaded.config, path.resolve(registry));
-    try {
-      await writeFile(this.resolvedFilePath, serializeConfig(config), "utf8");
-      return Object.freeze({ kind: "loaded", config: copyConfig(config) });
-    } catch {
-      return Object.freeze({ kind: "error", message: "Public Shelfの保存場所を記録できませんでした。" });
-    }
+    return SHELF_LOCATION_WRITES.run(this.resolvedFilePath, async (): Promise<ShelfLocationRegistryResult> => {
+      const loaded = await this.load();
+      if (loaded.kind === "error") return loaded;
+      const config = withPublicShelfRegistry(loaded.config, path.resolve(registry));
+      try {
+        await writeFileAtomic(this.resolvedFilePath, serializeConfig(config));
+        return Object.freeze({ kind: "loaded", config: copyConfig(config) });
+      } catch {
+        return Object.freeze({ kind: "error", message: "Public Shelfの保存場所を記録できませんでした。" });
+      }
+    });
   }
 }

@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { describeExportWriteError } from "./export-error-message";
-import { lstat, realpath, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
+import { realpath, stat } from "node:fs/promises";
 import * as path from "node:path";
+import { writeFileAtomic } from "./atomic-file";
 import { MAX_MARKDOWN_BYTES } from "./markdown-ipc";
 import type { MarkdownFileService, MarkdownSessionInfo } from "./markdown-file-service";
 import type { ReviewerResolutionResult } from "./reviewer-resolution";
@@ -248,12 +249,6 @@ function bytesTooLarge(text: string): boolean {
   return Buffer.byteLength(text, "utf8") > MAX_MARKDOWN_BYTES;
 }
 
-function errorCode(error: unknown): string | undefined {
-  if (error === null || typeof error !== "object" || !("code" in error)) return undefined;
-  const value = (error as { readonly code?: unknown }).code;
-  return typeof value === "string" ? value : undefined;
-}
-
 function pathForCompare(value: string): string {
   const normalized = path.normalize(path.resolve(value));
   return process.platform === "win32" ? normalized.toLowerCase() : normalized;
@@ -298,43 +293,6 @@ function defaultExportPath(session: MarkdownSessionInfo, format: ExportFormat): 
 
 function formatLabel(format: ExportFormat): string {
   return format === "markdown" ? "Markdown" : format.toUpperCase();
-}
-
-async function atomicWrite(filePath: string, text: string): Promise<void> {
-  const directory = path.dirname(filePath);
-  const temporaryPath = path.join(
-    directory,
-    `.${path.basename(filePath)}.maginalia-${randomUUID()}.tmp`
-  );
-  let temporaryCreated = false;
-  try {
-    await writeFile(temporaryPath, Buffer.from(text, "utf8"), { flag: "wx" });
-    temporaryCreated = true;
-    try {
-      await rename(temporaryPath, filePath);
-      temporaryCreated = false;
-    } catch (error: unknown) {
-      // Node's Windows rename may refuse to replace an existing file.  The
-      // destination was explicitly chosen in the save dialog; remove only
-      // that chosen regular file, then complete the same-directory replace.
-      if (errorCode(error) !== "EEXIST" && errorCode(error) !== "EPERM" && errorCode(error) !== "ENOTEMPTY") {
-        throw error;
-      }
-      const destination = await lstat(filePath);
-      if (!destination.isFile()) throw error;
-      await rm(filePath, { force: false });
-      await rename(temporaryPath, filePath);
-      temporaryCreated = false;
-    }
-  } finally {
-    if (temporaryCreated) {
-      try {
-        await unlink(temporaryPath);
-      } catch {
-        // Best-effort cleanup must not mask the original export result.
-      }
-    }
-  }
 }
 
 function resolutionFailure(message: string): ExportResolutionFailure {
@@ -472,7 +430,8 @@ export class ExportService {
         );
         await this.dependencies.writeDocx(outputPath, document, settings, images);
       } else {
-        await atomicWrite(outputPath, request.text);
+        // Never removes the previous export first; a failed replace keeps it (review M-2).
+        await writeFileAtomic(outputPath, request.text, { createDirectory: false });
       }
     } catch (error: unknown) {
       return {

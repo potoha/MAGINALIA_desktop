@@ -14,7 +14,7 @@
  */
 import { open, readFile, rename, stat } from "node:fs/promises";
 import path from "node:path";
-import { writeFileAtomic } from "../../settings-panel/main/atomic-file";
+import { KeyedSerialQueue, writeFileAtomic } from "../../../atomic-file";
 import {
   THEME_EXPORT_CHANNEL,
   THEME_IMPORT_CHANNEL,
@@ -85,6 +85,8 @@ export interface ThemeStore {
   save(value: unknown): Promise<ThemeSaveResult>;
 }
 
+const THEMES_FILE_ACCESS = new KeyedSerialQueue();
+
 export function createThemeStore(userDataPath: string, now: () => Date = () => new Date()): ThemeStore {
   const filePath = path.join(userDataPath, ...THEMES_RELATIVE_PATH.split("/"));
 
@@ -125,7 +127,7 @@ export function createThemeStore(userDataPath: string, now: () => Date = () => n
     return parsed.dropped > 0 ? { kind: "ok", file: parsed.value, notice: "dropped" } : { kind: "ok", file: parsed.value };
   }
 
-  return {
+  const store: ThemeStore = {
     load: readCurrent,
     async save(value) {
       const file = validateThemesFile(value);
@@ -146,6 +148,11 @@ export function createThemeStore(userDataPath: string, now: () => Date = () => n
         return { kind: "error", message: `テーマの設定を保存できませんでした${codeOf(error)}。` };
       }
     }
+  };
+  // Review M-7: loads (which may set a corrupt file aside) and saves of one file run one at a time.
+  return {
+    load: () => THEMES_FILE_ACCESS.run(filePath, () => store.load()),
+    save: (value) => THEMES_FILE_ACCESS.run(filePath, () => store.save(value))
   };
 }
 

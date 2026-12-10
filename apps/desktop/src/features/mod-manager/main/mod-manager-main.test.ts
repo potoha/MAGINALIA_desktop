@@ -120,6 +120,14 @@ describe("MOD state store", () => {
       await expect(state.readDisabled()).rejects.toThrow();
     });
   });
+
+  it("keeps every change when several MODs are switched at the same moment (review M-7)", async () => {
+    await withRoot(async (userData) => {
+      const state = createModStateStore(userData);
+      await Promise.all(["dev.example.a", "dev.example.b", "dev.example.c"].map((id) => state.setEnabled(id, false)));
+      expect([...(await state.readDisabled())].sort()).toEqual(["dev.example.a", "dev.example.b", "dev.example.c"]);
+    });
+  });
 });
 
 describe("MOD manager handlers", () => {
@@ -142,7 +150,31 @@ describe("MOD manager handlers", () => {
         const updated = await createModManagerHandlers({ userDataPath: userData, host, ui: second.ui, state }).install(EVENT, { source: "folder" });
         expect(updated).toMatchObject({ kind: "done", message: "「詩歌」0.2.0 を導入しました。" });
         expect(second.confirmations).toEqual([expect.objectContaining({ replacing: "0.1.0" })]);
-        expect(second.trashed).toEqual([path.join(userData, "mods", "dev.example.poetry")]);
+        // The old version is set aside first and trashed only after the new one is in place (review M-4).
+        expect(second.trashed).toEqual([expect.stringMatching(/mod-install-staging[\\/]install-.*-previous$/u)]);
+        expect(await readdir(path.join(userData, "mod-install-staging"))).toEqual([]);
+        expect(JSON.parse(await readFile(path.join(userData, "mods", "dev.example.poetry", "maginalia.mod.json"), "utf8")).version).toBe("0.2.0");
+      } finally {
+        await rm(source, { recursive: true, force: true });
+      }
+    });
+  });
+
+  it("puts the old version back when the new one cannot be placed (review M-4)", async () => {
+    await withRoot(async (userData) => {
+      const source = path.join(userData, "..", `${path.basename(userData)}-src`);
+      await writeModFolder(source, { ...MANIFEST, version: "0.2.0" });
+      try {
+        // The installed version lives in a differently named folder, and a plain file blocks the new folder name.
+        await writeModFolder(path.join(userData, "mods", "poetry-old"));
+        await writeFile(path.join(userData, "mods", "dev.example.poetry"), "not a folder", "utf8");
+        const { host, state } = fakeHost(userData);
+        await host.reload();
+        const scripted = scriptedUi(source);
+        const result = await createModManagerHandlers({ userDataPath: userData, host, ui: scripted.ui, state }).install(EVENT, { source: "folder" });
+        expect(result).toEqual({ kind: "error", message: "MOD を導入できませんでした。Mods フォルダは変わっていません。" });
+        expect(scripted.trashed).toEqual([]);
+        expect(JSON.parse(await readFile(path.join(userData, "mods", "poetry-old", "maginalia.mod.json"), "utf8")).version).toBe("0.1.0");
         expect(await readdir(path.join(userData, "mod-install-staging"))).toEqual([]);
       } finally {
         await rm(source, { recursive: true, force: true });

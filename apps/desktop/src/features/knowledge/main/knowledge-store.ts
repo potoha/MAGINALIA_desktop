@@ -12,6 +12,7 @@
  * - Search state is derived from the stored documents in memory and rebuilt whenever they change (no database).
  */
 import { createHash, randomUUID } from "node:crypto";
+import { KeyedSerialQueue } from "../../../atomic-file";
 import { mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
@@ -123,6 +124,8 @@ export interface KnowledgeStore {
   runOcr(id?: string): Promise<readonly KnowledgeOcrOutcome[]>;
 }
 
+const KNOWLEDGE_PUBLISH = new KeyedSerialQueue();
+
 export function createKnowledgeStore(projectRoot: string, options: KnowledgeStoreOptions = {}): KnowledgeStore {
   const root = path.join(projectRoot, ...KNOWLEDGE_RELATIVE_ROOT.split("/"));
   const adapters = options.adapters ?? DEFAULT_ADAPTERS;
@@ -211,7 +214,12 @@ export function createKnowledgeStore(projectRoot: string, options: KnowledgeStor
    * folder aside first and removes that aside copy only after the new folder is in place, so a failure at any point
    * leaves either the old or the new document, never a half-written one, and never touches the original file.
    */
-  async function publish(id: string, document: NormalizedDocument, output: AdapterOutput, original: string, bytes: Uint8Array, mode: "new" | "set-aside-broken" | "replace-valid"): Promise<boolean> {
+  // Review M-7: an import and an OCR re-run of the same document publish one at a time.
+  function publish(id: string, document: NormalizedDocument, output: AdapterOutput, original: string, bytes: Uint8Array, mode: "new" | "set-aside-broken" | "replace-valid"): Promise<boolean> {
+    return KNOWLEDGE_PUBLISH.run(path.join(root, id), () => publishNow(id, document, output, original, bytes, mode));
+  }
+
+  async function publishNow(id: string, document: NormalizedDocument, output: AdapterOutput, original: string, bytes: Uint8Array, mode: "new" | "set-aside-broken" | "replace-valid"): Promise<boolean> {
     const staging = path.join(root, `.staging-${randomUUID()}`);
     const target = path.join(root, id);
     let aside: string | null = null;

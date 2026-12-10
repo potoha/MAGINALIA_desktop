@@ -10,7 +10,7 @@
  */
 import { readFile, rename, stat } from "node:fs/promises";
 import path from "node:path";
-import { writeFileAtomic } from "../../settings-panel/main/atomic-file";
+import { KeyedSerialQueue, writeFileAtomic } from "../../../atomic-file";
 import {
   BIBLIOGRAPHY_LOAD_CHANNEL,
   BIBLIOGRAPHY_SAVE_CHANNEL,
@@ -59,6 +59,8 @@ export interface BibliographyStore {
   save(value: unknown): Promise<BibliographySaveResult>;
 }
 
+const BIBLIOGRAPHY_FILE_ACCESS = new KeyedSerialQueue();
+
 export function createBibliographyStore(projectRoot: string, now: () => Date = () => new Date()): BibliographyStore {
   const filePath = path.join(projectRoot, ...BIBLIOGRAPHY_RELATIVE_PATH.split("/"));
 
@@ -72,7 +74,7 @@ export function createBibliographyStore(projectRoot: string, now: () => Date = (
     throw new Error("No free quarantine name for the corrupt bibliography file.");
   }
 
-  return {
+  const store: BibliographyStore = {
     async load() {
       let text: string;
       try {
@@ -116,6 +118,11 @@ export function createBibliographyStore(projectRoot: string, now: () => Date = (
         return { kind: "error", message: `参考文献を保存できませんでした${codeOf(error)}。` };
       }
     }
+  };
+  // Review M-7: loads (which may set a corrupt file aside) and saves of one file run one at a time.
+  return {
+    load: () => BIBLIOGRAPHY_FILE_ACCESS.run(filePath, () => store.load()),
+    save: (value) => BIBLIOGRAPHY_FILE_ACCESS.run(filePath, () => store.save(value))
   };
 }
 
