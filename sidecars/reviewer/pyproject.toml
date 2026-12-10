@@ -12,15 +12,15 @@ dependencies = [
   "fastapi>=0.115,<1",
   "jsonschema[format]>=4.23,<5",
   "keyring>=25,<26",
+  # Page layout probe: page OCR one 段 at a time (marginalia_reviewer.layout_probe)
+  "numpy>=1.26,<3",
   "Pillow>=11,<12",
   "python-multipart>=0.0.18,<1",
   "uvicorn>=0.30,<1",
 ]
 
 [project.optional-dependencies]
-test = ["httpx>=0.27,<1", "pytest>=8,<9", "numpy>=1.26,<3"]
-# Page layout probe (縦書き/横書き・段組み before NDLOCR-Lite): python -m marginalia_reviewer.layout_probe
-layout = ["numpy>=1.26,<3"]
+test = ["httpx>=0.27,<1", "pytest>=8,<9"]
 
 [project.scripts]
 marginalia-review = "marginalia_reviewer.__main__:main"
