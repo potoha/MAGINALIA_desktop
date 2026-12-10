@@ -3,6 +3,7 @@
  * Project. Reads, never writes. Each source is independent: one that cannot be read is reported as unavailable and
  * the others are still indexed (D-LIX-03), so local data stays searchable when anything else fails.
  */
+import { createHash } from "node:crypto";
 import { lstat, readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import type { QuoteRef } from "@maginalia/writing-core" with { "resolution-mode": "import" };
@@ -190,6 +191,43 @@ async function readSmallText(file: string, limit: number): Promise<string | null
   return readFile(file, "utf8");
 }
 
+function digest(parts: readonly string[]): string {
+  const hash = createHash("sha256");
+  for (const part of parts) hash.update(part).update("\u0000");
+  return hash.digest("hex").slice(0, 32);
+}
+
+/** The Shelf as the index saw it: ids, words and memos of every book and annotation (in memory, no file access). */
+export function shelfFingerprint(entities: ShelfEntitiesLike): string {
+  const parts: string[] = [];
+  for (const book of entities.books) parts.push(`b:${book.id}:${book.title ?? ""}:${book.authors?.join("、") ?? ""}:${book.publisher ?? ""}:${book.year ?? ""}:${book.url ?? ""}`);
+  for (const annotation of entities.annotations) parts.push(`a:${annotation.id}:${annotation.quote}:${annotation.privateMemo ?? ""}:${annotation.comment ?? ""}:${annotation.location?.page ?? ""}`);
+  return digest(parts.sort());
+}
+
+async function statPart(file: string, label: string): Promise<string> {
+  const info = await lstat(file).catch(() => null);
+  return info === null ? `${label}:-` : `${label}:${info.size}:${Math.trunc(info.mtimeMs)}`;
+}
+
+/**
+ * A Project as the index saw it: the names, sizes and modification times of its Markdown files, its reference list
+ * and its materials. Cheap (no file is read), so a search can notice a change and rebuild (0.2.15 h4).
+ */
+export async function projectFingerprint(project: IndexProject): Promise<string> {
+  if (!await isPlainDirectory(project.root)) return "missing";
+  const parts: string[] = [];
+  for (const relativePath of await listMarkdown(project.root)) parts.push(await statPart(path.join(project.root, ...relativePath.split("/")), `m:${relativePath}`));
+  parts.push(await statPart(path.join(project.root, ...BIBLIOGRAPHY_RELATIVE_PATH.split("/")), "bib"));
+  const knowledge = path.join(project.root, ".maginalia", "knowledge");
+  if (await isPlainDirectory(knowledge)) {
+    for (const entry of (await readdir(knowledge, { withFileTypes: true })).slice(0, MAX_MATERIALS)) {
+      if (entry.isDirectory()) parts.push(await statPart(path.join(knowledge, entry.name, "document.json"), `k:${entry.name}`));
+    }
+  }
+  return digest(parts);
+}
+
 /** Hand-entered reference-list entries of a Project (0.2.13). */
 async function referenceEntries(project: IndexProject): Promise<IndexEntry[]> {
   const text = await readSmallText(path.join(project.root, ...BIBLIOGRAPHY_RELATIVE_PATH.split("/")), 2 * 1024 * 1024).catch(() => null);
@@ -290,7 +328,7 @@ export async function buildLibraryIndex(sources: BuildSources): Promise<LibraryI
     else {
       const found = shelfEntries(shelf);
       entries.push(...found);
-      statuses.push({ kind: "shelf", key: "shelf", title: "本棚", status: "ok", entries: found.length });
+      statuses.push({ kind: "shelf", key: "shelf", title: "本棚", status: "ok", entries: found.length, fingerprint: shelfFingerprint(shelf) });
     }
   } catch {
     statuses.push({ kind: "shelf", key: "shelf", title: "本棚", status: "unavailable", message: "本棚を読めませんでした。", entries: 0 });
@@ -309,9 +347,11 @@ export async function buildLibraryIndex(sources: BuildSources): Promise<LibraryI
       continue;
     }
     try {
+      // Taken before reading, so a file changed while the index is built is seen as a change next time.
+      const fingerprint = await projectFingerprint(project).catch(() => undefined);
       const found = await projectEntries(project);
       entries.push(...found);
-      statuses.push({ kind: "project", key: project.key, title: project.title, status: "ok", entries: found.length });
+      statuses.push({ kind: "project", key: project.key, title: project.title, status: "ok", entries: found.length, ...(fingerprint === undefined ? {} : { fingerprint }) });
     } catch (error) {
       statuses.push({ kind: "project", key: project.key, title: project.title, status: "unavailable", message: error instanceof Error && /[ぁ-んァ-ン一-龠]/u.test(error.message) ? error.message : "Project のファイルを読めませんでした。", entries: 0 });
     }

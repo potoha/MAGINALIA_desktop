@@ -13,7 +13,7 @@ import { createHash } from "node:crypto";
 import { readFile, rename, stat } from "node:fs/promises";
 import path from "node:path";
 import { writeFileAtomic } from "../../settings-panel/main/atomic-file";
-import { buildLibraryIndex, type IndexProject, type ShelfEntitiesLike } from "./builder";
+import { buildLibraryIndex, projectFingerprint, shelfFingerprint, type IndexProject, type ShelfEntitiesLike } from "./builder";
 import {
   LIBRARY_INDEX_REBUILD_CHANNEL,
   LIBRARY_INDEX_SEARCH_CHANNEL,
@@ -21,7 +21,7 @@ import {
   type LibraryIndexSearchResult,
   type LibraryIndexSummary
 } from "../shared/ipc-contract";
-import { MAX_INDEX_FILE_BYTES, MAX_QUERY_CHARS, parseLibraryIndex, searchIndex, serializeLibraryIndex, type LibraryIndexFile } from "../shared/model";
+import { KIND_SEQUENCE, MAX_INDEX_FILE_BYTES, MAX_QUERY_CHARS, parseLibraryIndex, searchIndex, serializeLibraryIndex, type IndexEntryKind, type LibraryIndexFile } from "../shared/model";
 
 export interface LibraryIndexInvokeEvent { readonly sender: object }
 export interface LibraryIndexIpcMainLike {
@@ -60,6 +60,9 @@ function openKeyFor(root: string): string {
   return `open:${createHash("sha256").update(process.platform === "win32" ? path.resolve(root).toLowerCase() : path.resolve(root)).digest("hex").slice(0, 16)}`;
 }
 
+/** How often a search may look for changed files (names, sizes, times only). */
+export const CHECK_INTERVAL_MS = 2_000;
+
 const REFUSED = { kind: "error", message: "索引の要求が正しくありません。" } as const;
 
 export function createLibraryIndexHandlers(options: Omit<RegisterLibraryIndexMainOptions, "ipcMain">) {
@@ -68,6 +71,7 @@ export function createLibraryIndexHandlers(options: Omit<RegisterLibraryIndexMai
   let memory: LibraryIndexFile | null = null;
   let keepInMemoryOnly = false;
   let building: Promise<LibraryIndexFile> | null = null;
+  let checkedAt = Number.NEGATIVE_INFINITY;
 
   const trusted = (event: LibraryIndexInvokeEvent): boolean => {
     try { return options.isTrustedSender?.(event.sender) === true; } catch { return false; }
@@ -133,6 +137,34 @@ export function createLibraryIndexHandlers(options: Omit<RegisterLibraryIndexMai
     return building;
   }
 
+  /**
+   * True when the Shelf or a Project no longer looks the way the index saw it (a file added, removed, edited or
+   * saved elsewhere). Checked at most every CHECK_INTERVAL_MS and only by names, sizes and times (0.2.15 h4).
+   */
+  async function changedSince(owner: object, projectId: string | null, file: LibraryIndexFile): Promise<boolean> {
+    const at = now().getTime();
+    if (at - checkedAt < CHECK_INTERVAL_MS) return false;
+    checkedAt = at;
+    try {
+      const seen = new Map(file.sources.map((source) => [source.key, source.status === "ok" ? source.fingerprint ?? "" : "unavailable"]));
+      const shelf = await options.readShelf(owner).catch(() => ({ unavailable: "" }));
+      const shelfNow = "unavailable" in shelf ? "unavailable" : shelfFingerprint(shelf);
+      if ((seen.get("shelf") ?? "unavailable") !== shelfNow) return true;
+      const { list } = await projectList(owner, projectId);
+      const keys = new Set(["shelf"]);
+      for (const project of list) {
+        keys.add(project.key);
+        const was = seen.get(project.key);
+        if (was === undefined) return true;
+        const isNow = "root" in project ? await projectFingerprint(project).catch(() => "unavailable") : "unavailable";
+        if (was !== isNow) return true;
+      }
+      return [...seen.keys()].some((key) => !keys.has(key) && key !== "project:*");
+    } catch {
+      return false;
+    }
+  }
+
   async function obtain(owner: object, projectId: string | null, force: boolean): Promise<{ file: LibraryIndexFile; origin: LibraryIndexSummary["origin"]; openKey?: string }> {
     const { openKey } = await projectList(owner, projectId);
     if (force) return { file: await build(owner, projectId), origin: "built", ...(openKey === undefined ? {} : { openKey }) };
@@ -146,7 +178,11 @@ export function createLibraryIndexHandlers(options: Omit<RegisterLibraryIndexMai
     const missingOpen = current !== null && openKey !== undefined && !current.sources.some((source) => source.key === openKey);
     if (current === null || missingOpen) {
       const file = await build(owner, projectId);
+      checkedAt = now().getTime();
       return { file, origin: origin === "rebuilt-after-corruption" ? origin : "built", ...(openKey === undefined ? {} : { openKey }) };
+    }
+    if (await changedSince(owner, projectId, current)) {
+      return { file: await build(owner, projectId), origin: "refreshed", ...(openKey === undefined ? {} : { openKey }) };
     }
     return { file: current, origin, ...(openKey === undefined ? {} : { openKey }) };
   }
@@ -155,12 +191,17 @@ export function createLibraryIndexHandlers(options: Omit<RegisterLibraryIndexMai
     return { builtAt: file.builtAt, sources: file.sources, entries: file.entries.length, origin, ...(openKey === undefined ? {} : { openProjectKey: openKey }) };
   }
 
-  function requestOf(request: unknown): { query: string; projectId: string | null } | null {
+  function requestOf(request: unknown): { query: string; projectId: string | null; kinds?: IndexEntryKind[] } | null {
     if (typeof request !== "object" || request === null) return null;
-    const value = request as { query?: unknown; projectId?: unknown };
+    const value = request as { query?: unknown; projectId?: unknown; kinds?: unknown };
+    let kinds: IndexEntryKind[] | undefined;
+    if (value.kinds !== undefined) {
+      if (!Array.isArray(value.kinds) || value.kinds.length > KIND_SEQUENCE.length || !value.kinds.every((kind) => typeof kind === "string" && (KIND_SEQUENCE as readonly string[]).includes(kind))) return null;
+      kinds = value.kinds as IndexEntryKind[];
+    }
     if (value.query !== undefined && (typeof value.query !== "string" || value.query.length > MAX_QUERY_CHARS)) return null;
     if (value.projectId !== undefined && (typeof value.projectId !== "string" || value.projectId.length === 0 || value.projectId.length > 512)) return null;
-    return { query: typeof value.query === "string" ? value.query : "", projectId: typeof value.projectId === "string" ? value.projectId : null };
+    return { query: typeof value.query === "string" ? value.query : "", projectId: typeof value.projectId === "string" ? value.projectId : null, ...(kinds === undefined ? {} : { kinds }) };
   }
 
   return {
@@ -170,8 +211,8 @@ export function createLibraryIndexHandlers(options: Omit<RegisterLibraryIndexMai
       if (parsed === null) return REFUSED;
       try {
         const { file, origin, openKey } = await obtain(event.sender, parsed.projectId, false);
-        const outcome = searchIndex(file.entries, parsed.query);
-        return { kind: "ok", summary: summary(file, origin, openKey), results: outcome.results, total: outcome.total };
+        const outcome = searchIndex(file.entries, parsed.query, undefined, parsed.kinds);
+        return { kind: "ok", summary: summary(file, origin, openKey), results: outcome.results, total: outcome.total, counts: outcome.counts };
       } catch {
         return { kind: "error", message: "索引を用意できませんでした。" };
       }
