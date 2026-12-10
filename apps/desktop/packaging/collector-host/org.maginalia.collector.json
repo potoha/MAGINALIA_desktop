@@ -1,0 +1,7 @@
+{
+  "name": "org.maginalia.collector",
+  "description": "MAGINALIA Collector Native Messaging Host",
+  "path": "MAGINALIA-Collector-Host.exe",
+  "type": "stdio",
+  "allowed_origins": ["chrome-extension://blgmoddncpknfnikdfnjelmdmphfgknf/"]
+}

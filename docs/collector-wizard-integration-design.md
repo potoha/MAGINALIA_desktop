@@ -1,3 +1,9 @@
+> **Superseded in part (2026-12-09, Collector shrink K1–K3, Product Owner decision "C3 以外やってください").**
+> The installer now registers the Host (option A of §3.1, per-user only), the app no longer places,
+> refreshes, repairs or removes anything (§3.2–§3.5, §6 and the notices are gone), and the wizard is
+> three steps with a check button (§4). See `docs/collector-shrink.md` for the current design. The
+> extension stays unpacked (C3, Web Store, was not chosen). Sections below are kept as history.
+
 # Collector integration in the Desktop installer and first-run wizard (α2 design)
 
 - **Status:** design proposal for review. No product code is changed by this

@@ -1,9 +1,9 @@
 /**
- * Collector payload (WP-4): pinned Collector extension verification and the
- * `collector-payload.json` descriptor (design: collector-wizard-integration-design §2.1/§2.2).
+ * Collector payload (WP-4): pinned Collector extension verification
+ * (design: collector-wizard-integration-design §2.2).
  *
- * Build-time only. Nothing here is read at runtime; the app consumes the generated
- * descriptor and compiled constants. Node built-ins only.
+ * Build-time only. Since Collector shrink K1 the installer registers the Host and the app
+ * reads nothing of this at runtime (no descriptor, no compiled hashes). Node built-ins only.
  *
  * Trust model: the ZIP is untrusted bytes until its SHA-256 equals the pin. The
  * extractor is nevertheless strict, so a pin bump to a malformed archive fails loudly
@@ -14,10 +14,8 @@ import { readFile } from "node:fs/promises";
 import * as path from "node:path";
 import * as zlib from "node:zlib";
 
-/** One Desktop release ships one Host payload; it equals `apps/desktop/package.json` `version`. */
+/** One Desktop release ships one Host build; it equals `apps/desktop/package.json` `version`. */
 export const PAYLOAD_VERSION = "0.2.1";
-export const PAYLOAD_PROTOCOL = "maginalia.collector.experimental.v1";
-export const DESCRIPTOR_VERSION = 1;
 export const HOST_EXECUTABLE = "MAGINALIA-Collector-Host.exe";
 export const HOST_ADDON = "shelf_mutex.node";
 
@@ -272,61 +270,5 @@ export function parseCollectorZipFlag(argv) {
       if (value === "") fail("--collector-zip needs an absolute path.");
     }
   }
-  return value;
-}
-
-/**
- * Build `collector-payload.json` (design §2.1 shape, exactly these fields).
- * `hostFiles` / `extensionFiles` are `Map<name, Buffer>`.
- */
-export function buildDescriptor({ desktopVersion, commit, hostFiles, extension }) {
-  if (desktopVersion !== PAYLOAD_VERSION) fail(`apps/desktop/package.json version ${desktopVersion} must equal PAYLOAD_VERSION ${PAYLOAD_VERSION}.`);
-  const sorted = (map) => Object.fromEntries([...map].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([name, bytes]) => [name, sha256(bytes)]));
-  const descriptor = {
-    version: DESCRIPTOR_VERSION,
-    payloadId: `${desktopVersion}+${commit.slice(0, 7)}`,
-    host: { version: desktopVersion, files: sorted(hostFiles) },
-    extension: { version: extension.version, id: extension.extensionId, zipSha256: extension.zipSha256, files: sorted(extension.files) },
-    protocol: PAYLOAD_PROTOCOL,
-  };
-  validateDescriptor(descriptor);
-  return descriptor;
-}
-
-/**
- * Structural validator for `collector-payload.json`. Mirrors
- * `packaging/collector-payload.schema.json` (a test keeps them in step).
- */
-export function validateDescriptor(value) {
-  const object = (candidate, keys, label) => {
-    if (candidate === null || typeof candidate !== "object" || Array.isArray(candidate)) fail(`${label} must be an object.`);
-    const actual = Object.keys(candidate).sort();
-    if (actual.join(",") !== [...keys].sort().join(",")) fail(`${label} must have exactly the keys ${keys.join(", ")}.`);
-    return candidate;
-  };
-  const hashes = (candidate, label, required) => {
-    if (candidate === null || typeof candidate !== "object" || Array.isArray(candidate)) fail(`${label} must be an object.`);
-    const names = Object.keys(candidate);
-    if (names.length === 0 || names.length > MAX_ENTRIES) fail(`${label} must list between 1 and ${MAX_ENTRIES} files.`);
-    for (const name of names) {
-      assertSafeEntryName(name);
-      if (typeof candidate[name] !== "string" || !HEX64.test(candidate[name])) fail(`${label}.${name} must be a lowercase SHA-256.`);
-    }
-    for (const name of required) if (!(name in candidate)) fail(`${label} must contain ${name}.`);
-  };
-  object(value, ["version", "payloadId", "host", "extension", "protocol"], "descriptor");
-  if (value.version !== DESCRIPTOR_VERSION) fail("descriptor.version must be 1.");
-  if (typeof value.payloadId !== "string" || !/^\d+\.\d+\.\d+\+[0-9a-f]{7}$/u.test(value.payloadId)) fail("descriptor.payloadId must be <version>+<7 hex commit>.");
-  object(value.host, ["version", "files"], "descriptor.host");
-  if (typeof value.host.version !== "string" || !SEMVER.test(value.host.version)) fail("descriptor.host.version must be MAJOR.MINOR.PATCH.");
-  if (value.payloadId.split("+")[0] !== value.host.version) fail("descriptor.payloadId must start with the host version.");
-  hashes(value.host.files, "descriptor.host.files", [HOST_EXECUTABLE, HOST_ADDON]);
-  if (Object.keys(value.host.files).length !== 2) fail("descriptor.host.files must be exactly the Host executable and the addon.");
-  object(value.extension, ["version", "id", "zipSha256", "files"], "descriptor.extension");
-  if (typeof value.extension.version !== "string" || !SEMVER.test(value.extension.version)) fail("descriptor.extension.version must be MAJOR.MINOR.PATCH.");
-  if (typeof value.extension.id !== "string" || !EXTENSION_ID.test(value.extension.id)) fail("descriptor.extension.id must be 32 characters a-p.");
-  if (typeof value.extension.zipSha256 !== "string" || !HEX64.test(value.extension.zipSha256)) fail("descriptor.extension.zipSha256 must be a lowercase SHA-256.");
-  hashes(value.extension.files, "descriptor.extension.files", ["manifest.json"]);
-  if (value.protocol !== PAYLOAD_PROTOCOL) fail(`descriptor.protocol must be ${PAYLOAD_PROTOCOL}.`);
   return value;
 }

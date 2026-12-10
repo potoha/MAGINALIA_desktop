@@ -1,8 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
 import { describe, expect, test, vi } from "vitest";
-import { handleExperimentalRequest } from "./collector-native-host.js";
 import {
   createShelfBindingFromConfirmedSelection,
   digestPrivateShelfLocator,
@@ -178,42 +174,6 @@ describe("versioned Shelf binding contract", () => {
       code: "binding-generation-conflict",
     });
     expect(replaceBindingAtomically).toHaveBeenCalledOnce();
-  });
-
-  test("keeps the experimental Native Messaging Host read-only", async () => {
-    const temporaryRoot = await mkdtemp(path.join(os.tmpdir(), "shelf-binding-host-read-only-"));
-    try {
-      const descriptorPath = path.join(temporaryRoot, "experimental-descriptor.json");
-      const origin = `chrome-extension://${"a".repeat(32)}/`;
-      await writeFile(descriptorPath, JSON.stringify({
-        experimental: true,
-        shelfLocationPath: path.join(temporaryRoot, "shelf_location.yml"),
-        expectedShelfId: SHELF_ID,
-        allowedOrigin: origin,
-      }));
-
-      const response = await handleExperimentalRequest({
-        protocol: "maginalia.collector.experimental.v1",
-        operation: "health",
-      }, descriptorPath, origin);
-      const saveResponse = await handleExperimentalRequest({
-        protocol: "maginalia.collector.experimental.v1",
-        operation: "save",
-      }, descriptorPath, origin);
-
-      expect(response).toMatchObject({
-        ok: true,
-        experimental: true,
-        writesEnabled: false,
-        operations: ["health", "configured_shelf"],
-      });
-      expect(saveResponse).toMatchObject({
-        ok: false,
-        error: "unsupported_operation",
-      });
-    } finally {
-      await rm(temporaryRoot, { recursive: true, force: true });
-    }
   });
 
   test("fails closed for missing, corrupt, or unavailable injected storage", async () => {
