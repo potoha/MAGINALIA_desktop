@@ -1,5 +1,5 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import * as path from "node:path";
+import { readFile } from "node:fs/promises";
+import { KeyedSerialQueue, writeFileAtomic } from "./atomic-file";
 import {
   EMPTY_WORKSPACE_STATE,
   isWorkspaceState,
@@ -8,6 +8,8 @@ import {
 
 /** Small atomic JSON store under Electron userData; failures are non-fatal. */
 export class FileWorkspaceStateStore {
+  private readonly queue = new KeyedSerialQueue();
+
   public constructor(private readonly filePath: string) {}
 
   public async load(): Promise<WorkspaceState> {
@@ -19,10 +21,13 @@ export class FileWorkspaceStateStore {
     }
   }
 
-  public async save(state: WorkspaceState): Promise<void> {
-    await mkdir(path.dirname(this.filePath), { recursive: true });
-    const temporary = `${this.filePath}.tmp`;
-    await writeFile(temporary, `${JSON.stringify(state)}\n`, "utf8");
-    await rename(temporary, this.filePath);
+  /**
+   * Saves are serialized (the last request wins) and each one is written through
+   * a unique temporary file, so overlapping IPC requests never share or tear a
+   * temporary file.
+   */
+  public save(state: WorkspaceState): Promise<void> {
+    const text = `${JSON.stringify(state)}\n`;
+    return this.queue.run("state", () => writeFileAtomic(this.filePath, text));
   }
 }

@@ -2,6 +2,7 @@ import { validateInternalLinkTarget } from "../project-links";
 import { scanFrontMatter } from "./document-properties";
 import { isMarkdownFenceClosing, isMarkdownFirstLevelHeading, openingMarkdownFence } from "./markdown-fence";
 import { stripDerivedReferenceList } from "./reference-list";
+import { blockPadding, documentLineEnding } from "./block-line-ending";
 
 export const SYNCED_BLOCK_VERSION = 1;
 export const SYNCED_BLOCK_PREFIX = "<!-- maginalia:synced-block ";
@@ -98,10 +99,7 @@ export function serializeSyncedBlock(target: string): string {
 
 /** Isolated structural insertion, preserving all Markdown outside the range. */
 export function insertSyncedBlockMarker(text: string, start: number, end: number, target: string): { readonly replacement: string } {
-  const before = text.slice(0, start);
-  const after = text.slice(end);
-  const prefix = before.length > 0 && !/\n\n$/u.test(before) ? (before.endsWith("\n") ? "\n" : "\n\n") : "";
-  const suffix = after.length > 0 && !/^\n\n/u.test(after) ? (after.startsWith("\n") ? "\n" : "\n\n") : "";
+  const { prefix, suffix } = blockPadding(text.slice(0, start), text.slice(end), documentLineEnding(text));
   return { replacement: `${prefix}${serializeSyncedBlock(target)}${suffix}` };
 }
 

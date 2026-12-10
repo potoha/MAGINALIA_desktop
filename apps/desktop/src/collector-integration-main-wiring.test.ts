@@ -34,10 +34,11 @@ describe("main.ts Collector integration wiring (source scan)", () => {
   it("every Collector integration handler checks the live main-window sender and is removed on shutdown", () => {
     const handlers = ["COLLECTOR_INTEGRATION_CHANNEL", "GET_COLLECTOR_NOTICES_CHANNEL", "DISMISS_COLLECTOR_NOTICE_CHANNEL"];
     for (const channel of handlers) {
-      expect(source).toContain(`ipcMain.handle(${channel}`);
+      // Main-window channels go through mainWindowIpc.handle, which adds the sender check (review #12).
+      expect(source).toContain(`mainWindowIpc.handle(${channel}`);
       expect(source).toContain(`ipcMain.removeHandler(${channel})`);
     }
     expect(source).toMatch(/handleCollectorIntegrationRequest[\s\S]{0,200}isLiveMainWindowSender\(event\.sender\)/u);
-    expect(source.match(/ipcMain\.handle\((?:GET_COLLECTOR_NOTICES_CHANNEL|DISMISS_COLLECTOR_NOTICE_CHANNEL)[\s\S]{0,400}?isLiveMainWindowSender\(event\.sender\)/gu)?.length).toBe(2);
+    expect(source.match(/mainWindowIpc\.handle\((?:GET_COLLECTOR_NOTICES_CHANNEL|DISMISS_COLLECTOR_NOTICE_CHANNEL)[\s\S]{0,400}?isLiveMainWindowSender\(event\.sender\)/gu)?.length).toBe(2);
   });
 });

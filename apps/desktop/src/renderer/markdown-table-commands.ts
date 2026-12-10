@@ -1,4 +1,5 @@
 import { isMarkdownFenceClosing, openingMarkdownFence } from "./markdown-fence";
+import { blockPadding, documentLineEnding } from "./block-line-ending";
 
 export type TableAlignment = "left" | "center" | "right" | "none";
 export type TableRowKind = "header" | "body";
@@ -197,11 +198,9 @@ export function serializeMarkdownTable(table: Pick<MarkdownTableTarget, "header"
 }
 
 export function insertMarkdownTable(text: string, start: number, end: number): { readonly replacement: string } {
-  const before = text.slice(0, start);
-  const after = text.slice(end);
-  const prefix = before.length > 0 && !/\n\n$/u.test(before) ? (before.endsWith("\n") ? "\n" : "\n\n") : "";
-  const suffix = after.length > 0 && !/^\n\n/u.test(after) ? (after.startsWith("\n") ? "\n" : "\n\n") : "";
-  return { replacement: `${prefix}| Column 1 | Column 2 |\n| --- | --- |\n|  |  |${suffix}` };
+  const eol = documentLineEnding(text);
+  const { prefix, suffix } = blockPadding(text.slice(0, start), text.slice(end), eol);
+  return { replacement: `${prefix}| Column 1 | Column 2 |${eol}| --- | --- |${eol}|  |  |${suffix}` };
 }
 
 export function transformMarkdownTable(table: MarkdownTableTarget, rowKind: TableRowKind, rowIndex: number, columnIndex: number, operation: TableOperation): string | null {
