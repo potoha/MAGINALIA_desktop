@@ -30,7 +30,11 @@ export const APPLICATION_MENU_MANIFEST = [
       { kind: "command", id: "maginalia.collector.cancelRemove", label: "Collector 連携の解除を取りやめる" },
       { kind: "separator" },
       { kind: "command", id: "maginalia.collector.configureSaveDestination", label: "Collector の保存先を設定…" },
-      { kind: "command", id: "maginalia.collector.clearSaveDestination", label: "Collector の保存先を解除…" }
+      { kind: "command", id: "maginalia.collector.clearSaveDestination", label: "Collector の保存先を解除…" },
+      { kind: "separator" },
+      { kind: "command", id: "maginalia.notion.import", label: "Notion から引用を取り込む…" },
+      { kind: "command", id: "maginalia.notion.connect", label: "Notion の合鍵を設定…" },
+      { kind: "command", id: "maginalia.notion.disconnect", label: "Notion の合鍵を外す…" }
     ]
   },
   {
