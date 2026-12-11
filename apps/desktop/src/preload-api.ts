@@ -228,6 +228,7 @@ import { createLibraryIndexPreloadApi, type LibraryIndexPreloadApi } from "./fea
 import { createKnowledgePreloadApi, type KnowledgePreloadApi } from "./features/knowledge/shared/preload-api";
 import { createModManagerPreloadApi, type ModManagerPreloadApi } from "./features/mod-manager/shared/preload-api";
 import { createShelfCapturePreloadApi, type ShelfCapturePreloadApi } from "./features/shelf-capture/shared/preload-api";
+import { createNotionPreloadApi, type NotionPreloadApi } from "./features/notion-link/shared/preload-api";
 
 export const OPEN_MARKDOWN_CHANNEL = "maginalia:open-markdown";
 export const SAVE_MARKDOWN_CHANNEL = "maginalia:save-markdown";
@@ -549,6 +550,7 @@ export type CompleteMarkdownPreloadApi = MarkdownPreloadApi & {
   knowledge: KnowledgePreloadApi;
   modManager: ModManagerPreloadApi;
   shelfCapture: ShelfCapturePreloadApi;
+  notion: NotionPreloadApi;
   bibliography: BibliographyPreloadApi;
   libraryIndex: LibraryIndexPreloadApi;
 };
@@ -757,6 +759,7 @@ export function createMarkdownPreloadApi(
     knowledge: createKnowledgePreloadApi(invoke),
     modManager: createModManagerPreloadApi(invoke),
     shelfCapture: createShelfCapturePreloadApi(invoke),
+    notion: createNotionPreloadApi(invoke),
     bibliography: createBibliographyPreloadApi(invoke),
     libraryIndex: createLibraryIndexPreloadApi(invoke),
   };

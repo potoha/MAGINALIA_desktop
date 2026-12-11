@@ -6,6 +6,8 @@ import {
   clipboard,
   dialog,
   ipcMain,
+  net,
+  safeStorage,
   shell,
   type IpcMainInvokeEvent,
   type LoadFileOptions,
@@ -64,6 +66,8 @@ import { createModStateStore, electronModManagerUi, registerModManagerMain } fro
 import { createNdlocrEngine } from "./features/knowledge/main/ocr/ndlocr-engine";
 import { commitShelfQuoteWithNativeLock } from "./shelf-native-write-lock";
 import { registerShelfCaptureMain, ShelfCaptureTargetError } from "./features/shelf-capture/main/shelf-capture-main";
+import { registerNotionLinkMain } from "./features/notion-link/main/notion-link-main";
+import { NotionTokenStore } from "./features/notion-link/main/notion-token-store";
 import {
   COPY_WORKDESK_FILE_TO_PROJECT_CHANNEL,
   CREATE_WORKDESK_CHANNEL,
@@ -1975,6 +1979,26 @@ function registerMarkdownIpc(): void {
     isTrustedSender: isLiveMainWindowSender,
     // Same Shelf identity checks and write coordination as Reviewer materialization; the write itself is the
     // Collector's web-quote writer under the native Shelf mutex (no second Shelf writer).
+    resolveTarget: async () => {
+      const owner = mainWindow?.webContents;
+      if (owner === undefined || owner.isDestroyed()) throw new ShelfCaptureTargetError("shelf-unavailable", "The Desktop window is unavailable.");
+      const active = await getConfiguredPrivateShelf().getActive(owner);
+      if (active.kind !== "private-shelf") {
+        throw new ShelfCaptureTargetError(await getConfiguredPrivateShelf().isPrivateShelfUnconfigured() ? "shelf-unconfigured" : "shelf-unavailable", "The Private Shelf is not available.");
+      }
+      const coordination = await getReviewerShelfWriteCoordination(active.canonicalRoot);
+      return { shelfRoot: active.canonicalRoot, expectedShelfId: coordination.expectedShelfId, coordinationRoot: coordination.coordinationRoot };
+    },
+    writeQuote: (request) => commitShelfQuoteWithNativeLock(request)
+  });
+  // Notion link (Notion / コトバコ): read-only import into the Private Shelf through the same writer and Shelf
+  // resolution as 「選んだ文を Shelf に追加」. The secret is kept encrypted by the OS in userData.
+  registerNotionLinkMain({
+    ipcMain,
+    isTrustedSender: isLiveMainWindowSender,
+    tokens: new NotionTokenStore(app.getPath("userData"), safeStorage),
+    userData: app.getPath("userData"),
+    fetch: (url, init) => net.fetch(url, init),
     resolveTarget: async () => {
       const owner = mainWindow?.webContents;
       if (owner === undefined || owner.isDestroyed()) throw new ShelfCaptureTargetError("shelf-unavailable", "The Desktop window is unavailable.");

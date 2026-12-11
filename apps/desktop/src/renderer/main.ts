@@ -90,6 +90,7 @@ import { registerInsertionUi } from "../features/insertion-ui/renderer/register"
 import { registerPreflight } from "../features/preflight/renderer/register";
 import { registerNumberNotation } from "../features/number-notation/renderer/register";
 import { registerShelfCapture } from "../features/shelf-capture/renderer/register";
+import { registerNotionLink } from "../features/notion-link/renderer/register";
 import { registerProjectExcerpt } from "../features/project-excerpt/renderer/register";
 import { registerCitationUses } from "../features/citation-uses/renderer/register";
 import { registerBibliography } from "../features/bibliography/renderer/register";
@@ -2683,6 +2684,12 @@ registerShelfCapture({
   contextMenuRegistry,
   writing: controller,
   api: () => window.maginalia.shelfCapture ?? null,
+  refreshShelf: () => { void executeCommand("maginalia.shelf.refresh"); }
+});
+registerNotionLink({
+  document,
+  commandRegistry,
+  api: () => window.maginalia.notion ?? null,
   refreshShelf: () => { void executeCommand("maginalia.shelf.refresh"); }
 });
 registerProjectExcerpt({
