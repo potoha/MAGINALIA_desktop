@@ -88,7 +88,7 @@ const shortcutRow = (id: string): string => `${PANEL} .shortcuts-row[data-comman
 const recorder = (id: string): string => `${shortcutRow(id)} input[data-shortcut-recorder]`;
 const resetBinding = (id: string): string => `${shortcutRow(id)} button[data-action="reset-binding"]`;
 const rowIncludes = (id: string, text: string): string => `document.querySelector(${JSON.stringify(shortcutRow(id))})?.textContent.includes(${JSON.stringify(text)})`;
-const direction = (expected: string): string => `JSON.parse(localStorage.getItem('maginalia.renderer.preferences.v1') || '{}').defaultWritingDirection === ${JSON.stringify(expected)}`;
+const direction = (expected: string): string => `JSON.parse(localStorage.getItem('maginalia.renderer.preferences.v1') || '{}').exportPresentationSettings?.writingMode === ${JSON.stringify(expected)}`;
 
 async function searchShortcuts(window: BrowserWindow, text: string): Promise<void> {
   await setInput(window, "#shortcuts-search", text);
@@ -271,7 +271,7 @@ async function exerciseRuntimeUnboundDefault(window: BrowserWindow): Promise<voi
 }
 
 const PAPER = "maginalia.export.paper-size";
-const DIRECTION_ID = "maginalia.renderer.default-writing-direction";
+const DIRECTION_ID = "maginalia.export.writing-mode";
 const control = (id: string): string => `${PANEL} [data-setting-control][data-setting-id="${id}"]`;
 const rowError = (id: string): string => `${PANEL} article[data-setting-id="${id}"] .settings-panel-row-error`;
 
@@ -403,7 +403,7 @@ export async function runSettingsSmoke(window: BrowserWindow, restore: boolean):
     await waitFor(window, direction("horizontal"), "native orientation command");
     await key(window, "P", ["control", "shift"]);
     await waitFor(window, "!document.querySelector('.command-palette')?.hidden", "effective palette shortcut");
-    await evaluate(window, `(() => { const input = document.querySelector('.command-palette input'); input.value = 'Set Vertical Writing'; input.dispatchEvent(new Event('input', {bubbles:true})); })()`);
+    await evaluate(window, `(() => { const input = document.querySelector('.command-palette input'); input.value = '書き出しを縦書きに'; input.dispatchEvent(new Event('input', {bubbles:true})); })()`);
     await key(window, "ENTER");
     await waitFor(window, direction("vertical"), "palette shares orientation handler");
     await openSettings(window, "maginalia.help.cheatSheet", "cheatsheet");

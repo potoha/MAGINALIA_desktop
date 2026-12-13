@@ -25,17 +25,15 @@ import { runShelfRefresh, type ShelfRefreshFeedback } from "./shelf-refresh-feed
 import { MonacoMarkdownSurface } from "./monaco-surface";
 import {
   createPreviewQuoteMap,
-  renderMarkdownPreview,
   scanQuoteMarkersFromText,
   type PreviewQuote,
   type PreviewQuoteMap,
   type PreviewSyncedBlock
 } from "./markdown-renderer";
-import { insertMarkdownTable, transformMarkdownTable, type MarkdownTableCellTarget, type MarkdownTableTarget, type TableOperation } from "./markdown-table-commands";
+import { collectMarkdownTables, insertMarkdownTable, transformMarkdownTable, type TableOperation } from "./markdown-table-commands";
 import { applyDocumentProperties, readDocumentProperties, type DocumentProperties, type DocumentPropertiesState } from "./document-properties";
 import { ownsCurrentPropertiesTarget, shouldPreserveUnappliedPropertiesForm, type PropertiesTarget } from "./properties-target";
-import { mayDispatchTableTarget, ownsCurrentTableTarget, type ActiveTableTarget } from "./table-target";
-import { PreviewController } from "./preview-controller";
+import { ownsCurrentTableTarget, type ActiveTableTarget } from "./table-target";
 import {
   insertSyncedBlockMarker,
   linearizeProjectComposition,
@@ -350,7 +348,6 @@ app.innerHTML = `
           <button id="document-vertical" data-command-id="maginalia.renderer.setVertical" type="button" aria-pressed="false" title="書き出しの向きを縦書きにする（プレビュー・印刷ビュー・PDF）">縦書き</button>
         </div>
         <section id="editor" class="editor" aria-label="Markdown editor"></section>
-        <section id="markdown-preview" class="markdown-preview" aria-label="Markdown preview" hidden></section>
         <section id="central-service-view" class="central-service-view" data-workbench-service-view="reviewer" aria-label="Reviewer" hidden>
           <header class="central-service-header">
             <strong>Reviewer</strong>
@@ -817,7 +814,6 @@ const projectSearchError = requiredElement<HTMLElement>("#project-search-error")
 const modViewHost = requiredElement<HTMLElement>("#mod-view-host");
 const modCommandHost = requiredElement<HTMLElement>("#mod-command-host");
 const editorContainer = requiredElement<HTMLElement>("#editor");
-const previewContainer = requiredElement<HTMLElement>("#markdown-preview");
 const centralServiceView = requiredElement<HTMLElement>("#central-service-view");
 const reviewerServiceSlot = requiredElement<HTMLElement>("#reviewer-service-slot");
 const closeReviewerViewButton = requiredElement<HTMLButtonElement>("#close-reviewer-view");
@@ -1207,8 +1203,7 @@ function reloadPropertiesPanel(): void {
   updateCommandContext();
 }
 
-// Declared before PreviewController's immediate initial render. Project
-// activation fills it later; previews without a Project show safe fallbacks.
+// Declared early: Project activation fills it later; the read-only previews without a Project show safe fallbacks.
 let projectController: ProjectNavigationController | undefined;
 type ActiveWorkdesk = Extract<WorkdeskOpenResult, { readonly kind: "opened" }>;
 let activeWorkdesk: ActiveWorkdesk | null = null;
@@ -1231,8 +1226,6 @@ function restoreExportSettingsControls(): void {
   exportPageNumberInput.checked = currentExportPresentationSettings.pageNumber;
 }
 restoreExportSettingsControls();
-let previewMediaGeneration = 0;
-let pendingPreviewEnterCaret: { readonly documentId: string; readonly revision: number; readonly offset: number } | null = null;
 let activeTableTarget: ActiveTableTarget | null = null;
 let commandContextReady = false;
 let pendingSyncedBlockOpen: { readonly fileId: string; readonly target: string } | null = null;
@@ -1415,130 +1408,13 @@ async function resolveSyncedPreviewBlocks(source: string, documentId: string): P
   for (const [key, block] of composition.blocks) previewBlocks.set(key, await hydrate(block));
   return previewBlocks;
 }
-const LEGACY_PREVIEW_DISABLED: boolean = true;
-const previewController = new PreviewController({
-  writing: controller,
-  api: previewApi,
-  preferences: rendererPreferences,
-  view: {
-    setPreviewState(state): void {
-      // The editable Preview is retired (replaced by the read-only プレビュー / 印刷ビュー); removed in the next change.
-      if (LEGACY_PREVIEW_DISABLED) return;
-      const previewing = state.mode === "preview";
-      // Every rendered projection owns fresh ephemeral table targets.
-      if (activeTableTarget !== null) {
-        activeTableTarget = null;
-        if (commandContextReady) updateCommandContext();
-      }
-      editorContainer.hidden = previewing;
-      previewContainer.hidden = !previewing;
-      editModeButton.setAttribute("aria-pressed", String(!previewing));
-      previewModeButton.setAttribute("aria-pressed", String(previewing));
-      horizontalDirectionButton.setAttribute("aria-pressed", String(state.direction === "horizontal"));
-      verticalDirectionButton.setAttribute("aria-pressed", String(state.direction === "vertical"));
-      horizontalDirectionButton.disabled = state.document === null;
-      verticalDirectionButton.disabled = state.document === null;
-      if (!previewing) return;
-      const text = state.document?.currentText ?? "";
-      const generation = ++previewMediaGeneration;
-      const projectId = projectController?.getState().project?.projectId ?? null;
-      const restoreCaret = state.document !== null && pendingPreviewEnterCaret?.documentId === state.document.documentId
-        && pendingPreviewEnterCaret.revision === state.document.revision ? pendingPreviewEnterCaret : null;
-      const editable = state.document !== null && typeof state.document.revision === "number"
-        ? {
-          revision: state.document.revision,
-          defaultLineEnding: controller.getLineEnding(),
-          restoreCaretOffset: restoreCaret?.offset,
-          onEdit: (request: { readonly revision: number; readonly range: { readonly start: number; readonly end: number }; readonly replacement: string }) =>
-            controller.applySourceEdit({
-              documentId: state.document!.documentId,
-              revision: request.revision,
-              range: request.range,
-              replacement: request.replacement
-            }),
-          onEnterApplied: ({ revision, offset }: { readonly revision: number; readonly offset: number }) => {
-            const current = controller.getDocumentState();
-            const documentId = state.document!.documentId;
-            if (current === null || current.documentId !== documentId || current.revision !== revision) return;
-            const caret = { documentId, revision, offset };
-            pendingPreviewEnterCaret = caret;
-            if (!previewController.refreshAfterInlineEdit(documentId, revision) && pendingPreviewEnterCaret === caret) {
-              pendingPreviewEnterCaret = null;
-            }
-          },
-          onEnterFallback: () => {
-            const current = controller.getDocumentState();
-            if (current?.documentId !== state.document!.documentId) return;
-            pendingPreviewEnterCaret = null;
-            void executeCommand("maginalia.renderer.showEdit");
-          },
-          onEditingChange: (editing: boolean) => {
-            if (editing) {
-              previewController.setInlineEditing(state.document!.documentId);
-              return;
-            }
-            queueMicrotask(() => {
-              if (!(document.activeElement instanceof HTMLElement) || !document.activeElement.classList.contains("markdown-preview-editable-text")) {
-                previewController.setInlineEditing(null);
-              }
-            });
-          },
-          onSelectionChange: (range: { readonly start: number; readonly end: number } | null) => {
-            controller.setExternalSelection(range);
-            updateCommandContext();
-          }
-        }
-        : undefined;
-      const previewOptions = {
-        editable,
-        onTableTarget: (table: MarkdownTableTarget, cell: MarkdownTableCellTarget) => {
-          const current = controller.getDocumentState();
-          if (current === null || current.documentId !== state.document!.documentId || current.revision !== state.document!.revision) return;
-          activeTableTarget = { documentId: state.document!.documentId, revision: state.document!.revision!, table, cell };
-          updateCommandContext();
-        },
-        onTableCommand: (commandId: string, table: MarkdownTableTarget, cell: MarkdownTableCellTarget) => {
-          if (mayDispatchTableTarget(activeTableTarget, controller.getDocumentState(), table, cell)) void executeCommand(commandId);
-        },
-        onOpenInternal: ({ fileId }: { readonly target: string; readonly fileId: string }) => {
-          void executeCommand(OPEN_INTERNAL_LINK_COMMAND_ID, { fileId });
-        },
-        // Embed cards expose "Open externally"; the command revalidates the URL
-        // in main before shell.openExternal (project-link-ipc).
-        onOpenExternal: (url: string) => {
-          void executeCommand(OPEN_EXTERNAL_LINK_COMMAND_ID, { url });
-        },
-        onOpenSyncedBlock: openSyncedBlockSource
-      };
-      renderMarkdownPreview(previewContainer, text, state.quoteMap, state.direction, previewOptions);
-      if (restoreCaret !== null && pendingPreviewEnterCaret === restoreCaret) pendingPreviewEnterCaret = null;
-      const linkApi = typeof window.maginalia.resolveInternalLink === "function"
-        ? { resolveInternalLink: (request: { readonly projectId: string; readonly target: string }) => window.maginalia.resolveInternalLink(request) }
-        : null;
-      const mediaApi = typeof window.maginalia.resolveProjectAsset === "function"
-        ? { resolveProjectAsset: (request: { readonly projectId: string; readonly relativePath: string }) => window.maginalia.resolveProjectAsset(request) }
-        : null;
-      void Promise.all([
-        resolvePreviewInternalLinks(linkApi, projectId, text),
-        resolvePreviewMedia(mediaApi, projectId, text),
-        state.document === null ? Promise.resolve(new Map<string, PreviewSyncedBlock>()) : resolveSyncedPreviewBlocks(text, state.document.documentId),
-      ]).then(([internalLinks, media, syncedBlocks]) => {
-        if (generation !== previewMediaGeneration || previewController.getMode() !== "preview" || previewController.isInlineEditing()) return;
-        const current = controller.getDocumentState();
-        if (current?.currentText !== text) return;
-        renderMarkdownPreview(previewContainer, text, state.quoteMap, state.direction, { ...previewOptions, syncedBlocks }, internalLinks, media);
-      }).catch(() => undefined);
-    }
-  }
-});
-
 // 0.2.x: the read-only export preview. プレビュー = 流す表示, 印刷ビュー = ページ表示（PDF と同じ組版）。
 // Both are built from the same export HTML (features/export-preview); neither can be edited.
 const exportPreviewRoot = document.createElement("section");
 exportPreviewRoot.id = "export-preview";
 exportPreviewRoot.setAttribute("aria-label", "書き出しプレビュー（読み取り専用）");
 exportPreviewRoot.hidden = true;
-previewContainer.after(exportPreviewRoot);
+editorContainer.after(exportPreviewRoot);
 const exportPreviewView = new ExportPreviewView({
   root: exportPreviewRoot,
   frameUrl: new URL("../vivliostyle/export-preview-frame.html", window.location.href).href,
@@ -1588,7 +1464,6 @@ function applyViewMode(mode: ViewMode): void {
     activeTableTarget = null;
   }
   editorContainer.hidden = reading;
-  previewContainer.hidden = true;
   exportPreviewRoot.hidden = !reading;
   cm6Registration?.setSourceView(mode === "source");
   exportPreviewController.setLayout(mode === "preview" ? "flow" : mode === "print" ? "pages" : null);
@@ -1715,6 +1590,15 @@ for (const action of [
     if (!opened) throw new Error("本文内検索は編集画面で利用できます。");
   });
 }
+function tableTargetAtCaret(
+  document: { readonly documentId: string; readonly revision: number; readonly currentText: string },
+  caret: number
+): ActiveTableTarget | null {
+  const table = collectMarkdownTables(document.currentText).find((candidate) => caret >= candidate.start && caret <= candidate.end);
+  if (table === undefined) return null;
+  const cell = [...table.cells].reverse().find((candidate) => candidate.start <= caret) ?? table.cells[0];
+  return cell === undefined ? null : { documentId: document.documentId, revision: document.revision, table, cell };
+}
 const updateCommandContext = (): void => {
   const current = controller.getDocumentState();
   const selection = controller.getSelection();
@@ -1729,6 +1613,10 @@ const updateCommandContext = (): void => {
   const mediaType = mediaMatch === null
     ? "none"
     : /\.(?:mp4|webm|ogg)(?:[?#].*)?$/iu.test(mediaMatch[1] ?? line) ? "video" : "image";
+  // 表の行・列のコマンドは、書くビュー・ソースコードモードのキャレット位置の表を対象にする。
+  activeTableTarget = current === null || typeof current.revision !== "number" || isReadingMode() || !line.includes("|")
+    ? null
+    : tableTargetAtCaret({ documentId: current.documentId, revision: current.revision, currentText: current.currentText }, selection.start);
   const tableCurrent = ownsCurrentTableTarget(activeTableTarget, current);
   const propertiesCurrent = ownsCurrentPropertiesTarget(propertiesFormTarget, current) && propertiesFormTarget?.stale !== true;
   const project = projectController?.getState().project;
@@ -2942,7 +2830,6 @@ function bindWorkbenchContextMenu(target: HTMLElement): void {
 }
 
 bindWorkbenchContextMenu(editorContainer);
-bindWorkbenchContextMenu(previewContainer);
 commandContext.onDidChange(() => {
   utilityBar.refresh();
   contextMenuSurface.refresh();
@@ -3029,18 +2916,6 @@ editorContainer.addEventListener("drop", (event) => {
     return;
   }
   void importImageFileIntoCurrentDocument(dropped);
-});
-
-previewContainer.addEventListener("dragover", (event) => {
-  if (readProjectDocumentDrag(event.dataTransfer) === null) return;
-  event.preventDefault();
-  if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
-});
-previewContainer.addEventListener("drop", (event) => {
-  const projectDocument = readProjectDocumentDrag(event.dataTransfer);
-  if (projectDocument === null) return;
-  event.preventDefault();
-  requestSyncedBlockInsertion(projectDocument);
 });
 
 async function flushAllAutosave(): Promise<boolean> {
@@ -5654,8 +5529,7 @@ window.addEventListener("keydown", (event) => {
   const target = event.target instanceof Element ? event.target : null;
   if (target !== null && target.closest("dialog, .command-palette") !== null) return;
   const inMonaco = target !== null && target.closest(".monaco-editor, .maginalia-cm6") !== null;
-  const inPreview = target !== null && previewContainer.contains(target);
-  const inEditorSurface = inMonaco || inPreview;
+  const inEditorSurface = inMonaco;
   const inNativeInput = !inEditorSurface && target !== null
     && target.closest("input, textarea, select, [contenteditable='true']") !== null;
 

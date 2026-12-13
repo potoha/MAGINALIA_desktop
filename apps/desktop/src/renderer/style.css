@@ -1979,14 +1979,6 @@ button:focus-visible {
   background: var(--color-border-default);
 }
 
-.markdown-preview {
-  flex: 1 1 auto;
-  min-width: 0;
-  min-height: 0;
-  overflow: auto;
-  background: var(--color-surface);
-}
-
 .markdown-preview-document {
   box-sizing: border-box;
   max-width: 54rem;
@@ -2085,24 +2077,6 @@ button:focus-visible {
   text-decoration: underline;
 }
 
-/* Text islands carry exact source spans; the surrounding rendered DOM is not editable. */
-.markdown-preview-editable-text {
-  cursor: text;
-  border-radius: 0.12rem;
-  outline: none;
-}
-
-.markdown-preview-editable-text:focus {
-  background: color-mix(in srgb, var(--color-accent-focus-surface) 26%, transparent);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-link) 55%, transparent);
-}
-
-.markdown-preview-document > .markdown-preview-trailing-insertion {
-  min-block-size: 1.9em;
-  margin: 0;
-  cursor: text;
-}
-
 .rendered-local-media {
   display: block;
   max-width: 100%;
@@ -2189,27 +2163,6 @@ button:focus-visible {
 /* Column alternation keeps wide research tables scannable without changing Markdown. */
 .markdown-table th:nth-child(even) { background: var(--color-surface-table-head-alt); }
 .markdown-table td:nth-child(even) { background: var(--color-surface-table-alt); }
-
-.markdown-table-controls {
-  display: none;
-  gap: 0.25rem;
-  flex-wrap: wrap;
-  padding: 0.35rem 0;
-}
-
-.markdown-table-wrapper:hover .markdown-table-controls,
-.markdown-table-wrapper:focus-within .markdown-table-controls { display: flex; }
-
-.markdown-table-controls button {
-  min-height: 1.75rem;
-  padding: 0.12rem 0.35rem;
-  font-size: 0.78rem;
-}
-
-.markdown-table-controls button:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
-}
 
 .markdown-table [data-alignment="left"] { text-align: left; }
 .markdown-table [data-alignment="center"] { text-align: center; }
