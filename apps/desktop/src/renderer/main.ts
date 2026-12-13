@@ -85,6 +85,7 @@ import { registerKnowledge } from "../features/knowledge/renderer/register";
 import { registerModManager } from "../features/mod-manager/renderer/register";
 import { registerSpecialSyntax } from "../features/special-syntax/renderer/register";
 import { createEditorSurface, registerCm6Editor } from "../features/cm6-editor/renderer/register";
+import { createSyncedPreviewMap } from "../features/cm6-editor/renderer/synced-card";
 import { registerQuoteInsertion } from "../features/quote-insertion/renderer/register";
 import { registerInsertionUi } from "../features/insertion-ui/renderer/register";
 import { registerPreflight } from "../features/preflight/renderer/register";
@@ -1363,6 +1364,13 @@ async function resolvePreviewQuotes(text: string): Promise<PreviewQuoteMap> {
   }
 }
 
+/** Preview card and CodeMirror card share this path: remember the target, then run the command. */
+function openSyncedBlockSource({ fileId, target }: { readonly fileId: string; readonly target: string }): void {
+  pendingSyncedBlockOpen = { fileId, target };
+  updateCommandContext();
+  void executeCommand("maginalia.syncedBlock.openSource");
+}
+
 async function resolveSyncedPreviewBlocks(source: string, documentId: string): Promise<ReadonlyMap<string, PreviewSyncedBlock>> {
   const navigation = projectController;
   const project = navigation?.getState().project;
@@ -1490,11 +1498,7 @@ const previewController = new PreviewController({
         onOpenExternal: (url: string) => {
           void executeCommand(OPEN_EXTERNAL_LINK_COMMAND_ID, { url });
         },
-        onOpenSyncedBlock: ({ fileId, target }: { readonly fileId: string; readonly target: string }) => {
-          pendingSyncedBlockOpen = { fileId, target };
-          updateCommandContext();
-          void executeCommand("maginalia.syncedBlock.openSource");
-        }
+        onOpenSyncedBlock: openSyncedBlockSource
       };
       renderMarkdownPreview(previewContainer, text, state.quoteMap, state.direction, previewOptions);
       if (restoreCaret !== null && pendingPreviewEnterCaret === restoreCaret) pendingPreviewEnterCaret = null;
@@ -2835,6 +2839,19 @@ registerCm6Editor({
       return createPreviewQuoteMap(result.resolved, result.unresolved);
     },
   subscribeText: (listener) => controller.onDocumentChange(listener),
+  // Same composition as the Preview pane (resolveSyncedPreviewBlocks); the cards are read only.
+  resolveSyncedBlocks: typeof window.maginalia.resolveSyncedBlockDocument === "function"
+    ? async (text) => {
+      const documentId = controller.getDocumentState()?.documentId;
+      if (documentId === undefined) return new Map();
+      return createSyncedPreviewMap(await resolveSyncedPreviewBlocks(text, documentId), {
+        onOpenSyncedBlock: openSyncedBlockSource,
+        onOpenInternal: ({ fileId }) => { void executeCommand(OPEN_INTERNAL_LINK_COMMAND_ID, { fileId }); },
+        onOpenExternal: (url) => { void executeCommand(OPEN_EXTERNAL_LINK_COMMAND_ID, { url }); }
+      });
+    }
+    : null,
+  subscribeSyncedTrigger: (listener) => controller.onSessionChange(listener),
   subscribeResolveTrigger: (listener) => { quoteResolveListeners.add(listener); return () => { quoteResolveListeners.delete(listener); }; },
   reportStatus: ({ level, message }) => { if (level !== "info") documentStatus.dataset.state = "error"; documentStatus.textContent = message; }
 });
