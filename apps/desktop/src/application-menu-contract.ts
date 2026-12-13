@@ -52,8 +52,10 @@ export const APPLICATION_MENU_MANIFEST = [
   {
     label: "表示",
     items: [
-      { kind: "command", id: "maginalia.renderer.showEdit", label: "編集画面" },
+      { kind: "command", id: "maginalia.renderer.showEdit", label: "書く（エディタ）" },
+      { kind: "command", id: "maginalia.renderer.showSource", label: "ソースコードモード" },
       { kind: "command", id: "maginalia.renderer.showPreview", label: "プレビュー" },
+      { kind: "command", id: "maginalia.renderer.showPrintView", label: "印刷ビュー" },
       { kind: "separator" },
       { kind: "command", id: "maginalia.view.show.workspace", label: "Project" },
       { kind: "command", id: "maginalia.view.show.library", label: "Shelf" },
@@ -95,8 +97,8 @@ export const APPLICATION_MENU_MANIFEST = [
       { kind: "command", id: "maginalia.editor.toggleNumberedList", label: "番号付きリスト" },
       { kind: "command", id: "maginalia.editor.toggleBlockquote", label: "引用" },
       { kind: "separator" },
-      { kind: "command", id: "maginalia.renderer.setHorizontal", label: "横書き" },
-      { kind: "command", id: "maginalia.renderer.setVertical", label: "縦書き" }
+      { kind: "command", id: "maginalia.renderer.setHorizontal", label: "書き出しを横書きに" },
+      { kind: "command", id: "maginalia.renderer.setVertical", label: "書き出しを縦書きに" }
     ]
   },
   {

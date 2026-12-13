@@ -91,9 +91,38 @@ try {
   check("印刷ビュー: the page count is reported", /\d+ ページ/u.test(status), status);
   if (shotsDir) await page.screenshot({ path: path.join(shotsDir, "preview-pages.png") });
 
-  // Editor again
-  await palette("Show Markdown Edit");
-  check("returning to the editor hides the preview", await page.locator("#export-preview").isHidden());
+  // Vertical writing from the command (the export direction is the one source of truth)
+  await palette("書き出しを縦書きに");
+  await page.waitForTimeout(500);
+  await palette("プレビュー（読み取り専用）");
+  await page.locator("#export-preview iframe.export-preview-frame").waitFor({ timeout: 10_000 });
+  await flowFrame.locator("h1").waitFor({ timeout: 15_000 });
+  await page.waitForFunction(() => document.querySelector("#document-vertical")?.getAttribute("aria-pressed") === "true");
+  const writingMode = await flowFrame.locator("html").evaluate((element) => getComputedStyle(element).writingMode);
+  check("縦書き: the preview follows the export direction", writingMode === "vertical-rl", writingMode);
+  check("プレビュー and 印刷ビュー buttons exist and 横書き/縦書き reflect the setting", await page.locator("#document-print-mode").count() === 1 && await page.locator("#document-vertical").getAttribute("aria-pressed") === "true");
+  await palette("書き出しを横書きに");
+  await page.waitForTimeout(300);
+
+  // ソースコードモード: raw characters, editable, the undo history continues, the widgets come back
+  await palette("書く（エディタ）");
+  check("returning to the editor hides the preview", await page.locator("#export-preview").isHidden() && await page.locator(".maginalia-cm6").isVisible());
+  check("書く: the quotation is a widget", await page.locator(".cm-mg-quote").count() === 1);
+  await palette("ソースコードモード");
+  await page.waitForSelector(".maginalia-cm6-source", { timeout: 5_000 });
+  const raw = await page.locator(".maginalia-cm6 .cm-content").innerText();
+  check("ソースコードモード: marker and marks are plain characters", raw.includes("maginalia:quote-ref") && raw.includes("# 第一章") && raw.includes("**") === false && await page.locator(".cm-mg-quote").count() === 0, JSON.stringify(raw.slice(0, 80)));
+  check("ソースコードモード: line numbers are shown", await page.locator(".maginalia-cm6 .cm-lineNumbers").count() === 1);
+  await page.locator(".maginalia-cm6 .cm-content").click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type("追記");
+  check("ソースコードモード: it can be edited", (await page.locator(".maginalia-cm6 .cm-content").innerText()).includes("追記"));
+  await palette("書く（エディタ）");
+  await page.waitForTimeout(300);
+  check("書く: the widgets are back and the edit is kept", await page.locator(".cm-mg-quote").count() === 1 && (await page.locator(".maginalia-cm6 .cm-content").innerText()).includes("追記") && await page.locator(".maginalia-cm6-source").count() === 0);
+  await page.keyboard.press("Control+Z");
+  await page.waitForTimeout(200);
+  check("the undo history continued across the mode change", !(await page.locator(".maginalia-cm6 .cm-content").innerText()).includes("追記"));
 } catch (error) {
   check("smoke ran to the end", false, error instanceof Error ? error.message : String(error));
   if (process.env.SMOKE_DEBUG) { const w = app ? await app.firstWindow().catch(() => null) : null; if (w) { process.stdout.write(await w.evaluate(() => { const r = document.querySelector("#export-preview"); const f = r?.querySelector("iframe"); return JSON.stringify({ root: r?.getBoundingClientRect(), frame: f?.getBoundingClientRect(), stage: r?.querySelector(".export-preview-stage")?.getBoundingClientRect(), hidden: r?.hidden }); }) + "\n"); if (shotsDir) await w.screenshot({ path: path.join(shotsDir, "fail.png") }); } }
