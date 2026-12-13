@@ -51,6 +51,9 @@ import { createLocalStorageRendererPreferenceStore, type WritingDirection } from
 import { createExportPresentationSettings, EXPORT_PAPER_SIZES } from "../export-presentation-settings";
 import { bindExportSettingControls, EXPORT_SETTING_IDS, registerExportPresentationSettings, type ExportPresentationPatch } from "./export-settings-registration";
 import { resolvePreviewMedia } from "./project-media";
+import { buildExportPreview } from "../features/export-preview/shared/build-preview";
+import { ExportPreviewController } from "../features/export-preview/renderer/controller";
+import { ExportPreviewView } from "../features/export-preview/renderer/view";
 import { resolvePreviewInternalLinks } from "./preview-links";
 import { importDroppedImageIntoDocument } from "./dropped-image";
 import { stripDerivedReferenceList } from "./reference-list";
@@ -1522,6 +1525,58 @@ const previewController = new PreviewController({
   }
 });
 
+// 0.2.x: the read-only export preview. プレビュー = 流す表示, 印刷ビュー = ページ表示（PDF と同じ組版）。
+// Both are built from the same export HTML (features/export-preview); neither can be edited.
+const exportPreviewRoot = document.createElement("section");
+exportPreviewRoot.id = "export-preview";
+exportPreviewRoot.setAttribute("aria-label", "書き出しプレビュー（読み取り専用）");
+exportPreviewRoot.hidden = true;
+previewContainer.after(exportPreviewRoot);
+const exportPreviewView = new ExportPreviewView({
+  root: exportPreviewRoot,
+  frameUrl: new URL("../vivliostyle/export-preview-frame.html", window.location.href).href,
+  onOpenSettings: () => void executeCommand("maginalia.settings.open"),
+  onExportPdf: () => void executeCommand("maginalia.document.exportPdf")
+});
+const exportPreviewController = new ExportPreviewController({
+  view: exportPreviewView,
+  getDocument: () => {
+    const state = controller.getDocumentState();
+    return state === null || typeof state.revision !== "number"
+      ? null
+      : { documentId: state.documentId, revision: state.revision, currentText: state.currentText };
+  },
+  getSettings: () => currentExportPresentationSettings,
+  build: (snapshot, settings) => {
+    const projectId = projectController?.getState().project?.projectId ?? null;
+    return buildExportPreview({ ...snapshot, settings }, {
+      compose: composeSyncedMarkdown,
+      resolveReferences: previewApi === null
+        ? async () => ({ kind: "error", code: "reviewer-unavailable", message: "Reviewer に接続できません" }) as never
+        : (request) => previewApi.resolveReferences(request) as never,
+      resolveImage: async (target) => {
+        if (projectId === null || typeof window.maginalia.resolveProjectAsset !== "function") return null;
+        const asset = await window.maginalia.resolveProjectAsset({ projectId, relativePath: target });
+        if (asset.kind !== "resolved" || asset.assetKind !== "image") return null;
+        if (asset.mimeType !== "image/png" && asset.mimeType !== "image/jpeg" && asset.mimeType !== "image/webp") return null;
+        return { mimeType: asset.mimeType, dataUrl: asset.dataUrl };
+      },
+      ...(modManager.exportHooks === undefined ? {} : { modHooks: modManager.exportHooks })
+    });
+  }
+});
+controller.onDocumentChange(() => exportPreviewController.invalidate());
+controller.onSessionChange(() => exportPreviewController.invalidate());
+quoteResolveListeners.add(() => exportPreviewController.invalidate());
+function showExportPreviewLayout(layout: "flow" | "pages" | null): void {
+  exportPreviewRoot.hidden = layout === null;
+  if (layout !== null) {
+    editorContainer.hidden = true;
+    previewContainer.hidden = true;
+  }
+  exportPreviewController.setLayout(layout);
+}
+
 horizontalDirectionButton.addEventListener("click", () => void executeCommand("maginalia.renderer.setHorizontal"));
 verticalDirectionButton.addEventListener("click", () => void executeCommand("maginalia.renderer.setVertical"));
 
@@ -1794,6 +1849,7 @@ function updateExportPresentationSettings(patch: ExportPresentationPatch): void 
   }
   currentExportPresentationSettings = nextSettings;
   restoreExportSettingsControls();
+  exportPreviewController.invalidate();
 }
 
 registerExportPresentationSettings(settingsRegistry, {
@@ -1952,6 +2008,7 @@ commandRegistry.register({
   controller.setExternalSelection(null);
   activeTableTarget = null;
   updateCommandContext();
+  showExportPreviewLayout(null);
   previewController.setMode("edit");
 });
 commandRegistry.register({
@@ -1960,9 +2017,23 @@ commandRegistry.register({
   category: "Renderer",
   keywords: ["preview", "render", "edit"]
 }, () => {
+  showExportPreviewLayout(null);
   previewController.setMode("preview");
   updateCommandContext();
 });
+// Temporary entry points while the old Preview still exists (replaced by the mode switch in the next change).
+commandRegistry.register({
+  id: "maginalia.renderer.showExportPreview",
+  title: "プレビュー（読み取り専用）",
+  category: "Renderer",
+  keywords: ["preview", "purebyu-", "nagasu", "flow", "export"]
+}, () => showExportPreviewLayout("flow"));
+commandRegistry.register({
+  id: "maginalia.renderer.showPrintView",
+  title: "印刷ビュー（読み取り専用）",
+  category: "Renderer",
+  keywords: ["print", "page", "pdf", "insatsu", "pe-ji", "peeji", "printview"]
+}, () => showExportPreviewLayout("pages"));
 editModeButton.addEventListener("click", () => void executeCommand("maginalia.renderer.showEdit"));
 previewModeButton.addEventListener("click", () => void executeCommand("maginalia.renderer.showPreview"));
 propertiesForm.addEventListener("submit", (event) => {

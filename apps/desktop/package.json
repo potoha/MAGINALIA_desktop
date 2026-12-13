@@ -67,6 +67,7 @@
     "smoke:shelf": "npm run build && node test/shelf-smoke.mjs",
     "smoke:d5": "npm run build && node test/d5-smoke.mjs",
     "smoke:export": "npm run build && node test/export-smoke.mjs",
+    "smoke:export-preview": "npm run build && node test/export-preview-smoke.mjs",
     "smoke:export:electron-pdf": "npm run build && node test/export-electron-pdf-smoke.mjs",
     "smoke:g": "npm run build && node test/g-smoke.mjs",
     "smoke:h": "npm run build && node test/h-smoke.mjs",
@@ -88,7 +89,7 @@
     "smoke:h5": "npm run build && node test/h5-smoke.mjs",
     "prestart": "npm run build --prefix ../.. --workspaces --if-present",
     "start": "electron dist/main/main.js",
-    "build:vivliostyle": "vite build --mode vivliostyle",
+    "build:vivliostyle": "vite build --mode vivliostyle && vite build --mode export-preview-frame",
     "smoke:quote-excerpt": "npm run build && node test/quote-excerpt-smoke.mjs",
     "smoke:library-index": "npm run build && node test/library-index-smoke.mjs",
     "smoke:citation-notation": "npm run build && node test/citation-notation-smoke.mjs"
