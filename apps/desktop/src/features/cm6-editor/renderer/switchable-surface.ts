@@ -24,6 +24,7 @@ export class SwitchableWritingSurface implements WritingSurface {
   private readonly changeListeners = new Set<(text: string) => void>();
   private readonly selectionListeners = new Set<(range: WritingTextRange) => void>();
   private readonly engineListeners = new Set<(engine: EditorEngine) => void>();
+  private readonly replaceListeners = new Set<() => void>();
   private readonly userEditListeners = new Set<(edit: { readonly inserted: string; readonly deleted: string }) => void>();
   private unsubscribe: (() => void)[] = [];
 
@@ -85,7 +86,16 @@ export class SwitchableWritingSurface implements WritingSurface {
     for (const listener of this.engineListeners) listener(engine);
   }
 
-  public replaceDocument(text: string): void { this.inner.replaceDocument(text); }
+  /** The whole document was swapped (reload from disk, discard changes, session switch); no change event fires for it. */
+  public onDocumentReplaced(listener: () => void): () => void {
+    this.replaceListeners.add(listener);
+    return () => this.replaceListeners.delete(listener);
+  }
+
+  public replaceDocument(text: string): void {
+    this.inner.replaceDocument(text);
+    for (const listener of this.replaceListeners) listener();
+  }
   public getText(): string { return this.inner.getText(); }
   public getLineEnding(): WritingTextLineEnding { return this.inner.getLineEnding?.() ?? "\n"; }
   public getSelection(): WritingTextRange { return this.inner.getSelection(); }

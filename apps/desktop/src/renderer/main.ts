@@ -1281,6 +1281,9 @@ function withoutQuotesResolved<R extends { readonly kind: string }>(text: string
 function currentProjectIdForBibliography(): string | null {
   return projectController?.getState().project?.projectId ?? null;
 }
+// 0.2.16: the CodeMirror live preview resolves its QuoteRefs again whenever the answers may have changed.
+const quoteResolveListeners = new Set<() => void>();
+function requestQuoteResolve(): void { for (const listener of quoteResolveListeners) listener(); }
 const previewApi = typeof window.maginalia.resolveReferences === "function"
   ? { resolveReferences: async (request: { readonly text: string }) => bibliographyService.apply(currentProjectIdForBibliography(), await window.maginalia.resolveReferences(request)) }
   : null;
@@ -1752,7 +1755,7 @@ function requireExportController(): ExportController {
 registerCoreCommands(commandRegistry, {
   writing: controller,
   setPreviewDirection: (direction) => applyWritingDirection(direction, false),
-  refreshReferences: () => referencesController?.refresh(),
+  refreshReferences: async () => { try { await referencesController?.refresh(); } finally { requestQuoteResolve(); } },
   exportMarkdown: () => requireExportController().exportMarkdown(),
   exportPdf: () => requireExportController().exportPdf(),
   exportDocx: () => requireExportController().exportDocx(),
@@ -2034,6 +2037,7 @@ commandRegistry.register({
     reload: async () => { await shelfController?.search(libraryQuery.value); }
   });
   showShelfRefreshFeedback(feedback);
+  if (feedback.kind !== "error") requestQuoteResolve();
 });
 function showShelfRefreshFeedback(feedback: ShelfRefreshFeedback): void {
   shelfRefreshFeedback.dataset.state = feedback.kind;
@@ -2061,6 +2065,7 @@ registerPrivateShelfCommands(commandRegistry, {
 });
 window.maginalia.onPrivateShelfChanged?.(() => {
   void shelfController?.search(libraryQuery.value);
+  requestQuoteResolve();
 });
 registerLinkCommands(commandRegistry, {
   getCaret: () => {
@@ -2821,13 +2826,16 @@ registerCm6Editor({
   commandRegistry,
   settingsRegistry,
   handle: editorSurface,
-  resolveQuotes: typeof window.maginalia.resolveReferences === "function"
-    ? async (text) => {
-      const result = await window.maginalia.resolveReferences!({ text });
-      return result.kind === "error" ? createPreviewQuoteMap([], [], "Reviewer unavailable.") : createPreviewQuoteMap(result.resolved, result.unresolved);
-    }
-    : null,
+  // Same path as the Preview pane (bibliography applied); an error rejects so the resolver retries instead of freezing.
+  resolveQuotes: previewApi === null
+    ? null
+    : async (text) => {
+      const result = await previewApi.resolveReferences({ text });
+      if (result.kind === "error") throw new Error("Reviewer unavailable.");
+      return createPreviewQuoteMap(result.resolved, result.unresolved);
+    },
   subscribeText: (listener) => controller.onDocumentChange(listener),
+  subscribeResolveTrigger: (listener) => { quoteResolveListeners.add(listener); return () => { quoteResolveListeners.delete(listener); }; },
   reportStatus: ({ level, message }) => { if (level !== "info") documentStatus.dataset.state = "error"; documentStatus.textContent = message; }
 });
 

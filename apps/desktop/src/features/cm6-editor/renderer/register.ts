@@ -43,9 +43,11 @@ export interface RegisterCm6EditorDeps {
   readonly commandRegistry: CommandRegistry;
   readonly settingsRegistry: SettingsRegistry;
   readonly handle: EditorSurfaceHandle;
-  /** Same Reviewer resolution as the Preview pane; null when the API is unavailable. */
+  /** Same Reviewer resolution (and bibliography) as the Preview pane; rejects when the Reviewer cannot answer. Null when the API is unavailable. */
   readonly resolveQuotes: ((text: string) => Promise<QuotePreviewMap>) | null;
   readonly subscribeText: (listener: () => void) => () => void;
+  /** Fires when quotation answers may have changed (Shelf refresh, Refresh References, Private Shelf switch): resolve again. */
+  readonly subscribeResolveTrigger?: (listener: () => void) => () => void;
   readonly reportStatus: (notice: { level: "info" | "warning" | "error"; message: string }) => void;
 }
 
@@ -138,6 +140,9 @@ export function registerCm6Editor(deps: RegisterCm6EditorDeps): Cm6EditorRegistr
     }, handlers[command.id]!));
   }
   disposers.push(deps.subscribeText(() => resolver.schedule()));
+  // A swapped document raises no text change; resolve again so it never stays on the bare placeholder.
+  disposers.push(surface.onDocumentReplaced(() => resolver.schedule(true)));
+  disposers.push(deps.subscribeResolveTrigger?.(() => resolver.schedule(true)) ?? (() => undefined));
   disposers.push(surface.onEngineChange((engine: EditorEngine) => {
     deps.reportStatus({ level: "info", message: engine === "codemirror" ? "エディタを CodeMirror に切り替えました。" : "エディタを従来の Monaco に切り替えました。" });
   }));
