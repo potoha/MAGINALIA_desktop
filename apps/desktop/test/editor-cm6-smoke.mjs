@@ -21,6 +21,7 @@ const { _electron } = loadPlaywright();
 const shotsIndex = process.argv.indexOf("--shots");
 const shotsDir = shotsIndex > 0 ? process.argv[shotsIndex + 1] : null;
 const QUOTE = '<!-- maginalia:quote-ref v1 {"annotationId":"smoke-annotation-1","quoteId":"smoke-quote-1"} -->';
+const SYNCED = '<!-- maginalia:synced-block v1 {"target":"1.md"} -->';
 const FIXTURE = [
   "﻿# 第一章　方法",
   "",
@@ -31,6 +32,8 @@ const FIXTURE = [
   "(漢字)[かん|じ]のルビと、注^[_脚注の本文]を含む段落。",
   "",
   QUOTE,
+  "",
+  SYNCED,
   "",
   "%%退避した段落",
   "",
@@ -111,6 +114,10 @@ try {
   check("ruby rendered (mono ruby)", await ruby.count() === 1 && await ruby.locator("rt").count() === 2);
   check("note call shown for ^[_…]", (await page.locator(".cm-mg-note-call").first().innerText()) === "脚注");
   check("QuoteRef shown as one widget", await page.locator(".cm-mg-quote").count() === 1);
+  // 0.2.16: a Synced Block marker that fills its line is a block card, not just the label. Outside a Project (this smoke opens one
+  // file) it cannot resolve, so it must say so; the marker text itself stays untouched (the round trip below).
+  await page.waitForSelector('.cm-mg-synced-card[data-synced-state="unresolved"]', { timeout: 5_000 }).catch(() => undefined);
+  check("Synced Block shown as one read-only card", await page.locator(".cm-mg-synced-card").count() === 1 && await page.locator(".cm-mg-synced-card .cm-mg-synced-message").count() === 1);
   check("retreated paragraph marked", await page.locator(".cm-line.cm-mg-retreat").count() === 1);
   const depthUnderH2 = await page.locator('.cm-line[data-outline-depth="2"]').count();
   check("outline indent: body under ## is at depth 2", depthUnderH2 >= 1, `${depthUnderH2} lines`);
