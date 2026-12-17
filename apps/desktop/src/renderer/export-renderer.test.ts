@@ -314,3 +314,71 @@ describe("MOD export.quote hook (0.2.17)", () => {
     expect(planExportQuoteHookItems(snapshot(first), { kind: "error", code: "transport-failed", message: "x" } as unknown as ReviewerResolutionResult)).toEqual([]);
   });
 });
+
+describe("preview mode (never blocks, marks what an export would stop on)", () => {
+  const preview = { mode: "preview" as const };
+
+  it("renders resolved quotations like the export and reports no issues", () => {
+    const text = `前\n${marker(ANNOTATION_A)}\n後\n`;
+    const item = resolved(ANNOTATION_A, 2, "引用文");
+    const exported = renderResolvedMarkdown(snapshot(text), success(text, [item]));
+    const previewed = renderResolvedMarkdown(snapshot(text), success(text, [item]), preview);
+    expect(previewed.kind).toBe("rendered");
+    if (previewed.kind === "rendered" && exported.kind === "rendered") {
+      expect(previewed.text).toBe(exported.text);
+      expect(previewed.issues).toEqual([]);
+    }
+  });
+
+  it("replaces an unresolved quotation with a visible mark and keeps the resolved ones", () => {
+    const markerA = marker(ANNOTATION_A);
+    const markerB = marker(ANNOTATION_B);
+    const text = `${markerA}\n\n${markerB}\n`;
+    const item = resolved(ANNOTATION_A, 0, "解決済み");
+    const result = renderResolvedMarkdown(snapshot(text), {
+      kind: "resolved",
+      sources: [sourceA],
+      resolved: [item],
+      unresolved: [{
+        occurrence: { offset: markerA.length + 2, marker: markerB, quoteRef: { quoteId: ANNOTATION_B, mode: "normal" } },
+        quoteRef: { quoteId: ANNOTATION_B, mode: "normal" },
+        code: "quote-not-found"
+      }]
+    }, preview);
+    expect(result.kind).toBe("rendered");
+    if (result.kind !== "rendered") return;
+    expect(result.text).toContain("解決済み");
+    expect(result.text).toContain("〔引用：未解決〕");
+    expect(result.text).not.toContain("maginalia:quote-ref");
+    expect(result.issues).toMatchObject([{ code: "unresolved-quote", count: 1 }]);
+  });
+
+  it("marks every quotation when the Reviewer cannot be reached", () => {
+    const text = `${marker(ANNOTATION_A)}\n`;
+    const result = renderResolvedMarkdown(snapshot(text), { kind: "error", code: "reviewer-unavailable", message: "Reviewer unavailable" }, preview);
+    expect(result.kind).toBe("rendered");
+    if (result.kind !== "rendered") return;
+    expect(result.text).toContain("〔引用：Reviewer に接続できません〕");
+    expect(result.issues).toMatchObject([{ code: "resolution-error", count: 1 }]);
+  });
+
+  it("marks a malformed or unknown marker and keeps going", () => {
+    const malformed = "<!-- maginalia:quote-ref v9 {\"quoteId\":\"unknown\"} -->";
+    const result = renderResolvedMarkdown(snapshot(`本文\n\n${malformed}\n`), {
+      kind: "resolved", sources: [], resolved: [], unresolved: []
+    }, preview);
+    expect(result.kind).toBe("rendered");
+    if (result.kind !== "rendered") return;
+    expect(result.text).toContain("〔引用：未解決〕");
+    expect(result.issues).toMatchObject([{ code: "unresolved-quote" }]);
+  });
+
+  it("reports a reference-list marker conflict, still shows the body, and writes no list", () => {
+    const text = "本文\n\n<!-- maginalia:reference-list-start v2 -->\n";
+    const result = renderResolvedMarkdown(snapshot(text), { kind: "resolved", sources: [sourceA], resolved: [], unresolved: [] }, preview);
+    expect(result.kind).toBe("rendered");
+    if (result.kind !== "rendered") return;
+    expect(result.text).toContain("本文");
+    expect(result.issues).toMatchObject([{ code: "reference-marker-conflict" }]);
+  });
+});

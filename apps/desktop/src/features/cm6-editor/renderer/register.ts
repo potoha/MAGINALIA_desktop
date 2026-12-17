@@ -60,6 +60,8 @@ export interface RegisterCm6EditorDeps {
 }
 
 export interface Cm6EditorRegistration {
+  /** ソースコードモード: show the CodeMirror editor as plain Markdown characters. Kept across an engine switch. */
+  setSourceView(enabled: boolean): void;
   dispose(): void;
 }
 
@@ -93,6 +95,7 @@ export function registerCm6Editor(deps: RegisterCm6EditorDeps): Cm6EditorRegistr
     if (patch.outlineIndent !== undefined) codeMirror()?.setOutlineIndent(patch.outlineIndent);
   };
 
+  let sourceView = false;
   const disposers: (() => void)[] = [];
   const settings = deps.settingsRegistry;
   disposers.push(settings.register({
@@ -160,11 +163,16 @@ export function registerCm6Editor(deps: RegisterCm6EditorDeps): Cm6EditorRegistr
   disposers.push(deps.subscribeSyncedTrigger?.(() => syncedResolver.schedule(true)) ?? (() => undefined));
   disposers.push(deps.subscribeResolveTrigger?.(() => resolver.schedule(true)) ?? (() => undefined));
   disposers.push(surface.onEngineChange((engine: EditorEngine) => {
+    if (engine === "codemirror") codeMirror()?.setSourceView(sourceView);
     deps.reportStatus({ level: "info", message: engine === "codemirror" ? "エディタを CodeMirror に切り替えました。" : "エディタを従来の Monaco に切り替えました。" });
   }));
   resolver.schedule(true);
   syncedResolver.schedule(true);
   return {
+    setSourceView(enabled: boolean): void {
+      sourceView = enabled;
+      codeMirror()?.setSourceView(enabled);
+    },
     dispose(): void {
       resolver.dispose();
       syncedResolver.dispose();

@@ -16,11 +16,9 @@ describe("renderer export preferences", () => {
   it("recovers old v1 renderer preferences without export settings", () => {
     expect(restoreRendererPreferences({
       version: 1,
-      defaultWritingDirection: "vertical",
       optimizeDroppedImages: false
     })).toEqual({
       version: 1,
-      defaultWritingDirection: "vertical",
       optimizeDroppedImages: false,
       exportPresentationSettings: DEFAULT_EXPORT_PRESENTATION_SETTINGS
     });
@@ -45,12 +43,10 @@ describe("renderer export preferences", () => {
   it("falls back to shared defaults for invalid persisted export settings", () => {
     const restored = restoreRendererPreferences({
       version: 1,
-      defaultWritingDirection: "vertical",
       optimizeDroppedImages: false,
       exportPresentationSettings: { paperSize: "ISO-B3", orientation: "portrait" }
     });
 
-    expect(restored.defaultWritingDirection).toBe("vertical");
     expect(restored.optimizeDroppedImages).toBe(false);
     expect(restored.exportPresentationSettings).toEqual(DEFAULT_EXPORT_PRESENTATION_SETTINGS);
   });
@@ -58,7 +54,6 @@ describe("renderer export preferences", () => {
   it("loads and saves through the existing renderer preference storage key", () => {
     let stored: string | null = JSON.stringify({
       version: 1,
-      defaultWritingDirection: "horizontal",
       optimizeDroppedImages: true
     });
     const storage = {

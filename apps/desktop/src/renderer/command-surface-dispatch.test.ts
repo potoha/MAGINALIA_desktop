@@ -28,12 +28,9 @@ describe("renderer UI surfaces dispatch registered command IDs", () => {
     expect(source).toContain("commandRegistry.execute(INSERT_PROJECT_SEARCH_SELECTION_COMMAND_ID");
   });
 
-  it("wires Preview link actions and Workdesk rows through argument commands, not hidden pending state", async () => {
+  it("wires Workdesk rows through argument commands, not hidden pending state", async () => {
     const source = await readFile(rendererMainPath, "utf8");
 
-    expect(source).toContain("executeCommand(OPEN_INTERNAL_LINK_COMMAND_ID, { fileId })");
-    expect(source).toContain("onOpenExternal: (url: string) => {");
-    expect(source).toContain("executeCommand(OPEN_EXTERNAL_LINK_COMMAND_ID, { url })");
     expect(source).toContain("executeCommand(\"maginalia.workdesk.removeProject\", { projectIdentityId: project.projectIdentityId })");
     expect(source).toContain("executeCommand(\"maginalia.workdesk.openProject\", { projectIdentityId: project.projectIdentityId })");
     expect(source).not.toMatch(/pendingInternalLinkOpen|pendingQuickOpenFile|pendingWorkdeskProjectIdentityId/u);

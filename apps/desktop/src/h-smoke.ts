@@ -569,24 +569,25 @@ export async function runHSmoke(options: {
   }
   await runRendererAction(options.window,
     `(() => { const button = document.querySelector("#document-preview-mode"); if (!(button instanceof HTMLButtonElement)) return false; button.click(); return true; })()`,
-    "showing Preview after native Find and Replace");
+    "showing the read-only プレビュー after native Find and Replace");
   await waitForRenderer(options.window,
-    `document.querySelector("#document-preview-mode")?.getAttribute("aria-pressed") === "true"`,
-    "Preview mode after native Find and Replace");
+    `document.querySelector("#document-preview-mode")?.getAttribute("aria-pressed") === "true"
+      && document.querySelector("#export-preview")?.hidden === false && document.querySelector("#editor")?.hidden === true`,
+    "the read-only プレビュー (export preview shown, source editor hidden) after native Find and Replace");
   await openPaletteShortcut(options.window, "commands");
   const previewFindCommand = await searchPalette(options.window, "> 本文内を検索");
   if (previewFindCommand?.rows !== 0) {
-    throw new Error(`Native source Find remained available in Preview mode: ${JSON.stringify(previewFindCommand)}.`);
+    throw new Error(`Native source Find remained available in the read-only プレビュー (when: view.id != preview && view.id != print): ${JSON.stringify(previewFindCommand)}.`);
   }
   await runRendererAction(options.window, `(() => {
     const input = document.querySelector(".command-palette > input");
     if (!(input instanceof HTMLInputElement)) return false;
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     return true;
-  })()`, "closing the Preview-mode command palette");
+  })()`, "closing the プレビュー-mode command palette");
   await waitForRenderer(options.window,
     `document.querySelector(".command-palette")?.hidden === true`,
-    "Preview-mode Command Palette Escape");
+    "プレビュー-mode Command Palette Escape");
   await runRendererAction(options.window,
     `(() => { const button = document.querySelector("#document-edit-mode"); if (!(button instanceof HTMLButtonElement)) return false; button.click(); return true; })()`,
     "returning to source editing after Find and Replace smoke");

@@ -39,6 +39,14 @@ export type ExportRenderBlockCode =
   | "resolution-incomplete"
   | "reference-marker-conflict";
 
+/** A reason the document could not be exported as it stands; only reported by the preview mode, which does not stop. */
+export interface ExportRenderIssue {
+  readonly code: "unresolved-quote" | "resolution-error" | "reference-marker-conflict" | "resolution-incomplete";
+  readonly message: string;
+  /** Number of affected places (quotations) when it makes sense. */
+  readonly count?: number;
+}
+
 export interface ExportRenderSuccess {
   readonly kind: "rendered";
   readonly documentId: string;
@@ -46,6 +54,8 @@ export interface ExportRenderSuccess {
   readonly text: string;
   readonly resolvedCount: number;
   readonly sourceCount: number;
+  /** Preview mode only: what would stop a real export. Empty or absent when the export would succeed. */
+  readonly issues?: readonly ExportRenderIssue[];
 }
 
 export interface ExportRenderBlocked {
@@ -447,11 +457,101 @@ export interface ExportRenderOptions {
    * original); `provenance` is Markdown and used as given.
    */
   readonly quoteOverrides?: ReadonlyMap<number, ExportQuoteOverride>;
+  /**
+   * "export" (default) blocks on anything unresolved. "preview" never blocks: a quotation that cannot be
+   * resolved becomes a visible 〔引用：…〕 mark, and what would have blocked an export is reported in `issues`.
+   */
+  readonly mode?: "export" | "preview";
 }
 
 export interface ExportQuoteOverride {
   readonly text?: string;
   readonly provenance?: string;
+}
+
+/** The text shown in place of a quotation the preview could not resolve (never reaches a real export). */
+export function previewUnresolvedQuoteMark(reason?: string): string {
+  return reason === undefined ? "〔引用：未解決〕" : `〔引用：${reason}〕`;
+}
+
+function renderPreviewMarkdown(
+  snapshot: ExportDocumentSnapshot,
+  resolution: ReviewerResolutionResult,
+  options: ExportRenderOptions,
+  notation: CitationNotation
+): ExportRenderSuccess {
+  const text = snapshot.currentText;
+  const issues: ExportRenderIssue[] = [];
+  const occurrences = scanExportQuoteRefs(text);
+  const eol = preferredEol(text);
+  const failed = resolution.kind === "error";
+  const byOffset = new Map(occurrences.map((occurrence) => [occurrence.offset, occurrence]));
+  const valid = new Map<number, ResolvedQuoteRef>();
+  if (resolution.kind === "resolved") {
+    for (const item of resolution.resolved) {
+      if (valid.has(item.occurrence.offset)) continue;
+      if (validResolvedOccurrence(text, item) && byOffset.get(item.occurrence.offset)?.marker === item.occurrence.marker) {
+        valid.set(item.occurrence.offset, item);
+      }
+    }
+  }
+  const ordered = [...valid.values()].sort((left, right) => left.occurrence.offset - right.occurrence.offset);
+  const provenance = planCitationNotations(ordered.map(citationOccurrenceOf), {
+    notation,
+    headingOffsets: markdownHeadingOffsets(text)
+  });
+  const edits: { readonly start: number; readonly end: number; readonly value: string }[] = [];
+  ordered.forEach((item, index) => {
+    const override = options.quoteOverrides?.get(index);
+    edits.push({
+      start: item.occurrence.offset,
+      end: item.occurrence.offset + item.occurrence.marker.length,
+      value: renderResolvedQuote(item, eol, override?.provenance ?? provenance[index]!.text, override?.text)
+    });
+  });
+  const mark = previewUnresolvedQuoteMark(failed ? "Reviewer に接続できません" : undefined);
+  let unresolvedCount = 0;
+  for (const occurrence of occurrences) {
+    if (valid.has(occurrence.offset)) continue;
+    unresolvedCount += 1;
+    edits.push({ start: occurrence.offset, end: occurrence.offset + occurrence.marker.length, value: mark });
+  }
+  if (unresolvedCount > 0) {
+    issues.push({
+      code: failed ? "resolution-error" : "unresolved-quote",
+      message: failed
+        ? `引用 ${unresolvedCount} 件を確認できません（${resolution.message.split("。")[0] || "Reviewer に接続できません"}）`
+        : `未解決の引用が ${unresolvedCount} 件あります`,
+      count: unresolvedCount
+    });
+  }
+  let replaced = text;
+  for (const edit of [...edits].sort((left, right) => right.start - left.start)) {
+    replaced = `${replaced.slice(0, edit.start)}${edit.value}${replaced.slice(edit.end)}`;
+  }
+
+  let withReferences = replaced;
+  const sources = resolution.kind === "resolved" ? resolution.sources : [];
+  if (hasUnknownReferenceMarker(replaced)) {
+    issues.push({ code: "reference-marker-conflict", message: "参考文献一覧の目印の版か形が不明です" });
+  } else if (!failed) {
+    const references = refreshReferenceList(replaced, sources);
+    if (references.kind === "conflict") {
+      issues.push({ code: "reference-marker-conflict", message: "参考文献一覧の目印が食い違っています" });
+    } else {
+      withReferences = references.text;
+    }
+  }
+  const output = renderInternalLinksForExport(removeReferenceMarkers(withReferences));
+  return Object.freeze({
+    kind: "rendered",
+    documentId: snapshot.documentId,
+    revision: snapshot.revision,
+    text: serializeExportDocumentModel(createExportDocumentModel(output)),
+    resolvedCount: ordered.length,
+    sourceCount: dedupeSources(sources).length,
+    issues: Object.freeze(issues)
+  });
 }
 
 export function renderResolvedMarkdown(
@@ -463,6 +563,7 @@ export function renderResolvedMarkdown(
   if (!hasValidSnapshot(snapshot)) {
     return blocked("invalid-snapshot", "The active document snapshot is invalid. The Markdown was not exported.");
   }
+  if (options.mode === "preview") return renderPreviewMarkdown(snapshot, resolution, options, notation);
 
   const occurrences = scanExportQuoteRefs(snapshot.currentText);
   const hasQuoteRefMarker = occurrences.length > 0;
