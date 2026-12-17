@@ -322,10 +322,12 @@ describe("production Host writes through the common native-lock writer", () => {
       expect(await readdir(coordination)).not.toContain("writer-recovery.json");
       expect(JSON.stringify([first, again])).not.toContain(fixture.temp);
 
-      // The same process holding the Shelf mutex makes the writer report busy.
+      // The same process holding the Shelf mutex makes the writer report busy. The production wait is
+      // SHELF_MUTEX_ACQUIRE_TIMEOUT_MS (15 s, the same as this file's test timeout), so wait 1 s here.
       const lease = await acquireShelfMutex({ shelfId: FIXTURE_SHELF_ID, acquireTimeoutMs: 1_000 });
       try {
-        const busy = await handleCollectorProductRequest({ ...save, requestId: "00000000-0000-4000-8000-0000000000a2" }, origin, deps);
+        const shortWait = dependencies(fixture, (request, options) => commitShelfQuoteWithNativeLock(request, { ...options, acquireTimeoutMs: 1_000 }));
+        const busy = await handleCollectorProductRequest({ ...save, requestId: "00000000-0000-4000-8000-0000000000a2" }, origin, shortWait);
         expect(busy).toEqual({ protocol, ok: false, error: "shelf_write_busy" });
       } finally {
         lease.release();

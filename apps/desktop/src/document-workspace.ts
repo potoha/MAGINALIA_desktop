@@ -354,6 +354,22 @@ interface ExplorerRecord extends ExplorerEntry {
   readonly canonicalPath: string;
 }
 
+/**
+ * Reserved folders (the Workdesk's `projects/`) are matched without regard to
+ * letter case or Unicode form: on Windows and macOS `Projects` is the same
+ * folder as `projects`.
+ */
+function isExcludedRelativeName(relativeName: string, excludedRelativeRoots: readonly string[]): boolean {
+  if (excludedRelativeRoots.length === 0) return false;
+  const caseInsensitive = process.platform === "win32" || process.platform === "darwin";
+  const fold = (value: string) => caseInsensitive ? value.normalize("NFC").toLowerCase() : value.normalize("NFC");
+  const name = fold(relativeName);
+  return excludedRelativeRoots.some((excluded) => {
+    const reserved = fold(excluded);
+    return name === reserved || name.startsWith(`${reserved}/`);
+  });
+}
+
 async function listExplorerEntries(canonicalRoot: string, excludedRelativeRoots: readonly string[] = []): Promise<ExplorerRecord[]> {
   const found: ExplorerRecord[] = [];
   const visit = async (directory: string, parentId: string | null): Promise<void> => {
@@ -373,7 +389,7 @@ async function listExplorerEntries(canonicalRoot: string, excludedRelativeRoots:
       const canonicalPath = await realpath(candidate);
       const relativeName = projectRelativeName(canonicalRoot, canonicalPath);
       if (canonicalPath !== candidate || relativeName === null) continue;
-      if (excludedRelativeRoots.some((excluded) => relativeName === excluded || relativeName.startsWith(`${excluded}/`))) continue;
+      if (isExcludedRelativeName(relativeName, excludedRelativeRoots)) continue;
       const kind = stats.isDirectory() ? "folder" : isMarkdownName(entry.name) ? "markdown" : "file";
       const record: ExplorerRecord = {
         entryId: explorerIdForPath(canonicalRoot, relativeName, kind), parentId,
@@ -410,7 +426,8 @@ export class DocumentWorkspaceService {
   }
 
   public async createFolderForOwner(
-    owner: unknown, documentId: unknown, parentEntryId: unknown, name: unknown
+    owner: unknown, documentId: unknown, parentEntryId: unknown, name: unknown,
+    excludedRelativeRoots: readonly string[] = []
   ): Promise<CreateFolderResult> {
     if (!isSafeExplorerName(name)) {
       return { kind: "error", code: "invalid-folder-name", message: "Use a folder name without a leading dot, path separators, or reserved characters." };
@@ -420,6 +437,10 @@ export class DocumentWorkspaceService {
     const normalizedName = name.trim();
     const candidate = path.join(parent.canonicalPath, normalizedName);
     if (!isDirectChild(parent.canonicalPath, candidate)) return EXPLORER_ENTRY_UNAVAILABLE;
+    const plannedRelativeName = projectRelativeName(parent.canonicalRoot, candidate);
+    if (plannedRelativeName !== null && isExcludedRelativeName(plannedRelativeName, excludedRelativeRoots)) {
+      return { kind: "error", code: "invalid-folder-name", message: "That name is reserved here. Choose another name." };
+    }
     try {
       if (await this.hasNameCollision(parent.canonicalPath, normalizedName)) {
         return { kind: "error", code: "folder-exists", message: "An entry with that name already exists. Choose another name." };
@@ -470,7 +491,7 @@ export class DocumentWorkspaceService {
       if (!isDirectChild(parentPath, candidate)) return EXPLORER_ENTRY_UNAVAILABLE;
       const relativeName = projectRelativeName(root.canonicalRoot, candidate);
       if (relativeName === null) return EXPLORER_ENTRY_UNAVAILABLE;
-      if (excludedRelativeRoots.some((excluded) => relativeName === excluded || relativeName.startsWith(`${excluded}/`))) {
+      if (isExcludedRelativeName(relativeName, excludedRelativeRoots)) {
         return { kind: "error", code: "invalid-entry-name", message: "That name is reserved here. Choose another name." };
       }
       if (candidate === record.canonicalPath) return { kind: "moved", entry: explorerSummary(record), previousRelativeName: record.relativeName };

@@ -8,8 +8,9 @@ import type { SettingsRegistry } from "../../../renderer/settings-registry";
 import { CM6_EDITOR_CATEGORY, CM6_EDITOR_COMMANDS, CM6_EDITOR_SETTINGS, CM6_EDITOR_SETTINGS_OWNER } from "../manifest";
 import { createEditorPreferenceStore, type EditorPreferenceStore, type EditorPreferences } from "../shared/editor-preferences";
 import { CodeMirrorMarkdownSurface } from "./cm6-surface";
-import type { QuotePreviewMap } from "./live-preview";
+import type { QuotePreviewMap, SyncedPreviewMap } from "./live-preview";
 import { QuotePreviewResolver } from "./quote-preview";
+import { SyncedPreviewResolver } from "./synced-preview";
 import { SwitchableWritingSurface, type EditorEngine, type EngineSurface } from "./switchable-surface";
 import "./cm6-editor.css";
 
@@ -43,9 +44,18 @@ export interface RegisterCm6EditorDeps {
   readonly commandRegistry: CommandRegistry;
   readonly settingsRegistry: SettingsRegistry;
   readonly handle: EditorSurfaceHandle;
-  /** Same Reviewer resolution as the Preview pane; null when the API is unavailable. */
+  /** Same Reviewer resolution (and bibliography) as the Preview pane; rejects when the Reviewer cannot answer. Null when the API is unavailable. */
   readonly resolveQuotes: ((text: string) => Promise<QuotePreviewMap>) | null;
+  /**
+   * Same composition as the Preview pane, as read-only cards for the Synced Block markers of `text`
+   * (null when the Project API is unavailable). Rejects when it cannot answer right now.
+   */
+  readonly resolveSyncedBlocks?: ((text: string) => Promise<SyncedPreviewMap>) | null;
+  /** Fires when a child document or the open sessions changed, so the shown children may be stale. */
+  readonly subscribeSyncedTrigger?: (listener: () => void) => () => void;
   readonly subscribeText: (listener: () => void) => () => void;
+  /** Fires when quotation answers may have changed (Shelf refresh, Refresh References, Private Shelf switch): resolve again. */
+  readonly subscribeResolveTrigger?: (listener: () => void) => () => void;
   readonly reportStatus: (notice: { level: "info" | "warning" | "error"; message: string }) => void;
 }
 
@@ -65,12 +75,19 @@ export function registerCm6Editor(deps: RegisterCm6EditorDeps): Cm6EditorRegistr
     apply: (map) => codeMirror()?.setQuotePreview(map)
   });
 
+  const syncedResolver = new SyncedPreviewResolver({
+    getText: () => (codeMirror() === null ? null : surface.getText()),
+    resolve: deps.resolveSyncedBlocks ?? null,
+    apply: (map) => codeMirror()?.setSyncedPreview(map)
+  });
+
   const update = (patch: Partial<Omit<EditorPreferences, "version">>): void => {
     const next = { ...store.load(), ...patch };
     if (!store.save(next)) throw new Error("エディタの設定を保存できませんでした。保存先の空き容量とアクセス権を確認してください。");
     if (patch.engine !== undefined) {
       surface.setEngine(patch.engine);
       resolver.schedule(true);
+      syncedResolver.schedule(true);
     }
     if (patch.livePreview !== undefined) codeMirror()?.setLivePreview(patch.livePreview);
     if (patch.outlineIndent !== undefined) codeMirror()?.setOutlineIndent(patch.outlineIndent);
@@ -137,14 +154,20 @@ export function registerCm6Editor(deps: RegisterCm6EditorDeps): Cm6EditorRegistr
       keywords: command.keywords
     }, handlers[command.id]!));
   }
-  disposers.push(deps.subscribeText(() => resolver.schedule()));
+  disposers.push(deps.subscribeText(() => { resolver.schedule(); syncedResolver.schedule(); }));
+  // A swapped document raises no text change; resolve again so it never stays on the bare placeholder.
+  disposers.push(surface.onDocumentReplaced(() => { resolver.schedule(true); syncedResolver.schedule(true); }));
+  disposers.push(deps.subscribeSyncedTrigger?.(() => syncedResolver.schedule(true)) ?? (() => undefined));
+  disposers.push(deps.subscribeResolveTrigger?.(() => resolver.schedule(true)) ?? (() => undefined));
   disposers.push(surface.onEngineChange((engine: EditorEngine) => {
     deps.reportStatus({ level: "info", message: engine === "codemirror" ? "エディタを CodeMirror に切り替えました。" : "エディタを従来の Monaco に切り替えました。" });
   }));
   resolver.schedule(true);
+  syncedResolver.schedule(true);
   return {
     dispose(): void {
       resolver.dispose();
+      syncedResolver.dispose();
       for (const dispose of disposers.splice(0).reverse()) dispose();
     }
   };

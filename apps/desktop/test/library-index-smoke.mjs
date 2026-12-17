@@ -187,6 +187,84 @@ try {
   await page.locator(dialogSel).waitFor({ timeout: 5_000 });
   found = await search(page, "鵺");
   check("after the rebuild, the new document is found", found.some((r) => r.kind === "document" && r.detail.includes("追記.md")), JSON.stringify(found));
+
+  // A file added while the app runs is found by the next search without 作り直す (PO 2026-12-08: h4 FAIL on Windows).
+  await writeFile(path.join(projectRoot, "自動.md"), "# 自動\n\n雷獣の段落。\n", "utf8");
+  await page.waitForTimeout(2_500);
+  found = await search(page, "雷獣");
+  const refreshedSummary = await page.locator(`${dialogSel} .library-index-summary`).innerText();
+  check("a new file is found by the next search, without 作り直す", found.some((r) => r.kind === "document" && r.detail.includes("自動.md")) && refreshedSummary.includes("変化を見つけた"), `${JSON.stringify(found)} / ${refreshedSummary}`);
+
+  // 詳細検索: the form writes the query; the results follow.
+  await page.locator(`${dialogSel} .library-index-advanced-toggle`).click();
+  const advancedShown = await page.locator(`${dialogSel} .library-index-advanced`).isVisible();
+  await page.locator(`${dialogSel} .library-index-field-input[name="words"]`).fill("");
+  await page.locator(`${dialogSel} .library-index-field-input[name="author"]`).fill("山田");
+  await page.locator(`${dialogSel} .library-index-year-from`).fill("1950");
+  await page.locator(`${dialogSel} .library-index-year-to`).fill("1970");
+  await page.locator(`${dialogSel} .library-index-apply`).click();
+  await page.waitForFunction((sel) => (document.querySelector(`${sel} .library-index-query`)?.value ?? "").includes("year:1950..1970"), dialogSel, { timeout: 5_000 }).catch(() => undefined);
+  await page.waitForTimeout(600);
+  const advancedQuery = await page.locator(`${dialogSel} .library-index-query`).inputValue();
+  const advancedKinds = await page.locator(`${dialogSel} .library-index-result`).evaluateAll((items) => items.map((item) => item.dataset.kind));
+  check("詳細検索 writes author: and a year range into the box and finds the book and its quotation", advancedShown && advancedQuery === "author:山田 year:1950..1970" && advancedKinds.includes("book") && advancedKinds.includes("quote"), JSON.stringify({ advancedQuery, advancedKinds }));
+  if (shotsDir) await page.screenshot({ path: path.join(shotsDir, "library-index-advanced.png") });
+  await page.locator(`${dialogSel} .library-index-clear`).click();
+  await page.waitForTimeout(400);
+  check("条件をクリア empties the box", await page.locator(`${dialogSel} .library-index-query`).inputValue() === "");
+  await page.locator(`${dialogSel} .library-index-advanced-toggle`).click();
+
+  // Tabs with counts, marked hits, exclusion, sort.
+  found = await search(page, "山田");
+  const tabTexts = await page.locator(`${dialogSel} .library-index-tab`).allInnerTexts();
+  await page.locator(`${dialogSel} .library-index-tab[data-kind="quote"]`).click();
+  await page.waitForTimeout(600);
+  const tabKinds = await page.locator(`${dialogSel} .library-index-result`).evaluateAll((items) => items.map((item) => item.dataset.kind));
+  check("the kind tabs show counts and narrow the list", tabTexts.some((text) => text.startsWith("すべて 3")) && tabTexts.some((text) => text.startsWith("引用 1")) && tabKinds.length === 1 && tabKinds[0] === "quote", JSON.stringify({ tabTexts, tabKinds }));
+  await page.locator(`${dialogSel} .library-index-tab[data-kind="all"]`).click();
+  await page.waitForTimeout(600);
+  const marks = await page.locator(`${dialogSel} .library-index-hit`).allInnerTexts();
+  check("the words found are marked", marks.length > 0 && marks.every((text) => text === "山田"), JSON.stringify(marks.slice(0, 5)));
+  found = await search(page, "山田 -kind:使用箇所");
+  check("-kind:使用箇所 leaves the usages out", found.length === 2 && !found.some((r) => r.kind === "citation"), JSON.stringify(found.map((r) => r.kind)));
+  await page.locator(`${dialogSel} .library-index-sort`).selectOption("place");
+  check("the sort order can be changed", (await page.locator(`${dialogSel} .library-index-result`).count()) === 2);
+  await page.locator(`${dialogSel} .library-index-sort`).selectOption("relevance");
+
+  // Copy a quotation with its source.
+  found = await search(page, "kind:引用 author:山田");
+  await page.locator(`${dialogSel} .library-index-result[data-kind="quote"] .library-index-copy`).click();
+  await page.waitForTimeout(400);
+  const copied = await app.evaluate(({ clipboard }) => clipboard.readText());
+  check("引用文をコピー copies the quotation with its source", copied === "「歴史とは現在と過去との尽きることを知らぬ対話である。」（山田太郎『歴史とは何か』p.40）", copied);
+
+  // Keyboard: ↓ from the box to the first result, Enter opens it.
+  await search(page, "古文書");
+  await page.locator(`${dialogSel} .library-index-query`).press("ArrowDown");
+  const focused = await page.evaluate(() => document.activeElement?.classList.contains("library-index-result") ?? false);
+  await page.keyboard.press("Enter");
+  const keyOpened = await page.waitForFunction(() => (document.querySelector(".maginalia-cm6 .cm-content")?.textContent ?? "").includes("古文書の読み方"), undefined, { timeout: 15_000 }).then(() => true, () => false);
+  check("↓ then Enter opens the first result", focused && keyOpened && await page.locator(dialogSel).count() === 0, JSON.stringify({ focused, keyOpened }));
+
+  // Materials and references open their own screens.
+  await palette("ライブラリ索引で探す");
+  await page.locator(dialogSel).waitFor({ timeout: 5_000 });
+  await search(page, "年貢");
+  await page.locator(`${dialogSel} .library-index-result[data-kind="material"] .library-index-action`).first().click();
+  const knowledgeOpened = await page.locator("dialog.knowledge-dialog[open]").waitFor({ timeout: 5_000 }).then(() => true, () => false);
+  check("資料の一覧を開く opens the materials", knowledgeOpened);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(300);
+  await palette("ライブラリ索引で探す");
+  await page.locator(dialogSel).waitFor({ timeout: 5_000 });
+  await search(page, "kind:参考文献");
+  await page.locator(`${dialogSel} .library-index-result[data-kind="reference"] .library-index-action`).first().click();
+  const referenceOpened = await page.locator("dialog.bibliography-dialog[open]").waitFor({ timeout: 5_000 }).then(() => true, () => false);
+  check("参考文献を開く opens the reference list", referenceOpened);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(300);
+  await palette("ライブラリ索引で探す");
+  await page.locator(dialogSel).waitFor({ timeout: 5_000 });
   await page.keyboard.press("Escape");
   await app.close();
   app = undefined;

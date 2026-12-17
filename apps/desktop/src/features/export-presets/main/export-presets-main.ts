@@ -10,7 +10,7 @@
  */
 import { readFile, rename, stat } from "node:fs/promises";
 import path from "node:path";
-import { writeFileAtomic } from "../../settings-panel/main/atomic-file";
+import { KeyedSerialQueue, writeFileAtomic } from "../../../atomic-file";
 import {
   EXPORT_PRESETS_LOAD_CHANNEL,
   EXPORT_PRESETS_SAVE_CHANNEL,
@@ -59,6 +59,8 @@ export interface ExportPresetsStore {
   save(value: unknown): Promise<ExportPresetsSaveResult>;
 }
 
+const EXPORT_PRESETS_FILE_ACCESS = new KeyedSerialQueue();
+
 export function createExportPresetsStore(projectRoot: string, now: () => Date = () => new Date()): ExportPresetsStore {
   const filePath = path.join(projectRoot, ...EXPORT_PRESETS_RELATIVE_PATH.split("/"));
 
@@ -72,7 +74,7 @@ export function createExportPresetsStore(projectRoot: string, now: () => Date = 
     throw new Error("No free quarantine name for the corrupt export presets file.");
   }
 
-  return {
+  const store: ExportPresetsStore = {
     async load() {
       let text: string;
       try {
@@ -116,6 +118,11 @@ export function createExportPresetsStore(projectRoot: string, now: () => Date = 
         return { kind: "error", message: `書き出しプリセットを保存できませんでした${codeOf(error)}。` };
       }
     }
+  };
+  // Review M-7: loads (which may set a corrupt file aside) and saves of one file run one at a time.
+  return {
+    load: () => EXPORT_PRESETS_FILE_ACCESS.run(filePath, () => store.load()),
+    save: (value) => EXPORT_PRESETS_FILE_ACCESS.run(filePath, () => store.save(value))
   };
 }
 

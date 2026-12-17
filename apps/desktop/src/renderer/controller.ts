@@ -352,11 +352,15 @@ export class WritingController {
       || typeof target.replacement !== "string") {
       return { kind: "error", code: "surface-failed", message: "The Preview edit range is invalid." };
     }
-    const nextText = `${current.currentText.slice(0, start)}${target.replacement}${current.currentText.slice(end)}`;
-    const nextOffset = start + target.replacement.length;
+    // The surface stores the document in its own line ending (CM6 and Monaco both
+    // convert inserted text). Use that ending here too, so the stored text and
+    // the caret offset match what the surface holds in a CRLF document.
+    const replacement = target.replacement.replace(/\r\n|\r|\n/gu, this.getLineEnding());
+    const nextText = `${current.currentText.slice(0, start)}${replacement}${current.currentText.slice(end)}`;
+    const nextOffset = start + replacement.length;
     const revisionBeforeEdit = current.revision;
     try {
-      this.surface.applyEdit({ start, end }, target.replacement, { start: nextOffset, end: nextOffset });
+      this.surface.applyEdit({ start, end }, replacement, { start: nextOffset, end: nextOffset });
     } catch {
       return { kind: "error", code: "surface-failed", message: "The Preview edit could not be applied." };
     }
