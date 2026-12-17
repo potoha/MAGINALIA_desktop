@@ -165,9 +165,12 @@ describe("MOD manager handlers", () => {
       const source = path.join(userData, "..", `${path.basename(userData)}-src`);
       await writeModFolder(source, { ...MANIFEST, version: "0.2.0" });
       try {
-        // The installed version lives in a differently named folder, and a plain file blocks the new folder name.
+        // The installed version lives in a differently named folder, and a non-empty folder that is not a MOD
+        // blocks the new folder name. (A plain file would not do: Windows replaces a file with a renamed folder,
+        // so the placement would succeed there.)
         await writeModFolder(path.join(userData, "mods", "poetry-old"));
-        await writeFile(path.join(userData, "mods", "dev.example.poetry"), "not a folder", "utf8");
+        await mkdir(path.join(userData, "mods", "dev.example.poetry"), { recursive: true });
+        await writeFile(path.join(userData, "mods", "dev.example.poetry", "memo.txt"), "not a MOD", "utf8");
         const { host, state } = fakeHost(userData);
         await host.reload();
         const scripted = scriptedUi(source);
