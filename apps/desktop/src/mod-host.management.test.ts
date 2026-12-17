@@ -264,6 +264,16 @@ describe("0.2.17 capabilities", () => {
       expect(stored).toEqual({ sources: { a: 1 } });
       expect(await ask("storage-set", { key: "sources", value: null })).toEqual({ kind: "ok", value: null });
       expect(await ask("storage-get", "sources")).toEqual({ kind: "ok", value: null });
+      // Review #5: parallel sets for one MOD are serialized, so no key is lost.
+      const keys = Array.from({ length: 12 }, (_, index) => `k${index}`);
+      const replies = await Promise.all(keys.map((key, index) => ask("storage-set", { key, value: index })));
+      expect(replies.every((reply) => reply.kind === "ok")).toBe(true);
+      const all = JSON.parse(await readFile(path.join(userData, "mod-data", "dev.example.poetry.json"), "utf8"));
+      expect(Object.keys(all).sort()).toEqual([...keys].sort());
+      // A read failure other than "missing" is reported, never treated as an empty store.
+      await rm(path.join(userData, "mod-data", "dev.example.poetry.json"));
+      await mkdir(path.join(userData, "mod-data", "dev.example.poetry.json"));
+      expect(await ask("storage-set", { key: "x", value: 1 })).toMatchObject({ kind: "error" });
       await host.dispose();
     });
   });

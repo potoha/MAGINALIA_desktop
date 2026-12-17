@@ -55,6 +55,7 @@ import { resolvePreviewInternalLinks } from "./preview-links";
 import { importDroppedImageIntoDocument } from "./dropped-image";
 import { stripDerivedReferenceList } from "./reference-list";
 import { ContextKeyService } from "./command-context";
+import { COMMAND_READINGS } from "./command-readings";
 import { CommandRegistry, type CommandArgs } from "./command-registry";
 import { registerDocumentTabCommands, ACTIVATE_DOCUMENT_COMMAND_ID } from "./document-tab-commands";
 import {
@@ -63,8 +64,7 @@ import {
   FIRST_RUN_COLLECTOR_HEADING,
   bindFirstRunCollectorGuide,
 } from "./first-run-collector-guide";
-import { createCollectorWizardOpener, dispatchCollectorNoticeAction, registerCollectorIntegrationCommands } from "./collector-integration-commands";
-import { createCollectorNoticePresenter, startCollectorNotices } from "./collector-notices-surface";
+import { createCollectorWizardOpener, registerCollectorCommands } from "./collector-commands";
 import { registerLinkCommands, OPEN_EXTERNAL_LINK_COMMAND_ID, OPEN_INTERNAL_LINK_AT_CURSOR_COMMAND_ID, OPEN_EXTERNAL_LINK_AT_CURSOR_COMMAND_ID, OPEN_INTERNAL_LINK_COMMAND_ID } from "./link-commands";
 import {
   INSERT_PROJECT_SEARCH_SELECTION_COMMAND_ID,
@@ -85,6 +85,7 @@ import { registerKnowledge } from "../features/knowledge/renderer/register";
 import { registerModManager } from "../features/mod-manager/renderer/register";
 import { registerSpecialSyntax } from "../features/special-syntax/renderer/register";
 import { createEditorSurface, registerCm6Editor } from "../features/cm6-editor/renderer/register";
+import { createSyncedPreviewMap } from "../features/cm6-editor/renderer/synced-card";
 import { registerQuoteInsertion } from "../features/quote-insertion/renderer/register";
 import { registerInsertionUi } from "../features/insertion-ui/renderer/register";
 import { registerPreflight } from "../features/preflight/renderer/register";
@@ -1281,6 +1282,9 @@ function withoutQuotesResolved<R extends { readonly kind: string }>(text: string
 function currentProjectIdForBibliography(): string | null {
   return projectController?.getState().project?.projectId ?? null;
 }
+// 0.2.16: the CodeMirror live preview resolves its QuoteRefs again whenever the answers may have changed.
+const quoteResolveListeners = new Set<() => void>();
+function requestQuoteResolve(): void { for (const listener of quoteResolveListeners) listener(); }
 const previewApi = typeof window.maginalia.resolveReferences === "function"
   ? { resolveReferences: async (request: { readonly text: string }) => bibliographyService.apply(currentProjectIdForBibliography(), await window.maginalia.resolveReferences(request)) }
   : null;
@@ -1358,6 +1362,13 @@ async function resolvePreviewQuotes(text: string): Promise<PreviewQuoteMap> {
   } catch {
     return unresolvedPreviewQuoteMap(markers);
   }
+}
+
+/** Preview card and CodeMirror card share this path: remember the target, then run the command. */
+function openSyncedBlockSource({ fileId, target }: { readonly fileId: string; readonly target: string }): void {
+  pendingSyncedBlockOpen = { fileId, target };
+  updateCommandContext();
+  void executeCommand("maginalia.syncedBlock.openSource");
 }
 
 async function resolveSyncedPreviewBlocks(source: string, documentId: string): Promise<ReadonlyMap<string, PreviewSyncedBlock>> {
@@ -1487,11 +1498,7 @@ const previewController = new PreviewController({
         onOpenExternal: (url: string) => {
           void executeCommand(OPEN_EXTERNAL_LINK_COMMAND_ID, { url });
         },
-        onOpenSyncedBlock: ({ fileId, target }: { readonly fileId: string; readonly target: string }) => {
-          pendingSyncedBlockOpen = { fileId, target };
-          updateCommandContext();
-          void executeCommand("maginalia.syncedBlock.openSource");
-        }
+        onOpenSyncedBlock: openSyncedBlockSource
       };
       renderMarkdownPreview(previewContainer, text, state.quoteMap, state.direction, previewOptions);
       if (restoreCaret !== null && pendingPreviewEnterCaret === restoreCaret) pendingPreviewEnterCaret = null;
@@ -1522,6 +1529,8 @@ verticalDirectionButton.addEventListener("click", () => void executeCommand("mag
 // into Monaco.  Later toolbar/menu contributions use this same registry.
 const commandContext = new ContextKeyService();
 const commandRegistry = new CommandRegistry();
+// Romaji / kana reach (UI policy 4): "hozon" and "ほぞん" both find 「保存」.
+for (const [id, readings] of Object.entries(COMMAND_READINGS)) commandRegistry.addReadings(id, readings);
 let repositoryController: RepositoryController | undefined;
 let repositoryReadyForHistory = false;
 let modHostAvailable = false;
@@ -1752,7 +1761,7 @@ function requireExportController(): ExportController {
 registerCoreCommands(commandRegistry, {
   writing: controller,
   setPreviewDirection: (direction) => applyWritingDirection(direction, false),
-  refreshReferences: () => referencesController?.refresh(),
+  refreshReferences: async () => { try { await referencesController?.refresh(); } finally { requestQuoteResolve(); } },
   exportMarkdown: () => requireExportController().exportMarkdown(),
   exportPdf: () => requireExportController().exportPdf(),
   exportDocx: () => requireExportController().exportDocx(),
@@ -2034,6 +2043,7 @@ commandRegistry.register({
     reload: async () => { await shelfController?.search(libraryQuery.value); }
   });
   showShelfRefreshFeedback(feedback);
+  if (feedback.kind !== "error") requestQuoteResolve();
 });
 function showShelfRefreshFeedback(feedback: ShelfRefreshFeedback): void {
   shelfRefreshFeedback.dataset.state = feedback.kind;
@@ -2061,6 +2071,7 @@ registerPrivateShelfCommands(commandRegistry, {
 });
 window.maginalia.onPrivateShelfChanged?.(() => {
   void shelfController?.search(libraryQuery.value);
+  requestQuoteResolve();
 });
 registerLinkCommands(commandRegistry, {
   getCaret: () => {
@@ -2137,25 +2148,11 @@ commandRegistry.register({
 }, async () => {
   await window.maginalia.clearCollectorSaveDestination?.();
 });
-registerCollectorIntegrationCommands(commandRegistry, {
-  run: typeof window.maginalia.runCollectorIntegration === "function" ? (request) => window.maginalia.runCollectorIntegration!(request) : null,
-  dismiss: typeof window.maginalia.dismissCollectorNotice === "function" ? (noticeId) => window.maginalia.dismissCollectorNotice!(noticeId) : null,
-  // Both calls are optional in the preload API: without them the commands report "unavailable" instead of opening a dead wizard.
+registerCollectorCommands(commandRegistry, {
+  run: typeof window.maginalia.runCollectorLink === "function" ? (request) => window.maginalia.runCollectorLink!(request) : null,
+  // Both calls are optional in the preload API: without them the command reports "unavailable" instead of opening a dead wizard.
   openWizard: createCollectorWizardOpener(window.maginalia),
-  report: (message) => {
-    documentStatus.dataset.state = "saved";
-    documentStatus.textContent = message;
-  }
 });
-// Collector notices: asked for once per renderer start; every notice button runs its command ID through the registry.
-if (!firstRunMode) {
-  startCollectorNotices({
-    api: window.maginalia,
-    present: createCollectorNoticePresenter(document, (action) => {
-      void dispatchCollectorNoticeAction(action, executeCommand);
-    })
-  });
-}
 commandRegistry.register({
   id: "maginalia.workdesk.open",
   title: "Open Workdesk",
@@ -2839,13 +2836,29 @@ registerCm6Editor({
   commandRegistry,
   settingsRegistry,
   handle: editorSurface,
-  resolveQuotes: typeof window.maginalia.resolveReferences === "function"
+  // Same path as the Preview pane (bibliography applied); an error rejects so the resolver retries instead of freezing.
+  resolveQuotes: previewApi === null
+    ? null
+    : async (text) => {
+      const result = await previewApi.resolveReferences({ text });
+      if (result.kind === "error") throw new Error("Reviewer unavailable.");
+      return createPreviewQuoteMap(result.resolved, result.unresolved);
+    },
+  subscribeText: (listener) => controller.onDocumentChange(listener),
+  // Same composition as the Preview pane (resolveSyncedPreviewBlocks); the cards are read only.
+  resolveSyncedBlocks: typeof window.maginalia.resolveSyncedBlockDocument === "function"
     ? async (text) => {
-      const result = await window.maginalia.resolveReferences!({ text });
-      return result.kind === "error" ? createPreviewQuoteMap([], [], "Reviewer unavailable.") : createPreviewQuoteMap(result.resolved, result.unresolved);
+      const documentId = controller.getDocumentState()?.documentId;
+      if (documentId === undefined) return new Map();
+      return createSyncedPreviewMap(await resolveSyncedPreviewBlocks(text, documentId), {
+        onOpenSyncedBlock: openSyncedBlockSource,
+        onOpenInternal: ({ fileId }) => { void executeCommand(OPEN_INTERNAL_LINK_COMMAND_ID, { fileId }); },
+        onOpenExternal: (url) => { void executeCommand(OPEN_EXTERNAL_LINK_COMMAND_ID, { url }); }
+      });
     }
     : null,
-  subscribeText: (listener) => controller.onDocumentChange(listener),
+  subscribeSyncedTrigger: (listener) => controller.onSessionChange(listener),
+  subscribeResolveTrigger: (listener) => { quoteResolveListeners.add(listener); return () => { quoteResolveListeners.delete(listener); }; },
   reportStatus: ({ level, message }) => { if (level !== "info") documentStatus.dataset.state = "error"; documentStatus.textContent = message; }
 });
 

@@ -35,10 +35,9 @@
     "tokens:build": "node scripts/build-tokens.mjs",
     "tokens:check": "node scripts/build-tokens.mjs --check",
     "test": "vitest run --config vitest.config.mts",
-    "test:collector-host": "npm run build:main && npm run build:native && vitest run --config vitest.config.mts src/collector-native-host.test.ts && node --test test/collector-native-host.test.mjs",
     "test:collector-product-host": "npm run build:main && npm run build:native && vitest run --config vitest.config.mts src/collector-native-host-product.test.ts src/collector-contact-record.test.ts src/collector-shelf-configuration.test.ts src/collector-path-security.test.ts src/collector-save-destination.test.ts && node --test test/collector-product-host.test.mjs",
     "test:collector-shelf-write": "npm run build:main && vitest run --config vitest.config.mts src/shelf-write-coordination.test.ts && node --test test/collector-shelf-write-coordination.test.mjs",
-    "build:native": "node-gyp rebuild --directory=native/shelf-mutex && node-gyp rebuild --directory=native/windows-integration",
+    "build:native": "node-gyp rebuild --directory=native/shelf-mutex",
     "test:collector-shelf-native": "npm run build:main && npm run build:native && vitest run --config vitest.config.mts src/shelf-native-mutex.test.ts && node --test test/collector-shelf-native-lock.test.mjs && node --test test/electron-native-lock-smoke.test.mjs",
     "spike:native-package": "node scripts/spike-native-mutex-package.mjs",
     "test:e2e-isolation": "npm run build && npm run build:native && vitest run --config vitest.config.mts src/e2e-isolation.test.ts && node --test test/e2e-isolation-smoke.test.mjs",
@@ -79,8 +78,6 @@
     "package:windows:installer": "electron-builder --win nsis --x64 --config packaging/electron-builder.json",
     "package:windows:dir": "electron-builder --win dir --x64 --config packaging/electron-builder.json",
     "verify:packaged-shelf-mutex": "node scripts/verify-packaged-shelf-mutex.mjs",
-    "test:windows-integration-registry": "npm run build:native && node scripts/test-windows-integration-registry.mjs",
-    "verify:packaged-windows-integration": "node scripts/verify-packaged-windows-integration.mjs",
     "verify:packaged-collector-payload": "node scripts/verify-packaged-collector-payload.mjs",
     "package:windows:collector-host": "npm run build:main && node scripts/build-collector-host.mjs",
     "dist:windows": "npm run package:windows:runtime && npm run build:native && npm run package:windows:collector-host && npm run package:windows:stage && npm run package:windows:installer",
@@ -91,7 +88,8 @@
     "build:vivliostyle": "vite build --mode vivliostyle",
     "smoke:quote-excerpt": "npm run build && node test/quote-excerpt-smoke.mjs",
     "smoke:library-index": "npm run build && node test/library-index-smoke.mjs",
-    "smoke:citation-notation": "npm run build && node test/citation-notation-smoke.mjs"
+    "smoke:citation-notation": "npm run build && node test/citation-notation-smoke.mjs",
+    "smoke:collector-wizard": "npm run build && node test/collector-wizard-smoke.mjs"
   },
   "devDependencies": {
     "@types/node": "22.20.2",

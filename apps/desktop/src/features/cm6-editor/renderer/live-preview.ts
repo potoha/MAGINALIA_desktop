@@ -29,6 +29,33 @@ export const quotePreviewField = StateField.define<QuotePreviewMap>({
   }
 });
 
+/** What the live preview shows for one Synced Block marker: the child document, read only (0.2.16). Never written to the parent. */
+export interface SyncedBlockPreview {
+  readonly state: "resolved" | "unresolved";
+  /** Child document name; empty falls back to the marker's target. */
+  readonly label: string;
+  /** Why the block could not be shown (missing, cycle, outside the Project...). */
+  readonly message?: string;
+  /** Changes whenever the child's shown content changes; an equal signature keeps the rendered widget. */
+  readonly signature: string;
+  /** Fills the card body with the child's read-only rendering. */
+  readonly renderBody?: (container: HTMLElement) => void;
+  /** Opens the source document through `maginalia.syncedBlock.openSource`. */
+  readonly open?: () => void;
+}
+
+export type SyncedPreviewMap = ReadonlyMap<string, SyncedBlockPreview>;
+
+export const setSyncedPreviewEffect = StateEffect.define<SyncedPreviewMap>();
+
+export const syncedPreviewField = StateField.define<SyncedPreviewMap>({
+  create: () => new Map(),
+  update(value, transaction) {
+    for (const effect of transaction.effects) if (effect.is(setSyncedPreviewEffect)) return effect.value;
+    return value;
+  }
+});
+
 const MARKER = /<!-- maginalia:(quote-ref|synced-block) v\d+ [^\n]*?-->/gu;
 
 export interface MarkerRange {
@@ -77,21 +104,85 @@ class QuoteWidget extends WidgetType {
   public override ignoreEvent(): boolean { return false; }
 }
 
+function syncedTarget(marker: string): string {
+  try {
+    const json = /\{.*\}/u.exec(marker)?.[0];
+    const parsed = json === undefined ? null : JSON.parse(json) as { target?: unknown };
+    if (typeof parsed?.target === "string") return parsed.target;
+  } catch { /* show the generic label */ }
+  return "";
+}
+
 class SyncedBlockWidget extends WidgetType {
-  public constructor(private readonly marker: string) { super(); }
-  public override eq(other: SyncedBlockWidget): boolean { return other.marker === this.marker; }
-  public toDOM(): HTMLElement {
-    const element = document.createElement("span");
-    element.className = "cm-mg-synced";
-    let target = "";
-    try {
-      const json = /\{.*\}/u.exec(this.marker)?.[0];
-      const parsed = json === undefined ? null : JSON.parse(json) as { target?: unknown };
-      if (typeof parsed?.target === "string") target = parsed.target;
-    } catch { /* show the generic label */ }
-    element.textContent = target.length > 0 ? `⧉ 同期ブロック：${target}` : "⧉ 同期ブロック";
-    return element;
+  public constructor(private readonly marker: string, private readonly preview: SyncedBlockPreview | undefined, private readonly block: boolean) { super(); }
+  public override eq(other: SyncedBlockWidget): boolean {
+    return other.marker === this.marker && other.block === this.block && other.preview?.signature === this.preview?.signature;
   }
+  public toDOM(): HTMLElement {
+    const preview = this.preview;
+    const target = syncedTarget(this.marker);
+    if (preview === undefined || !this.block) {
+      // Pending, or the marker sits inside a line: keep the compact label (clicking a resolved one opens the source).
+      const element = document.createElement("span");
+      element.className = "cm-mg-synced";
+      const name = preview?.label || target;
+      element.textContent = name.length > 0 ? `⧉ 同期ブロック：${name}` : "⧉ 同期ブロック";
+      if (preview?.open !== undefined) {
+        element.dataset.syncedOpenable = "true";
+        element.title = "クリックで参照元を開きます。";
+        element.addEventListener("click", () => preview.open?.());
+      }
+      return element;
+    }
+    const name = preview.label || target;
+    const card = document.createElement("div");
+    card.className = "cm-mg-synced cm-mg-synced-card";
+    card.dataset.syncedState = preview.state;
+    card.tabIndex = 0;
+    card.setAttribute("role", "group");
+    card.setAttribute("aria-label", `同期ブロック：${name}（読み取り専用）${preview.open === undefined ? "" : "。Mod+Enter で参照元を開きます"}`);
+    const header = document.createElement("div");
+    header.className = "cm-mg-synced-header";
+    const label = document.createElement("span");
+    label.className = "cm-mg-synced-label";
+    label.textContent = `⧉ ${name.length > 0 ? name : "同期ブロック"}`;
+    header.append(label);
+    if (preview.open !== undefined) {
+      const open = document.createElement("button");
+      open.type = "button";
+      open.className = "cm-mg-synced-open";
+      open.textContent = "参照元を開く";
+      open.addEventListener("click", (event) => { event.stopPropagation(); preview.open?.(); });
+      header.append(open);
+    }
+    card.append(header);
+    if (preview.state === "resolved" && preview.renderBody !== undefined) {
+      const body = document.createElement("div");
+      body.className = "cm-mg-synced-body";
+      try { preview.renderBody(body); } catch { body.textContent = "同期ブロックを表示できませんでした。"; }
+      card.append(body);
+    } else {
+      const message = document.createElement("p");
+      message.className = "cm-mg-synced-message";
+      message.textContent = preview.message ?? "同期ブロックを表示できません。";
+      card.append(message);
+    }
+    if (preview.open !== undefined) {
+      card.addEventListener("click", (event) => {
+        if (event.target instanceof Element && event.target.closest("a, button, input, textarea")) return;
+        preview.open?.();
+      });
+      card.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter" || event.target !== card) return;
+        event.preventDefault();
+        event.stopPropagation();
+        preview.open?.();
+      });
+    }
+    return card;
+  }
+  // The widget handles its own clicks and keys; the editor must not move the cursor into the atomic marker.
+  public override ignoreEvent(): boolean { return true; }
 }
 
 class RubyWidget extends WidgetType {
@@ -284,16 +375,20 @@ function buildSpecial(state: EditorState, spans: readonly SpecialSyntaxSpan[], o
 /** Atomic MAGINALIA marker widgets; kept in a field so `atomicRanges` sees them even off screen. */
 function markerDecorations(state: EditorState): DecorationSet {
   const quotes = state.field(quotePreviewField, false) ?? new Map();
-  const ranges = findMaginaliaMarkers(state.doc.toString()).map((marker) => Decoration.replace({
-    widget: marker.kind === "quote-ref" ? new QuoteWidget(marker.marker, quotes.get(marker.marker)) : new SyncedBlockWidget(marker.marker)
-  }).range(marker.from, marker.to));
+  const synced = state.field(syncedPreviewField, false) ?? new Map();
+  const ranges = findMaginaliaMarkers(state.doc.toString()).map((marker) => {
+    if (marker.kind === "quote-ref") return Decoration.replace({ widget: new QuoteWidget(marker.marker, quotes.get(marker.marker)) }).range(marker.from, marker.to);
+    // Only a marker that fills its line becomes a block card; one inside a sentence stays a compact label.
+    const block = state.doc.lineAt(marker.from).from === marker.from && state.doc.lineAt(marker.to).to === marker.to;
+    return Decoration.replace({ widget: new SyncedBlockWidget(marker.marker, synced.get(marker.marker), block), block }).range(marker.from, marker.to);
+  });
   return Decoration.set(ranges, true);
 }
 
 const markerField = StateField.define<DecorationSet>({
   create: (state) => markerDecorations(state),
   update(value, transaction) {
-    if (transaction.docChanged || transaction.effects.some((effect) => effect.is(setQuotePreviewEffect))) return markerDecorations(transaction.state);
+    if (transaction.docChanged || transaction.effects.some((effect) => effect.is(setQuotePreviewEffect) || effect.is(setSyncedPreviewEffect))) return markerDecorations(transaction.state);
     return value;
   },
   provide: (field) => [EditorView.decorations.from(field), EditorView.atomicRanges.of((view) => view.state.field(field))]

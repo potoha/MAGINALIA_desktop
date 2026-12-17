@@ -32,4 +32,68 @@ describe("QuotePreviewResolver", () => {
     expect(applied.at(-1)!.get(A)).toMatchObject({ state: "unresolved" });
     vi.useRealTimers();
   });
+
+  it("resolves again with force even when the markers did not change", async () => {
+    vi.useFakeTimers();
+    const applied: QuotePreviewMap[] = [];
+    let answer: QuotePreviewMap = new Map([[A, { state: "unresolved" as const, reason: "Quotation unresolved." }]]);
+    const resolve = vi.fn(async () => answer);
+    const resolver = new QuotePreviewResolver({ getText: () => A, resolve, apply: (map) => applied.push(map), delayMs: 1 });
+    resolver.schedule();
+    await vi.advanceTimersByTimeAsync(5);
+    resolver.schedule();
+    await vi.advanceTimersByTimeAsync(5);
+    expect(resolve).toHaveBeenCalledTimes(1);
+    answer = new Map([[A, { state: "resolved" as const, text: "引用文" }]]);
+    resolver.schedule(true);
+    await vi.advanceTimersByTimeAsync(5);
+    expect(resolve).toHaveBeenCalledTimes(2);
+    expect(applied.at(-1)!.get(A)).toMatchObject({ state: "resolved", text: "引用文" });
+    vi.useRealTimers();
+  });
+
+  it("tries again after a failed resolution, then stops retrying", async () => {
+    vi.useFakeTimers();
+    const applied: QuotePreviewMap[] = [];
+    let failing = true;
+    const resolve = vi.fn(async () => {
+      if (failing) throw new Error("Reviewer unavailable.");
+      return new Map([[A, { state: "resolved" as const, text: "引用文" }]]);
+    });
+    const resolver = new QuotePreviewResolver({ getText: () => A, resolve, apply: (map) => applied.push(map), delayMs: 1, retryDelaysMs: [10, 10] });
+    resolver.schedule();
+    await vi.advanceTimersByTimeAsync(5);
+    expect(applied.at(-1)!.get(A)?.reason).toContain("Reviewer に接続できない");
+    // The next schedule() with the same markers resolves again, because the last answer was a failure.
+    failing = false;
+    resolver.schedule();
+    await vi.advanceTimersByTimeAsync(5);
+    expect(applied.at(-1)!.get(A)).toMatchObject({ state: "resolved" });
+    expect(resolve).toHaveBeenCalledTimes(2);
+    resolver.schedule();
+    await vi.advanceTimersByTimeAsync(5);
+    expect(resolve).toHaveBeenCalledTimes(2);
+    resolver.dispose();
+    vi.useRealTimers();
+  });
+
+  it("retries by itself a bounded number of times", async () => {
+    vi.useFakeTimers();
+    const resolve = vi.fn(async (): Promise<QuotePreviewMap> => { throw new Error("down"); });
+    const resolver = new QuotePreviewResolver({ getText: () => A, resolve, apply: () => undefined, delayMs: 1, retryDelaysMs: [10, 10] });
+    resolver.schedule();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(resolve).toHaveBeenCalledTimes(3);
+    resolver.dispose();
+    vi.useRealTimers();
+  });
+
+  it("shows a marker the answer leaves out as unresolved, not as an offline Reviewer", async () => {
+    vi.useFakeTimers();
+    const applied: QuotePreviewMap[] = [];
+    new QuotePreviewResolver({ getText: () => A, resolve: async () => new Map(), apply: (map) => applied.push(map), delayMs: 1 }).schedule();
+    await vi.advanceTimersByTimeAsync(5);
+    expect(applied.at(-1)!.get(A)?.reason).toBe("Quotation unresolved.");
+    vi.useRealTimers();
+  });
 });

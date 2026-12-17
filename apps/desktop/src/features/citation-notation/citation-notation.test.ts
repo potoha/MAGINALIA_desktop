@@ -43,15 +43,25 @@ describe("citation notation plan (CNT-01〜05)", () => {
     expect(untitledAuthor[2]!.text).toBe("（『近代の文体』、前掲、p.12）");
   });
 
-  it("CNT-04: the same source right after is 同上, page dropped when equal; a heading in between resets it", () => {
+  it("CNT-04: author-date never uses 同上 (D-CNT-06); the same source right after stays 著者 年", () => {
     const plan = planCitationNotations([occ("a", 0), occ("a", 10), occ("a", 20, { pageLabel: "13" })], { notation: "author-date" });
+    expect(plan.map((item) => item.text)).toEqual([
+      "（山田太郎『近代の文体』岩波書店、2020年、p.12）",
+      "（山田太郎 2020、p.12）",
+      "（山田太郎 2020、p.13）"
+    ]);
+    expect(plan.some((item) => item.form === "ibid")).toBe(false);
+  });
+
+  it("CNT-04: in 前掲方式 the same source right after is 同上, page dropped when equal; a heading in between resets it", () => {
+    const plan = planCitationNotations([occ("a", 0), occ("a", 10), occ("a", 20, { pageLabel: "13" })], { notation: "ibid" });
     expect(plan.map((item) => item.text)).toEqual([
       "（山田太郎『近代の文体』岩波書店、2020年、p.12）",
       "（同上）",
       "（同上、p.13）"
     ]);
-    const afterHeading = planCitationNotations([occ("a", 0), occ("a", 50)], { notation: "author-date", headingOffsets: [30] });
-    expect(afterHeading[1]!.text).toBe("（山田太郎 2020、p.12）");
+    const afterHeading = planCitationNotations([occ("a", 0), occ("a", 50)], { notation: "ibid", headingOffsets: [30] });
+    expect(afterHeading[1]!.text).toBe("（山田太郎、前掲書、p.12）");
   });
 
   it("CNT-02: same author and year are told apart as 2020a / 2020b in the order they appear", () => {

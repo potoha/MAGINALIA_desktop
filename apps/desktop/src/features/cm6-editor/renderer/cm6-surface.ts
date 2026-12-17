@@ -15,7 +15,7 @@ import type { WritingSurface, WritingTextLineEnding, WritingTextRange } from "..
 import { ASCII_PAIRS } from "../shared/japanese-pairs";
 import { detectLineEnding, posToText, textToPos, type LineEnding } from "../shared/offsets";
 import { japanesePairs, simulateCommittedComposition } from "./japanese-pairs-extension";
-import { livePreview, quotePreviewField, setQuotePreviewEffect, type QuotePreviewMap } from "./live-preview";
+import { livePreview, quotePreviewField, setQuotePreviewEffect, setSyncedPreviewEffect, syncedPreviewField, type QuotePreviewMap, type SyncedPreviewMap } from "./live-preview";
 import { outlineIndent } from "./outline-indent-extension";
 
 /** Text a person typed or deleted in one edit (0.2.14, #76). Never the document itself. */
@@ -95,6 +95,7 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
       ]),
       placeholder("ここに書きます"),
       quotePreviewField,
+      syncedPreviewField,
       this.livePreviewCompartment.of(livePreview(this.options.livePreview)),
       this.outlineCompartment.of(outlineIndent(this.options.outlineIndent)),
       EditorView.editorAttributes.of({ class: "maginalia-cm6" }),
@@ -167,7 +168,15 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
 
   public replaceDocument(text: string): void {
     // Like Monaco's setModel: no change event, fresh undo history.
+    // The previous QuoteRef answers stay until the resolver answers again: a known quotation beats a bare placeholder.
+    const quotes = this.view.state.field(quotePreviewField, false);
+    const synced = this.view.state.field(syncedPreviewField, false);
     this.view.setState(this.createState(text));
+    const effects = [
+      ...(quotes !== undefined && quotes.size > 0 ? [setQuotePreviewEffect.of(quotes)] : []),
+      ...(synced !== undefined && synced.size > 0 ? [setSyncedPreviewEffect.of(synced)] : [])
+    ];
+    if (effects.length > 0) this.view.dispatch({ effects });
   }
 
   public getText(): string {
@@ -243,6 +252,10 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
 
   public setQuotePreview(map: QuotePreviewMap): void {
     this.view.dispatch({ effects: setQuotePreviewEffect.of(map) });
+  }
+
+  public setSyncedPreview(map: SyncedPreviewMap): void {
+    this.view.dispatch({ effects: setSyncedPreviewEffect.of(map) });
   }
 
   public setLivePreview(enabled: boolean): void {
