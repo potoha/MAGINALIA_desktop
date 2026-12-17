@@ -56,6 +56,7 @@ import { resolvePreviewInternalLinks } from "./preview-links";
 import { importDroppedImageIntoDocument } from "./dropped-image";
 import { stripDerivedReferenceList } from "./reference-list";
 import { ContextKeyService } from "./command-context";
+import { COMMAND_READINGS } from "./command-readings";
 import { CommandRegistry, type CommandArgs } from "./command-registry";
 import { registerDocumentTabCommands, ACTIVATE_DOCUMENT_COMMAND_ID } from "./document-tab-commands";
 import {
@@ -1494,6 +1495,8 @@ verticalDirectionButton.addEventListener("click", () => void executeCommand("mag
 // into Monaco.  Later toolbar/menu contributions use this same registry.
 const commandContext = new ContextKeyService();
 const commandRegistry = new CommandRegistry();
+// Romaji / kana reach (UI policy 4): "hozon" and "ほぞん" both find 「保存」.
+for (const [id, readings] of Object.entries(COMMAND_READINGS)) commandRegistry.addReadings(id, readings);
 let repositoryController: RepositoryController | undefined;
 let repositoryReadyForHistory = false;
 let modHostAvailable = false;
@@ -2684,8 +2687,26 @@ registerLibraryIndex({
     }
     return true;
   },
+  // Another Project of the active Workdesk (the index key is `project:<identity, lower case>`).
+  canOpenProject: (projectKey) => registeredProjectForIndexKey(projectKey) !== null,
+  openProject: async (projectKey) => {
+    const project = registeredProjectForIndexKey(projectKey);
+    if (project === null) return false;
+    if (activeWorkdeskProjectIdentityId !== project.projectIdentityId) {
+      await executeCommand("maginalia.workdesk.openProject", { projectIdentityId: project.projectIdentityId });
+    }
+    return activeWorkdeskProjectIdentityId === project.projectIdentityId && projectController !== undefined;
+  },
+  runCommand: (id) => executeCommand(id),
+  copyText: (text) => navigator.clipboard.writeText(text),
   reportStatus: ({ level, message }) => { documentStatus.dataset.state = level === "error" ? "error" : ""; documentStatus.textContent = message; }
 });
+function registeredProjectForIndexKey(projectKey: string): { readonly projectIdentityId: string } | null {
+  const desk = activeWorkdesk;
+  if (desk === null || !projectKey.startsWith("project:")) return null;
+  const wanted = projectKey.slice("project:".length);
+  return desk.projects.find((project) => project.available && project.projectIdentityId.toLowerCase() === wanted) ?? null;
+}
 registerBibliography({
   document,
   commandRegistry,
