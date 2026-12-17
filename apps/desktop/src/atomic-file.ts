@@ -1,7 +1,10 @@
 /**
- * Atomic file writes for the main process (Markdown manuscripts, workspace
- * state, MOD storage). The settings-panel module keeps its own copy because it
- * must stay self-contained; unifying the two belongs to the refactor (R-plan).
+ * The one way the main process saves a file (Markdown manuscripts, workspace
+ * and Workdesk state, MOD storage and state, Shelf location, themes, export
+ * presets, bibliography, first-run journal, exports). New code must use these
+ * helpers instead of writing its own temporary-file-and-rename code (S1 of the
+ * 2026-12-09 refactor plan). The settings-panel module keeps its own copy only
+ * because its boundary test forbids imports from outside the module.
  */
 import { randomUUID } from "node:crypto";
 import { link, mkdir, open, rename, unlink } from "node:fs/promises";
@@ -48,8 +51,14 @@ async function renameWithRetry(from: string, to: string): Promise<void> {
  * reader (or a crash) sees either the old file or the new one, never a mix.
  * A string is written as UTF-8.
  */
-export async function writeFileAtomic(filePath: string, content: string | Uint8Array): Promise<void> {
-  await mkdir(path.dirname(filePath), { recursive: true });
+export async function writeFileAtomic(
+  filePath: string,
+  content: string | Uint8Array,
+  options: { readonly createDirectory?: boolean } = {}
+): Promise<void> {
+  // A missing folder is created unless the caller (for example an export to a folder chosen in a
+  // save dialog) wants a vanished folder to be reported instead.
+  if (options.createDirectory !== false) await mkdir(path.dirname(filePath), { recursive: true });
   const temporary = path.join(path.dirname(filePath), `.${path.basename(filePath)}.${randomUUID()}.tmp`);
   try {
     const handle = await open(temporary, "wx");
@@ -73,14 +82,15 @@ export async function writeFileAtomic(filePath: string, content: string | Uint8A
  * or is complete; an interruption never leaves a partial file. An existing
  * file is never modified; the caller is told instead.
  */
-export async function writeFileExclusive(filePath: string, text: string): Promise<"created" | "exists"> {
+export async function writeFileExclusive(filePath: string, content: string | Uint8Array): Promise<"created" | "exists"> {
   const directory = path.dirname(filePath);
   await mkdir(directory, { recursive: true });
   const temporary = path.join(directory, `.${path.basename(filePath)}.${randomUUID()}.tmp`);
   let handle: Awaited<ReturnType<typeof open>> | undefined;
   try {
     handle = await open(temporary, "wx", 0o644);
-    await handle.writeFile(text, "utf8");
+    if (typeof content === "string") await handle.writeFile(content, "utf8");
+    else await handle.writeFile(content);
     await handle.sync();
     await handle.close();
     handle = undefined;

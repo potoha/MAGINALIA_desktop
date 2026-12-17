@@ -230,12 +230,12 @@
 | LIX-03 | 欄で絞れる検索 | specs/library-index.md | 実装済み |
 | LIX-04 | パレットのコマンドと検索ダイアログ | specs/library-index.md | 実装済み |
 | LIX-05 | 独立モジュール | specs/library-index.md | 実装済み |
-| CNT-01 | 書き出しのたびに表記を決め直す | specs/citation-notation.md | 実装済み |
-| CNT-02 | 初出は完全な形、2 回目からは短い形（著者年方式） | specs/citation-notation.md | 実装済み |
-| CNT-03 | 前掲方式 | specs/citation-notation.md | 実装済み |
-| CNT-04 | 同上 | specs/citation-notation.md | 実装済み |
-| CNT-05 | 並べ替えに追従する | specs/citation-notation.md | 実装済み |
-| CNT-06 | 設定（引用の出典の表記） | specs/citation-notation.md | 実装済み |
+| CNT-01 | 書き出しのたびに表記を決め直す | specs/citation-notation.md | 検証済み |
+| CNT-02 | 初出は完全な形、2 回目からは短い形（著者年方式） | specs/citation-notation.md | 検証済み |
+| CNT-03 | 前掲方式 | specs/citation-notation.md | 検証済み |
+| CNT-04 | 同上（前掲方式） | specs/citation-notation.md | 検証済み |
+| CNT-05 | 並べ替えに追従する | specs/citation-notation.md | 検証済み |
+| CNT-06 | 設定（引用の出典の表記） | specs/citation-notation.md | 検証済み |
 | MOD-01 | 有効・無効 | specs/mod-manager.md | 実装済み |
 | MOD-02 | フォルダから導入 | specs/mod-manager.md | 実装済み |
 | MOD-03 | ZIP から導入 | specs/mod-manager.md | 実装済み |
