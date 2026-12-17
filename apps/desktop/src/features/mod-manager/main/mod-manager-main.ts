@@ -7,7 +7,8 @@
  * the user's own rights, so installing shows a warning with the declared permissions and needs a yes.
  * Editor text and export hooks are refused unless the manifest declares them (mod-host.ts).
  */
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm } from "node:fs/promises";
+import { KeyedSerialQueue, writeFileAtomic } from "../../../atomic-file";
 import * as path from "node:path";
 import type { ModHostSnapshot, ModManifest, ModStatus, ModTransformRun } from "../../../mod-host";
 import {
@@ -26,6 +27,8 @@ import { stageFolder, stageZip, type StagedPackage } from "./mod-package";
 
 export const MOD_STATE_FILE = "mods-state.json";
 const MOD_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9]+(?:-[a-z0-9]+)*)+$/u;
+/** mod-state.json read-modify-writes run one at a time per file (review M-4/M-7). */
+const MOD_STATE_WRITES = new KeyedSerialQueue();
 const MAX_TRANSFORM_INPUT_BYTES = 16 * 1024 * 1024;
 const REFUSED: ModManagerActionResult = Object.freeze({ kind: "error", message: "MOD の操作の要求が正しくありません。" });
 
@@ -92,23 +95,26 @@ export function createModStateStore(userDataPath: string) {
   };
   const write = async (disabled: ReadonlySet<string>): Promise<void> => {
     const state: ModStateFile = { schemaVersion: 1, disabled: [...disabled].sort() };
-    await mkdir(path.dirname(file), { recursive: true });
-    const temporary = `${file}.${process.pid}.${Date.now()}.tmp`;
-    await writeFile(temporary, `${JSON.stringify(state, null, 2)}\n`, "utf8");
-    await rename(temporary, file);
+    await writeFileAtomic(file, `${JSON.stringify(state, null, 2)}\n`);
   };
+  // One read-modify-write at a time per state file, so quick toggles never lose an update (review M-4/M-7).
+  const update = (change: (disabled: Set<string>) => boolean): Promise<void> =>
+    MOD_STATE_WRITES.run(file, async () => {
+      const disabled = new Set(await read());
+      if (change(disabled)) await write(disabled);
+    });
   return {
     file,
     readDisabled: read,
-    async setEnabled(modId: string, enabled: boolean): Promise<void> {
-      const disabled = new Set(await read());
-      if (enabled) disabled.delete(modId);
-      else disabled.add(modId);
-      await write(disabled);
+    setEnabled(modId: string, enabled: boolean): Promise<void> {
+      return update((disabled) => {
+        if (enabled) disabled.delete(modId);
+        else disabled.add(modId);
+        return true;
+      });
     },
-    async forget(modId: string): Promise<void> {
-      const disabled = new Set(await read());
-      if (disabled.delete(modId)) await write(disabled);
+    forget(modId: string): Promise<void> {
+      return update((disabled) => disabled.delete(modId));
     }
   };
 }
@@ -211,14 +217,29 @@ export function createModManagerHandlers(options: ModManagerOptions & { readonly
           const confirmed = await ui.confirmInstall(event, { manifest, replacing: existing?.version ?? null });
           if (!confirmed) return { kind: "cancelled" };
           await mkdir(host.modsDirectory, { recursive: true });
-          if (existing !== undefined) {
-            await ui.trash(path.join(host.modsDirectory, existing.directoryName));
-          } else {
-            // A folder with the same name but no valid MOD in it (for example a broken copy) goes to the trash too.
-            const occupied = host.snapshot().mods.some((mod) => mod.directoryName === manifest.id);
-            if (occupied) await ui.trash(target);
+          // A folder with the same name but no valid MOD in it (for example a broken copy) is replaced too.
+          const previous = existing !== undefined
+            ? path.join(host.modsDirectory, existing.directoryName)
+            : host.snapshot().mods.some((mod) => mod.directoryName === manifest.id) ? target : undefined;
+          // Review M-4: the old folder is first set aside in the staging folder (a rename, so nothing is
+          // copied or deleted), and goes to the trash only after the new MOD is in place. If placing the
+          // new MOD fails, the old folder is put back, so "the Mods folder is unchanged" stays true. If the
+          // trash refuses it afterwards, it stays in the staging folder rather than being deleted.
+          let setAside: string | undefined;
+          if (previous !== undefined) {
+            setAside = `${staging}-previous`;
+            await rename(previous, setAside);
           }
-          await rename(staging, target);
+          try {
+            await rename(staging, target);
+          } catch (error) {
+            if (setAside !== undefined && previous !== undefined) await rename(setAside, previous).catch(() => undefined);
+            throw error;
+          }
+          if (setAside !== undefined) {
+            const aside = setAside;
+            await ui.trash(aside).catch(() => undefined);
+          }
           const snapshot = await host.reload();
           const after = snapshot.mods.find((mod) => mod.id === manifest.id);
           const message = after?.state === "active"
