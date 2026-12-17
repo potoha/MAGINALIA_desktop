@@ -27,6 +27,8 @@ describe("Collector Host registration in the installer", () => {
     expect(builder.nsis.perMachine).toBe(false);
     expect(builder.nsis.allowElevation).toBe(false);
     expect(macro("customInstallMode")).toContain('StrCpy $isForceCurrentInstall "1"');
+    // The skipped mode page used to be the first page: a welcome page keeps the installer from opening in the middle.
+    expect(macro("customWelcomePage")).toContain("!insertmacro MUI_PAGE_WELCOME");
     expect(shortcut).toContain("collector-install.nsh");
     expect(shortcut).toContain("customPageAfterChangeDir");
   });

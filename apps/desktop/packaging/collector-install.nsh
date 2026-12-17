@@ -32,6 +32,13 @@
   StrCpy $isForceCurrentInstall "1"
 !macroend
 
+# With the "only me / all users" page skipped, the first page would be the "additional components"
+# page and the installer seemed to start in the middle (PO, 2026-12-13). Start with the standard
+# welcome page instead.
+!macro customWelcomePage
+  !insertmacro MUI_PAGE_WELCOME
+!macroend
+
 # customCheckAppRunning replaces electron-builder's check, which then no longer includes these two.
 !include "getProcessInfo.nsh"
 Var pid

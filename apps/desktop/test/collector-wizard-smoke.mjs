@@ -96,6 +96,15 @@ try {
   await page.keyboard.press("Escape");
   await page.waitForTimeout(300);
   check("Escape closes the wizard", !(await page.isVisible("#collector-wizard").catch(() => false)));
+  // Opening it again (after the run through step 3) starts at step 1, not where the last run ended.
+  await app.evaluate(({ BrowserWindow }) => {
+    for (const window of BrowserWindow.getAllWindows()) window.webContents.send("maginalia:application-menu-command", "maginalia.collector.setup");
+  });
+  await page.waitForSelector("#collector-wizard[open]", { timeout: 10000 });
+  await page.waitForSelector("text=手順 1 / 3", { timeout: 10000 });
+  check("opening it again starts at step 1", !(await page.isVisible("text=手順 3 / 3").catch(() => false)));
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(300);
 } finally {
   await app.close().catch(() => {});
 }
