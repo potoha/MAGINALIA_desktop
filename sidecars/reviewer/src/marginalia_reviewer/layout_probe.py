@@ -70,6 +70,7 @@ class Layout:
     # internal, for cropping
     scale: float = 1.0
     work_size: tuple[int, int] = (0, 0)
+    original_size: tuple[int, int] = (0, 0)
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -458,7 +459,7 @@ def find_bands(canon: np.ndarray, unit: float, size: int = WINDOW) -> tuple[list
 
 
 def probe(source: Path | Image.Image) -> Layout:
-    gray, scale, _ = load_gray(source)
+    gray, scale, original = load_gray(source)
     mask, ink_evidence = ink_mask(gray)
     skew, skew_evidence = estimate_skew(mask)
     straight = _rotate(mask, skew)
@@ -485,7 +486,7 @@ def probe(source: Path | Image.Image) -> Layout:
         "contraryWindowShare": round(contrary_share, 3),
         **band_evidence,
     }
-    return Layout(orientation, columns, confidence, skew, evidence, bands, scale, straight.shape[::-1])
+    return Layout(orientation, columns, confidence, skew, evidence, bands, scale, straight.shape[::-1], original.size)
 
 
 # ---------------------------------------------------------------- cropping
@@ -497,13 +498,21 @@ def _straight_original(original: Image.Image, layout: Layout) -> Image.Image:
 
 def split_bands(source: Path | Image.Image, layout: Layout, margin_units: float = 0.2) -> list[Image.Image]:
     """One deskewed RGB image per 段, in reading order, outside of the 段 painted white."""
+    return [crop for crop, _ in split_bands_with_offsets(source, layout, margin_units)]
+
+
+def split_bands_with_offsets(
+    source: Path | Image.Image, layout: Layout, margin_units: float = 0.2
+) -> list[tuple[Image.Image, tuple[int, int]]]:
+    """Like ``split_bands``, with each crop's top-left corner in the deskewed image
+    (see ``crop_box_to_page`` to map OCR boxes back onto the original page)."""
     _, _, original = load_gray(source)
     straight = _straight_original(original, layout)
     sw, sh = straight.size
     factor = sw / layout.work_size[0]  # analysis -> full resolution
     unit = float(layout.evidence.get("linePitch", 24.0))
     margin = margin_units * unit
-    crops: list[Image.Image] = []
+    crops: list[tuple[Image.Image, tuple[int, int]]] = []
     for band in layout.bands:
         # Canonical coords (cx along the lines' cross direction, cy along lines).
         def edge(line: tuple[float, float], cx: float) -> float:
@@ -544,8 +553,33 @@ def split_bands(source: Path | Image.Image, layout: Layout, margin_units: float 
                     else:
                         poly = [(xa, ya), (xb, yb), (xb, crop.height), (xa, crop.height)]
                 draw.polygon(poly, fill=(255, 255, 255))
-        crops.append(crop)
+        crops.append((crop, (px[0], px[1])))
     return crops
+
+
+def crop_box_to_page(
+    box: dict[str, float], crop_size: tuple[int, int], offset: tuple[int, int], layout: Layout
+) -> dict[str, float]:
+    """Map a normalized box in a 段 crop back to a normalized box on the original page
+    (the axis-aligned box around the four rotated corners, clamped to the page)."""
+    ow, oh = layout.original_size
+    angle = math.radians(layout.skew_degrees)
+    cos, sin = math.cos(angle), math.sin(angle)
+    # Size of the deskewed (rotate(expand=True)) image.
+    sw = abs(ow * cos) + abs(oh * sin)
+    sh = abs(ow * sin) + abs(oh * cos)
+    xs, ys = [], []
+    for nx, ny in ((box["left"], box["top"]), (box["right"], box["top"]), (box["left"], box["bottom"]), (box["right"], box["bottom"])):
+        x = nx * crop_size[0] + offset[0] - sw / 2
+        y = ny * crop_size[1] + offset[1] - sh / 2
+        xs.append(x * cos - y * sin + ow / 2)
+        ys.append(x * sin + y * cos + oh / 2)
+    return {
+        "left": min(max(min(xs) / ow, 0.0), 1.0),
+        "top": min(max(min(ys) / oh, 0.0), 1.0),
+        "right": min(max(max(xs) / ow, 0.0), 1.0),
+        "bottom": min(max(max(ys) / oh, 0.0), 1.0),
+    }
 
 
 def draw_overlay(source: Path | Image.Image, layout: Layout) -> Image.Image:
@@ -627,6 +661,53 @@ def command_recognizer(command: list[str], timeout: int = 600) -> Recognizer:
         return regions, {"engine": "NDLOCR-Lite (development command)", "command": command}
 
     return recognize
+
+
+MIN_CONFIDENCE_FOR_BANDS = 0.5
+
+
+def recognize_page(
+    recognize: Recognizer, image_path: Path, width: int, height: int, page_id: str
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """The Reviewer's page OCR: when the probe finds two or more 段 with enough
+    confidence, run ``recognize`` once per 段 and map the lines back onto the
+    page (each tagged with ``band``, the 段 number in reading order); otherwise
+    run it once on the whole page as before. ``provenance["layout"]`` records
+    which way was taken and why."""
+    import tempfile
+
+    summary: dict[str, Any]
+    try:
+        layout = probe(image_path)
+        summary = {key: value for key, value in layout.to_json().items() if key in {"orientation", "columns", "confidence", "skewDegrees"}}
+    except Exception as exc:  # noqa: BLE001 - the probe must never block OCR
+        layout, summary = None, {"error": repr(exc)[:300]}
+    if layout is None or layout.orientation not in {"VERTICAL", "HORIZONTAL"} or layout.columns < 2 \
+            or layout.confidence < MIN_CONFIDENCE_FOR_BANDS or layout.original_size != (width, height):
+        regions, provenance = recognize(image_path, width, height, page_id)
+        reason = "probe failed" if layout is None else (
+            "image size differs from the page" if layout.original_size != (width, height)
+            else "single 段 or low confidence")
+        return regions, {**provenance, "layout": {**summary, "mode": "whole-page", "reason": reason}}
+    regions: list[dict[str, Any]] = []
+    bands: list[dict[str, Any]] = []
+    with tempfile.TemporaryDirectory(prefix="marginalia-band-ocr-") as temporary:
+        for number, (crop, offset) in enumerate(split_bands_with_offsets(image_path, layout), 1):
+            path = Path(temporary) / f"band-{number:02d}.jpg"
+            crop.save(path, format="JPEG", quality=95)
+            band_regions, band_provenance = recognize(path, crop.width, crop.height, f"{page_id}:band:{number}")
+            for region in band_regions:
+                mapped = crop_box_to_page(region, crop.size, offset, layout)
+                if mapped["right"] <= mapped["left"] or mapped["bottom"] <= mapped["top"]:
+                    continue
+                regions.append({**region, **mapped, "band": number})
+            bands.append({"band": number, "offset": list(offset), "size": list(crop.size), "provenance": band_provenance})
+    first = bands[0]["provenance"] if bands else {}
+    provenance = {key: value for key, value in first.items() if key != "raw"}
+    provenance["raw"] = {"bands": [{"band": b["band"], "raw": b["provenance"].get("raw")} for b in bands]}
+    provenance["layout"] = {**summary, "mode": "per-band",
+                            "bands": [{k: v for k, v in b.items() if k != "provenance"} for b in bands]}
+    return regions, provenance
 
 
 # ---------------------------------------------------------------- evaluation
