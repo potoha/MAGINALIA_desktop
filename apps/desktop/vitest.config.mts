@@ -15,7 +15,7 @@ export default defineConfig({
     }
   },
   test: {
-    include: ["src/**/*.test.ts"],
+    include: ["src/**/*.test.ts", "../../exo/**/*.test.ts"],
     environment: "node",
     // Filesystem and local Git contract tests contend under the full Windows
     // workspace suite; retain a bounded timeout without weakening test logic.
