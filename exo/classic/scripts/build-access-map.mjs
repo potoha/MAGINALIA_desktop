@@ -438,6 +438,20 @@ export function buildAccessMap(repoRoot = DEFAULT_REPO_ROOT) {
     .sort((a, b) => (a.pattern < b.pattern ? -1 : 1))
     .map((p) => ({ pattern: p.pattern, title: p.title ?? "", files: [...p.files].sort() }));
 
+  // Detection aid: id-shaped string literals that no declaration, entrance, dynamic pattern or command-readings entry accounted for.
+  const readingsText = sources.filter((f) => f.path.endsWith("/command-readings.ts")).map((f) => f.text).join("\n");
+  const classifiedIds = new Set(commands.keys());
+  for (const match of readingsText.matchAll(LITERAL_ID_RE)) classifiedIds.add(match[1]);
+  const unclassified = new Map();
+  for (const file of sources) {
+    for (const match of file.text.matchAll(LITERAL_ID_RE)) {
+      const id = match[1];
+      if (classifiedIds.has(id) || patternMatches(patterns, id)) continue;
+      if (!unclassified.has(id)) unclassified.set(id, `${file.path}:${lineOf(file.text, match.index)}`);
+    }
+  }
+  const unclassifiedRows = [...unclassified.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([id, where]) => ({ id, where }));
+
   const count = (state) => rows.filter((row) => row.state === state).length;
   const counts = {
     total: rows.length,
@@ -446,9 +460,28 @@ export function buildAccessMap(repoRoot = DEFAULT_REPO_ROOT) {
     unreachable: count(STATE_UNREACHABLE),
     undeclared: rows.filter((row) => row.undeclared).length,
     internal: internalRows.length,
-    patterns: patternRows.length
+    patterns: patternRows.length,
+    unclassified: unclassifiedRows.length
   };
-  return { rows, internalRows: internalRows.map((c) => ({ id: c.id, title: c.title ?? "", where: [...c.declaredIn].sort()[0] ?? "" })), patternRows, counts };
+  return { unclassifiedRows, rows, internalRows: internalRows.map((c) => ({ id: c.id, title: c.title ?? "", where: [...c.declaredIn].sort()[0] ?? "" })), patternRows, counts };
+}
+
+const LITERAL_ID_RE = /["'`](maginalia\.[a-z][A-Za-z0-9]*\.[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)["'`]/g;
+
+function patternMatches(patterns, id) {
+  for (const entry of patterns.values()) {
+    let source = "";
+    for (let i = 0; i < entry.pattern.length; i += 1) {
+      if (entry.pattern[i] === "$" && entry.pattern[i + 1] === "{") {
+        const end = matchBracket(entry.pattern, i + 1);
+        if (end < 0) break;
+        source += "[A-Za-z0-9-]+";
+        i = end - 1;
+      } else source += entry.pattern[i].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    }
+    if (new RegExp(`^${source}$`).test(id)) return true;
+  }
+  return false;
 }
 
 /* ------------------------------------------------------------------ rendering */
@@ -456,7 +489,7 @@ export function buildAccessMap(repoRoot = DEFAULT_REPO_ROOT) {
 const cell = (value) => String(value).replace(/\|/g, "\\|").replace(/\n/g, " ");
 
 export function renderAccessMap(map) {
-  const { rows, internalRows, patternRows, counts } = map;
+  const { rows, internalRows, patternRows, counts, unclassifiedRows } = map;
   const out = [];
   out.push("# 機能一覧（exo/classic）への到達マップ");
   out.push("");
@@ -472,6 +505,7 @@ export function renderAccessMap(map) {
   out.push("- 「機能一覧での経路」は、Menu ビューを開く（1）→ グループを開く（2）→ ボタン（3）の 3 クリック。機能一覧は `CommandRegistry.list(ctx, true)` の public コマンドをすべて出す。グループ名は、宣言の `category`、なければ機能ごとの登録側の `category`、なければ `maginalia.<区分>` の対応表（`function-index.ts` の `SEGMENT_LABELS`）からの静的推定で、実機の表示と違うことがある。");
   out.push("- タイトルは登録時の文字列のまま（英語のものは未翻訳）。");
   out.push("- 状態: 「届く（既存）」= 既存のマウス入口がある／「届く（機能一覧のみ）」= 機能一覧が初めて届かせる／「届かない」= 登録宣言も入口も検出できない（要確認）。");
+  out.push("- 静的解析であり、実行時の registry との一致は実機で確認する（コマンドパレットの件数と機能一覧の件数を見比べる）。");
   out.push("- 静的解析の限界: `when` が常に偽のコマンドは検出できない（機能一覧はその場合もボタンを無効表示で出す）。");
   out.push("");
   out.push("## 2. 到達表");
@@ -481,7 +515,7 @@ export function renderAccessMap(map) {
   for (const row of rows) {
     const mouse = row.mouse.length === 0 ? "なし" : row.mouse.map((e) => `${e.where}（${e.clicks}）`).join("<br>");
     const route = `Menu →「${row.group}」→ ボタン（${INDEX_CLICKS}）`;
-    out.push(`| \`${row.id}\` | ${cell(row.title)} | ${cell(mouse).replace(/&lt;br&gt;/g, "<br>")} | ${cell(route)} | ${row.state}${row.note ? `：${cell(row.note)}` : ""} |`);
+    out.push(`| \`${row.id}\` | ${cell(row.title)} | ${cell(mouse)} | ${cell(route)} | ${row.state}${row.note ? `：${cell(row.note)}` : ""} |`);
   }
   out.push("");
   out.push("## 3. 集計");
@@ -531,6 +565,12 @@ export function renderAccessMap(map) {
     out.push("");
     for (const row of undeclared) out.push(`- \`${row.id}\``);
   }
+  out.push("");
+  out.push("## 8. 未分類の id 候補");
+  out.push("");
+  out.push(`\`apps/desktop/src\` の \`maginalia.<区分>.<名前>\` 形式の文字列リテラルのうち、registry 宣言・入口・動的パターン・command-readings のいずれにも分類されなかったもの: **${counts.unclassified} 件**。検出の目安であり、0 でなくても異常とは限らない（コマンド以外の識別子を含む）。`);
+  out.push("");
+  for (const row of unclassifiedRows) out.push(`- \`${row.id}\`（\`${row.where}\`）`);
   out.push("");
   return out.join("\n");
 }

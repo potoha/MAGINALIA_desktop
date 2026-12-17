@@ -8,6 +8,7 @@ export class FakeElement {
   public readonly dataset: Record<string, string> = {};
   public readonly listeners = new Map<string, Array<() => void>>();
   public className = "";
+  public id = "";
   public type = "";
   public disabled = false;
   public parent: FakeElement | null = null;
@@ -25,6 +26,7 @@ export class FakeElement {
     this.children.length = 0;
     this.append(...nodes);
   }
+  public focus(): void { this.ownerDocument.activeElement = this; }
   public remove(): void {
     if (!this.parent) return;
     this.parent.children.splice(this.parent.children.indexOf(this), 1);
@@ -44,13 +46,15 @@ export class FakeElement {
   public findAll(predicate: (element: FakeElement) => boolean): FakeElement[] {
     return this.descendants().filter(predicate);
   }
-  /** Supports only "details[open]". */
+  /** Supports only "details[open]" and "button". */
   public querySelectorAll(selector: string): FakeElement[] {
+    if (selector === "button") return this.findAll((e) => e.tagName === "button");
     if (selector !== "details[open]") throw new Error(`unsupported selector ${selector}`);
     return this.findAll((e) => e.tagName === "details" && e.attributes.has("open"));
   }
 }
 
 export class FakeDocument {
+  public activeElement: FakeElement | null = null;
   public createElement(tag: string): FakeElement { return new FakeElement(tag, this); }
 }

@@ -9,13 +9,14 @@ export interface AccessRow {
   id: string; title: string; group: string; mouse: AccessMouseEntrance[]; state: string; undeclared: boolean; note: string;
 }
 export interface AccessCounts {
-  total: number; existing: number; indexOnly: number; unreachable: number; undeclared: number; internal: number; patterns: number;
+  total: number; existing: number; indexOnly: number; unreachable: number; undeclared: number; internal: number; patterns: number; unclassified: number;
 }
 export interface AccessMap {
   rows: AccessRow[];
   internalRows: { id: string; title: string; where: string }[];
   patternRows: { pattern: string; title: string; files: string[] }[];
   counts: AccessCounts;
+  unclassifiedRows: { id: string; where: string }[];
 }
 export function readSources(repoRoot?: string): { path: string; text: string }[];
 export function collectCommands(sources: { path: string; text: string }[]): {

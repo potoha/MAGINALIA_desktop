@@ -19,12 +19,25 @@ export function mountFunctionIndexView(options: FunctionIndexViewOptions): Funct
   const doc = host.ownerDocument;
   const root = doc.createElement("section");
   root.className = "exo-function-index";
-  root.setAttribute("aria-label", "機能一覧");
+  const headingId = "exo-function-index-heading";
+  root.setAttribute("aria-labelledby", headingId);
+  let lastSignature: string | null = null;
 
   const render = (): void => {
+    const groups = buildFunctionIndex(source);
+    // Same groups/ids/labels/enabled state: leave the DOM (and focus) alone.
+    const signature = JSON.stringify(groups.map((g) => [g.label, g.items.map((i) => [i.id, i.label, i.enabled])]));
+    if (signature === lastSignature) return;
+    lastSignature = signature;
+    // Remember the focused command so it can be restored after the rebuild.
+    let focusedId: string | null = null;
+    for (const old of Array.from(root.querySelectorAll?.("button") ?? [])) {
+      if (old === doc.activeElement) focusedId = (old as HTMLElement).dataset.exoCommandId ?? null;
+    }
     const style = doc.createElement("style");
     style.textContent = STYLE;
-    const heading = doc.createElement("h2");
+    const heading = doc.createElement("h3");
+    heading.id = headingId;
     heading.textContent = "機能一覧";
     const nodes: HTMLElement[] = [style, heading];
     // Preserve which groups the user had opened across re-renders.
@@ -33,7 +46,7 @@ export function mountFunctionIndexView(options: FunctionIndexViewOptions): Funct
       const label = (details as HTMLElement).dataset.exoGroup;
       if (label !== undefined) open.add(label);
     }
-    for (const group of buildFunctionIndex(source)) {
+    for (const group of groups) {
       const details = doc.createElement("details");
       details.dataset.exoGroup = group.label;
       if (open.has(group.label)) details.setAttribute("open", "");
@@ -52,6 +65,10 @@ export function mountFunctionIndexView(options: FunctionIndexViewOptions): Funct
       nodes.push(details);
     }
     root.replaceChildren(...nodes);
+    if (focusedId !== null) {
+      const again = Array.from(root.querySelectorAll?.("button") ?? []).find((b) => (b as HTMLElement).dataset.exoCommandId === focusedId);
+      (again as HTMLElement | undefined)?.focus();
+    }
   };
 
   render();

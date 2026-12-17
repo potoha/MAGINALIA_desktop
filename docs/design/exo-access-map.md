@@ -12,6 +12,7 @@
 - 「機能一覧での経路」は、Menu ビューを開く（1）→ グループを開く（2）→ ボタン（3）の 3 クリック。機能一覧は `CommandRegistry.list(ctx, true)` の public コマンドをすべて出す。グループ名は、宣言の `category`、なければ機能ごとの登録側の `category`、なければ `maginalia.<区分>` の対応表（`function-index.ts` の `SEGMENT_LABELS`）からの静的推定で、実機の表示と違うことがある。
 - タイトルは登録時の文字列のまま（英語のものは未翻訳）。
 - 状態: 「届く（既存）」= 既存のマウス入口がある／「届く（機能一覧のみ）」= 機能一覧が初めて届かせる／「届かない」= 登録宣言も入口も検出できない（要確認）。
+- 静的解析であり、実行時の registry との一致は実機で確認する（コマンドパレットの件数と機能一覧の件数を見比べる）。
 - 静的解析の限界: `when` が常に偽のコマンドは検出できない（機能一覧はその場合もボタンを無効表示で出す）。
 
 ## 2. 到達表
@@ -201,9 +202,9 @@
 | パターン | タイトルの形 | 宣言位置 |
 | --- | --- | --- |
 | `maginalia.editor.setHeading${heading}` | Set Heading ${heading} | apps/desktop/src/renderer/core-commands.ts:35 |
-| `maginalia.explorer.new${documentType[0]!.toUpperCase()}${documentType.slice(1)}` | 新しい${({ body: "本文", memo: "メモ", draft: "下書き", other: "その他の文書" } as const)[documentType]} | apps/desktop/src/renderer/main.ts:2346 |
+| `maginalia.explorer.new${documentType[0]!.toUpperCase()}${documentType.slice(1)}` | 新しい${({ body: "本文", memo: "メモ", draft: "下書き", other: "その他の文書" } as const)[documentType]} | apps/desktop/src/renderer/main.ts:2347 |
 | `maginalia.view.show.${view.id}` | Show ${view.title} | apps/desktop/src/renderer/workbench-commands.ts:42 |
-| `maginalia.workdesk.new${documentType[0]!.toUpperCase()}${documentType.slice(1)}` | New Workdesk ${documentType} | apps/desktop/src/renderer/main.ts:2431 |
+| `maginalia.workdesk.new${documentType[0]!.toUpperCase()}${documentType.slice(1)}` | New Workdesk ${documentType} | apps/desktop/src/renderer/main.ts:2432 |
 | `maginalia.theme.use-<name>` | テーマごとに動的生成 | `apps/desktop/src/features/theme/manifest.ts`（`builtinThemeCommandId`） |
 | MOD が登録するコマンド | MOD の宣言による | `apps/desktop/src/renderer/mod-contribution-bridge.ts`（origin `mod`） |
 
@@ -219,7 +220,7 @@ MOD の登録コマンドは、MOD を読み込むたびに registry へ出入�
 | `maginalia.link.openExternal` | Open External Link | `apps/desktop/src/renderer/link-commands.ts:111` |
 | `maginalia.link.openInTab` | Open Internal Link in Tab | `apps/desktop/src/renderer/link-commands.ts:81` |
 | `maginalia.shelf.selectResult` | Shelf の結果を選択 | `apps/desktop/src/renderer/search-commands.ts:49` |
-| `maginalia.workdesk.removeProject` | Remove Project from Workdesk | `apps/desktop/src/renderer/main.ts:2230` |
+| `maginalia.workdesk.removeProject` | Remove Project from Workdesk | `apps/desktop/src/renderer/main.ts:2231` |
 
 ## 6. 届かない機能
 
@@ -228,3 +229,47 @@ MOD の登録コマンドは、MOD を読み込むたびに registry へ出入�
 ## 7. 要確認（入口だけで拾った id）
 
 なし。
+
+## 8. 未分類の id 候補
+
+`apps/desktop/src` の `maginalia.<区分>.<名前>` 形式の文字列リテラルのうち、registry 宣言・入口・動的パターン・command-readings のいずれにも分類されなかったもの: **39 件**。検出の目安であり、0 でなくても異常とは限らない（コマンド以外の識別子を含む）。
+
+- `maginalia.collector.experimental.v1`（`apps/desktop/src/collector-native-host-core.ts:10`）
+- `maginalia.core.export`（`apps/desktop/src/renderer/export-settings-registration.ts:66`）
+- `maginalia.core.settings-panel`（`apps/desktop/src/features/settings-panel/manifest.ts:33`）
+- `maginalia.editor.cm6`（`apps/desktop/src/features/cm6-editor/manifest.ts:2`）
+- `maginalia.editor.engine`（`apps/desktop/src/features/cm6-editor/manifest.ts:7`）
+- `maginalia.editor.live-preview`（`apps/desktop/src/features/cm6-editor/manifest.ts:8`）
+- `maginalia.editor.outline-indent`（`apps/desktop/src/features/cm6-editor/manifest.ts:9`）
+- `maginalia.editor.preferences.v1`（`apps/desktop/src/features/cm6-editor/shared/editor-preferences.ts:15`）
+- `maginalia.explorer.collapsedSections`（`apps/desktop/src/renderer/main.ts:3186`）
+- `maginalia.explorer.showAllFiles`（`apps/desktop/src/renderer/main.ts:3184`）
+- `maginalia.export.body-font`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:117`）
+- `maginalia.export.citation-notation`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:120`）
+- `maginalia.export.columns`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:133`）
+- `maginalia.export.font-size`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:131`）
+- `maginalia.export.header-center`（`apps/desktop/src/renderer/export-settings-registration.ts:20`）
+- `maginalia.export.header-left`（`apps/desktop/src/renderer/export-settings-registration.ts:19`）
+- `maginalia.export.header-right`（`apps/desktop/src/renderer/export-settings-registration.ts:21`）
+- `maginalia.export.heading-font`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:118`）
+- `maginalia.export.line-height`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:132`）
+- `maginalia.export.margin-bottom`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:129`）
+- `maginalia.export.margin-left`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:130`）
+- `maginalia.export.margin-right`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:128`）
+- `maginalia.export.margin-top`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:127`）
+- `maginalia.export.orientation`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:116`）
+- `maginalia.export.page-number`（`apps/desktop/src/renderer/export-settings-registration.ts:22`）
+- `maginalia.export.paper-size`（`apps/desktop/src/renderer/export-settings-registration.ts:16`）
+- `maginalia.export.paragraph-indent`（`apps/desktop/src/renderer/export-settings-registration.ts:18`）
+- `maginalia.export.writing-mode`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:119`）
+- `maginalia.keybindings.v1`（`apps/desktop/src/features/settings-panel/renderer/keybind-io/legacy-keybindings.ts:5`）
+- `maginalia.mod.json`（`apps/desktop/src/mod-host.ts:31`）
+- `maginalia.numberNotation.dictionary.v1`（`apps/desktop/src/features/number-notation/renderer/register.ts:45`）
+- `maginalia.numberNotation.options.v1`（`apps/desktop/src/features/number-notation/renderer/register.ts:46`）
+- `maginalia.renderer.preferences.v1`（`apps/desktop/src/renderer/renderer-preferences.ts:25`）
+- `maginalia.settings.legacyKeybindingsPrompt.v1`（`apps/desktop/src/features/settings-panel/renderer/keybind-io/legacy-keybindings.ts:22`）
+- `maginalia.theme.cache.v1`（`apps/desktop/src/features/theme/renderer/theme-engine.ts:18`）
+- `maginalia.theme.use-night`（`apps/desktop/src/features/theme/manifest.ts:17`）
+- `maginalia.workbench.layout.v1`（`apps/desktop/src/renderer/workbench-core.ts:24`）
+- `maginalia.writingStats.prefs.v1`（`apps/desktop/src/features/writing-stats/renderer/stats-store.ts:10`）
+- `maginalia.writingStats.v1`（`apps/desktop/src/features/writing-stats/renderer/stats-store.ts:9`）

@@ -21,7 +21,7 @@ function rig(initial: IndexCommand[], disabled: string[] = []) {
     onDidChange: (l) => { listeners.add(l); return () => { listeners.delete(l); }; }
   });
   const buttons = (): FakeElement[] => host.findAll((e) => e.tagName === "button");
-  return { host, state, listeners, execute, view, buttons };
+  return { doc, host, state, listeners, execute, view, buttons };
 }
 
 const CMDS: IndexCommand[] = [
@@ -35,7 +35,9 @@ describe("function index view", () => {
   it("labels the section 機能一覧 and renders details groups with buttons", () => {
     const r = rig(CMDS);
     const section = r.host.children[0]!;
-    expect(section.getAttribute("aria-label")).toBe("機能一覧");
+    const heading = r.host.findAll((e) => e.tagName === "h3")[0]!;
+    expect(heading.textContent).toBe("機能一覧");
+    expect(section.getAttribute("aria-labelledby")).toBe(heading.id);
     expect(r.host.findAll((e) => e.tagName === "details").length).toBe(2);
     expect(r.buttons().every((b) => b.type === "button")).toBe(true);
   });
@@ -66,5 +68,32 @@ describe("function index view", () => {
     r.view.dispose();
     expect(r.listeners.size).toBe(0);
     expect(r.host.children.length).toBe(0);
+  });
+
+  it("does not rebuild the DOM when nothing visible changed", () => {
+    const r = rig(CMDS);
+    const before = r.buttons();
+    for (const l of r.listeners) l();
+    r.view.render();
+    const after = r.buttons();
+    expect(after.length).toBe(before.length);
+    expect(after.every((b, i) => b === before[i])).toBe(true);
+  });
+
+  it("restores focus to the same command id and keeps opened groups after a real change", () => {
+    const r = rig(CMDS);
+    const details = r.host.findAll((e) => e.tagName === "details");
+    details[0]!.setAttribute("open", "");
+    const openLabel = details[0]!.dataset.exoGroup!;
+    const target = r.buttons().find((b) => b.dataset.exoCommandId === "maginalia.document.save")!;
+    target.focus();
+    expect(r.doc.activeElement).toBe(target);
+    r.state.all = [...CMDS, { id: "maginalia.mod.hello", title: "こんにちは" }];
+    for (const l of r.listeners) l();
+    const again = r.buttons().find((b) => b.dataset.exoCommandId === "maginalia.document.save")!;
+    expect(again).not.toBe(target);
+    expect(r.doc.activeElement).toBe(again);
+    const reopened = r.host.findAll((e) => e.tagName === "details" && e.attributes.has("open"));
+    expect(reopened.map((d) => d.dataset.exoGroup)).toEqual([openLabel]);
   });
 });

@@ -1748,16 +1748,17 @@ registerCoreCommands(commandRegistry, {
         listEnabled: () => commandRegistry.list(commandContext.snapshot(), false)
       },
       execute: (id) => { void executeCommand(id); },
-      // Command registration (Mods) and context changes (enabled state) both redraw; context bursts are coalesced.
+      // Command registration (Mods) and context changes (enabled state) both redraw; bursts are coalesced to one call per microtask.
       onDidChange: (listener) => {
         let scheduled = false;
-        const offRegistry = commandRegistry.onDidChange(listener);
         let live = true;
-        const offContext = commandContext.onDidChange(() => {
+        const schedule = (): void => {
           if (scheduled) return;
           scheduled = true;
           queueMicrotask(() => { scheduled = false; if (live) listener(); });
-        });
+        };
+        const offRegistry = commandRegistry.onDidChange(schedule);
+        const offContext = commandContext.onDidChange(schedule);
         return () => { live = false; offRegistry(); offContext(); };
       }
     });
