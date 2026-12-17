@@ -8,7 +8,8 @@ import { parseQuoteRef } from "@maginalia/writing-core";
 import { buildLibraryIndex, linkCitations, markdownEntries, shelfEntries, withRecordMemos } from "./main/builder";
 import { createLibraryIndexHandlers } from "./main/library-index-main";
 import { LIBRARY_INDEX_SEARCH_CHANNEL } from "./shared/ipc-contract";
-import { parseLibraryIndex, parseQuery, searchIndex, serializeLibraryIndex, type LibraryIndexFile } from "./shared/model";
+import { parseLibraryIndex, parseQuery, searchIndex, serializeLibraryIndex, type IndexEntry, type LibraryIndexFile } from "./shared/model";
+import { actionsOf, EMPTY_FORM, formFromQuery, highlight, queryFromForm, sortResults, viewOf } from "./shared/presentation";
 import { createLibraryIndexPreloadApi } from "./shared/preload-api";
 
 const roots: string[] = [];
@@ -29,7 +30,7 @@ describe("typed search (LIX-02)", () => {
   const entries = shelfEntries(SHELF);
   it("parses field prefixes, Japanese aliases and quoted phrases", () => {
     expect(parseQuery('author:山田 "時代 の" 年:2020 foo:bar')).toEqual([
-      { field: "author", value: "山田" }, { field: null, value: "時代 の" }, { field: "year", value: "2020" }, { field: null, value: "foo:bar" }
+      { field: "author", value: "山田" }, { field: null, value: "時代 の", quoted: true }, { field: "year", value: "2020" }, { field: null, value: "foo:bar" }
     ]);
   });
   it("matches every term, folds NFKC and ignores ISBN hyphens", () => {
@@ -172,3 +173,93 @@ describe("module surface (LIX-05)", () => {
     expect(withRecordMemos(entities, [])).toBe(entities);
   });
 });
+
+describe("advanced search (LIX-06)", () => {
+  const entries = shelfEntries({
+    books: [...SHELF.books, { id: "isbn:9784000000002", title: "戦後の思想", authors: ["佐藤花子"], publisher: "未来社", year: 1965, isbn13: "9784000000002" }],
+    annotations: SHELF.annotations
+  });
+  it("excludes with -, takes year ranges and several kinds, and counts every kind", () => {
+    expect(searchIndex(entries, "思想 -山田").results.map((entry) => entry.fields.title)).toEqual(["戦後の思想"]);
+    expect(searchIndex(entries, "思想 -author:佐藤").total).toBe(2);
+    expect(searchIndex(entries, "year:1950..1970").results.map((entry) => entry.fields.title)).toEqual(["戦後の思想"]);
+    expect(searchIndex(entries, "year:2000..").total).toBe(2);
+    expect(searchIndex(entries, "年:..1970").total).toBe(1);
+    expect(searchIndex(entries, "思想 kind:本,引用").total).toBe(3);
+    expect(searchIndex(entries, "思想").counts).toEqual({ book: 2, quote: 1 });
+    const onlyQuotes = searchIndex(entries, "思想", undefined, ["quote"]);
+    expect([onlyQuotes.total, onlyQuotes.counts]).toEqual([1, { book: 2, quote: 1 }]);
+    expect(searchIndex(entries, "-山田").total).toBe(0);
+  });
+  it("writes the query from the form and reads it back", () => {
+    const form = { ...EMPTY_FORM, words: "近代 日本", phrase: "時代の子", exclude: "未読", author: "山田 太郎", yearFrom: "1950", yearTo: "1970", kinds: ["book", "quote"] as const };
+    const query = queryFromForm(form);
+    expect(query).toBe("近代 日本 「時代の子」 author:「山田 太郎」 year:1950..1970 kind:本,引用 -未読");
+    const back = formFromQuery(query);
+    expect([back.words, back.phrase, back.exclude, back.author, back.yearFrom, back.yearTo, back.kinds]).toEqual(["近代 日本", "時代の子", "未読", "山田 太郎", "1950", "1970", ["book", "quote"]]);
+    expect(queryFromForm(EMPTY_FORM)).toBe("");
+  });
+  it("marks the hits (NFKC, case) and shows each kind's line", () => {
+    expect(highlight("ＡＢＣの思想", "abc 思想")).toEqual([{ text: "ＡＢＣ", hit: true }, { text: "の", hit: false }, { text: "思想", hit: true }]);
+    expect(highlight("思想", "-思想")).toEqual([{ text: "思想", hit: false }]);
+    const quote = entries.find((entry) => entry.kind === "quote")!;
+    expect(viewOf(quote, "時代")).toMatchObject({ kindLabel: "引用", heading: "近代日本の思想", byline: "山田太郎・思想社・2020・ISBN 9784000000001・p.42" });
+  });
+  it("gives every result an action or a reason", () => {
+    const doc = (projectKey: string): IndexEntry => ({ id: `document:${projectKey}:a.md`, kind: "document", projectKey, relativePath: "a.md", fields: { title: "a", project: "卒論" } });
+    const context = { openProjectKey: "open:1", canOpenProject: (key: string) => key === "project:2" };
+    expect(actionsOf(doc("open:1"), context).actions[0]).toMatchObject({ kind: "open-document", relativePath: "a.md" });
+    expect(actionsOf(doc("project:2"), context).actions[0]).toMatchObject({ kind: "open-in-project", projectKey: "project:2" });
+    expect(actionsOf(doc("project:3"), context)).toMatchObject({ actions: [], note: expect.stringContaining("開けません") });
+    expect(actionsOf({ ...doc("open:1"), kind: "material" }, context).actions[0]).toMatchObject({ kind: "run-command", command: "maginalia.knowledge.open" });
+    expect(actionsOf({ ...doc("project:2"), kind: "reference" }, context).actions[0]).toMatchObject({ kind: "run-command", command: "maginalia.bibliography.edit", projectKey: "project:2" });
+    const quote = entries.find((entry) => entry.kind === "quote")!;
+    expect(actionsOf(quote, context).actions[0]).toMatchObject({ kind: "copy", text: "「思想は時代の子である」（山田太郎『近代日本の思想』p.42）" });
+  });
+  it("sorts by title, year and place", () => {
+    const books = entries.filter((entry) => entry.kind === "book");
+    expect(sortResults(books, "year-old").map((entry) => entry.fields.year)).toEqual(["1965", "2020"]);
+    expect(sortResults(books, "year-new").map((entry) => entry.fields.year)).toEqual(["2020", "1965"]);
+    expect(sortResults(books, "relevance")).toEqual(books);
+  });
+});
+
+describe("noticing changes (LIX-07, 0.2.15 h4)", () => {
+  const event = { sender: {} };
+  it("rebuilds on a search when a Project file is added, and not more often than the interval", async () => {
+    const dir = await temp();
+    const project = await temp();
+    await writeFile(path.join(project, "a.md"), "# 最初の文書\n", "utf8");
+    let clock = Date.parse("2026-12-10T00:00:00.000Z");
+    const handlers = createLibraryIndexHandlers({
+      indexDirectory: path.join(dir, "library-index"),
+      readShelf: async () => SHELF,
+      registeredProjects: async () => [],
+      resolveOpenProject: async () => ({ root: project, title: "開いている" }),
+      isTrustedSender: (sender) => sender === event.sender,
+      now: () => new Date(clock)
+    });
+    expect((await handlers.search(event, { query: "鵺", projectId: "p" })).kind === "ok").toBe(true);
+    await writeFile(path.join(project, "新しい.md"), "# 新しい\n\n鵺の話\n", "utf8");
+    clock += 500;
+    const soon = await handlers.search(event, { query: "鵺", projectId: "p" });
+    expect(soon.kind === "ok" && [soon.total, soon.summary.origin]).toEqual([0, "memory"]);
+    clock += 3_000;
+    const later = await handlers.search(event, { query: "鵺", projectId: "p" });
+    expect(later.kind === "ok" && [later.total, later.summary.origin]).toEqual([1, "refreshed"]);
+    clock += 3_000;
+    const again = await handlers.search(event, { query: "鵺", projectId: "p" });
+    expect(again.kind === "ok" && again.summary.origin).toBe("memory");
+  });
+  it("narrows by kinds and refuses unknown kinds", async () => {
+    const dir = await temp();
+    const handlers = createLibraryIndexHandlers({
+      indexDirectory: path.join(dir, "library-index"), readShelf: async () => SHELF, registeredProjects: async () => [],
+      resolveOpenProject: async () => null, isTrustedSender: (sender) => sender === event.sender
+    });
+    const quotes = await handlers.search(event, { query: "山田", kinds: ["quote"] });
+    expect(quotes.kind === "ok" && [quotes.total, quotes.counts]).toEqual([1, { book: 1, quote: 1 }]);
+    expect((await handlers.search(event, { query: "山田", kinds: ["nope"] })).kind).toBe("error");
+  });
+});
+
