@@ -2,8 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   parseMarkdownBlocks,
   parseMarkdownInlines,
-  collectEditablePreviewRanges,
-  minimumPreviewTrailingSeparator,
   scanLocalMediaTargets,
   scanQuoteMarkersFromText
 } from "./markdown-renderer";
@@ -14,77 +12,14 @@ import { projectMarkdownBody } from "./document-properties";
 import { scanSyncedBlockMarkers, serializeSyncedBlock } from "./synced-block";
 
 describe("Markdown preview parser", () => {
-  it("maps safe rendered text to exact original UTF-16 ranges without searching repeated text", () => {
-    const source = "\uFEFF# 春🌸\r\n\r\nMoon.\r\n\r\nMoon.\r\n\r\n> 引用\r\n\r\n- **強い** [label](https://example.test)";
-    const blocks = collectEditablePreviewRanges(source);
-    const ranges = blocks.flat();
-    expect(ranges.map((range) => range.text)).toEqual(["春🌸", "Moon.", "Moon.", "引用", "強い", " ", "label"]);
-    expect(ranges.map((range) => source.slice(range.start, range.end))).toEqual(ranges.map((range) => range.text));
-    expect(ranges[1]?.start).not.toBe(ranges[2]?.start);
-    expect(ranges[1]?.start).toBe(source.indexOf("Moon."));
-    expect(ranges[2]?.start).toBe(source.lastIndexOf("Moon."));
-    expect(ranges[0]).toMatchObject({ start: 3, end: 6 });
-  });
-
-  it("keeps front matter out of the prose projection while retaining original source offsets", () => {
+  it("keeps front matter out of the prose projection while retaining original table source offsets", () => {
     const source = "\uFEFF---\r\ntype: draft\r\ntitle: 春\r\n---\r\n\r\n# 春\r\n本文\r\n\r\n| A | B |\r\n| --- | --- |\r\n| 1 | 2 |\r\n";
     const projection = projectMarkdownBody(source);
     expect(parseMarkdownBlocks(projection.body).map((block) => block.kind)).toEqual(["heading", "paragraph", "table"]);
-    const proseRange = collectEditablePreviewRanges(projection.body, projection.start).flat().find((range) => range.text === "本文");
-    expect(proseRange).toMatchObject({ start: source.indexOf("本文") });
     const table = collectMarkdownTables(projection.body, projection.start)[0];
     expect(table?.start).toBe(source.indexOf("| A | B |"));
   });
 
-  it("maps hard-wrapped prose lines separately and leaves protected blocks unmapped", () => {
-    const source = [
-      "before",
-      "after",
-      "",
-      "| A | B |",
-      "| --- | --- |",
-      "| 1 | 2 |",
-      "",
-      "```",
-      "code",
-      "```",
-      "",
-      "<!-- protected -->"
-    ].join("\n");
-    const ranges = collectEditablePreviewRanges(source);
-    expect(ranges.map((block) => block.map((range) => range.text))).toEqual([["before", "after"], [], [], []]);
-    for (const range of ranges.flat()) expect(source.slice(range.start, range.end)).toBe(range.text);
-  });
-
-  it("keeps multiline Japanese and CRLF source offsets exact for Enter mapping", () => {
-    const source = "\uFEFF前🌸\r\n次の行\r\n\r\n最後";
-    const ranges = collectEditablePreviewRanges(source);
-    expect(ranges.map((block) => block.map((range) => range.text))).toEqual([["前🌸", "次の行"], ["最後"]]);
-    for (const range of ranges.flat()) expect(source.slice(range.start, range.end)).toBe(range.text);
-    expect(ranges[0]?.[0]).toMatchObject({ start: 1, allowEnter: true });
-    expect(ranges[0]?.[1]).toMatchObject({ start: source.indexOf("次の行"), allowEnter: true });
-  });
-
-  it("keeps standalone CR and mixed line-ending source offsets exact", () => {
-    const source = "前\r後\r\n次";
-    const ranges = collectEditablePreviewRanges(source);
-    expect(ranges.map((block) => block.map((range) => range.text))).toEqual([["前", "後", "次"]]);
-    expect(ranges.flat().map((range) => range.start)).toEqual([
-      source.indexOf("前"), source.indexOf("後"), source.indexOf("次")
-    ]);
-    for (const range of ranges.flat()) expect(source.slice(range.start, range.end)).toBe(range.text);
-  });
-
-  it("allows Enter only in plain prose islands and preserves inline structural editing", () => {
-    const source = "# 見出し\n\n- 項目\n\n> 引用\n\nplain **強調** [link](https://example.test)";
-    const ranges = collectEditablePreviewRanges(source);
-    expect(ranges[0]?.[0]).toMatchObject({ text: "見出し", allowEnter: false });
-    expect(ranges[1]?.[0]).toMatchObject({ text: "項目", allowEnter: false });
-    expect(ranges[2]?.[0]).toMatchObject({ text: "引用", allowEnter: false });
-    expect(ranges[3]?.map((range) => [range.text, range.allowEnter])).toEqual([
-      ["plain ", true], ["強調", false], [" ", true], ["link", false]
-    ]);
-  });
   it("keeps raw HTML and scripts as text rather than executable nodes", () => {
     const nodes = parseMarkdownInlines("before <script>alert(1)</script> <img src=x>");
     expect(nodes).toEqual([{ kind: "text", text: "before <script>alert(1)</script> <img src=x>" }]);
@@ -107,7 +42,6 @@ describe("Markdown preview parser", () => {
     const marker = serializeSyncedBlock("chapters/one.md");
     const source = `before\n\n${marker}\n\nafter`;
     expect(parseMarkdownBlocks(source).map((block) => block.kind)).toEqual(["paragraph", "synced-block", "paragraph"]);
-    expect(collectEditablePreviewRanges(source).flat().map((range) => range.text)).toEqual(["before", "after"]);
   });
 
   it("keeps valid and invalid whole-line Synced Block markers structurally aligned without blank lines", () => {
@@ -116,35 +50,13 @@ describe("Markdown preview parser", () => {
     for (const marker of [valid, invalid]) {
       const source = `before\n${marker}\nafter`;
       expect(parseMarkdownBlocks(source).map((block) => block.kind)).toEqual(["paragraph", "synced-block", "paragraph"]);
-      expect(collectEditablePreviewRanges(source).map((ranges) => ranges.map((range) => range.text))).toEqual([["before"], [], ["after"]]);
     }
     expect(scanSyncedBlockMarkers(`before\n${invalid}\nafter`)).toMatchObject([{ kind: "invalid" }]);
-  });
-
-  it("uses the minimum source line breaks for a trailing Preview paragraph", () => {
-    const quoteRef = '<!-- maginalia:quote-ref v1 {"quoteId":"00000000-0000-4000-8000-000000000001","mode":"normal"} -->';
-    const image = "![[assets/図版.png]]";
-    const syncedBlock = serializeSyncedBlock("chapters/one.md");
-    const lastBlock = (source: string) => parseMarkdownBlocks(source).at(-1);
-
-    expect(minimumPreviewTrailingSeparator("# H1 only", lastBlock("# H1 only"))).toBe("\n");
-    expect(minimumPreviewTrailingSeparator("# H1 only", lastBlock("# H1 only"), "\r\n")).toBe("\r\n");
-    expect(minimumPreviewTrailingSeparator("# H1 only\r\n", lastBlock("# H1 only\r\n"))).toBe("");
-    expect(minimumPreviewTrailingSeparator("ordinary paragraph", lastBlock("ordinary paragraph"))).toBe("\n\n");
-    expect(minimumPreviewTrailingSeparator("ordinary paragraph\r\n", lastBlock("ordinary paragraph\r\n"))).toBe("\r\n");
-    expect(minimumPreviewTrailingSeparator(quoteRef, lastBlock(quoteRef))).toBe("\n\n");
-    expect(minimumPreviewTrailingSeparator(image, lastBlock(image))).toBe("\n\n");
-    expect(minimumPreviewTrailingSeparator(syncedBlock, lastBlock(syncedBlock))).toBe("\n");
-    expect(minimumPreviewTrailingSeparator(`${syncedBlock}\n`, lastBlock(`${syncedBlock}\n`))).toBe("");
-    const frontMatterOnly = "---\ntitle: Preview\n---";
-    expect(minimumPreviewTrailingSeparator(frontMatterOnly, undefined)).toBe("\n");
-    expect(minimumPreviewTrailingSeparator(`${frontMatterOnly}\n`, undefined)).toBe("");
   });
 
   it("keeps marker-shaped fenced code inert in every structural consumer", () => {
     const source = `before\n\`\`\`md\n${serializeSyncedBlock("fake.md")}\n\`\`\`\nafter`;
     expect(parseMarkdownBlocks(source).map((block) => block.kind)).toEqual(["paragraph", "code", "paragraph"]);
-    expect(collectEditablePreviewRanges(source).map((ranges) => ranges.map((range) => range.text))).toEqual([["before"], [], ["after"]]);
     expect(scanSyncedBlockMarkers(source)).toEqual([]);
   });
 
@@ -275,11 +187,10 @@ describe("Renderer preferences", () => {
   it("defaults safely when persisted data is malformed", () => {
     expect(restoreRendererPreferences("not-json")).toEqual({
       version: 1,
-      defaultWritingDirection: "horizontal",
       optimizeDroppedImages: true,
       exportPresentationSettings: DEFAULT_EXPORT_PRESENTATION_SETTINGS
     });
     expect(restoreRendererPreferences({ version: 1, defaultWritingDirection: "vertical", optimizeDroppedImages: false }))
-      .toMatchObject({ defaultWritingDirection: "vertical", optimizeDroppedImages: false });
+      .toMatchObject({ optimizeDroppedImages: false });
   });
 });

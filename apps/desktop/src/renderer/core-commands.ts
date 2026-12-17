@@ -43,8 +43,8 @@ export function registerCoreCommands(registry: CommandRegistry, actions: CoreCom
   register("maginalia.editor.insertInternalLink", "Insert Internal Link", () => currentTextEdit(actions.writing, (text, start, end) => insertLink(text, start, end, "internal")), "Editor", ["wiki", "link"]);
   register("maginalia.editor.insertExternalLink", "Insert External Link", () => currentTextEdit(actions.writing, (text, start, end) => insertLink(text, start, end, "external")), "Editor", ["url", "link"]);
   register("maginalia.document.save", "Save Document", actions.saveDocument, "Document", ["save"], "editor.hasDocument");
-  register("maginalia.renderer.setHorizontal", "Set Horizontal Writing", () => actions.setPreviewDirection("horizontal"), "Renderer", ["horizontal", "orientation"]);
-  register("maginalia.renderer.setVertical", "Set Vertical Writing", () => actions.setPreviewDirection("vertical"), "Renderer", ["vertical", "orientation"]);
+  register("maginalia.renderer.setHorizontal", "書き出しを横書きに", () => actions.setPreviewDirection("horizontal"), "Renderer", ["horizontal", "orientation", "yokogaki", "横書き"]);
+  register("maginalia.renderer.setVertical", "書き出しを縦書きに", () => actions.setPreviewDirection("vertical"), "Renderer", ["vertical", "orientation", "tategaki", "縦書き"]);
   register("maginalia.references.refresh", "Refresh References", actions.refreshReferences, "References", ["bibliography", "quote"], "editor.hasDocument");
   // Export needs both a document and a wired export runtime; surfaces must not
   // offer an export that could only no-op.

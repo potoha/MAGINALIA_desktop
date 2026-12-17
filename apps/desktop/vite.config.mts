@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
@@ -17,6 +18,33 @@ export default defineConfig(({ mode }) => {
           name: "MaginaliaVivliostylePage",
           formats: ["iife"],
           fileName: () => "vivliostyle-page.js"
+        }
+      }
+    };
+  }
+
+  if (mode === "export-preview-frame") {
+    // 印刷ビュー: the Vivliostyle page inside the sandboxed preview iframe. Written next to vivliostyle-page.js.
+    const frameHtml = readFileSync(path.join(desktopRoot, "src/features/export-preview/page/export-preview-frame.html"), "utf8");
+    return {
+      root: desktopRoot,
+      plugins: [{
+        // A sandboxed frame without allow-same-origin cannot load a file: script, so the page carries its bundle inline.
+        name: "emit-export-preview-frame-html",
+        generateBundle(this: { emitFile(file: { type: "asset"; fileName: string; source: string }): void }, _options: unknown, bundle: Record<string, { type: string; code?: string }>) {
+          const chunk = bundle["export-preview-frame.js"];
+          const code = (chunk?.code ?? "").replace(/<\/script/giu, "<\\/script");
+          this.emitFile({ type: "asset", fileName: "export-preview-frame.html", source: frameHtml.replace("<!--INLINE_SCRIPT-->", () => `<script>${code}</script>`) });
+        }
+      }],
+      build: {
+        outDir: path.join(desktopRoot, "dist/vivliostyle"),
+        emptyOutDir: false,
+        lib: {
+          entry: path.join(desktopRoot, "src/features/export-preview/page/export-preview-frame.ts"),
+          name: "MaginaliaExportPreviewFrame",
+          formats: ["iife"],
+          fileName: () => "export-preview-frame.js"
         }
       }
     };

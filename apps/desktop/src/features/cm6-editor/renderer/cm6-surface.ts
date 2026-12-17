@@ -10,7 +10,7 @@ import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { indentUnit } from "@codemirror/language";
 import { openSearchPanel, search, searchKeymap } from "@codemirror/search";
 import { Compartment, EditorSelection, EditorState, type Extension, type Text, type Transaction } from "@codemirror/state";
-import { drawSelection, EditorView, keymap, placeholder } from "@codemirror/view";
+import { drawSelection, EditorView, keymap, lineNumbers, placeholder } from "@codemirror/view";
 import type { WritingSurface, WritingTextLineEnding, WritingTextRange } from "../../../renderer/controller";
 import { ASCII_PAIRS } from "../shared/japanese-pairs";
 import { detectLineEnding, posToText, textToPos, type LineEnding } from "../shared/offsets";
@@ -57,6 +57,16 @@ function lineStarts(doc: Text): number[] {
   return starts;
 }
 
+function sourceViewExtensions(enabled: boolean): Extension {
+  return enabled
+    ? [
+        lineNumbers(),
+        EditorView.editorAttributes.of({ class: "maginalia-cm6-source" }),
+        EditorView.contentAttributes.of({ "aria-label": "Markdown ソースコード（CodeMirror）" })
+      ]
+    : [];
+}
+
 export class CodeMirrorMarkdownSurface implements WritingSurface {
   public readonly view: EditorView;
   private readonly changeListeners = new Set<(text: string) => void>();
@@ -66,6 +76,10 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
   private compositionBase: string | null = null;
   private readonly livePreviewCompartment = new Compartment();
   private readonly outlineCompartment = new Compartment();
+  private readonly pairsCompartment = new Compartment();
+  private readonly sourceCompartment = new Compartment();
+  /** ソースコードモード: every mark, marker and widget shown as plain characters, with line numbers. */
+  private sourceView = false;
   private eol: LineEnding = "\n";
   private bom = false;
   private starts: number[] = [0];
@@ -86,7 +100,7 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
       markdown({ base: markdownLanguage }),
       closeBrackets(),
       EditorState.languageData.of(() => [{ closeBrackets: { brackets: [...ASCII_PAIRS] } }]),
-      japanesePairs(),
+      this.pairsCompartment.of(japanesePairs()),
       search({ top: true }),
       keymap.of([
         ...closeBracketsKeymap,
@@ -96,8 +110,9 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
       placeholder("ここに書きます"),
       quotePreviewField,
       syncedPreviewField,
-      this.livePreviewCompartment.of(livePreview(this.options.livePreview)),
-      this.outlineCompartment.of(outlineIndent(this.options.outlineIndent)),
+      this.livePreviewCompartment.of(livePreview(this.options.livePreview && !this.sourceView)),
+      this.outlineCompartment.of(outlineIndent(this.options.outlineIndent && !this.sourceView)),
+      this.sourceCompartment.of(sourceViewExtensions(this.sourceView)),
       EditorView.editorAttributes.of({ class: "maginalia-cm6" }),
       EditorView.contentAttributes.of({ "aria-label": "Markdown エディタ（CodeMirror）", spellcheck: "false" }),
       EditorView.updateListener.of((update) => {
@@ -260,12 +275,34 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
 
   public setLivePreview(enabled: boolean): void {
     this.options = { ...this.options, livePreview: enabled };
-    this.view.dispatch({ effects: this.livePreviewCompartment.reconfigure(livePreview(enabled)) });
+    this.view.dispatch({ effects: this.livePreviewCompartment.reconfigure(livePreview(enabled && !this.sourceView)) });
   }
 
   public setOutlineIndent(enabled: boolean): void {
     this.options = { ...this.options, outlineIndent: enabled };
-    this.view.dispatch({ effects: this.outlineCompartment.reconfigure(outlineIndent(enabled)) });
+    this.view.dispatch({ effects: this.outlineCompartment.reconfigure(outlineIndent(enabled && !this.sourceView)) });
+  }
+
+  /**
+   * ソースコードモード (0.2.x): a view switch, not a setting. The saved live-preview and outline-indent
+   * choices are left as they are and come back when the mode ends. The document, the selection and the
+   * undo history stay; markers are plain text (no widget, no atomic delete), so they can be repaired by hand.
+   */
+  public setSourceView(enabled: boolean): void {
+    if (this.sourceView === enabled) return;
+    this.sourceView = enabled;
+    this.view.dispatch({
+      effects: [
+        this.livePreviewCompartment.reconfigure(livePreview(this.options.livePreview && !enabled)),
+        this.outlineCompartment.reconfigure(outlineIndent(this.options.outlineIndent && !enabled)),
+        this.pairsCompartment.reconfigure(enabled ? [] : japanesePairs()),
+        this.sourceCompartment.reconfigure(sourceViewExtensions(enabled))
+      ]
+    });
+  }
+
+  public isSourceView(): boolean {
+    return this.sourceView;
   }
 
   public dispose(): void {

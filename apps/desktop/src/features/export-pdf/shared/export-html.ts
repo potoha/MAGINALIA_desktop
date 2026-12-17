@@ -1,0 +1,201 @@
+import { parseMarkdownInlines, type MarkdownInline } from "../../../renderer/markdown-inline";
+import { assertExportImagesResolved, type ExportImageAssets } from "../../../export-project-images";
+import { isMarkdownFenceClosing, openingMarkdownFence, parseMarkdownHeading } from "../../../renderer/markdown-fence";
+import { parseMarkdownListItem } from "../../../renderer/markdown-structure";
+import { parseSpecialSyntax, rewrite } from "../../special-syntax/shared/special-syntax";
+import type { ExportDocumentBlock, ExportDocumentModel, ExportDocumentTable } from "../../../renderer/export-document-model";
+import { EXPORT_FONT_STACKS, type ExportPresentationSettings, type ExportPaperSize } from "../../../export-presentation-settings";
+
+/**
+ * Pure (no Node, no Electron) HTML generation shared by the PDF writer (main process) and the export preview
+ * (renderer). 0.2.x: the preview must show what the PDF is made from, so both call this one function.
+ */
+export const PAGE_DIMENSIONS: Readonly<Record<ExportPaperSize, readonly [number, number]>> = Object.freeze({
+  A3: [297, 420],
+  A4: [210, 297],
+  A5: [148, 210],
+  B3: [364, 515],
+  B4: [257, 364],
+  B5: [182, 257],
+  Letter: [215.9, 279.4],
+  Legal: [215.9, 355.6]
+});
+
+export function html(value: string): string {
+  return value
+    .replace(/&/gu, "&amp;")
+    .replace(/</gu, "&lt;")
+    .replace(/>/gu, "&gt;")
+    .replace(/"/gu, "&quot;")
+    .replace(/'/gu, "&#39;");
+}
+
+function htmlText(value: string): string {
+  return html(value);
+}
+
+function cssString(value: string): string {
+  // CSS strings are not JSON strings. In particular, authored header text
+  // must not terminate the HTML style element.
+  return `"${value.replace(/\\/gu, "\\\\").replace(/"/gu, '\\"').replace(/[\r\n]/gu, " ").replace(/</gu, "\\3c ")}"`;
+}
+
+function renderInlines(nodes: readonly MarkdownInline[], images: ExportImageAssets): string {
+  return nodes.map((node): string => {
+    if (node.kind === "text") {
+      if (/!\[\[|!\[[^\]]*\]\(/u.test(node.text)) throw new Error("PDF export cannot resolve Project media in this document.");
+      if (node.text.includes("maginalia:synced-block") || node.text.includes("maginalia:quote-ref")) {
+        throw new Error("PDF export contains an unresolved MAGINALIA marker.");
+      }
+      return html(node.text);
+    }
+    if (node.kind === "code") return `<code>${html(node.text)}</code>`;
+    if (node.kind === "strong") return `<strong>${renderInlines(node.children, images)}</strong>`;
+    if (node.kind === "emphasis") return `<em>${renderInlines(node.children, images)}</em>`;
+    if (node.kind === "link") return `<a href="${html(node.href)}">${renderInlines(node.label, images)}</a>`;
+    if (node.kind === "internal-link") return renderInlines(node.label, images);
+    if (node.kind === "local-media") {
+      const image = images.get(node.target);
+      if (image === undefined) throw new Error(`Project内の画像「${node.target}」を確認できないため、書き出せませんでした。`);
+      return `<img src="${html(image.dataUrl)}" alt="${html(node.alt)}">`;
+    }
+    throw new Error("PDF export contains an unresolved quotation marker.");
+  }).join("");
+}
+
+function plainInline(value: string, images: ExportImageAssets): string {
+  return renderInlines(parseMarkdownInlines(value), images);
+}
+
+const PLACEHOLDER_BASE = 0xe000;
+
+/**
+ * Inline Markdown with the special syntax (#120): ruby becomes `<ruby>` (mono ruby one `<rt>` per character),
+ * notes become Vivliostyle footnotes. Each construct is swapped for a private-use placeholder before the
+ * ordinary inline parse, so emphasis around it still pairs, and is rendered back into the escaped output.
+ */
+function inline(value: string, images: ExportImageAssets): string {
+  const spans = parseSpecialSyntax(value).filter((span) => span.kind === "ruby" || span.kind === "note");
+  if (spans.length === 0 || /[\uE000-\uF8FF]/u.test(value)) return plainInline(value, images);
+  const rendered: string[] = [];
+  const source = rewrite(value, spans, (span) => {
+    if (span.kind === "ruby") {
+      const base = Array.from(span.base);
+      const html = span.mono
+        ? base.map((char, index) => `${plainInline(char, images)}<rt>${htmlText(span.ruby[index] ?? "")}</rt>`).join("")
+        : `${plainInline(span.base, images)}<rt>${htmlText(span.ruby.join(""))}</rt>`;
+      rendered.push(`<ruby>${html}</ruby>`);
+    } else if (span.kind === "note") {
+      const body = inline(value.slice(span.bodyFrom, span.bodyTo), images);
+      rendered.push(`<span class="footnote note-${span.placement}">${body}</span>`);
+    }
+    return String.fromCharCode(PLACEHOLDER_BASE + rendered.length - 1);
+  });
+  return plainInline(source, images).replace(/[\uE000-\uF8FF]/gu, (char) => rendered[char.charCodeAt(0) - PLACEHOLDER_BASE] ?? "");
+}
+
+const SHORT_TABLE_CELL_LENGTH = 6;
+
+/**
+ * Tables (EXP-12): on vertical pages a table inherits vertical-rl, so the Markdown rows become columns read
+ * right to left (the header row is the rightmost column) without any authoring change. In both directions the
+ * table is limited to the line length, every cell wraps instead of overflowing, the header repeats on each page
+ * and a long table continues on the next page, so no row, column or cell is cut off.
+ */
+function tableHtml(table: ExportDocumentTable | undefined, images: ExportImageAssets): string {
+  // Tables are parsed once while constructing ExportDocumentModel. The PDF
+  // adapter consumes that typed projection and must not parse table grammar.
+  if (table === undefined) throw new Error("PDF export received a table block without its Export Document Model projection.");
+  // Short cells (numbers, years, codes) stay on one line so a long neighbour cannot squeeze them into
+  // fragments; every other cell may wrap anywhere, which keeps the table within the line length.
+  const shortCell = (cell: string): boolean => Array.from(cell.trim()).length <= SHORT_TABLE_CELL_LENGTH && !/!\[/u.test(cell);
+  const row = (cells: readonly string[], tag: "th" | "td"): string =>
+    `<tr>${cells.map((cell) => `<${tag}${shortCell(cell) ? ' class="cell-short"' : ""}>${inline(cell, images)}</${tag}>`).join("")}</tr>`;
+  return `<table><thead>${row(table.header, "th")}</thead><tbody>${table.rows.map((cells) => row(cells, "td")).join("")}</tbody></table>`;
+}
+
+function blockHtml(block: ExportDocumentBlock, images: ExportImageAssets): string {
+  if (block.kind === "metadata" || block.kind === "raw") return "";
+  if (block.kind === "heading") {
+    const line = block.markdown.replace(/\r?\n$/u, "");
+    const heading = parseMarkdownHeading(line);
+    return heading === null ? `<p>${inline(line, images)}</p>` : `<h${heading.level}>${inline(heading.content, images)}</h${heading.level}>`;
+  }
+  if (block.kind === "paragraph") {
+    return `<p class="body-paragraph">${inline(block.markdown.replace(/\r?\n$/u, "").replace(/\r?\n/gu, "\n"), images)}</p>`;
+  }
+  if (block.kind === "blockquote") {
+    const text = block.markdown.split(/\r?\n/gu).filter((line) => line.length > 0).map((line) => line.replace(/^>\s?/u, "")).join("\n");
+    return `<blockquote>${inline(text, images)}</blockquote>`;
+  }
+  if (block.kind === "code") {
+    const lines = block.markdown.split(/\r?\n/gu);
+    const opener = openingMarkdownFence(lines[0]!.replace(/^\uFEFF/u, ""));
+    const content = lines.slice(1);
+    if (content.at(-1) === "") content.pop();
+    if (opener !== null && content.length > 0 && isMarkdownFenceClosing(content.at(-1)!, opener)) content.pop();
+    return `<pre><code>${html(content.join("\n"))}</code></pre>`;
+  }
+  if (block.kind === "table") {
+    return tableHtml(block.table, images);
+  }
+  const lines = block.markdown.split(/\r?\n/gu).filter((line) => line.length > 0);
+  const items = lines.map((line) => {
+    const item = parseMarkdownListItem(line);
+    return item === null ? `<li>${inline(line, images)}</li>` : `<li>${inline(item.content, images)}</li>`;
+  }).join("");
+  return `<${block.ordered ? "ol" : "ul"}>${items}</${block.ordered ? "ol" : "ul"}>`;
+}
+
+export function pageSize(settings: ExportPresentationSettings): string {
+  const [short, long] = PAGE_DIMENSIONS[settings.paperSize];
+  return settings.orientation === "portrait" ? `${short}mm ${long}mm` : `${long}mm ${short}mm`;
+}
+
+/** Convert the format-neutral model into Vivliostyle input HTML. */
+export function renderExportDocumentHtml(
+  model: ExportDocumentModel,
+  settings: ExportPresentationSettings,
+  images: ExportImageAssets = new Map()
+): string {
+  assertExportImagesResolved(model, images);
+  const header = settings.header;
+  const headerCss = [
+    `@top-left { content: ${cssString(header.left)}; }`,
+    `@top-center { content: ${cssString(header.center)}; }`,
+    `@top-right { content: ${cssString(header.right)}; }`,
+    settings.pageNumber ? `@bottom-center { content: counter(page); }` : ""
+  ].join("\n");
+  const body = model.blocks.map((block) => blockHtml(block, images)).join("\n");
+  const [shortHeight, longHeight] = PAGE_DIMENSIONS[settings.paperSize];
+  const pageHeight = settings.orientation === "portrait" ? longHeight : shortHeight;
+  const { margins } = settings;
+  const printableImageHeight = Math.max(50, pageHeight - margins.top - margins.bottom);
+  const bodyFont = EXPORT_FONT_STACKS[settings.bodyFont];
+  const headingFont = EXPORT_FONT_STACKS[settings.headingFont];
+  const vertical = settings.writingMode === "vertical";
+  // Running headers and page numbers stay horizontal, also on vertical pages.
+  const marginBox = `font-family: ${bodyFont}; font-size: 9pt; writing-mode: horizontal-tb;`;
+  return `<!doctype html><html lang="ja"><head><meta charset="utf-8"><style>
+@page { size: ${pageSize(settings)}; margin: ${margins.top}mm ${margins.right}mm ${margins.bottom}mm ${margins.left}mm; ${headerCss} }
+@page { @top-left { ${marginBox} } @top-center { ${marginBox} } @top-right { ${marginBox} } @bottom-center { ${marginBox} } }
+html { font-family: ${bodyFont}; font-size: ${settings.fontSize}pt;${vertical ? " writing-mode: vertical-rl; text-orientation: mixed;" : ""} }
+body { color: #111; line-height: ${settings.lineHeight}; margin: 0;${settings.columns > 1 ? ` column-count: ${settings.columns}; column-gap: 2em;` : ""} }
+p { margin: 0 0 0.5em; }
+.body-paragraph { white-space: pre-wrap; ${settings.paragraphIndent ? "text-indent: 1em;" : ""} }
+h1, h2, h3, h4, h5, h6 { font-family: ${headingFont}; line-height: 1.4; break-after: avoid; }
+h1 { font-size: 1.6em; } h2 { font-size: 1.35em; } h3 { font-size: 1.15em; } h4, h5, h6 { font-size: 1em; }
+blockquote { margin-block: 1em; margin-inline: 2em; border-inline-start: 0.2em solid #888; padding-inline-start: 1em; }
+pre { white-space: pre-wrap; font-family: monospace; font-size: 0.9em; line-height: 1.5; background: #f5f5f5; padding: 0.7em; }
+table { border-collapse: collapse; inline-size: 100%; max-inline-size: 100%; table-layout: auto; line-height: 1.5; }
+thead { display: table-header-group; }
+tr { break-inside: avoid; }
+th, td { border: 1px solid #888; padding: 0.25em 0.5em; vertical-align: top; overflow-wrap: anywhere; word-break: normal; line-break: strict; }
+th { background: #eee; }
+.cell-short { white-space: nowrap; overflow-wrap: normal; }
+td img, th img { max-inline-size: 100%; }
+.footnote { float: footnote; font-size: 0.8em; line-height: 1.5; text-indent: 0; }
+ruby rt { font-size: 0.5em; }
+${vertical ? "pre { writing-mode: horizontal-tb; }\nem { font-style: normal; text-emphasis: filled sesame; }\n" : ""}img { max-width: 100%; max-height: ${printableImageHeight}mm; width: auto; height: auto; object-fit: contain; vertical-align: middle; break-inside: avoid; }
+</style></head><body>${body}</body></html>`;
+}

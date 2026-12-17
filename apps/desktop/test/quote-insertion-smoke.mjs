@@ -128,13 +128,14 @@ try {
   const inlineResolved = await page.waitForFunction(() => document.querySelector('.cm-mg-quote[data-quote-display="inline"]')?.dataset.quoteState === "resolved", undefined, { timeout: 15_000 }).then(() => true, () => false);
   check("the inline quotation resolves and is shown inline", inlineResolved, await page.locator(".cm-mg-quote").first().innerText().catch(() => ""));
 
-  // The Preview pane shows the inline quotation inside the paragraph.
+  // The read-only プレビュー (the export HTML in its iframe) shows the inline quotation inside the paragraph.
   await page.evaluate(() => document.querySelector("#document-preview-mode").click());
   const previewInline = await page.waitForFunction(() => {
-    const quote = document.querySelector(".rendered-quote-ref.inline.resolved");
-    return quote !== null && quote.closest("p") !== null && (quote.closest("p")?.textContent ?? "").includes("彼はこう書いた。「思想は時代の子である」");
-  }, undefined, { timeout: 15_000 }).then(() => true, () => false);
-  check("Preview shows the inline quotation inside its sentence", previewInline, await page.evaluate(() => document.querySelector(".rendered-quote-ref")?.parentElement?.textContent?.slice(0, 80) ?? "none"));
+    const frame = document.querySelector("#export-preview iframe.export-preview-frame");
+    const paragraph = [...(frame?.contentDocument?.querySelectorAll("p") ?? [])].find((candidate) => (candidate.textContent ?? "").includes("彼はこう書いた。"));
+    return paragraph !== undefined && (paragraph.textContent ?? "").includes("彼はこう書いた。「思想は時代の子である」") && (paragraph.textContent ?? "").includes("と述べている。");
+  }, undefined, { timeout: 30_000 }).then(() => true, () => false);
+  check("プレビュー shows the inline quotation inside its sentence", previewInline, await page.evaluate(() => [...(document.querySelector("#export-preview iframe.export-preview-frame")?.contentDocument?.querySelectorAll("p") ?? [])].map((paragraph) => paragraph.textContent).join(" | ").slice(0, 160) || "none"));
   if (shotsDir) await page.screenshot({ path: path.join(shotsDir, "quote-inline-preview.png") });
   await page.evaluate(() => document.querySelector("#document-edit-mode").click());
   await page.waitForTimeout(300);
