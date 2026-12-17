@@ -57,6 +57,7 @@ export const APPLICATION_MENU_MANIFEST = [
       { kind: "command", id: "maginalia.view.show.workspace", label: "Project" },
       { kind: "command", id: "maginalia.view.show.library", label: "Shelf" },
       { kind: "command", id: "maginalia.view.show.menu", label: "メニュー" },
+      { kind: "command", id: "maginalia.exo.openFunctionIndex", label: "機能一覧" },
       { kind: "command", id: "maginalia.view.show.properties", label: "プロパティ" },
       { kind: "separator" },
       { kind: "command", id: "maginalia.view.togglePrimarySidebar", label: "Project サイドバーを表示／非表示" },
