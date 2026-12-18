@@ -6,6 +6,7 @@ import {
   PALETTE_COMMAND_ID,
   paletteShortcutText
 } from "./input-bar";
+import "./styles/dockview-structural.css";
 import "./styles/natural.css";
 
 /** Component name the dock uses for the one document panel (N1). Later stages add the other panels. */
