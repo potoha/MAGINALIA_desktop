@@ -138,6 +138,24 @@ try {
   check("印刷ビュー: layouts asked for while hidden are done once it is shown (one page, inside the margins)", afterHidden?.pages === 1 && pageProblems(afterHidden).length === 0 && /1 ページ/u.test(afterHiddenStatus), `${afterHidden?.pages} pages, ${afterHiddenStatus}; ${pageProblems(afterHidden).join("; ")}`);
   if (shotsDir) await page.screenshot({ path: path.join(shotsDir, "preview-pages-after-hidden.png") });
 
+  // Two layouts started back to back (an edit followed by a rebuild does this): the one that was replaced before it
+  // finished must not leave its pages beside the new ones. The page frame is handed the same document twice in one turn.
+  const pageFrame = () => page.frames().find((frame) => frame.url().includes("export-preview-frame"));
+  await pageFrame().evaluate(() => { window.addEventListener("message", (event) => { if (event.data?.type === "maginalia-preview-render") window.__lastRender = event.data; }, true); });
+  await palette("書き出しを縦書きに");
+  await palette("書き出しを横書きに");
+  await page.waitForFunction(() => /\d+ ページ/u.test(document.querySelector("#export-preview .export-preview-status")?.textContent ?? ""), undefined, { timeout: 30_000 }).catch(() => undefined);
+  await page.waitForTimeout(1000);
+  const sent = await pageFrame().evaluate(() => {
+    const message = window.__lastRender;
+    if (!message) return false;
+    for (const id of [900001, 900002]) window.dispatchEvent(new MessageEvent("message", { data: { ...message, id }, source: window.parent }));
+    return true;
+  });
+  await page.waitForTimeout(3000);
+  const afterOverlap = await measurePages();
+  check("印刷ビュー: a layout replaced before it finished leaves no extra pages", sent && afterOverlap?.pages === 1 && pageProblems(afterOverlap).length === 0, `${afterOverlap?.pages} pages; ${pageProblems(afterOverlap).join("; ")}`);
+
   // Vertical writing from the command (the export direction is the one source of truth)
   await palette("書き出しを縦書きに");
   await page.waitForTimeout(500);

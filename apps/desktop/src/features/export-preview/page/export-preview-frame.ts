@@ -42,8 +42,11 @@ function render(message: RenderMessage): void {
   pages = 0;
   post({ type: "maginalia-preview-status", id: message.id, state: "loading" });
   const documentObject = new DOMParser().parseFromString(message.html, "text/html");
-  viewport.replaceChildren();
-  viewer = new CoreViewer({ viewportElement: viewport, window }, {
+  // Every layout gets its own holder. A layout that was replaced before it finished keeps running inside the engine
+  // and would otherwise add its pages (and its styles) to the new layout's pages.
+  const holder = document.createElement("div");
+  viewport.replaceChildren(holder);
+  viewer = new CoreViewer({ viewportElement: holder, window }, {
     renderAllPages: true,
     autoResize: false,
     allowScripts: false,
