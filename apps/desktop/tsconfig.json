@@ -6,6 +6,9 @@
     "paths": {
       "@maginalia/writing-core": [
         "../../packages/writing-core/src/index.ts"
+      ],
+      "@maginalia/exo-protocol": [
+        "../../packages/exo-protocol/src/index.ts"
       ]
     },
     "strict": true,

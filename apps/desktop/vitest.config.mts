@@ -11,11 +11,12 @@ export default defineConfig({
   root: desktopRoot,
   resolve: {
     alias: {
-      "@maginalia/writing-core": path.join(desktopRoot, "../../packages/writing-core/src/index.ts")
+      "@maginalia/writing-core": path.join(desktopRoot, "../../packages/writing-core/src/index.ts"),
+      "@maginalia/exo-protocol": path.join(desktopRoot, "../../packages/exo-protocol/src/index.ts")
     }
   },
   test: {
-    include: ["src/**/*.test.ts", "../../exo/**/*.test.ts"],
+    include: ["src/**/*.test.ts", "../../exo/**/*.test.ts", "../../packages/exo-protocol/src/**/*.test.ts"],
     environment: "node",
     // Filesystem and local Git contract tests contend under the full Windows
     // workspace suite; retain a bounded timeout without weakening test logic.
