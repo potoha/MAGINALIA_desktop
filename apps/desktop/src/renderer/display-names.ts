@@ -7,5 +7,5 @@
  *
  * New or edited UI copy that names these places should import from here.
  */
-export const WORKDESK_DISPLAY_NAME = "Workdesk";
+export const WORKDESK_DISPLAY_NAME = "Research Table";
 export const PROJECT_DISPLAY_NAME = "Project";

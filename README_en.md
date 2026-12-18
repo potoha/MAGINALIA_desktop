@@ -23,7 +23,7 @@ End users do not need to download this source repository or set up a development
 
 ## Features
 
-- **Workdesk / Project:** Organize documents and source materials by research project or creative work.
+- **Research Table / Project:** Organize documents and source materials by research project or creative work.
 - **Markdown editor:** Open multiple documents in tabs, edit them, and switch to Preview. Vertical Japanese text display is supported.
 - **Private Shelf:** Keep bibliographic information and quotations on your computer, search them, and use them in documents.
 - **Reviewer:** Review quotations and annotations before storing them in the Private Shelf.
@@ -42,7 +42,7 @@ Download `MAGINALIA-desktop-0.2.1-Setup.exe` from GitHub Releases and follow the
 
 **The installer is not digitally code-signed.** Windows Defender SmartScreen or other Windows security controls may display warnings or restrict execution. Check the distribution source and published SHA-256 checksum, and run the installer only if you trust its origin. A SHA-256 checksum helps detect mismatched or modified files but does not authenticate the publisher.
 
-This is alpha software. Back up important documents and quotation data regularly. Workdesk, Projects, and the Private Shelf are designed to remain separate from the installed application and to be preserved on uninstall, but you should still back them up before reinstalling or removing MAGINALIA.
+This is alpha software. Back up important documents and quotation data regularly. Research Table, Projects, and the Private Shelf are designed to remain separate from the installed application and to be preserved on uninstall, but you should still back them up before reinstalling or removing MAGINALIA.
 
 Markdown export produces a single `.md` file. Referenced images are not bundled, so image files and paths need to be managed separately when transferring the file to another computer.
 

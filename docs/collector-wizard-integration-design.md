@@ -572,7 +572,7 @@ buttons and notices dispatch them):
 | `maginalia.collector.clearSaveDestination` | 「Collector の保存先を解除…」 | Unchanged. |
 
 Removal confirmation copy: title 「Collector 連携を解除しますか？」 / detail
-「この MAGINALIA の連携プログラムの登録と、拡張機能のフォルダーを削除します。本棚・引用データ・Workdesk・書き込み記録は削除されません。Chrome に保留中の引用がある場合は、先に Collector で内容を確認してください。Chrome の拡張機能一覧に残る MAGINALIA Collector は、Chrome の画面から削除できます（削除すると保留中の引用も消えます）。」 / button 「解除する」.
+「この MAGINALIA の連携プログラムの登録と、拡張機能のフォルダーを削除します。本棚・引用データ・Research Table・書き込み記録は削除されません。Chrome に保留中の引用がある場合は、先に Collector で内容を確認してください。Chrome の拡張機能一覧に残る MAGINALIA Collector は、Chrome の画面から削除できます（削除すると保留中の引用も消えます）。」 / button 「解除する」.
 
 Recovery note: Chrome keeps the extension's storage (including the Outbox) as
 long as the user does not remove the extension in Chrome. Running setup again

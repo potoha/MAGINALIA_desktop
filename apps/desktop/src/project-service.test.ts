@@ -316,7 +316,7 @@ describe("Project service", () => {
       const result = await service.createForWorkdesk(parent, "子Project", workdeskId);
 
       expect(result).toMatchObject({ kind: "created" });
-      if (result.kind !== "created") throw new Error("Expected a Workdesk Project folder.");
+      if (result.kind !== "created") throw new Error("Expected a Research Table Project folder.");
       expect(parseFolderMarkerText(await readFile(path.join(result.canonicalRoot, "project.magi"), "utf8"))).toMatchObject({
         type: "project",
         parent: workdeskId,
@@ -338,7 +338,7 @@ describe("Project service", () => {
       const result = await service.openWorkdeskLooseFilesForOwner({}, root);
 
       expect(result).toMatchObject({ kind: "opened", files: [{ displayName: "メモ.md" }] });
-      if (result.kind !== "opened") throw new Error("Expected loose Workdesk files to open.");
+      if (result.kind !== "opened") throw new Error("Expected loose Research Table files to open.");
       expect(result.folderIdentityRecovery).toBeUndefined();
       expect(new Set(await readdir(root))).toEqual(new Set(["メモ.md", "workdesk.magi"]));
     });

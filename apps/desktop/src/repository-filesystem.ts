@@ -524,7 +524,7 @@ async function readTypedFolderIdentityInternal(rootReal: string): Promise<Reposi
 
   const kind = first.marker.type === "workdesk" ? "workbench" : first.marker.type;
   let title = ((await readFolderPresentationTitle(rootReal, first.marker.type)) ?? basename(rootReal))
-    || (kind === "project" ? "Project" : kind === "workbench" ? "Workdesk" : "Private Shelf");
+    || (kind === "project" ? "Project" : kind === "workbench" ? "Research Table" : "Private Shelf");
   if (Array.from(title).length > 200) title = Array.from(title).slice(0, 200).join("");
   try {
     const legacy = await readLegacyIdentityInternal(rootReal);
@@ -543,7 +543,7 @@ async function readTypedFolderIdentityInternal(rootReal: string): Promise<Reposi
         schemaVersion: 1,
         id: first.marker.id,
         kind,
-        title: kind === "project" ? "Project" : kind === "workbench" ? "Workdesk" : "Private Shelf",
+        title: kind === "project" ? "Project" : kind === "workbench" ? "Research Table" : "Private Shelf",
         templateVersion: 1
       });
     } catch {

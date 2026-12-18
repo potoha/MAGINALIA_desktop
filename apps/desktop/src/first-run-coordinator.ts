@@ -154,24 +154,24 @@ export class FirstRunCoordinator {
 
   private async resolveWorkdesk(journal: FirstRunJournal, mode: "new" | "existing"): Promise<ValidatedWorkdesk | undefined> {
     const root = journal.workdeskRoot ?? await this.options.pickFolder(
-      mode === "new" ? "新しいWorkdeskの保存場所を選ぶ" : "使いたいWorkdeskを選ぶ",
+      mode === "new" ? "新しいResearch Tableの保存場所を選ぶ" : "使いたいResearch Tableを選ぶ",
       this.options.defaultWorkdeskRoot,
     );
     if (root === undefined) return undefined;
-    this.options.onProgress?.("Workdeskを確認しています");
+    this.options.onProgress?.("Research Tableを確認しています");
 
     if (journal.workdeskRoot && journal.workdeskIdentityId && journal.workdeskMode) {
       try {
         const restored = await this.options.workdesks.open(root);
         if (restored.identity.id.toLowerCase() !== journal.workdeskIdentityId.toLowerCase()) {
-          throw new FirstRunSetupError("保存済みWorkdeskの管理情報が変わっています。既存ファイルは変更していません。");
+          throw new FirstRunSetupError("保存済みResearch Tableの管理情報が変わっています。既存ファイルは変更していません。");
         }
         await this.options.workdesks.setPrimary(restored);
         return restored;
       } catch (error) {
         if (errorCode(error) !== "missing-marker" && !(journal.workdeskMode === "new" && errorCode(error) === "root-missing")) throw error;
         if (journal.workdeskMode === "new") {
-          return this.options.workdesks.createAtRootForSetup(root, "マイWorkdesk", journal.workdeskIdentityId);
+          return this.options.workdesks.createAtRootForSetup(root, "マイResearch Table", journal.workdeskIdentityId);
         }
         const candidate = await this.options.workdesks.prepareAdoption(root);
         const adopted = await this.options.workdesks.adoptPreparedFolder(candidate, journal.workdeskIdentityId);
@@ -194,13 +194,13 @@ export class FirstRunCoordinator {
         if (code !== "missing-marker" && code !== "root-missing") throw error;
       }
       if (await existingDirectory(root) && (await readdir(root)).length > 0) {
-        throw new FirstRunSetupError("選んだ場所にファイルがあります。既存Workdeskを選ぶか、空の場所を選んでください。ファイルは変更していません。");
+        throw new FirstRunSetupError("選んだ場所にファイルがあります。既存Research Tableを選ぶか、空の場所を選んでください。ファイルは変更していません。");
       }
       const identityId = randomUUID();
       await this.options.journal.save(Object.freeze({
         schemaVersion: 1, stage: "start", workdeskMode: "new", workdeskRoot: root, workdeskIdentityId: identityId,
       }));
-      return this.options.workdesks.createAtRootForSetup(root, "マイWorkdesk", identityId);
+      return this.options.workdesks.createAtRootForSetup(root, "マイResearch Table", identityId);
     }
 
     try {
@@ -215,7 +215,7 @@ export class FirstRunCoordinator {
       if (errorCode(error) !== "missing-marker") throw error;
     }
 
-    const folderName = path.basename(root) || "Workdesk";
+    const folderName = path.basename(root) || "Research Table";
     if (!await this.options.confirmAdoption("workdesk", folderName)) return undefined;
     const candidate = await this.options.workdesks.prepareAdoption(root);
     const identityId = randomUUID();
@@ -341,7 +341,7 @@ export class FirstRunCoordinator {
     if (journal.tutorialProjectRoot && journal.tutorialProjectIdentityId && journal.tutorialProjectTitle) {
       const parent = path.resolve(path.dirname(journal.tutorialProjectRoot));
       const normalize = (value: string) => process.platform === "win32" ? value.toLocaleLowerCase("en-US") : value;
-      if (normalize(parent) !== normalize(canonicalProjectsRoot)) throw new FirstRunSetupError("Tutorial Projectの保存場所がWorkdeskの外にあります。管理情報は変更していません。");
+      if (normalize(parent) !== normalize(canonicalProjectsRoot)) throw new FirstRunSetupError("Tutorial Projectの保存場所がResearch Tableの外にあります。管理情報は変更していません。");
       return { root: journal.tutorialProjectRoot, identityId: journal.tutorialProjectIdentityId, title: journal.tutorialProjectTitle, journal };
     }
     const baseTitle = "MAGINALIA はじめてのプロジェクト";

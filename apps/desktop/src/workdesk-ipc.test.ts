@@ -57,7 +57,7 @@ describe("Workdesk IPC boundary", () => {
   it("returns restore failures distinctly without opening the first-run picker", async () => {
     const values = dependencies();
     values.service.restorePrimary.mockRejectedValue(Object.assign(new Error(
-      "Saved Workdesk information is damaged. Use Open Workdesk to choose another folder."
+      "Saved Research Table information is damaged. Use Open Research Table to choose another folder."
     ), { name: "WorkdeskBoundaryError", code: "local-state-corrupt" }));
     const handlers = createWorkdeskHandlers(values as never);
 
@@ -139,11 +139,11 @@ describe("Workdesk IPC boundary", () => {
       canonicalRoot: root,
       title: "作業机",
       code: "missing-marker" as const,
-      message: "This folder has no valid Workdesk identity. Readable documents are open in recovery mode.",
+      message: "This folder has no valid Research Table identity. Readable documents are open in recovery mode.",
     };
     const candidate = { kind: "workdesk-adoption-candidate" as const };
     values.pickWorkdeskFolder.mockResolvedValue({ canceled: false, filePaths: [root] });
-    values.service.openForActivation.mockRejectedValue(Object.assign(new Error("No valid Workdesk marker."), {
+    values.service.openForActivation.mockRejectedValue(Object.assign(new Error("No valid Research Table marker."), {
       name: "WorkdeskBoundaryError", code: "missing-marker",
     }));
     values.service.inspectIdentityRecoveryForActivation.mockResolvedValue(recovery);
@@ -298,7 +298,7 @@ describe("Workdesk IPC boundary", () => {
     const desk = { canonicalRoot: "main-process-only", identity: { id: workdeskId, title: "Desk", kind: "workbench" } };
     const candidate = { kind: "workdesk-adoption-candidate" as const };
     values.pickWorkdeskFolder.mockResolvedValue({ canceled: false, filePaths: ["main-process-only"] });
-    values.service.open.mockRejectedValue(new Error("folder has no Workdesk identity"));
+    values.service.open.mockRejectedValue(new Error("folder has no Research Table identity"));
     values.service.prepareAdoption.mockResolvedValue(candidate);
     values.service.adoptPreparedFolder.mockResolvedValue({ workdesk: desk, preserveIncompleteOnFailure: vi.fn(async () => undefined) });
     values.confirmAdoptWorkdesk.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
@@ -510,7 +510,7 @@ describe("Workdesk IPC boundary", () => {
     });
     values.pickExistingProjectFolder.mockResolvedValue({ canceled: false, filePaths: ["D:\\Research\\Other"] });
     values.service.validateExternalProject.mockRejectedValue(Object.assign(
-      new Error("This Project is linked to a different Workdesk. Add it from that Workdesk; its identity marker was left unchanged."),
+      new Error("This Project is linked to a different Research Table. Add it from that Research Table; its identity marker was left unchanged."),
       { name: "WorkdeskBoundaryError", code: "mapping-conflict" },
     ));
     const handlers = createWorkdeskHandlers(values as never);

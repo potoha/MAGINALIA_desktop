@@ -60,18 +60,18 @@ describe("Workdesk portable and local state", () => {
     const identityId = "44444444-4444-4444-8444-444444444444";
     const service = new WorkdeskService(new FileWorkdeskPathStore(storePath));
 
-    const created = await service.createAtRootForSetup(root, "My Workdesk", identityId);
+    const created = await service.createAtRootForSetup(root, "My Research Table", identityId);
     expect(created.identity.id).toBe(identityId);
     expect(parseFolderMarkerText(await readFile(path.join(root, "workdesk.magi"), "utf8"))).toEqual({
       version: 1,
       type: "workdesk",
       id: identityId,
     });
-    const authoredText = "# My own Workdesk notes\n";
+    const authoredText = "# My own Research Table notes\n";
     await writeFile(path.join(root, "manuscript.md"), authoredText, "utf8");
 
     const resumedService = new WorkdeskService(new FileWorkdeskPathStore(storePath));
-    const resumed = await resumedService.createAtRootForSetup(root, "My Workdesk", identityId);
+    const resumed = await resumedService.createAtRootForSetup(root, "My Research Table", identityId);
     expect(resumed.identity.id).toBe(identityId);
     expect(await readFile(path.join(root, "manuscript.md"), "utf8")).toBe(authoredText);
     await expect(resumedService.restorePrimary()).resolves.toMatchObject({ identity: { id: identityId } });
@@ -86,7 +86,7 @@ describe("Workdesk portable and local state", () => {
     await writeFile(path.join(root, "notes.md"), authoredText, "utf8");
     const service = new WorkdeskService(new FileWorkdeskPathStore(path.join(parent, "profile.json")));
 
-    await expect(service.createAtRootForSetup(root, "My Workdesk", "55555555-5555-4555-8555-555555555555"))
+    await expect(service.createAtRootForSetup(root, "My Research Table", "55555555-5555-4555-8555-555555555555"))
       .rejects.toMatchObject({ code: "create-failed" });
     expect(await readFile(path.join(root, "notes.md"), "utf8")).toBe(authoredText);
     await expect(fs.lstat(path.join(root, "workdesk.magi"))).rejects.toMatchObject({ code: "ENOENT" });
@@ -172,7 +172,7 @@ describe("Workdesk portable and local state", () => {
     const notePath = path.join(root, "作業メモ.md");
     const note = "# 作業メモ\nこの本文は読めます。\n";
     const legacyPath = path.join(root, ".maginalia", "repository.json");
-    const legacy = createIdentity("project", "Not a Workdesk", "11111111-1111-4111-8111-111111111111");
+    const legacy = createIdentity("project", "Not a Research Table", "11111111-1111-4111-8111-111111111111");
     const legacyText = `${JSON.stringify(legacy, null, 2)}\n`;
     await writeFile(notePath, note, "utf8");
     await mkdir(path.dirname(legacyPath));
@@ -200,7 +200,7 @@ describe("Workdesk portable and local state", () => {
     await service.setPrimary(opened);
     const restored = await service.restorePrimary();
     expect(restored).toMatchObject({ canonicalRoot: opened.canonicalRoot });
-    if (!restored || "kind" in restored) throw new Error("Expected the remembered Workdesk identity to restore.");
+    if (!restored || "kind" in restored) throw new Error("Expected the remembered Research Table identity to restore.");
 
     await import("node:fs/promises").then(({ rm }) => rm(desk.root, { recursive: true, force: true }));
     await expect(service.restorePrimary()).rejects.toMatchObject({ code: "remembered-workdesk-unavailable" });

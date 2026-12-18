@@ -680,11 +680,11 @@ async function runChild(userDataPath) {
     assertEqual(state.menuContainsDocumentActions, true, "Document operations must be mounted in Menu");
     assertEqual(state.toolbarContainsDocumentActions, false, "The top toolbar must not duplicate document operations");
     // 2026-12-08 PO: the way back to the Workdesk is a breadcrumb at the top of the Explorer, not a global toolbar button.
-    assertEqual(state.homeAction?.inToolbar, false, "The Workdesk Home action must not live in the global toolbar");
-    assertEqual(state.homeAction?.inBreadcrumb, true, "The Workdesk Home action must be the Explorer breadcrumb");
-    assertEqual(state.homeAction?.disabled, true, "Workdesk Home stays disabled without a remembered primary Workdesk");
-    assertEqual(state.homeAction?.hidden, true, "Workdesk Home is hidden while there is nowhere to go back to");
-    assertEqual(state.homeAction?.label, "‹ Workdesk", "The breadcrumb names the Workdesk it returns to");
+    assertEqual(state.homeAction?.inToolbar, false, "The Research Table Home action must not live in the global toolbar");
+    assertEqual(state.homeAction?.inBreadcrumb, true, "The Research Table Home action must be the Explorer breadcrumb");
+    assertEqual(state.homeAction?.disabled, true, "Research Table Home stays disabled without a remembered primary Research Table");
+    assertEqual(state.homeAction?.hidden, true, "Research Table Home is hidden while there is nowhere to go back to");
+    assertEqual(state.homeAction?.label, "‹ Research Table", "The breadcrumb names the Research Table it returns to");
     assertEqual(state.repositoryActivityButton, false, "Repository must not have a normal Activity Bar button");
     assertEqual(state.repositoryPanelVisible, false, "Repository panel must be hidden from normal UI");
 

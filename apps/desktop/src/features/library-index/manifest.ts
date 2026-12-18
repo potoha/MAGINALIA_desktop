@@ -6,7 +6,7 @@ export const LIBRARY_INDEX_COMMANDS = Object.freeze([
   {
     id: "maginalia.libraryIndex.search",
     title: "ライブラリ索引で探す…",
-    description: "本棚の本と引用、Workdesk に登録した Project と開いている Project の文書・引用の使用箇所・手で追加した参考文献・取り込んだ資料を、まとめて探します。title: author: year: isbn: url: quote: memo: page: project: で欄を絞れます。",
+    description: "本棚の本と引用、Research Table に登録した Project と開いている Project の文書・引用の使用箇所・手で追加した参考文献・取り込んだ資料を、まとめて探します。title: author: year: isbn: url: quote: memo: page: project: で欄を絞れます。",
     keywords: ["library", "index", "search", "cross project", "索引", "横断", "検索", "探す", "本棚", "書名", "著者", "出版者", "発行年", "ISBN", "URL", "引用", "メモ", "ページ", "Project"]
   },
   {

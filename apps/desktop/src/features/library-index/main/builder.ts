@@ -338,7 +338,7 @@ export async function buildLibraryIndex(sources: BuildSources): Promise<LibraryI
   try {
     projects = await sources.projects();
   } catch {
-    statuses.push({ kind: "project", key: "project:*", title: "Workdesk", status: "unavailable", message: "Workdesk の Project 一覧を読めませんでした。", entries: 0 });
+    statuses.push({ kind: "project", key: "project:*", title: "Research Table", status: "unavailable", message: "Research Table の Project 一覧を読めませんでした。", entries: 0 });
   }
   for (const project of projects) {
     titles.set(project.key, project.title);

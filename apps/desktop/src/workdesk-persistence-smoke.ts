@@ -60,16 +60,16 @@ export async function runWorkdeskPersistenceSmoke(options: {
   readonly pickerInvocationCount: () => number;
 }): Promise<void> {
   if (!options.expectedUserDataPath || !samePath(options.userDataPath, options.expectedUserDataPath)) {
-    throw new Error("Electron did not use the requested userData directory for Workdesk persistence.");
+    throw new Error("Electron did not use the requested userData directory for Research Table persistence.");
   }
 
   const canonicalRoot = await realpath(options.rootPath);
   const { parseFolderMarkerText } = await import("@maginalia/repository-core");
   const marker = parseFolderMarkerText(await readFile(path.join(canonicalRoot, "workdesk.magi"), "utf8"));
-  if (marker.type !== "workdesk") throw new Error("The Workdesk smoke fixture has an invalid folder marker.");
+  if (marker.type !== "workdesk") throw new Error("The Research Table smoke fixture has an invalid folder marker.");
   const manuscript = await readFile(path.join(canonicalRoot, "manuscript.md"), "utf8");
   const title = /^#\s+(.+?)\s*$/mu.exec(manuscript)?.[1];
-  if (!title) throw new Error("The Workdesk smoke fixture has no manuscript heading.");
+  if (!title) throw new Error("The Research Table smoke fixture has no manuscript heading.");
   let expectedShortcut: { readonly identityId: string; readonly title: string } | null = null;
   if (options.restore) {
     const index = JSON.parse(await readFile(path.join(canonicalRoot, ".maginalia", "workdesk-projects.json"), "utf8")) as {
@@ -77,7 +77,7 @@ export async function runWorkdeskPersistenceSmoke(options: {
     };
     const firstProject = index.projects?.[0];
     if (!firstProject || typeof firstProject.projectIdentityId !== "string" || typeof firstProject.title !== "string") {
-      throw new Error("The Workdesk shortcut smoke fixture has no registered Project.");
+      throw new Error("The Research Table shortcut smoke fixture has no registered Project.");
     }
     expectedShortcut = { identityId: firstProject.projectIdentityId, title: firstProject.title };
   }
@@ -89,12 +89,12 @@ export async function runWorkdeskPersistenceSmoke(options: {
 
   while (Date.now() < deadline) {
     if (options.pickerInvocationCount() > expectedPickerCalls) {
-      throw new Error(`Workdesk folder picker ran ${options.pickerInvocationCount()} times; expected ${expectedPickerCalls}.`);
+      throw new Error(`Research Table folder picker ran ${options.pickerInvocationCount()} times; expected ${expectedPickerCalls}.`);
     }
     storedPrimary = await readStoredPrimary(storePath);
     lastState = await readRendererState(options.window);
     const stored = storedPrimary !== null && samePath(storedPrimary, canonicalRoot);
-    const active = lastState?.label === "Workdesk" && lastState.title === title;
+    const active = lastState?.label === "Research Table" && lastState.title === title;
     const shortcutReady = expectedShortcut === null || lastState?.projectShortcuts.some((shortcut) =>
       shortcut.identityId === expectedShortcut?.identityId
         && shortcut.title === expectedShortcut.title
@@ -110,7 +110,7 @@ export async function runWorkdeskPersistenceSmoke(options: {
           button.click();
           return true;
         })()`, true) as boolean;
-        if (!clicked) throw new Error("The registered Workdesk Project shortcut could not be activated.");
+        if (!clicked) throw new Error("The registered Research Table Project shortcut could not be activated.");
         const navigationDeadline = Date.now() + STATE_TIMEOUT_MS;
         while (Date.now() < navigationDeadline) {
           lastState = await readRendererState(options.window);
@@ -123,10 +123,10 @@ export async function runWorkdeskPersistenceSmoke(options: {
       return;
     }
     if (lastState?.error && !active) {
-      throw new Error(`Workdesk startup displayed an error: ${lastState.error}`);
+      throw new Error(`Research Table startup displayed an error: ${lastState.error}`);
     }
     await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
   }
 
-  throw new Error(`Workdesk persistence smoke timed out. picker calls=${options.pickerInvocationCount()}, stored primary=${storedPrimary ?? "missing"}, renderer=${JSON.stringify(lastState)}.`);
+  throw new Error(`Research Table persistence smoke timed out. picker calls=${options.pickerInvocationCount()}, stored primary=${storedPrimary ?? "missing"}, renderer=${JSON.stringify(lastState)}.`);
 }

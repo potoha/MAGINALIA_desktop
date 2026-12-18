@@ -171,13 +171,13 @@
 | `maginalia.view.toggleSecondarySidebar` | Toggle Secondary Sidebar | 画面のボタン「Secondary」（1）<br>画面のボタン「S」（1）<br>画面のボタン／行の操作（1）<br>アプリケーションメニュー「表示」>「Shelf サイドバーを表示／非表示」（2） | Menu →「表示」→ ボタン（3） | 届く（既存） |
 | `maginalia.workbench.showCommandPalette` | Show Command Palette | ユーティリティバー「その他…」（1）<br>アプリケーションメニュー「表示」>「コマンドパレットを表示…」（2） | Menu →「Workbench」→ ボタン（3） | 届く（既存） |
 | `maginalia.workbench.showQuickOpen` | Quick Open document | アプリケーションメニュー「ファイル」>「Project 内の文書を開く…」（2） | Menu →「Workbench」→ ボタン（3） | 届く（既存） |
-| `maginalia.workdesk.copyToProject` | Copy Workdesk Document to Project | 右クリックメニュー（editor.caret）（2） | Menu →「Workdesk」→ ボタン（3） | 届く（既存） |
-| `maginalia.workdesk.create` | Create Workdesk | アプリケーションメニュー「ファイル」>「Workdesk を作成…」（2） | Menu →「Workdesk」→ ボタン（3） | 届く（既存） |
-| `maginalia.workdesk.createProject` | New Project | なし | Menu →「Workdesk」→ ボタン（3） | 届く（機能一覧のみ） |
-| `maginalia.workdesk.open` | Open Workdesk | アプリケーションメニュー「ファイル」>「Workdesk を開く…」（2） | Menu →「Workdesk」→ ボタン（3） | 届く（既存） |
-| `maginalia.workdesk.openProject` | Open registered Project | 画面のボタン／行の操作（1） | Menu →「Workdesk」→ ボタン（3） | 届く（既存） |
-| `maginalia.workdesk.registerProject` | Add existing Project | なし | Menu →「Workdesk」→ ボタン（3） | 届く（機能一覧のみ） |
-| `maginalia.workdesk.return` | ${WORKDESK_DISPLAY_NAME}に戻る | 画面のボタン「‹ ${WORKDESK_DISPLAY_NAME}」（1）<br>アプリケーションメニュー「ファイル」>「Workdesk に戻る」（2） | Menu →「Workdesk」→ ボタン（3） | 届く（既存） |
+| `maginalia.workdesk.copyToProject` | Copy Research Table Document to Project | 右クリックメニュー（editor.caret）（2） | Menu →「Research Table」→ ボタン（3） | 届く（既存） |
+| `maginalia.workdesk.create` | Create Research Table | アプリケーションメニュー「ファイル」>「Research Table を作成…」（2） | Menu →「Research Table」→ ボタン（3） | 届く（既存） |
+| `maginalia.workdesk.createProject` | New Project | なし | Menu →「Research Table」→ ボタン（3） | 届く（機能一覧のみ） |
+| `maginalia.workdesk.open` | Open Research Table | アプリケーションメニュー「ファイル」>「Research Table を開く…」（2） | Menu →「Research Table」→ ボタン（3） | 届く（既存） |
+| `maginalia.workdesk.openProject` | Open registered Project | 画面のボタン／行の操作（1） | Menu →「Research Table」→ ボタン（3） | 届く（既存） |
+| `maginalia.workdesk.registerProject` | Add existing Project | なし | Menu →「Research Table」→ ボタン（3） | 届く（機能一覧のみ） |
+| `maginalia.workdesk.return` | ${WORKDESK_DISPLAY_NAME}に戻る | 画面のボタン「‹ ${WORKDESK_DISPLAY_NAME}」（1）<br>アプリケーションメニュー「ファイル」>「Research Table に戻る」（2） | Menu →「Research Table」→ ボタン（3） | 届く（既存） |
 | `maginalia.writingStats.clear` | 執筆の記録を消す… | なし | Menu →「執筆の記録」→ ボタン（3） | 届く（機能一覧のみ） |
 | `maginalia.writingStats.open` | 執筆の記録を見る | なし | Menu →「執筆の記録」→ ボタン（3） | 届く（機能一覧のみ） |
 | `maginalia.writingStats.toggle` | 執筆の記録をオン・オフ | なし | Menu →「執筆の記録」→ ボタン（3） | 届く（機能一覧のみ） |
@@ -204,7 +204,7 @@
 | `maginalia.editor.setHeading${heading}` | Set Heading ${heading} | apps/desktop/src/renderer/core-commands.ts:35 |
 | `maginalia.explorer.new${documentType[0]!.toUpperCase()}${documentType.slice(1)}` | 新しい${({ body: "本文", memo: "メモ", draft: "下書き", other: "その他の文書" } as const)[documentType]} | apps/desktop/src/renderer/main.ts:2347 |
 | `maginalia.view.show.${view.id}` | Show ${view.title} | apps/desktop/src/renderer/workbench-commands.ts:42 |
-| `maginalia.workdesk.new${documentType[0]!.toUpperCase()}${documentType.slice(1)}` | New Workdesk ${documentType} | apps/desktop/src/renderer/main.ts:2432 |
+| `maginalia.workdesk.new${documentType[0]!.toUpperCase()}${documentType.slice(1)}` | New Research Table ${documentType} | apps/desktop/src/renderer/main.ts:2432 |
 | `maginalia.theme.use-<name>` | テーマごとに動的生成 | `apps/desktop/src/features/theme/manifest.ts`（`builtinThemeCommandId`） |
 | MOD が登録するコマンド | MOD の宣言による | `apps/desktop/src/renderer/mod-contribution-bridge.ts`（origin `mod`） |
 
@@ -220,7 +220,7 @@ MOD の登録コマンドは、MOD を読み込むたびに registry へ出入�
 | `maginalia.link.openExternal` | Open External Link | `apps/desktop/src/renderer/link-commands.ts:111` |
 | `maginalia.link.openInTab` | Open Internal Link in Tab | `apps/desktop/src/renderer/link-commands.ts:81` |
 | `maginalia.shelf.selectResult` | Shelf の結果を選択 | `apps/desktop/src/renderer/search-commands.ts:49` |
-| `maginalia.workdesk.removeProject` | Remove Project from Workdesk | `apps/desktop/src/renderer/main.ts:2231` |
+| `maginalia.workdesk.removeProject` | Remove Project from Research Table | `apps/desktop/src/renderer/main.ts:2231` |
 
 ## 6. 届かない機能
 

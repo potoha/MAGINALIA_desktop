@@ -25,7 +25,7 @@ async function waitForRenderer(window: BrowserWindow, predicate: string, descrip
     if (lastValue) return;
     await delay(25);
   }
-  throw new Error(`Workdesk smoke timed out waiting for ${description}: ${JSON.stringify(lastValue)}.`);
+  throw new Error(`Research Table smoke timed out waiting for ${description}: ${JSON.stringify(lastValue)}.`);
 }
 
 async function waitForLastActiveProject(
@@ -41,12 +41,12 @@ async function waitForLastActiveProject(
     await delay(25);
     lastActive = await workdesks.lastActiveContext(workdesk);
   }
-  throw new Error(`The real Project was not saved as the last active Workdesk context: ${JSON.stringify(lastActive)}.`);
+  throw new Error(`The real Project was not saved as the last active Research Table context: ${JSON.stringify(lastActive)}.`);
 }
 
 async function runRendererAction(window: BrowserWindow, script: string, description: string): Promise<void> {
   const result = await window.webContents.executeJavaScript(script, true);
-  if (result !== true) throw new Error(`Workdesk smoke could not perform ${description}.`);
+  if (result !== true) throw new Error(`Research Table smoke could not perform ${description}.`);
 }
 
 async function runOverflowAction(window: BrowserWindow, actionId: string, description: string): Promise<void> {
@@ -145,12 +145,12 @@ export async function runHSmoke(options: {
 }): Promise<void> {
   if (options.restore) {
     const restored = await options.workdesks.restorePrimary();
-    if (!restored) throw new Error("The primary Workdesk did not restore.");
-    if ("kind" in restored) throw new Error(`The primary Workdesk needs identity recovery: ${restored.message}`);
+    if (!restored) throw new Error("The primary Research Table did not restore.");
+    if ("kind" in restored) throw new Error(`The primary Research Table needs identity recovery: ${restored.message}`);
     const projects = await options.workdesks.listRegisteredProjects(restored);
     const projectB = projects.find((project) => project.title === "H Smoke Project B");
     if (projects.length !== 4 || !projectB) {
-      throw new Error("The restored Workdesk did not retain its four Project registrations.");
+      throw new Error("The restored Research Table did not retain its four Project registrations.");
     }
     const lastActive = await options.workdesks.lastActiveContext(restored);
     if (lastActive.kind !== "project" || lastActive.projectIdentityId !== projectB.projectIdentityId) {
@@ -178,17 +178,17 @@ export async function runHSmoke(options: {
 
   const owner = Object.freeze({});
   const created = await options.repositories.createForOwner(owner, options.fixtureRoot, "workbench", "H Smoke Desk");
-  if (created.kind !== "opened") throw new Error(`Workdesk creation failed: ${created.message}`);
+  if (created.kind !== "opened") throw new Error(`Research Table creation failed: ${created.message}`);
   const resolved = await options.repositories.resolveForOwner(owner, created.repository.repositoryId);
-  if (resolved.kind !== "resolved") throw new Error(`Workdesk resolution failed: ${resolved.message}`);
+  if (resolved.kind !== "resolved") throw new Error(`Research Table resolution failed: ${resolved.message}`);
   const workdesk = await options.workdesks.open(resolved.canonicalRoot);
   await options.workdesks.setPrimary(workdesk);
   options.rememberWorkdeskRoot(workdesk.canonicalRoot);
 
   const loose = await options.projects.openForOwner(owner, workdesk.canonicalRoot);
-  if (loose.kind !== "opened") throw new Error(`Workdesk loose documents failed to open: ${loose.message}`);
+  if (loose.kind !== "opened") throw new Error(`Research Table loose documents failed to open: ${loose.message}`);
   const memo = await options.projects.createFileForOwner(owner, loose.project.projectId, "memo.md", "H Smoke Memo", "memo");
-  if (memo.kind !== "created") throw new Error(`Workdesk memo creation failed: ${memo.message}`);
+  if (memo.kind !== "created") throw new Error(`Research Table memo creation failed: ${memo.message}`);
 
   const projectParent = await options.workdesks.prepareChildProjectDirectory(workdesk);
   const createChildProject = async (title: string) => {
@@ -228,30 +228,30 @@ export async function runHSmoke(options: {
   options.rememberProjectRoot(unregisteredExternalCreated.canonicalRoot);
 
   const source = await options.projects.readCopySourceForOwner(owner, loose.project.projectId, memo.file.fileId);
-  if (!("text" in source)) throw new Error(`Workdesk copy source failed: ${source.message}`);
+  if (!("text" in source)) throw new Error(`Research Table copy source failed: ${source.message}`);
   const destinationOwner = Object.freeze({});
   const destination = await options.projects.openForOwner(destinationOwner, projectB.canonicalRoot);
   if (destination.kind !== "opened") throw new Error(`Child Project failed to open: ${destination.message}`);
   const copied = await options.projects.copySourceToProjectForOwner(destinationOwner, destination.project.projectId, source, "memo");
-  if (copied.kind !== "created") throw new Error(`Workdesk copy failed: ${copied.message}`);
+  if (copied.kind !== "created") throw new Error(`Research Table copy failed: ${copied.message}`);
   const copiedSource = await options.projects.readCopySourceForOwner(destinationOwner, destination.project.projectId, copied.file.fileId);
   if (!("text" in copiedSource) || copiedSource.text !== source.text) {
     throw new Error("The child Project copy did not preserve the source Markdown bytes.");
   }
 
   const history = await options.repositories.createHistoryForOwner(owner, created.repository.repositoryId);
-  if (history.kind !== "snapshot") throw new Error(`Parent Workdesk History did not safely capture: ${history.message}`);
+  if (history.kind !== "snapshot") throw new Error(`Parent Research Table History did not safely capture: ${history.message}`);
   if (path.dirname(projectB.canonicalRoot) !== path.join(workdesk.canonicalRoot, "projects")) {
-    throw new Error("Child Project was created outside the bounded Workdesk projects directory.");
+    throw new Error("Child Project was created outside the bounded Research Table projects directory.");
   }
 
   await waitForRenderer(options.window,
     `document.querySelector("#editor")?.dataset.smokeReady === "workdesk"`,
-    "the Workdesk smoke renderer");
-  await runOverflowAction(options.window, "open-workdesk", "opening the Workdesk through Explorer actions");
+    "the Research Table smoke renderer");
+  await runOverflowAction(options.window, "open-workdesk", "opening the Research Table through Explorer actions");
   await waitForRenderer(options.window,
-    `document.querySelector("#workspace-label")?.textContent === "Workdesk" && document.querySelector("[data-workdesk-project-shortcut]") !== null && [...document.querySelectorAll("#explorer-tree [data-explorer-section]")].map((item) => item.dataset.explorerSection).join(",") === "projects,files"`,
-    "Workdesk shortcuts in the Explorer root");
+    `document.querySelector("#workspace-label")?.textContent === "Research Table" && document.querySelector("[data-workdesk-project-shortcut]") !== null && [...document.querySelectorAll("#explorer-tree [data-explorer-section]")].map((item) => item.dataset.explorerSection).join(",") === "projects,files"`,
+    "Research Table shortcuts in the Explorer root");
   const workdeskHierarchy = await options.window.webContents.executeJavaScript(`(() => ({
     primaryActions: [...document.querySelectorAll("#project-primary-actions > .project-menu-anchor > #project-new, #workdesk-project-actions > #workdesk-new-project")].map((button) => button.textContent?.trim()),
     overflowName: document.querySelector("#project-overflow")?.getAttribute("aria-label") ?? null,
@@ -260,10 +260,10 @@ export async function runHSmoke(options: {
     title: document.querySelector("#workspace-document-name")?.textContent?.trim() ?? null
   }))()`, true) as { primaryActions: string[]; overflowName: string | null; addExistingVisible: boolean; legacyCreate: boolean; title: string | null };
   if (workdeskHierarchy.primaryActions.join(",") !== "+ New,New Project"
-    || workdeskHierarchy.overflowName !== "More Workdesk actions"
+    || workdeskHierarchy.overflowName !== "More Research Table actions"
     || !workdeskHierarchy.addExistingVisible || workdeskHierarchy.legacyCreate
     || workdeskHierarchy.title !== "H Smoke Desk") {
-    throw new Error(`Workdesk Explorer hierarchy did not match the normal-user layout: ${JSON.stringify(workdeskHierarchy)}.`);
+    throw new Error(`Research Table Explorer hierarchy did not match the normal-user layout: ${JSON.stringify(workdeskHierarchy)}.`);
   }
   const originalSize = options.window.getSize();
   options.window.setSize(420, 640);
@@ -293,7 +293,7 @@ export async function runHSmoke(options: {
   })()`, true) as { fits: boolean; panel?: unknown; actions?: unknown; menu?: unknown };
   options.window.setSize(originalSize[0], originalSize[1]);
   await delay(60);
-  if (!narrowWorkdesk.fits) throw new Error(`Workdesk Explorer overflowed or its anchored menu clipped at 420px width: ${JSON.stringify(narrowWorkdesk)}.`);
+  if (!narrowWorkdesk.fits) throw new Error(`Research Table Explorer overflowed or its anchored menu clipped at 420px width: ${JSON.stringify(narrowWorkdesk)}.`);
   const workdeskMenuKeyboard = await options.window.webContents.executeJavaScript(`(() => {
     const trigger = document.querySelector("#project-overflow");
     const menu = document.querySelector("#project-overflow-menu");
@@ -308,19 +308,19 @@ export async function runHSmoke(options: {
       resolve(menu.hidden && trigger.getAttribute("aria-expanded") === "false" && document.activeElement === trigger);
     }));
   })()`, true) as boolean;
-  if (!workdeskMenuKeyboard) throw new Error("Workdesk overflow keyboard focus or Escape dismissal failed.");
+  if (!workdeskMenuKeyboard) throw new Error("Research Table overflow keyboard focus or Escape dismissal failed.");
 
   const projectPickerCountBeforeNew = options.projectPickerInvocationCount();
   const workdeskPickerCountBeforeNew = options.workdeskPickerInvocationCount();
   await runRendererAction(options.window,
     `(() => { const button = document.querySelector("#workdesk-new-project"); if (!(button instanceof HTMLButtonElement)) return false; button.click(); return true; })()`,
-    "starting New Project from Workdesk");
+    "starting New Project from Research Table");
   await waitForRenderer(options.window,
     `document.querySelector("#project-create-form")?.hidden === false`,
     "the inline New Project title form");
   await runRendererAction(options.window,
     `(() => { const input = document.querySelector("#create-project-title"); const form = document.querySelector("#project-create-form"); if (!(input instanceof HTMLInputElement) || !(form instanceof HTMLFormElement)) return false; input.value = "H Smoke Project C"; form.requestSubmit(); return true; })()`,
-    "creating a Project with the Workdesk title form");
+    "creating a Project with the Research Table title form");
   await waitForRenderer(options.window,
     `document.querySelector("#workspace-label")?.textContent === "Project" && document.querySelector("#workspace-document-name")?.textContent === "H Smoke Project C" && [...document.querySelectorAll("#explorer-tree [data-explorer-section]")].map((item) => item.dataset.explorerSection).join(",") === "files"`,
     "New Project opening immediately");
@@ -330,23 +330,23 @@ export async function runHSmoke(options: {
   }
   const registrationsAfterNew = await options.workdesks.listRegisteredProjects(workdesk);
   const projectCEntry = registrationsAfterNew.find((project) => project.title === "H Smoke Project C");
-  if (!projectCEntry) throw new Error("New Project was not registered with the Workdesk.");
+  if (!projectCEntry) throw new Error("New Project was not registered with the Research Table.");
   const projectC = await options.workdesks.resolveRegisteredProject(workdesk, projectCEntry.projectIdentityId);
   const { parseFolderMarkerText } = await import("@maginalia/repository-core");
   const projectCMarker = parseFolderMarkerText(await readFile(path.join(projectC.canonicalRoot, "project.magi"), "utf8"));
   if (projectCMarker.type !== "project" || projectCMarker.parent !== workdesk.identity.id) {
-    throw new Error("New Project did not retain the current Workdesk parent identity.");
+    throw new Error("New Project did not retain the current Research Table parent identity.");
   }
 
   await runRendererAction(options.window,
     `(() => { const button = document.querySelector("#workdesk-home"); if (!(button instanceof HTMLButtonElement) || button.disabled) return false; button.click(); return true; })()`,
-    "returning to Workdesk after New Project");
+    "returning to Research Table after New Project");
   await waitForRenderer(options.window,
-    `document.querySelector("#workspace-label")?.textContent === "Workdesk"`,
-    "Workdesk after New Project");
+    `document.querySelector("#workspace-label")?.textContent === "Research Table"`,
+    "Research Table after New Project");
   const projectPickerCountBeforeAdd = options.projectPickerInvocationCount();
   const registrationPromptCountBeforeAdd = options.registrationPromptInvocationCount();
-  await runOverflowAction(options.window, "workdesk-register-project", "adding an existing Project from Workdesk");
+  await runOverflowAction(options.window, "workdesk-register-project", "adding an existing Project from Research Table");
   try {
     await waitForRenderer(options.window,
       `document.querySelector("#workspace-label")?.textContent === "Project" && document.querySelector("#workspace-document-name")?.textContent === "H Smoke 外部 Project"`,
@@ -365,7 +365,7 @@ export async function runHSmoke(options: {
     throw new Error("Add existing Project did not use exactly one folder selection.");
   }
   if (options.registrationPromptInvocationCount() !== registrationPromptCountBeforeAdd + 1) {
-    throw new Error("Add existing Project did not ask for Workdesk registration confirmation.");
+    throw new Error("Add existing Project did not ask for Research Table registration confirmation.");
   }
   const registrationsAfterAdd = await options.workdesks.listRegisteredProjects(workdesk);
   if (registrationsAfterAdd.length !== 4
@@ -375,13 +375,13 @@ export async function runHSmoke(options: {
   const projectPickerCountAfterAdd = options.projectPickerInvocationCount();
   await runRendererAction(options.window,
     `(() => { const button = document.querySelector("#workdesk-home"); if (!(button instanceof HTMLButtonElement) || button.disabled) return false; button.click(); return true; })()`,
-    "returning to Workdesk after Add existing Project");
+    "returning to Research Table after Add existing Project");
   await waitForRenderer(options.window,
-    `document.querySelector("#workspace-label")?.textContent === "Workdesk"`,
-    "Workdesk after Add existing Project");
+    `document.querySelector("#workspace-label")?.textContent === "Research Table"`,
+    "Research Table after Add existing Project");
   await runRendererAction(options.window,
     `(() => { const button = [...document.querySelectorAll("[data-workdesk-project-shortcut]")].find((item) => item.textContent?.includes("H Smoke 外部 Project")); if (!(button instanceof HTMLButtonElement)) return false; button.click(); return true; })()`,
-    "reopening the added Project from its Workdesk registration");
+    "reopening the added Project from its Research Table registration");
   await waitForRenderer(options.window,
     `document.querySelector("#workspace-label")?.textContent === "Project" && document.querySelector("#workspace-document-name")?.textContent === "H Smoke 外部 Project"`,
     "the registered Project opening without a folder picker");
@@ -390,18 +390,18 @@ export async function runHSmoke(options: {
   }
   await runRendererAction(options.window,
     `(() => { const button = document.querySelector("#workdesk-home"); if (!(button instanceof HTMLButtonElement) || button.disabled) return false; button.click(); return true; })()`,
-    "returning to Workdesk after reopening the registered Project");
+    "returning to Research Table after reopening the registered Project");
   await waitForRenderer(options.window,
-    `document.querySelector("#workspace-label")?.textContent === "Workdesk"`,
-    "Workdesk before the existing navigation checks");
+    `document.querySelector("#workspace-label")?.textContent === "Research Table"`,
+    "Research Table before the existing navigation checks");
 
   const registrationsBeforeNo = await options.workdesks.listRegisteredProjects(workdesk);
   const pickerCountBeforeNo = options.projectPickerInvocationCount();
   const promptCountBeforeNo = options.registrationPromptInvocationCount();
   await runOverflowAction(options.window, "workdesk-register-project", "choosing No in the existing Project registration prompt");
   await waitForRenderer(options.window,
-    `document.querySelector("#workspace-label")?.textContent === "Workdesk"`,
-    "staying on Workdesk after choosing No");
+    `document.querySelector("#workspace-label")?.textContent === "Research Table"`,
+    "staying on Research Table after choosing No");
   const registrationsAfterNo = await options.workdesks.listRegisteredProjects(workdesk);
   if (options.projectPickerInvocationCount() !== pickerCountBeforeNo + 1
     || options.registrationPromptInvocationCount() !== promptCountBeforeNo + 1
@@ -423,28 +423,28 @@ export async function runHSmoke(options: {
   const registrationsAfterUnregisteredOpen = await options.workdesks.listRegisteredProjects(workdesk);
   if (registrationsAfterUnregisteredOpen.length !== registrationsBeforeNo.length
     || registrationsAfterUnregisteredOpen.some((entry) => entry.title === "H Smoke Unregistered Project")) {
-    throw new Error("Open without registration added the Project to Workdesk.");
+    throw new Error("Open without registration added the Project to Research Table.");
   }
   await runRendererAction(options.window,
     `(() => { const button = document.querySelector("#workdesk-home"); if (!(button instanceof HTMLButtonElement) || button.disabled) return false; button.click(); return true; })()`,
     "returning Home after opening an unregistered Project");
   await waitForRenderer(options.window,
-    `document.querySelector("#workspace-label")?.textContent === "Workdesk"`,
-    "Workdesk after returning from an unregistered Project");
+    `document.querySelector("#workspace-label")?.textContent === "Research Table"`,
+    "Research Table after returning from an unregistered Project");
   if ((await options.workdesks.lastActiveContext(workdesk)).kind !== "home") {
-    throw new Error("Open without registration did not leave Workdesk as the saved startup context.");
+    throw new Error("Open without registration did not leave Research Table as the saved startup context.");
   }
 
   await runRendererAction(options.window,
     `(() => { const file = [...document.querySelectorAll("#explorer-tree button[data-explorer-file-name]")].find((button) => button.dataset.explorerFileName === "memo.md"); if (!(file instanceof HTMLButtonElement)) return false; file.click(); return true; })()`,
-    "opening the Workdesk memo");
+    "opening the Research Table memo");
   await waitForRenderer(options.window,
     `document.querySelector("#explorer-tree button[aria-current=page]")?.dataset.explorerFileName === "memo.md"`,
-    "the active Workdesk memo");
+    "the active Research Table memo");
   try {
     await waitForRenderer(options.window,
       `document.querySelector("#editor")?.dataset.smokeText?.includes("H Smoke Memo")`,
-      "the open Workdesk document");
+      "the open Research Table document");
   } catch (error) {
     const diagnostic = await options.window.webContents.executeJavaScript(`(() => ({
       label: document.querySelector("#workspace-label")?.textContent ?? null,
@@ -461,14 +461,14 @@ export async function runHSmoke(options: {
   const parentText = await options.window.webContents.executeJavaScript(
     `document.querySelector("#editor")?.dataset.smokeText ?? null`, true
   ) as string | null;
-  if (parentText === null) throw new Error("The Workdesk memo text was unavailable to the smoke harness.");
+  if (parentText === null) throw new Error("The Research Table memo text was unavailable to the smoke harness.");
   const dirtyParentText = `${parentText}\nH Smoke unsaved update`;
   await runRendererAction(options.window,
     `(() => { const editor = document.querySelector("#editor"); if (!(editor instanceof HTMLElement)) return false; editor.dispatchEvent(new CustomEvent("maginalia-smoke-append", { detail: "\\nH Smoke unsaved update" })); return true; })()`,
-    "editing the open Workdesk document");
+    "editing the open Research Table document");
   await waitForRenderer(options.window,
     `document.querySelector("#editor")?.dataset.smokeText === ${JSON.stringify(dirtyParentText)}`,
-    "the dirty Workdesk document text");
+    "the dirty Research Table document text");
 
   await openPaletteShortcut(options.window, "commands");
   const projectQuickPick = await searchPalette(options.window, "project: H Smoke Project B");
@@ -476,7 +476,7 @@ export async function runHSmoke(options: {
     || projectQuickPick.title !== "「H Smoke Project B」を開く"
     || projectQuickPick.commandId !== "maginalia.workdesk.openProject"
     || projectQuickPick.providerId !== "project"
-    || projectQuickPick.category !== "Workdesk Project") {
+    || projectQuickPick.category !== "Research Table Project") {
     throw new Error(`Quick Open did not expose the available registered Project by display name: ${JSON.stringify(projectQuickPick)}.`);
   }
   await activatePaletteSelection(options.window, "opening Project B from the Project name picker");
@@ -601,29 +601,29 @@ export async function runHSmoke(options: {
   if (!projectBDisplayName) throw new Error("Project B did not expose its active repository name.");
   await runRendererAction(options.window,
     `(() => { const button = document.querySelector("#workdesk-home"); if (!(button instanceof HTMLButtonElement) || button.disabled) return false; button.click(); return true; })()`,
-    "returning to Workdesk through the global Home action");
+    "returning to Research Table through the global Home action");
   await waitForRenderer(options.window,
-    `document.querySelector("#workspace-label")?.textContent === "Workdesk" && document.querySelector("[data-workdesk-project-shortcut]") !== null && document.querySelector("#workdesk-home")?.disabled === true && document.querySelector("#workdesk-home")?.getAttribute("aria-pressed") === "true"`,
-    "the returned Workdesk and its shortcuts");
+    `document.querySelector("#workspace-label")?.textContent === "Research Table" && document.querySelector("[data-workdesk-project-shortcut]") !== null && document.querySelector("#workdesk-home")?.disabled === true && document.querySelector("#workdesk-home")?.getAttribute("aria-pressed") === "true"`,
+    "the returned Research Table and its shortcuts");
   await runRendererAction(options.window,
     `(() => { const button = [...document.querySelectorAll("[data-workdesk-project-shortcut]")].find((item) => item.textContent?.includes("H Smoke Project A")); if (!(button instanceof HTMLButtonElement)) return false; button.click(); return true; })()`,
-    "opening Project A from the Workdesk after returning Home");
+    "opening Project A from the Research Table after returning Home");
   await waitForRenderer(options.window,
     `document.querySelector("#workspace-label")?.textContent === "Project" && document.querySelector("#workspace-document-name")?.textContent !== ${JSON.stringify(projectBDisplayName)} && ![...document.querySelectorAll("#explorer-tree button[data-explorer-file-id]")].some((button) => button.dataset.explorerFileName === "memo.md")`,
     "Project A after returning from Project B");
   await runRendererAction(options.window,
     `(() => { const button = document.querySelector("#workdesk-home"); if (!(button instanceof HTMLButtonElement) || button.disabled) return false; button.click(); return true; })()`,
-    "returning to Workdesk before reopening the memo");
+    "returning to Research Table before reopening the memo");
   await waitForRenderer(options.window,
-    `document.querySelector("#workspace-label")?.textContent === "Workdesk"`,
-    "the Workdesk before reactivating the memo");
+    `document.querySelector("#workspace-label")?.textContent === "Research Table"`,
+    "the Research Table before reactivating the memo");
   await runRendererAction(options.window,
     `(() => { const file = [...document.querySelectorAll("#explorer-tree button[data-explorer-file-name]")].find((button) => button.dataset.explorerFileName === "memo.md"); if (!(file instanceof HTMLButtonElement)) return false; file.click(); return true; })()`,
-    "reactivating the Workdesk memo after return");
+    "reactivating the Research Table memo after return");
   try {
     await waitForRenderer(options.window,
       `document.querySelector("#explorer-tree button[aria-current=page]")?.dataset.explorerFileName === "memo.md" && document.querySelector("#editor")?.dataset.smokeText === ${JSON.stringify(dirtyParentText)}`,
-      "the unchanged Workdesk memo text after return");
+      "the unchanged Research Table memo text after return");
   } catch (error) {
     const diagnostic = await options.window.webContents.executeJavaScript(`(() => ({
       label: document.querySelector("#workspace-label")?.textContent ?? null,
@@ -652,19 +652,19 @@ export async function runHSmoke(options: {
   await unlink(identityPath);
   await runRendererAction(options.window,
     `(() => { const button = document.querySelector("#workdesk-home"); if (!(button instanceof HTMLButtonElement)) return false; button.click(); return true; })()`,
-    "returning after the remembered Workdesk loses its marker");
+    "returning after the remembered Research Table loses its marker");
   await waitForRenderer(options.window,
     `document.querySelector("#workspace-recovery")?.hidden === false && document.querySelector("#workspace-repair")?.hidden === false && Boolean(document.querySelector("#workspace-recovery-message")?.textContent?.includes("ファイルはそのまま利用できます")) && document.querySelector("#workspace-error")?.hidden !== false`,
-    "the visible Workdesk identity recovery message");
+    "the visible Research Table identity recovery message");
   await waitForRenderer(options.window,
     `[...document.querySelectorAll("#explorer-tree button[data-explorer-file-name]")].some((button) => button.dataset.explorerFileName === "memo.md")`,
-    "the readable loose Workdesk memo in identity recovery");
+    "the readable loose Research Table memo in identity recovery");
   if (options.workdeskPickerInvocationCount() !== pickerCountBeforeRestoreFailure) {
-    throw new Error("Returning to a Workdesk missing its marker opened a folder picker.");
+    throw new Error("Returning to a Research Table missing its marker opened a folder picker.");
   }
   try {
     await readFile(identityPath);
-    throw new Error("Ordinary return recreated the missing Workdesk marker.");
+    throw new Error("Ordinary return recreated the missing Research Table marker.");
   } catch (error) {
     if (!(error !== null && typeof error === "object" && "code" in error && error.code === "ENOENT")) throw error;
   }
@@ -702,7 +702,7 @@ export async function runHNavigationAcceptanceSmoke(options: {
     if (!restoredWorkdesk || "kind" in restoredWorkdesk
       || restoredWorkdesk.identity.id !== workdesk.identity.id
       || path.resolve(restoredWorkdesk.canonicalRoot) !== path.resolve(options.workdeskRoot)) {
-      throw new Error("The real Workdesk did not restore from the saved local mapping.");
+      throw new Error("The real Research Table did not restore from the saved local mapping.");
     }
     const registrations = await options.workdesks.listRegisteredProjects(restoredWorkdesk);
     const registered = registrations.find((entry) => entry.projectIdentityId === projectId);
@@ -739,13 +739,13 @@ export async function runHNavigationAcceptanceSmoke(options: {
 
     await runRendererAction(options.window,
       `(() => { const button = document.querySelector("#workdesk-home"); if (!(button instanceof HTMLButtonElement) || button.disabled) return false; button.click(); return true; })()`,
-      "returning to the real Workdesk after restart");
+      "returning to the real Research Table after restart");
     await waitForRenderer(options.window,
-      `document.querySelector("#workspace-label")?.textContent === "Workdesk" && [...document.querySelectorAll("[data-workdesk-project-shortcut]")].some((button) => button.textContent?.includes(${JSON.stringify(projectTitle)}))`,
-      "the saved Project in the restored Workdesk list");
+      `document.querySelector("#workspace-label")?.textContent === "Research Table" && [...document.querySelectorAll("[data-workdesk-project-shortcut]")].some((button) => button.textContent?.includes(${JSON.stringify(projectTitle)}))`,
+      "the saved Project in the restored Research Table list");
     await runRendererAction(options.window,
       `(() => { const button = [...document.querySelectorAll("[data-workdesk-project-shortcut]")].find((item) => item.textContent?.includes(${JSON.stringify(projectTitle)})); if (!(button instanceof HTMLButtonElement)) return false; button.click(); return true; })()`,
-      "opening the real Project from its saved Workdesk registration");
+      "opening the real Project from its saved Research Table registration");
     await waitForRenderer(options.window,
       `document.querySelector("#workspace-label")?.textContent === "Project" && document.querySelector("#workdesk-home")?.disabled === false`,
       "the real Project opening without a folder picker after restart");
@@ -757,20 +757,20 @@ export async function runHNavigationAcceptanceSmoke(options: {
 
   await waitForRenderer(options.window,
     `document.querySelector("#editor")?.dataset.smokeReady === "workdesk"`,
-    "the Workdesk acceptance renderer");
+    "the Research Table acceptance renderer");
   const workdeskPickersBeforeOpen = options.workdeskPickerInvocationCount();
-  await runOverflowAction(options.window, "open-workdesk", "opening the real Workdesk");
+  await runOverflowAction(options.window, "open-workdesk", "opening the real Research Table");
   await waitForRenderer(options.window,
-    `document.querySelector("#workspace-label")?.textContent === "Workdesk" && document.querySelector("#workdesk-register-project") !== null`,
-    "the real Workdesk Home");
+    `document.querySelector("#workspace-label")?.textContent === "Research Table" && document.querySelector("#workdesk-register-project") !== null`,
+    "the real Research Table Home");
   if (options.workdeskPickerInvocationCount() !== workdeskPickersBeforeOpen + 1) {
-    throw new Error("Opening the real Workdesk did not use exactly one folder picker.");
+    throw new Error("Opening the real Research Table did not use exactly one folder picker.");
   }
 
   const beforeAdd = await options.workdesks.listRegisteredProjects(workdesk);
   const projectPickersBeforeAdd = options.projectPickerInvocationCount();
   const registrationPromptsBeforeAdd = options.registrationPromptInvocationCount();
-  await runOverflowAction(options.window, "workdesk-register-project", "adding the real Project to Workdesk");
+  await runOverflowAction(options.window, "workdesk-register-project", "adding the real Project to Research Table");
   await waitForRenderer(options.window,
     `document.querySelector("#workspace-label")?.textContent === "Project" && document.querySelector("#workdesk-home")?.disabled === false`,
     "the real Project opening immediately after Add existing Project");
@@ -778,7 +778,7 @@ export async function runHNavigationAcceptanceSmoke(options: {
     throw new Error("Add existing Project did not use exactly one folder picker.");
   }
   if (options.registrationPromptInvocationCount() !== registrationPromptsBeforeAdd + 1) {
-    throw new Error("Add existing Project did not ask for Workdesk registration confirmation.");
+    throw new Error("Add existing Project did not ask for Research Table registration confirmation.");
   }
   const afterAdd = await options.workdesks.listRegisteredProjects(workdesk);
   const registered = afterAdd.filter((entry) => entry.projectIdentityId === projectId);
@@ -793,10 +793,10 @@ export async function runHNavigationAcceptanceSmoke(options: {
 
   await runRendererAction(options.window,
     `(() => { const button = document.querySelector("#workdesk-home"); if (!(button instanceof HTMLButtonElement) || button.disabled) return false; button.click(); return true; })()`,
-    "returning to the real Workdesk");
+    "returning to the real Research Table");
   await waitForRenderer(options.window,
-    `document.querySelector("#workspace-label")?.textContent === "Workdesk" && [...document.querySelectorAll("[data-workdesk-project-shortcut]")].some((button) => button.textContent?.includes(${JSON.stringify(projectTitle)}))`,
-    "the registered real Project in the Workdesk list");
+    `document.querySelector("#workspace-label")?.textContent === "Research Table" && [...document.querySelectorAll("[data-workdesk-project-shortcut]")].some((button) => button.textContent?.includes(${JSON.stringify(projectTitle)}))`,
+    "the registered real Project in the Research Table list");
   const projectPickersBeforeRegisteredOpen = options.projectPickerInvocationCount();
   await runRendererAction(options.window,
     `(() => { const button = [...document.querySelectorAll("[data-workdesk-project-shortcut]")].find((item) => item.textContent?.includes(${JSON.stringify(projectTitle)})); if (!(button instanceof HTMLButtonElement)) return false; button.click(); return true; })()`,

@@ -652,13 +652,13 @@ async function identityFromTreeFiles(
       ? legacyIdentity.title
       : (treePresentationTitle(files, first.type)
         ?? basename(rootReal)
-        ?? (kind === "project" ? "Project" : kind === "workbench" ? "Workdesk" : "Private Shelf"));
+        ?? (kind === "project" ? "Project" : kind === "workbench" ? "Research Table" : "Private Shelf"));
     try {
       const createIdentity = await loadCreateIdentity();
       return createIdentity(kind, title, first.id);
     } catch {
       const createIdentity = await loadCreateIdentity();
-      return createIdentity(kind, kind === "project" ? "Project" : kind === "workbench" ? "Workdesk" : "Private Shelf", first.id);
+      return createIdentity(kind, kind === "project" ? "Project" : kind === "workbench" ? "Research Table" : "Private Shelf", first.id);
     }
   }
   if (legacyIdentity) return legacyIdentity;
