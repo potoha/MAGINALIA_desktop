@@ -91,6 +91,53 @@ try {
   check("印刷ビュー: the page count is reported", /\d+ ページ/u.test(status), status);
   if (shotsDir) await page.screenshot({ path: path.join(shotsDir, "preview-pages.png") });
 
+  // 印刷ビュー geometry, judged by coordinates (not by a screenshot): the paper fills the frame up to its natural
+  // width, and the text sits inside the paper at the margins, so nothing is cut off at the paper's edge.
+  const MM = 96 / 25.4; // CSS px per mm; the default margins are 25 mm (top/bottom) and 22 mm (left/right)
+  const measurePages = () => page.frames().find((frame) => frame.url().includes("export-preview-frame"))?.evaluate(() => {
+    const viewport = document.getElementById("vivliostyle-viewport");
+    const containers = [...viewport.querySelectorAll("[data-vivliostyle-page-container]")];
+    const first = containers[0]?.getBoundingClientRect();
+    const zoom = Number.parseFloat(viewport.style.zoom || "1");
+    const texts = [...(containers[0]?.querySelectorAll("h1, h2, p, li") ?? [])].map((element) => { const r = element.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top }; });
+    return { pages: containers.length, frameWidth: window.innerWidth, zoom, page: first ? { left: first.left, right: first.right, top: first.top, width: first.width } : null, texts };
+  });
+  const pageProblems = (m) => {
+    if (!m || m.page === null) return ["no page"];
+    const problems = [];
+    const expectedWidth = Math.min(210 * MM, m.frameWidth - 32);
+    if (Math.abs(m.page.width - expectedWidth) > 3) problems.push(`paper width ${m.page.width.toFixed(1)} (expected ${expectedWidth.toFixed(1)})`);
+    const left = m.page.left + 22 * MM * m.zoom;
+    const right = m.page.right - 22 * MM * m.zoom;
+    const top = m.page.top + 25 * MM * m.zoom;
+    if (m.texts.length === 0) problems.push("no text blocks");
+    for (const [index, text] of m.texts.entries()) {
+      if (text.left < left - 3) problems.push(`text ${index} starts ${(left - text.left).toFixed(1)}px left of the margin`);
+      if (text.right > right + 3) problems.push(`text ${index} ends ${(text.right - right).toFixed(1)}px past the margin`);
+      if (text.top < top - 3) problems.push(`text ${index} starts above the top margin`);
+    }
+    return problems;
+  };
+  const reportedPages = Number.parseInt(/\d+/u.exec(status)?.[0] ?? "0", 10);
+  const settled = await measurePages();
+  check("印刷ビュー: the paper fills the frame and the text stays inside the margins (coordinates)", pageProblems(settled).length === 0, pageProblems(settled).join("; ") || JSON.stringify({ frame: settled?.frameWidth, zoom: settled?.zoom, paper: settled?.page?.width }));
+  check("印刷ビュー: the reported page count matches the pages laid out", settled?.pages === reportedPages && reportedPages === 1, `${settled?.pages} laid out, ${reportedPages} reported`);
+
+  // A layout asked for while the view is hidden (the central area hides it behind the 設定 tab) must wait until it is shown.
+  // Laid out with no size, Vivliostyle gives wrong pagination, so this puts the view behind a hidden root and asks for two layouts.
+  await page.evaluate(() => { document.querySelector("#export-preview").hidden = true; });
+  await palette("書き出しを縦書きに");
+  await page.waitForTimeout(1500);
+  await palette("書き出しを横書きに");
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => { document.querySelector("#export-preview").hidden = false; });
+  await page.waitForFunction(() => /\d+ ページ/u.test(document.querySelector("#export-preview .export-preview-status")?.textContent ?? ""), undefined, { timeout: 30_000 }).catch(() => undefined);
+  await page.waitForTimeout(1500);
+  const afterHidden = await measurePages();
+  const afterHiddenStatus = await page.locator("#export-preview .export-preview-status").innerText();
+  check("印刷ビュー: layouts asked for while hidden are done once it is shown (one page, inside the margins)", afterHidden?.pages === 1 && pageProblems(afterHidden).length === 0 && /1 ページ/u.test(afterHiddenStatus), `${afterHidden?.pages} pages, ${afterHiddenStatus}; ${pageProblems(afterHidden).join("; ")}`);
+  if (shotsDir) await page.screenshot({ path: path.join(shotsDir, "preview-pages-after-hidden.png") });
+
   // Vertical writing from the command (the export direction is the one source of truth)
   await palette("書き出しを縦書きに");
   await page.waitForTimeout(500);

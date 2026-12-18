@@ -22,8 +22,8 @@
 - テスト：`features/export-preview/shared/build-preview.test.ts`、`test/export-preview-smoke.mjs`
 
 ### PRV-02 印刷ビュー（ページ表示）
-- 受け入れ条件：コマンド `maginalia.renderer.showPrintView` かボタン「印刷ビュー」で、PDF と同じ HTML を Vivliostyle で組んだページ（用紙・余白・柱・ノンブル）が出て、ページ数が表示される。iframe は `sandbox="allow-scripts"`（allow-same-origin なし）で、HTML は postMessage で渡す。
-- テスト：`test/export-preview-smoke.mjs`（実機）
+- 受け入れ条件：コマンド `maginalia.renderer.showPrintView` かボタン「印刷ビュー」で、PDF と同じ HTML を Vivliostyle で組んだページ（用紙・余白・柱・ノンブル）が出て、ページ数が表示される。iframe は `sandbox="allow-scripts"`（allow-same-origin なし）で、HTML は postMessage で渡す。用紙は枠の幅に合わせて縮み（原寸より大きくしない）、本文は用紙の枠の内側の余白の位置に収まり、用紙の端で切れない。ページ数の表示と組まれたページの数が一致する。
+- テスト：`test/export-preview-smoke.mjs`（実機。用紙の幅と本文の位置は座標で判定する）
 
 ### PRV-03 書き出しと同じ内容
 - 受け入れ条件：出典の表記（初出・著者年・前掲・同上）、参考文献一覧、ルビ・注、退避段落の除外、MOD の整形（export.quote / export.document）、同期ブロックの合成が、書き出しと同じに出る。
@@ -34,8 +34,8 @@
 - テスト：`export-renderer.test.ts`、`build-preview.test.ts`
 
 ### PRV-05 更新の契機と性能
-- 受け入れ条件：文書の変更・書き出し設定の変更・出典の表記の変更・Shelf の更新・同期ブロックの子の変更で、約 0.7 秒の debounce の後に組み直す。隠れている間は組まない。古い組み立ての結果は捨てる。プレビューと印刷ビューの切り替えでは組み直さない。
-- テスト：`features/export-preview/renderer/controller.test.ts`
+- 受け入れ条件：文書の変更・書き出し設定の変更・出典の表記の変更・Shelf の更新・同期ブロックの子の変更で、約 0.7 秒の debounce の後に組み直す。隠れている間は組まない（印刷ビューが「設定」タブなどの裏に隠れている間に頼まれた組版は、表示された時に行う）。古い組み立ての結果は捨てる。プレビューと印刷ビューの切り替えでは組み直さない。
+- テスト：`features/export-preview/renderer/controller.test.ts`、`test/export-preview-smoke.mjs`（実機。隠している間に組版を 2 回頼み、表示後に 1 ページで余白の内側に収まること）
 
 ### PRV-06 ソースコードモード
 - 受け入れ条件：コマンド `maginalia.renderer.showSource` かボタンで、マーカー（引用・同期ブロック・参考文献）・front matter・記号がすべて文字のまま見え、行番号と等幅になり、編集できる。「ライブプレビュー」「字下げ」の保存設定は変わらない。書くに戻すと部品表示に戻り、元に戻す履歴は続く。

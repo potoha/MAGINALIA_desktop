@@ -37,6 +37,10 @@ export class ExportPreviewView implements ExportPreviewViewPort {
   private frameLayout: PreviewLayout | null = null;
   private frameReady = false;
   private pendingHtml: string | null = null;
+  /** The document last given to the page frame; it is laid out again if the first try cannot be trusted. */
+  private lastHtml: string | null = null;
+  private stageShown = true;
+  private readonly stageObserver: ResizeObserver | null;
   private renderId = 0;
   private busy = false;
   private pageStatus = "";
@@ -66,10 +70,13 @@ export class ExportPreviewView implements ExportPreviewViewPort {
     this.stage.className = "export-preview-stage";
     root.append(bar, this.notice, this.stage);
     window.addEventListener("message", this.onMessage);
+    this.stageObserver = typeof ResizeObserver === "function" ? new ResizeObserver(() => this.onStageSize()) : null;
+    this.stageObserver?.observe(this.stage);
   }
 
   public dispose(): void {
     window.removeEventListener("message", this.onMessage);
+    this.stageObserver?.disconnect();
   }
 
   public show(built: BuiltPreview, layout: PreviewLayout, settings: ExportPresentationSettings): void {
@@ -122,6 +129,26 @@ export class ExportPreviewView implements ExportPreviewViewPort {
     this.frameLayout = null;
     this.frameReady = false;
     this.pendingHtml = null;
+    this.lastHtml = null;
+  }
+
+  /** False while the view is hidden (for example behind the 設定 tab): a page frame without a size cannot lay pages out. */
+  private isStageShown(): boolean {
+    return this.stage.offsetWidth > 0 && this.stage.offsetHeight > 0;
+  }
+
+  private onStageSize(): void {
+    const shown = this.isStageShown();
+    const wasShown = this.stageShown;
+    this.stageShown = shown;
+    const frame = this.frame;
+    if (frame === null || this.frameLayout !== "pages") return;
+    if (shown && !wasShown) {
+      if (this.frameReady) this.flushPages(frame);
+    } else if (!shown && wasShown && this.pageStatus === "組版中…" && this.lastHtml !== null) {
+      // The size went away in the middle of a layout: that layout cannot be trusted, so lay it out again once shown.
+      this.pendingHtml = this.lastHtml;
+    }
   }
 
   private ensureFrame(layout: PreviewLayout): HTMLIFrameElement {
@@ -160,12 +187,19 @@ export class ExportPreviewView implements ExportPreviewViewPort {
   private showPages(html: string): void {
     const frame = this.ensureFrame("pages");
     this.pendingHtml = html;
+    this.lastHtml = html;
     this.pageStatus = "組版中…";
     if (this.frameReady) this.flushPages(frame);
   }
 
   private flushPages(frame: HTMLIFrameElement): void {
     if (this.pendingHtml === null) return;
+    // Not while hidden: a layout done without a size is wrong (extra pages, shifted text). It starts when the view is shown.
+    if (!this.isStageShown()) {
+      this.stageShown = false;
+      return;
+    }
+    this.stageShown = true;
     this.renderId += 1;
     frame.contentWindow?.postMessage({ type: "maginalia-preview-render", id: this.renderId, html: this.pendingHtml }, "*");
     this.pendingHtml = null;
@@ -182,7 +216,11 @@ export class ExportPreviewView implements ExportPreviewViewPort {
       return;
     }
     if (data.id !== this.renderId) return;
-    if (data.state === "complete") this.pageStatus = `${data.pages ?? 0} ページ`;
+    if (data.state === "complete" && !this.isStageShown() && this.lastHtml !== null) {
+      // It finished while hidden: lay it out again when shown.
+      this.pendingHtml = this.lastHtml;
+      this.pageStatus = "組版中…";
+    } else if (data.state === "complete") this.pageStatus = `${data.pages ?? 0} ページ`;
     else if (data.state === "error") this.pageStatus = `組版できませんでした${data.message ? `（${data.message}）` : ""}`;
     else this.pageStatus = "組版中…";
     this.renderStatus();
