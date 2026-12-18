@@ -54,7 +54,7 @@ describe("Workdesk return action", () => {
   });
 
   it("shows restore failures and never activates a guessed Workdesk", async () => {
-    const restore = vi.fn(async () => ({ kind: "error" as const, code: "invalid-identity", message: "Remembered Workdesk is invalid." }));
+    const restore = vi.fn(async () => ({ kind: "error" as const, code: "invalid-identity", message: "Remembered Research Table is invalid." }));
     const activate = vi.fn(async (_result: WorkdeskOpened | WorkdeskRecovered) => true);
     const rememberHome = vi.fn(async () => undefined);
     const showError = vi.fn();
@@ -63,7 +63,7 @@ describe("Workdesk return action", () => {
 
     expect(activate).not.toHaveBeenCalled();
     expect(rememberHome).not.toHaveBeenCalled();
-    expect(showError).toHaveBeenCalledWith("Remembered Workdesk is invalid.");
+    expect(showError).toHaveBeenCalledWith("Remembered Research Table is invalid.");
   });
 
   it("activates a restored conflict in recovery without remembering a Home identity", async () => {

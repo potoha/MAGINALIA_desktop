@@ -69,7 +69,7 @@ function assertSameTree(before, after, label) {
 function assertGitUnchanged(before, after, expectedNewStatus) {
   if (JSON.stringify(before && { head: before.head, index: before.index })
     !== JSON.stringify(after && { head: after.head, index: after.index })) {
-    throw new Error("Real Workdesk Git HEAD or index changed during acceptance.");
+    throw new Error("Real Research Table Git HEAD or index changed during acceptance.");
   }
   if (before === null && after === null) return;
   const oldLines = (before?.status ?? "").split("\n").filter(Boolean);
@@ -78,7 +78,7 @@ function assertGitUnchanged(before, after, expectedNewStatus) {
   const added = newLines.filter((line) => !oldLines.includes(line));
   if (removed.length !== 0 || added.some((line) => line !== expectedNewStatus)
     || added.length > (expectedNewStatus ? 1 : 0)) {
-    throw new Error(`Real Workdesk Git status changed unexpectedly: ${JSON.stringify({ removed, added })}`);
+    throw new Error(`Real Research Table Git status changed unexpectedly: ${JSON.stringify({ removed, added })}`);
   }
 }
 
@@ -108,13 +108,13 @@ try {
     appArgs: ["--smoke-h-acceptance", canonicalWorkdesk, canonicalProject],
     timeoutMs: 90_000,
   });
-  assertElectronSmokeMarker(first, marker, "real Workdesk navigation first-run acceptance");
+  assertElectronSmokeMarker(first, marker, "real Research Table navigation first-run acceptance");
   const restored = await runElectronSmoke({
     userDataRoot,
     appArgs: ["--smoke-h-acceptance-restore", canonicalWorkdesk, canonicalProject],
     timeoutMs: 90_000,
   });
-  assertElectronSmokeMarker(restored, marker, "real Workdesk navigation restart acceptance");
+  assertElectronSmokeMarker(restored, marker, "real Research Table navigation restart acceptance");
 
   const indexBytes = await readFile(path.join(canonicalWorkdesk, portableIndex));
   const index = JSON.parse(indexBytes.toString("utf8"));
@@ -122,14 +122,14 @@ try {
   const id = /^id\s*=\s*([0-9a-f-]{36})\s*$/imu.exec(projectMarker)?.[1];
   if (!id || index?.schemaVersion !== 1 || !Array.isArray(index.projects)
     || index.projects.filter((entry) => entry?.projectIdentityId === id).length !== 1) {
-    throw new Error("The real Workdesk portable index does not contain exactly one registration for the real Project.");
+    throw new Error("The real Research Table portable index does not contain exactly one registration for the real Project.");
   }
   if (!existingPortableIndex && index.projects.length !== 1) {
-    throw new Error("The real Workdesk portable index contains an unexpected additional registration.");
+    throw new Error("The real Research Table portable index contains an unexpected additional registration.");
   }
 
   assertSameTree(workdeskTreeBefore,
-    await snapshotTree(canonicalWorkdesk, { skipGit: true, skipRelative: portableIndex }), "Workdesk authored data");
+    await snapshotTree(canonicalWorkdesk, { skipGit: true, skipRelative: portableIndex }), "Research Table authored data");
   assertSameTree(projectTreeBefore,
     await snapshotTree(canonicalProject, { skipGit: true }), "Project authored data and marker");
   if (!(await readFile(markerPath)).equals(workdeskMarkerBefore)

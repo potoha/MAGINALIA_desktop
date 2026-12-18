@@ -81,7 +81,7 @@ describe("owner-bound History service", () => {
     const workdesk = opened(await service.createForOwner(workdeskOwner, parent, "workbench", "Desk"));
     const resolvedDesk = await service.resolveForOwner(workdeskOwner, workdesk.repository.repositoryId);
     expect(resolvedDesk.kind).toBe("resolved");
-    if (resolvedDesk.kind !== "resolved") throw new Error("Expected Workdesk root");
+    if (resolvedDesk.kind !== "resolved") throw new Error("Expected Research Table root");
     const desk = await workdeskService.open(resolvedDesk.canonicalRoot);
 
     const projectsRoot = join(desk.canonicalRoot, "projects");
@@ -121,7 +121,7 @@ describe("owner-bound History service", () => {
     const deskOpened = opened(await service.createForOwner(owner, parent, "workbench", "Desk"));
     const deskResolved = await service.resolveForOwner(owner, deskOpened.repository.repositoryId);
     expect(deskResolved.kind).toBe("resolved");
-    if (deskResolved.kind !== "resolved") throw new Error("Expected Workdesk root");
+    if (deskResolved.kind !== "resolved") throw new Error("Expected Research Table root");
     await fs.mkdir(join(deskResolved.canonicalRoot, "projects"));
     const child = opened(await service.createForOwner({}, join(deskResolved.canonicalRoot, "projects"), "project", "Unregistered"));
     expect(child.repository.kind).toBe("project");

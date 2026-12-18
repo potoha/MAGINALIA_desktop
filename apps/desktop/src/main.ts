@@ -746,7 +746,7 @@ function createFirstRunCoordinator(owner: WebContents): FirstRunCoordinator {
     defaultShelfRoot,
     pickFolder: async (title, defaultPath) => {
       if (firstRunSmoke) {
-        if (title.includes("Workdesk")) return process.env.MAGINALIA_FIRST_RUN_SMOKE_WORKDESK;
+        if (title.includes("Research Table")) return process.env.MAGINALIA_FIRST_RUN_SMOKE_WORKDESK;
         if (title.includes("Shelf")) return process.env.MAGINALIA_FIRST_RUN_SMOKE_SHELF;
       }
       const options = { title, defaultPath, properties: ["openDirectory", "createDirectory"] as ("openDirectory" | "createDirectory")[] };
@@ -761,7 +761,7 @@ function createFirstRunCoordinator(owner: WebContents): FirstRunCoordinator {
       const options: MessageBoxOptions = {
         type: "warning",
         title: "管理情報を作成しますか",
-        message: `「${folderName}」を${isWorkdesk ? "Workdesk" : "Private Shelf"}として使いますか？`,
+        message: `「${folderName}」を${isWorkdesk ? "Research Table" : "Private Shelf"}として使いますか？`,
         detail: isWorkdesk
           ? "この場所には、利用できる管理情報がありません。新しい管理情報を追加します。ファイルはそのまま残りますが、以前のProject登録や前回の作業場所とはつながらない可能性があります。"
           : "Shelfの記録を読み取れます。新しい管理情報だけを追加します。引用や書籍の記録、画像はそのまま残ります。",
@@ -969,14 +969,14 @@ const workdeskHandlers = createWorkdeskHandlers({
       return Promise.resolve({ canceled: false, filePaths: rootPath ? [rootPath] : [] });
     }
     return dialog.showOpenDialog({
-      title: "Open Workdesk",
+      title: "Open Research Table",
       properties: ["openDirectory"]
     });
   },
   pickWorkdeskParent: () => hSmoke.requested && !hSmoke.restore
     ? Promise.resolve({ canceled: false, filePaths: hSmoke.rootPath ? [hSmoke.rootPath] : [] })
     : dialog.showOpenDialog({
-    title: "Choose a folder for the new Workdesk",
+    title: "Choose a folder for the new Research Table",
     properties: ["openDirectory"]
   }),
   pickExistingProjectFolder: () => {
@@ -996,9 +996,9 @@ const workdeskHandlers = createWorkdeskHandlers({
   confirmAdoptWorkdesk: async () => {
     const options: MessageBoxOptions = {
       type: "warning",
-      title: "Use this folder as Workdesk?",
-      message: "This folder is not set up as a Workdesk yet.",
-      detail: "MAGINALIA will add only the Workdesk identity marker. If no reusable legacy identity exists, it will assign a new identity that will not reconnect the former Workdesk's Project links, registrations, or saved context. To recover that identity, cancel and restore its original marker. Existing files and Git state will remain unchanged.",
+      title: "Use this folder as a Research Table?",
+      message: "This folder is not set up as a Research Table yet.",
+      detail: "MAGINALIA will add only the Research Table identity marker. If no reusable legacy identity exists, it will assign a new identity that will not reconnect the former Research Table's Project links, registrations, or saved context. To recover that identity, cancel and restore its original marker. Existing files and Git state will remain unchanged.",
       buttons: ["Use this folder", "Cancel"],
       defaultId: 1,
       cancelId: 1,
@@ -1018,9 +1018,9 @@ const workdeskHandlers = createWorkdeskHandlers({
     }
     const options: MessageBoxOptions = {
       type: "question",
-      title: "WorkdeskにProjectを追加",
-      message: "このプロジェクトをWorkdeskに登録しますか？",
-      detail: "「はい」は登録して開きます。「いいえ」はWorkdeskに戻ります。「登録せずに開く」は一覧に登録せず、このProjectだけを開きます。",
+      title: "Research TableにProjectを追加",
+      message: "このプロジェクトをResearch Tableに登録しますか？",
+      detail: "「はい」は登録して開きます。「いいえ」はResearch Tableに戻ります。「登録せずに開く」は一覧に登録せず、このProjectだけを開きます。",
       buttons: [...WORKDESK_PROJECT_REGISTRATION_DIALOG_BUTTONS],
       defaultId: 0,
       cancelId: 1,
@@ -2278,7 +2278,7 @@ function createMainWindow(): BrowserWindow {
       exit: (code: number) => app.exit(code),
     };
     if (!smokeOptions.workdeskRoot || !smokeOptions.shelfRoot || !smokeOptions.downloadsRoot) {
-      console.error("MAGINALIA_FIRST_RUN_SMOKE_FAILED Temporary Workdesk, Shelf, or Downloads path was not provided.");
+      console.error("MAGINALIA_FIRST_RUN_SMOKE_FAILED Temporary Research Table, Shelf, or Downloads path was not provided.");
       app.exit(1);
     } else {
       window.webContents.once("did-finish-load", () => {
@@ -2301,7 +2301,7 @@ function createMainWindow(): BrowserWindow {
   } else if (firstRunRestoreSmoke) {
     const workdeskRoot = process.env.MAGINALIA_FIRST_RUN_SMOKE_WORKDESK ?? "";
     if (!workdeskRoot) {
-      console.error("MAGINALIA_FIRST_RUN_RESTORE_SMOKE_FAILED Temporary Workdesk path was not provided.");
+      console.error("MAGINALIA_FIRST_RUN_RESTORE_SMOKE_FAILED Temporary Research Table path was not provided.");
       app.exit(1);
     } else {
       window.webContents.once("did-finish-load", () => {
@@ -2325,7 +2325,7 @@ function createMainWindow(): BrowserWindow {
     }
   } else if (workdeskPersistenceSmoke.requested) {
     if (!workdeskPersistenceSmoke.rootPath) {
-      failWorkdeskPersistenceSmoke(new Error("The Workdesk persistence fixture path was not provided."));
+      failWorkdeskPersistenceSmoke(new Error("The Research Table persistence fixture path was not provided."));
     } else {
       window.webContents.once("did-finish-load", () => {
         void runWorkdeskPersistenceSmoke({
@@ -2666,7 +2666,7 @@ function createMainWindow(): BrowserWindow {
     });
   } else if (hSmoke.requested) {
     if (!hSmoke.rootPath || (hSmoke.acceptance && !hSmoke.projectRootPath)) {
-      failHSmoke(new Error("The Workdesk smoke root or acceptance Project root was not provided."));
+      failHSmoke(new Error("The Research Table smoke root or acceptance Project root was not provided."));
     } else {
       window.webContents.once("did-finish-load", () => {
         const smoke = hSmoke.acceptance
@@ -2859,10 +2859,10 @@ function createMainWindow(): BrowserWindow {
       failExportSmoke(new Error("Export smoke window closed before completion."));
     }
     if (hSmoke.requested && !hSmokeFinished) {
-      failHSmoke(new Error("Workdesk smoke window closed before completion."));
+      failHSmoke(new Error("Research Table smoke window closed before completion."));
     }
     if (workdeskPersistenceSmoke.requested && !workdeskPersistenceSmokeFinished) {
-      failWorkdeskPersistenceSmoke(new Error("Workdesk persistence smoke window closed before completion."));
+      failWorkdeskPersistenceSmoke(new Error("Research Table persistence smoke window closed before completion."));
     }
     if (h5Smoke.requested && !h5SmokeFinished) {
       failH5Smoke(new Error("Reviewer smoke window closed before completion."));
@@ -2973,7 +2973,7 @@ void app.whenReady().then(async () => {
     // A malformed/unreadable app-local record is preserved for recovery.
     console.error("MAGINALIA_PROJECT_PATH_SETTINGS_NOT_INITIALIZED");
   }
-  if (!smokeMode || brandProgressSmoke) updateStartupProgress("Workdesk の保存情報を確認しています", 0.28);
+  if (!smokeMode || brandProgressSmoke) updateStartupProgress("Research Table の保存情報を確認しています", 0.28);
   installNativeApplicationMenu([]);
   registerMarkdownIpc();
   if (!smokeMode || brandProgressSmoke) updateStartupProgress("作業環境を準備しています", 0.52);

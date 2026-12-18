@@ -37,7 +37,7 @@ export const SEGMENT_LABELS: Readonly<Record<string, string>> = {
   authoring: "執筆",
   export: "書き出し",
   workbench: "ワークベンチ",
-  workdesk: "ワークデスク",
+  workdesk: "Research Table",
   shelf: "シェルフ",
   collector: "コレクター",
   explorer: "エクスプローラー",

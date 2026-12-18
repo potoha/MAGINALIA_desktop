@@ -30,9 +30,9 @@ try {
       }
     } catch { /* The temporary directory also contains standalone Project fixtures. */ }
   }
-  if (!deskRoot) throw new Error("Workdesk folder was not created.");
+  if (!deskRoot) throw new Error("Research Table folder was not created.");
   const memo = await readFile(path.join(deskRoot, "memo.md"), "utf8");
-  if (!memo.includes("H Smoke Memo")) throw new Error("Workdesk loose memo was not created.");
+  if (!memo.includes("H Smoke Memo")) throw new Error("Research Table loose memo was not created.");
   const childRoot = path.join(deskRoot, "projects");
   const children = await readdir(childRoot, { withFileTypes: true });
   let childEntry;
@@ -42,13 +42,13 @@ try {
       await readFile(path.join(childRoot, entry.name, "memo.md"), "utf8");
       childEntry = entry;
       break;
-    } catch { /* Only Project B receives the Workdesk memo copy. */ }
+    } catch { /* Only Project B receives the Research Table memo copy. */ }
   }
-  if (!childEntry) throw new Error("Workdesk child Project was not created.");
+  if (!childEntry) throw new Error("Research Table child Project was not created.");
   const copy = await readFile(path.join(childRoot, childEntry.name, "memo.md"), "utf8");
-  if (!memo.includes("H Smoke unsaved update")) throw new Error("Returning to Workdesk did not preserve the edited memo text.");
+  if (!memo.includes("H Smoke unsaved update")) throw new Error("Returning to Research Table did not preserve the edited memo text.");
   if (!copy.includes("H Smoke Memo") || copy.includes("H Smoke unsaved update")) {
-    throw new Error("The child Project copy changed when the Workdesk memo was edited.");
+    throw new Error("The child Project copy changed when the Research Table memo was edited.");
   }
 
   const restored = await runElectron(userDataRoot, temporaryDirectory, true);

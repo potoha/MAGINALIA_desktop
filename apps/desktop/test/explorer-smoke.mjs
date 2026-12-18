@@ -66,8 +66,8 @@ try {
   await page.screenshot({ path: path.join(shots, "00a-tutorial-project.png") });
   if (await page.isVisible("#workdesk-home")) {
     await page.click("#workdesk-home");
-    await page.waitForFunction(() => document.querySelector("#workspace-label")?.textContent === "Workdesk", null, { timeout: 30000 });
-    check("breadcrumb in the tutorial Project returns to the Workdesk", true);
+    await page.waitForFunction(() => document.querySelector("#workspace-label")?.textContent === "Research Table", null, { timeout: 30000 });
+    check("breadcrumb in the tutorial Project returns to the Research Table", true);
   }
   await page.waitForTimeout(800);
   await page.screenshot({ path: path.join(shots, "00b-workdesk.png") });
@@ -172,9 +172,9 @@ try {
   check("Delete key moves a folder to the Recycle Bin (after a plain-language confirm)", !exists);
   await page.screenshot({ path: path.join(shots, "06-final.png") });
   await page.click("#workdesk-home");
-  await page.waitForFunction(() => document.querySelector("#workspace-label")?.textContent === "Workdesk", null, { timeout: 30000 });
+  await page.waitForFunction(() => document.querySelector("#workspace-label")?.textContent === "Research Table", null, { timeout: 30000 });
   const back = await page.evaluate(() => document.querySelector("#workdesk-home").hidden);
-  check("breadcrumb returns to the Workdesk and hides itself there", back === true);
+  check("breadcrumb returns to the Research Table and hides itself there", back === true);
   await page.click('.explorer-section-toggle:has-text("PROJECTS")');
   await page.waitForTimeout(300);
   check("PROJECTS section collapses", await page.$("[data-workdesk-project-shortcut]") === null);

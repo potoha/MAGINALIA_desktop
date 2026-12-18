@@ -15,7 +15,7 @@ describe("Quick Open name providers", () => {
       commandId: "maginalia.workdesk.openProject",
       args: { projectIdentityId: "opaque-project-1" },
       title: "「卒業論文」を開く",
-      category: "Workdesk Project",
+      category: "Research Table Project",
       titleMatches: [{ start: 1, end: 2 }, { start: 3, end: 4 }]
     });
     expect(results.some(({ resultId }) => resultId === "opaque-project-3")).toBe(false);

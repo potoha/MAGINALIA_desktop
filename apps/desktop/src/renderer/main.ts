@@ -237,8 +237,8 @@ app.innerHTML = `
                         <button id="workdesk-register-project" type="button" role="menuitem">Add existing Project…</button>
                         <button id="open-project" type="button" role="menuitem">Open another Project…</button>
                         <hr class="project-action-menu-separator" role="separator">
-                        <button id="open-workdesk" type="button" role="menuitem">Open Workdesk…</button>
-                        <button id="workdesk-create" type="button" role="menuitem">Create Workdesk…</button>
+                        <button id="open-workdesk" type="button" role="menuitem">Open Research Table…</button>
+                        <button id="workdesk-create" type="button" role="menuitem">Create Research Table…</button>
                         <hr class="project-action-menu-separator" role="separator">
                         <button id="open-bundled-manual" type="button" role="menuitem">取扱説明書を開く</button>
                       </div>
@@ -260,7 +260,7 @@ app.innerHTML = `
                 <input id="explorer-show-all" type="checkbox">
                 <span>すべてのファイルを表示</span>
               </label>
-              <div id="workdesk-project-actions" class="project-header-actions" hidden aria-label="Workdesk Project actions">
+              <div id="workdesk-project-actions" class="project-header-actions" hidden aria-label="Research Table Project actions">
                 <button id="workdesk-new-project" class="project-header-action project-primary-action" type="button" title="New Project">New Project</button>
               </div>
             </div>
@@ -528,7 +528,7 @@ if (firstRunMode) {
       <p class="first-run-intro">作業場所と引用棚を確認します。選んだ場所にあるファイルや記録は、上書きしません。</p>
       <form id="first-run-form">
         <fieldset>
-          <legend>Workdesk</legend>
+          <legend>Research Table</legend>
           <label><input type="radio" name="workdeskMode" value="new" checked> 新しく作る</label>
           <label><input type="radio" name="workdeskMode" value="existing"> すでにあるデータを使う</label>
         </fieldset>
@@ -1700,12 +1700,12 @@ const updateCommandContext = (): void => {
   openProjectMenuItem.hidden = activeWorkdesk !== null;
   workdeskRegisterProjectButton.hidden = !workdeskHomeActive;
   openWorkdeskButton.textContent = activeWorkdesk !== null || activeWorkdeskRecovery !== null
-    ? "Switch Workdesk…"
-    : "Open Workdesk…";
-  const actionLabel = workdeskHomeActive ? "More Workdesk actions" : "More Project actions";
+    ? "Switch Research Table…"
+    : "Open Research Table…";
+  const actionLabel = workdeskHomeActive ? "More Research Table actions" : "More Project actions";
   projectOverflowButton.setAttribute("aria-label", actionLabel);
   projectOverflowButton.title = actionLabel;
-  projectOverflowMenu.setAttribute("aria-label", workdeskHomeActive ? "Workdesk actions" : "Project actions");
+  projectOverflowMenu.setAttribute("aria-label", workdeskHomeActive ? "Research Table actions" : "Project actions");
   workdeskNewProjectButton.disabled = !workdeskHomeActive || selectedProjectDocumentType !== null;
 };
 commandContextReady = true;
@@ -2142,20 +2142,20 @@ registerCollectorCommands(commandRegistry, {
 });
 commandRegistry.register({
   id: "maginalia.workdesk.open",
-  title: "Open Workdesk",
-  category: "Workdesk",
-  keywords: ["desk", "workbench", "open"]
+  title: "Open Research Table",
+  category: "Research Table",
+  keywords: ["desk", "workbench", "open", "workdesk", "ワークデスク", "research table", "リサーチテーブル"]
 }, async () => {
   const api = getWorkdeskApi();
-  if (!api) throw new Error("Workdesk is unavailable.");
+  if (!api) throw new Error("Research Table is unavailable.");
   await openWorkdesk(api);
 });
 commandRegistry.register({
   id: "maginalia.workdesk.return",
   title: `${WORKDESK_DISPLAY_NAME}に戻る`,
-  description: "Back to Workdesk: 開いている Project から、その Project を並べている場所に戻ります。",
-  category: "Workdesk",
-  keywords: ["back", "parent", "root", "navigation", "workdesk", "戻る"],
+  description: "Back to Research Table: 開いている Project から、その Project を並べている場所に戻ります。",
+  category: "Research Table",
+  keywords: ["back", "parent", "root", "navigation", "workdesk", "ワークデスク", "research table", "リサーチテーブル", "戻る"],
   when: "project.active && workdesk.homeAvailable"
 }, async () => {
   const desk = activeWorkdesk;
@@ -2164,7 +2164,7 @@ commandRegistry.register({
   if (!navigation || !childProjectId || (desk && childProjectId === desk.workdesk.documentId)) return;
   const api = getWorkdeskApi();
   if (!api) {
-    projectView.setProjectError("Workdesk is unavailable. Reload MAGINALIA to try again.");
+    projectView.setProjectError("Research Table is unavailable. Reload MAGINALIA to try again.");
     return;
   }
   const priorWorkdeskActivationKey = desk?.workdesk.workdeskIdentityId ?? activeWorkdeskRecovery?.workdesk.documentId ?? null;
@@ -2184,25 +2184,25 @@ commandRegistry.register({
 });
 commandRegistry.register({
   id: "maginalia.workdesk.create",
-  title: "Create Workdesk",
-  category: "Workdesk",
-  keywords: ["desk", "workbench", "new"]
+  title: "Create Research Table",
+  category: "Research Table",
+  keywords: ["desk", "workbench", "new", "workdesk", "ワークデスク", "research table", "リサーチテーブル"]
 }, async () => {
   const api = getWorkdeskApi();
-  if (!api) throw new Error("Workdesk is unavailable.");
-  const title = window.prompt("New Workdesk name");
+  if (!api) throw new Error("Research Table is unavailable.");
+  const title = window.prompt("New Research Table name");
   if (title === null || title.trim().length === 0) return;
   await openWorkdesk(api, title);
 });
 commandRegistry.register({
   id: "maginalia.workdesk.createProject",
   title: "New Project",
-  category: "Workdesk",
-  keywords: ["project", "new", "child"],
+  category: "Research Table",
+  keywords: ["project", "new", "child", "workdesk", "ワークデスク", "research table", "リサーチテーブル"],
   when: "workdesk.homeActive"
 }, async () => {
   const desk = activeWorkdesk;
-  if (!desk || !getWorkdeskApi()) throw new Error("Open a Workdesk before creating a Project.");
+  if (!desk || !getWorkdeskApi()) throw new Error("Open a Research Table before creating a Project.");
   beginProjectCreation(true);
 });
 commandRegistry.register({
@@ -2216,22 +2216,22 @@ commandRegistry.register({
 commandRegistry.register({
   id: "maginalia.workdesk.registerProject",
   title: "Add existing Project",
-  category: "Workdesk",
-  keywords: ["project", "register", "external"],
+  category: "Research Table",
+  keywords: ["project", "register", "external", "workdesk", "ワークデスク", "research table", "リサーチテーブル"],
   when: "workdesk.homeActive"
 }, async () => {
   const desk = activeWorkdesk;
   const api = getWorkdeskApi();
-  if (!desk || !api) throw new Error("Open a Workdesk before registering a Project.");
+  if (!desk || !api) throw new Error("Open a Research Table before registering a Project.");
   await openWorkdeskProjectResult(await api.registerWorkdeskProject({
     workdeskIdentityId: desk.workdesk.workdeskIdentityId
   }));
 });
 commandRegistry.register({
   id: "maginalia.workdesk.removeProject",
-  title: "Remove Project from Workdesk",
-  category: "Workdesk",
-  keywords: ["project", "remove", "membership"],
+  title: "Remove Project from Research Table",
+  category: "Research Table",
+  keywords: ["project", "remove", "membership", "workdesk", "ワークデスク", "research table", "リサーチテーブル"],
   when: "workdesk.active",
   // Requires the registered Project to remove; the Explorer row passes it.
   visibility: "internal"
@@ -2239,9 +2239,9 @@ commandRegistry.register({
   const desk = activeWorkdesk;
   const projectIdentityId = args?.projectIdentityId ?? null;
   const api = getWorkdeskApi();
-  if (!desk || !api || projectIdentityId === null) throw new Error("The Workdesk Project is no longer available.");
+  if (!desk || !api || projectIdentityId === null) throw new Error("The Research Table Project is no longer available.");
   const project = desk.projects.find((candidate) => candidate.projectIdentityId === projectIdentityId);
-  if (!project || !window.confirm(`Remove ${project.title} from this Workdesk? The Project files will remain where they are.`)) return;
+  if (!project || !window.confirm(`Remove ${project.title} from this Research Table? The Project files will remain where they are.`)) return;
   await openWorkdeskProjectResult(await api.removeWorkdeskProject({
     workdeskIdentityId: desk.workdesk.workdeskIdentityId,
     projectIdentityId
@@ -2250,14 +2250,14 @@ commandRegistry.register({
 commandRegistry.register({
   id: "maginalia.workdesk.openProject",
   title: "Open registered Project",
-  category: "Workdesk",
-  keywords: ["project", "open", "registered"],
+  category: "Research Table",
+  keywords: ["project", "open", "registered", "workdesk", "ワークデスク", "research table", "リサーチテーブル"],
   when: "workdesk.active"
 }, async (args?: CommandArgs) => {
   const desk = activeWorkdesk;
   const projectIdentityId = args?.projectIdentityId ?? null;
   const api = getWorkdeskApi();
-  if (!desk || !api) throw new Error("Open a Workdesk to choose a registered Project.");
+  if (!desk || !api) throw new Error("Open a Research Table to choose a registered Project.");
   if (projectIdentityId === null) {
     const target = explorerTree.querySelector<HTMLButtonElement>("[data-workdesk-project-shortcut]")
       ?? workdeskNewProjectButton;
@@ -2274,7 +2274,7 @@ commandRegistry.register({
   await loadAndActivateWorkdeskProject(async () => {
     const currentDesk = activeWorkdesk;
     if (!currentDesk || currentDesk.workdesk.workdeskIdentityId !== workdeskIdentityId) {
-      projectView.setProjectError("The active Workdesk changed before the Project could be opened.");
+      projectView.setProjectError("The active Research Table changed before the Project could be opened.");
       return null;
     }
     const currentRegistration = currentDesk.projects.find((project) => project.projectIdentityId === projectIdentityId);
@@ -2287,9 +2287,9 @@ commandRegistry.register({
 });
 commandRegistry.register({
   id: "maginalia.workdesk.copyToProject",
-  title: "Copy Workdesk Document to Project",
-  category: "Workdesk",
-  keywords: ["copy", "project", "duplicate", "send"],
+  title: "Copy Research Table Document to Project",
+  category: "Research Table",
+  keywords: ["copy", "project", "duplicate", "send", "workdesk", "ワークデスク", "research table", "リサーチテーブル"],
   when: "editor.hasDocument && workdesk.active"
 }, async () => {
   const desk = activeWorkdesk;
@@ -2298,10 +2298,10 @@ commandRegistry.register({
   const navigation = projectController;
   const state = navigation?.getState();
   if (!desk || !api || !current || !navigation || state?.project?.projectId !== desk.workdesk.documentId) {
-    throw new Error("Open a loose Workdesk document before copying it to a Project.");
+    throw new Error("Open a loose Research Table document before copying it to a Project.");
   }
   const sourceFileId = navigation.getFileIdForSession(current.documentId);
-  if (!sourceFileId) throw new Error("The active Workdesk document is no longer available.");
+  if (!sourceFileId) throw new Error("The active Research Table document is no longer available.");
   const available = desk.projects.filter((project) => project.available);
   if (available.length === 0) throw new Error("Register or create an available Project before copying this document.");
   const choices = available.map((project, index) => `${index + 1}. ${project.title}`).join("\n");
@@ -2323,7 +2323,7 @@ commandRegistry.register({
   // Copy takes a disk snapshot. Flush first so the user's visible source is
   // the copied source, while keeping the source document itself untouched.
   const flushed = await autosaveCoordinator.flushDocument(current.documentId);
-  if (flushed.kind === "error") throw new Error("The Workdesk document could not be saved before copying.");
+  if (flushed.kind === "error") throw new Error("The Research Table document could not be saved before copying.");
   const result: WorkdeskCopyResult = await api.copyWorkdeskFileToProject({
     workdeskId: desk.workdesk.documentId,
     sourceFileId,
@@ -2337,7 +2337,7 @@ commandRegistry.register({
 /** Shared by the Explorer and Workdesk "new document" commands. */
 function beginDocumentCreationCommand(documentType: ProjectDocumentType): void {
   if (isLooseWorkdeskDocument() && documentType === "body") {
-    projectView.setProjectError("Workdesk documents must be memo, draft, or other.");
+    projectView.setProjectError("Research Table documents must be memo, draft, or other.");
     return;
   }
   beginProjectFileCreation(documentType);
@@ -2430,9 +2430,9 @@ commandRegistry.register({
 for (const documentType of ["memo", "draft", "other"] as const) {
   commandRegistry.register({
     id: `maginalia.workdesk.new${documentType[0]!.toUpperCase()}${documentType.slice(1)}`,
-    title: `New Workdesk ${documentType}`,
-    category: "Workdesk",
-    keywords: ["new", documentType],
+    title: `New Research Table ${documentType}`,
+    category: "Research Table",
+    keywords: ["new", documentType, "workdesk", "ワークデスク", "research table", "リサーチテーブル"],
     when: "editor.hasDocument && workdesk.active"
   }, () => beginDocumentCreationCommand(documentType));
 }
@@ -3480,7 +3480,7 @@ function renderExplorerRows(state: ProjectNavigationState, project: NonNullable<
   if (explorerRows.length === 0 && explorerEditing === null) {
     appendExplorerEmptyState(hidden
       ? "文書・画像はまだありません。ほかのファイルは「すべてのファイルを表示」で見られます。"
-      : activeWorkdeskRootDocumentId() === project.projectId ? "No loose Workdesk files yet." : "No Project files yet.");
+      : activeWorkdeskRootDocumentId() === project.projectId ? "No loose Research Table files yet." : "No Project files yet.");
   }
   for (const row of explorerRows) {
     const entry = row.entry;
@@ -3600,11 +3600,11 @@ function renderProjectState(state: ProjectNavigationState): void {
   const isWorkdeskRoot = workdeskRoot !== null || recoveryRoot !== null;
   const workdeskChild = primaryWorkdeskAvailable && state.project !== null
     && state.project.projectId !== activeWorkdeskRootDocumentId();
-  workspaceLabel.textContent = recoveryRoot || workdeskRoot ? "Workdesk" : "Project";
-  workspaceDocumentHeading.textContent = isWorkdeskRoot ? "Workdesk Explorer" : "Project Explorer";
+  workspaceLabel.textContent = recoveryRoot || workdeskRoot ? "Research Table" : "Project";
+  workspaceDocumentHeading.textContent = isWorkdeskRoot ? "Research Table Explorer" : "Project Explorer";
   workspaceDocumentName.textContent = recoveryRoot?.workdesk.title ?? workdeskRoot?.workdesk.title ?? state.project?.displayName ?? "No Project open";
   workspaceDocumentName.title = workspaceDocumentName.textContent;
-  explorerTree.setAttribute("aria-label", isWorkdeskRoot ? "Workdesk Explorer" : "Project Explorer");
+  explorerTree.setAttribute("aria-label", isWorkdeskRoot ? "Research Table Explorer" : "Project Explorer");
   setWorkdeskDocumentTypes(isWorkdeskRoot);
   workdeskProjectActions.hidden = projectPrimaryActions.hidden || workdeskRoot === null;
   workdeskRegisterProjectButton.hidden = workdeskRoot === null;
@@ -3628,7 +3628,7 @@ function renderProjectState(state: ProjectNavigationState): void {
     explorerRows = [];
     explorerEditing = null;
     emptyDocumentMessage.textContent = desk || recovery
-      ? "Open or create a Workdesk to see its loose Markdown documents."
+      ? "Open or create a Research Table to see its loose Markdown documents."
       : "Open or create a Project folder to see its Markdown files.";
     emptyDocumentMessage.hidden = false;
     return;
@@ -3650,7 +3650,7 @@ function renderProjectState(state: ProjectNavigationState): void {
     renderWorkdeskProjectNodes(workdeskShortcuts);
     if (isWorkdeskRoot && workdeskShortcuts.length === 0) {
       appendExplorerEmptyState(recoveryRoot
-        ? "Repair Workdesk management information to use registered Projects."
+        ? "Repair Research Table management information to use registered Projects."
         : "No Projects added yet.");
     }
   }
@@ -3799,12 +3799,12 @@ async function createSelectedProjectFile(): Promise<void> {
   if (activeWorkdesk && isLooseWorkdeskDocument()) {
     const desk = activeWorkdesk;
     if (documentType === "body") {
-      projectView.setProjectError("Workdesk documents must be memo, draft, or other.");
+      projectView.setProjectError("Research Table documents must be memo, draft, or other.");
       return;
     }
     const api = getWorkdeskApi();
     if (!api) {
-      projectView.setProjectError("Workdesk is unavailable. Reload MAGINALIA to try again.");
+      projectView.setProjectError("Research Table is unavailable. Reload MAGINALIA to try again.");
       return;
     }
     try {
@@ -3823,7 +3823,7 @@ async function createSelectedProjectFile(): Promise<void> {
         projectView.setProjectError(result.message);
       }
     } catch {
-      projectView.setProjectError("The Workdesk Markdown file could not be created.");
+      projectView.setProjectError("The Research Table Markdown file could not be created.");
     }
     return;
   }
@@ -4567,7 +4567,7 @@ async function loadAndActivateWorkdeskProject(
   if (result === null) return false;
   if (result.kind === "opened" || result.kind === "opened-unregistered") {
     if (!activated) {
-      projectView.setProjectError("The Workdesk Project could not be activated.");
+      projectView.setProjectError("The Research Table Project could not be activated.");
       return false;
     }
     return openWorkdeskProjectResult(result, true);
@@ -4625,7 +4625,7 @@ async function rememberActiveWorkdeskContext(context: WorkdeskOpened["lastActive
     });
     if (result.kind !== "saved") projectView.setProjectError(result.message);
   } catch {
-    projectView.setProjectError("The active Workdesk context could not be saved.");
+    projectView.setProjectError("The active Research Table context could not be saved.");
   }
 }
 
@@ -5036,9 +5036,9 @@ if (legacyWorkspaceMode) {
           void projectController?.restoreProject().then(async () => {
             await persistedWorkspaceStateLoad;
             await restorePersistedProjectViews();
-            projectView.setProjectError("The previous Workdesk could not be restored. Use Open Workdesk to choose another folder.");
+            projectView.setProjectError("The previous Research Table could not be restored. Use Open Research Table to choose another folder.");
           }).catch(() => {
-            projectView.setProjectError("The previous Workdesk could not be restored. Use Open Workdesk to choose another folder.");
+            projectView.setProjectError("The previous Research Table could not be restored. Use Open Research Table to choose another folder.");
           });
         });
       } else {
@@ -5365,9 +5365,9 @@ if (!writingSmokeMode) {
     commandRegistry.register({
       id: "maginalia.repository.create",
       title: "Create Repository",
-      description: "Create a local Project, Workdesk, or Private Shelf repository.",
+      description: "Create a local Project, Research Table, or Private Shelf repository.",
       category: "Repository",
-      keywords: ["repository", "new", "create", "project", "workdesk", "shelf"],
+      keywords: ["repository", "new", "create", "project", "workdesk", "ワークデスク", "research table", "リサーチテーブル", "shelf"],
       when: "repository.available && repository.idle"
     }, () => repositoryController?.create(
       repositoryKind.value as RepositoryKindOption,
@@ -5378,7 +5378,7 @@ if (!writingSmokeMode) {
       title: "Open Repository",
       description: "Choose a local repository to inspect or activate.",
       category: "Repository",
-      keywords: ["repository", "open", "folder", "project", "workdesk", "shelf"],
+      keywords: ["repository", "open", "folder", "project", "workdesk", "ワークデスク", "research table", "リサーチテーブル", "shelf"],
       when: "repository.available && repository.idle"
     }, () => repositoryController?.openRepository());
     commandRegistry.register({
@@ -5530,13 +5530,13 @@ async function submitProjectCreation(): Promise<void> {
     const desk = activeWorkdesk;
     const api = getWorkdeskApi();
     if (!desk || !api) {
-      projectView.setProjectError("Open a Workdesk before creating a Project.");
+      projectView.setProjectError("Open a Research Table before creating a Project.");
       return;
     }
     const workdeskIdentityId = desk.workdesk.workdeskIdentityId;
     const opened = await loadAndActivateWorkdeskProject(async () => {
       if (activeWorkdesk?.workdesk.workdeskIdentityId !== workdeskIdentityId) {
-        projectView.setProjectError("The active Workdesk changed before the Project could be created.");
+        projectView.setProjectError("The active Research Table changed before the Project could be created.");
         return null;
       }
       return api.createWorkdeskProject({ workdeskIdentityId, title: createProjectTitle.value });

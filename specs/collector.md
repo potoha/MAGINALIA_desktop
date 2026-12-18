@@ -35,7 +35,7 @@
   - 状態が `not-set-up` のとき `setup` を実行すると、結果が `applied`、状態が `ready` になり、書込み対象の各キーに manifest のパスが入り、`integration-state.json` が書かれる。
   - 状態が `ready` のとき `setup` を実行すると `noop` になり、何も書き換えない。
   - 状態が `foreign-registration` のとき、確認なしの `setup` は理由 `foreign-confirmation-required` で拒否され、何も書かない。`confirmReplaceForeign` つきのときだけ他者の値を置き換える。
-  - 本棚・引用データ・Workdesk には触れない。
+  - 本棚・引用データ・Research Table には触れない。
   - 実機: 未確認
 - 関連コード：
   - src/collector-integration-apply.ts:1401（`applyCollectorIntegration`）、:998-1021（実行できる状態の表と foreign 確認）、:811-870（レジストリ書込み）
@@ -76,7 +76,7 @@
   - 「キャンセル」のとき何も削除せず、「Collector 連携の解除は行いませんでした。」を報告する。
   - 「解除する」のとき、書込み対象のレジストリ値を、自分の manifest パスと一致する場合だけ削除し、次に manifest、スロット内の固定名ファイル、拡張機能フォルダー、状態ファイルを削除し、空のフォルダーを再帰なしで削除する。
   - 他者の値が入ったキーは残す（`foreign-left`）。名前を知らないファイルは残し、結果は `partial` になる。
-  - 本棚・引用データ・Workdesk・書き込み記録・ブラウザー内の拡張機能は削除しない。
+  - 本棚・引用データ・Research Table・書き込み記録・ブラウザー内の拡張機能は削除しない。
   - リンク／ジャンクション（reparse point）は辿らず、削除しない。
   - 実機: 未確認
 - 関連コード：

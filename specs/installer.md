@@ -17,7 +17,7 @@
 - 受け入れ条件：
   - ビルドの成果物の名前は `MAGINALIA-desktop-<version>-Setup.exe`、対象は Windows x64 の NSIS、言語は日本語（1041）。
   - 製品名は「MAGINALIA Alpha2 Wild Berry」、バージョンは `apps/desktop/package.json` の値。
-  - `appId`（`org.maginalia.desktop.alpha1`）、staged manifest の名前、userData の場所は α1 から変えない。α1 の上にインストールしたとき、userData、Workdesk、Shelf、初回セットアップの記録が残る。
+  - `appId`（`org.maginalia.desktop.alpha1`）、staged manifest の名前、userData の場所は α1 から変えない。α1 の上にインストールしたとき、userData、Research Table、Shelf、初回セットアップの記録が残る。
   - インストール先の変更は許可しない（`allowToChangeInstallationDirectory`=false）。インストール方式の選択ページ（自分のみ／全員）は出る（`oneClick`=false、`perMachine`=false）。
   - 実機: 未確認
 - 関連コード：packaging/electron-builder.json:2-3、:29-50；packaging/README.md:3
@@ -63,7 +63,7 @@
 
 ### INS-05 アンインストール時のデータの保持
 - 受け入れ条件：
-  - アンインストールは、`%LOCALAPPDATA%\MAGINALIA`（binding、coordination、journal、recovery marker）、Shelf、Workdesk、Projects、ブラウザーのプロフィールのデータ（Collector の保留中の引用を含む）、userData を削除しない。
+  - アンインストールは、`%LOCALAPPDATA%\MAGINALIA`（binding、coordination、journal、recovery marker）、Shelf、Research Table、Projects、ブラウザーのプロフィールのデータ（Collector の保留中の引用を含む）、userData を削除しない。
   - `deleteAppDataOnUninstall` は false。
   - 実機: 未確認
 - 関連コード：packaging/electron-builder.json:44；packaging/collector-uninstall.nsh:23-25

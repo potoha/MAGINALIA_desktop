@@ -235,7 +235,7 @@ export class CommandPalette {
       const quickOpenShortcut = this.options.getShortcut?.("maginalia.workbench.showQuickOpen");
       this.message.textContent = [
         `Type > to find actions${commandShortcut ? ` (${commandShortcut})` : ""}.`,
-        `Type project: to open an available registered Workdesk Project.`,
+        `Type project: to open an available registered Research Table Project.`,
         `Type file: to open a document in the active Project${quickOpenShortcut ? ` (${quickOpenShortcut})` : ""}.`,
         "↑/↓ moves, Enter opens or runs, and Esc closes."
       ].join(" ");
@@ -246,13 +246,13 @@ export class CommandPalette {
     this.input.setAttribute("aria-expanded", "true");
     if (this.currentOptions.length === 0) {
       this.message.textContent = parsed.mode === "project"
-        ? "No available registered Workdesk Projects match this name."
+        ? "No available registered Research Table Projects match this name."
         : parsed.mode === "file"
           ? "No documents in the active Project match this name."
           : "No commands match. Type ? for keyboard help.";
     } else {
       this.message.textContent = parsed.mode === "project"
-        ? "Available Workdesk Projects · name search only"
+        ? "Available Research Table Projects · name search only"
         : parsed.mode === "file"
           ? "Documents in the active Project · name search only"
           : parsed.commandOnly

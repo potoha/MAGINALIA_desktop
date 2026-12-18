@@ -66,7 +66,7 @@ describe("ContextKeyService", () => {
     const returnToWorkdesk = vi.fn();
     registry.register({
       id: "maginalia.workdesk.return",
-      title: "Return to Workdesk",
+      title: "Return to Research Table",
       when: "workdesk.active && workdesk.childProject"
     }, returnToWorkdesk);
 

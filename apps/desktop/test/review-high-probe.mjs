@@ -67,8 +67,8 @@ try {
   await page.screenshot({ path: path.join(shots, "00a-tutorial-project.png") });
   if (await page.isVisible("#workdesk-home")) {
     await page.click("#workdesk-home");
-    await page.waitForFunction(() => document.querySelector("#workspace-label")?.textContent === "Workdesk", null, { timeout: 30000 });
-    check("breadcrumb in the tutorial Project returns to the Workdesk", true);
+    await page.waitForFunction(() => document.querySelector("#workspace-label")?.textContent === "Research Table", null, { timeout: 30000 });
+    check("breadcrumb in the tutorial Project returns to the Research Table", true);
   }
   await page.waitForTimeout(800);
   await page.screenshot({ path: path.join(shots, "00b-workdesk.png") });

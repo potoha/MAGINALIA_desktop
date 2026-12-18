@@ -216,7 +216,7 @@ export function actionsOf(entry: IndexEntry, context: ActionContext): ActionsOf 
   const inOpen = entry.projectKey !== undefined && entry.projectKey === context.openProjectKey;
   const elsewhere = entry.projectKey !== undefined && !inOpen;
   const openable = elsewhere && context.canOpenProject(entry.projectKey!);
-  const unreachable = "この Project は Workdesk から開けません（Workdesk に登録していないか、この PC に見つかりません）。";
+  const unreachable = "この Project は Research Table から開けません（Research Table に登録していないか、この PC に見つかりません）。";
   switch (entry.kind) {
     case "document":
     case "citation": {

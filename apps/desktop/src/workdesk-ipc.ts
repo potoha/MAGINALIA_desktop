@@ -333,7 +333,7 @@ export function createWorkdeskHandlers(dependencies: WorkdeskHandlerDependencies
     const active = activeDesks.get(owner);
     return active && active.desk.identity.id.toLowerCase() === workdeskIdentityId.toLowerCase()
       ? active.desk
-      : failure("workdesk-not-active", "Open this Workdesk before changing its Projects.");
+      : failure("workdesk-not-active", "Open this Research Table before changing its Projects.");
   };
   const rememberOpened = async (
     owner: object,
@@ -349,12 +349,12 @@ export function createWorkdeskHandlers(dependencies: WorkdeskHandlerDependencies
   };
   return {
     openWorkdesk: async (event, ...args) => {
-      if (args.length !== 0) return failure("invalid-request", "The Workdesk request was invalid.");
+      if (args.length !== 0) return failure("invalid-request", "The Research Table request was invalid.");
       let selected: WorkdeskFolderSelection;
-      try { selected = await dependencies.pickWorkdeskFolder(); } catch { return failure("folder-dialog-failed", "The Workdesk folder could not be selected."); }
-      if (!isFolderSelection(selected)) return failure("folder-dialog-failed", "The Workdesk folder could not be selected.");
+      try { selected = await dependencies.pickWorkdeskFolder(); } catch { return failure("folder-dialog-failed", "The Research Table folder could not be selected."); }
+      if (!isFolderSelection(selected)) return failure("folder-dialog-failed", "The Research Table folder could not be selected.");
       if (selected.canceled || selected.filePaths.length === 0) return { kind: "cancelled" };
-      if (selected.filePaths.length !== 1) return failure("invalid-request", "Choose one Workdesk folder.");
+      if (selected.filePaths.length !== 1) return failure("invalid-request", "Choose one Research Table folder.");
       const selectedRoot = selected.filePaths[0]!;
       let boundary: WorkdeskOpenBoundary;
       try {
@@ -374,11 +374,11 @@ export function createWorkdeskHandlers(dependencies: WorkdeskHandlerDependencies
         try {
           candidate = await dependencies.service.prepareAdoption(selectedRoot);
         } catch (error) {
-          return asFailure(error, "This folder is not a valid Workdesk and cannot be adopted safely.");
+          return asFailure(error, "This folder is not a valid Research Table and cannot be adopted safely.");
         }
         let confirmed = false;
         try { confirmed = await dependencies.confirmAdoptWorkdesk(); }
-        catch { return failure("adoption-confirmation-failed", "The Workdesk adoption confirmation could not be shown."); }
+        catch { return failure("adoption-confirmation-failed", "The Research Table adoption confirmation could not be shown."); }
         if (!confirmed) {
           if (identityRecovery) {
             activeDesks.delete(event.sender);
@@ -400,13 +400,13 @@ export function createWorkdeskHandlers(dependencies: WorkdeskHandlerDependencies
             activeDesks.delete(event.sender);
             return recovered(dependencies, event.sender, recoveryAfterAdoptionFailure);
           }
-          return asFailure(error, "The selected folder could not be adopted as a Workdesk.");
+          return asFailure(error, "The selected folder could not be adopted as a Research Table.");
         }
         try {
           const result = await rememberOpened(event.sender, adopted.workdesk);
           return result;
         } catch (error) {
-          return asFailure(error, "The adopted Workdesk could not be opened.");
+          return asFailure(error, "The adopted Research Table could not be opened.");
         }
       }
       if (isIdentityRecovery(boundary)) {
@@ -416,20 +416,20 @@ export function createWorkdeskHandlers(dependencies: WorkdeskHandlerDependencies
       return rememberOpened(event.sender, boundary);
     },
     createWorkdesk: async (event, request, ...args) => {
-      if (args.length !== 0 || !isCreateRequest(request)) return failure("invalid-request", "The Workdesk request was invalid.");
+      if (args.length !== 0 || !isCreateRequest(request)) return failure("invalid-request", "The Research Table request was invalid.");
       let selected: WorkdeskFolderSelection;
-      try { selected = await dependencies.pickWorkdeskParent(); } catch { return failure("folder-dialog-failed", "The Workdesk parent folder could not be selected."); }
-      if (!isFolderSelection(selected)) return failure("folder-dialog-failed", "The Workdesk parent folder could not be selected.");
+      try { selected = await dependencies.pickWorkdeskParent(); } catch { return failure("folder-dialog-failed", "The Research Table parent folder could not be selected."); }
+      if (!isFolderSelection(selected)) return failure("folder-dialog-failed", "The Research Table parent folder could not be selected.");
       if (selected.canceled || selected.filePaths.length === 0) return { kind: "cancelled" };
-      if (selected.filePaths.length !== 1) return failure("invalid-request", "Choose one Workdesk parent folder.");
+      if (selected.filePaths.length !== 1) return failure("invalid-request", "Choose one Research Table parent folder.");
       try {
         const desk = await dependencies.service.create(selected.filePaths[0]!, request.title);
         return await rememberOpened(event.sender, desk);
       }
-      catch (error) { return asFailure(error, "The Workdesk was created but could not be opened."); }
+      catch (error) { return asFailure(error, "The Research Table was created but could not be opened."); }
     },
     restoreWorkdesk: async (event, ...args) => {
-      if (args.length !== 0) return failure("invalid-request", "The Workdesk request was invalid.");
+      if (args.length !== 0) return failure("invalid-request", "The Research Table request was invalid.");
       try {
         const boundary = await dependencies.service.restorePrimaryForActivation();
         if (boundary === undefined) return { kind: "none" };
@@ -438,10 +438,10 @@ export function createWorkdeskHandlers(dependencies: WorkdeskHandlerDependencies
           return recovered(dependencies, event.sender, boundary);
         }
         return await rememberOpened(event.sender, boundary);
-      } catch (error) { return asFailure(error, "The previous Workdesk could not be restored."); }
+      } catch (error) { return asFailure(error, "The previous Research Table could not be restored."); }
     },
     returnToWorkdesk: async (event, ...args) => {
-      if (args.length !== 0) return failure("invalid-request", "The Workdesk request was invalid.");
+      if (args.length !== 0) return failure("invalid-request", "The Research Table request was invalid.");
       try {
         const boundary = await dependencies.service.restorePrimaryForActivation();
         if (boundary === undefined) return { kind: "none" };
@@ -450,22 +450,22 @@ export function createWorkdeskHandlers(dependencies: WorkdeskHandlerDependencies
           return recovered(dependencies, event.sender, boundary);
         }
         return await rememberOpened(event.sender, boundary);
-      } catch (error) { return asFailure(error, "The primary Workdesk could not be restored."); }
+      } catch (error) { return asFailure(error, "The primary Research Table could not be restored."); }
     },
     saveWorkdeskContext: async (event, request, ...args) => {
       if (args.length !== 0 || !isSaveWorkdeskContextRequest(request)) {
-        return failure("invalid-request", "The Workdesk context request was invalid.");
+        return failure("invalid-request", "The Research Table context request was invalid.");
       }
       const desk = currentDesk(event.sender, request.workdeskIdentityId);
       if ("kind" in desk) return desk;
       try {
         await dependencies.service.setLastActiveContext(desk, request.context);
         return Object.freeze({ kind: "saved" });
-      } catch (error) { return asFailure(error, "The active Workdesk context could not be saved."); }
+      } catch (error) { return asFailure(error, "The active Research Table context could not be saved."); }
     },
     createWorkdeskFile: async (event, request, ...args) => {
       if (args.length !== 0 || !isCreateFileRequest(request)) {
-        return failure("invalid-request", "New Workdesk documents must be memo, draft, or other.");
+        return failure("invalid-request", "New Research Table documents must be memo, draft, or other.");
       }
       const projectRequest: CreateProjectFileRequest = {
         projectId: request.workdeskId,
@@ -475,7 +475,7 @@ export function createWorkdeskHandlers(dependencies: WorkdeskHandlerDependencies
         parentEntryId: request.parentEntryId
       };
       if (!await dependencies.isPermittedWorkdeskFolder(event.sender, projectRequest.projectId, projectRequest.parentEntryId ?? null)) {
-        return failure("invalid-request", "Choose a folder in the Workdesk Explorer.");
+        return failure("invalid-request", "Choose a folder in the Research Table Explorer.");
       }
       // `workdeskId` on the wire is deliberately the opaque DocumentWorkspace
       // handle in `workdesk.documentId`; callers cannot turn a portable
@@ -483,7 +483,7 @@ export function createWorkdeskHandlers(dependencies: WorkdeskHandlerDependencies
       return dependencies.projects.createFileForOwner(event.sender, projectRequest.projectId, projectRequest.fileName, projectRequest.title, projectRequest.documentType, projectRequest.parentEntryId ?? null);
     },
     createWorkdeskProject: async (event, request, ...args) => {
-      if (args.length !== 0 || !isCreateProjectRequest(request)) return failure("invalid-request", "The Workdesk Project request was invalid.");
+      if (args.length !== 0 || !isCreateProjectRequest(request)) return failure("invalid-request", "The Research Table Project request was invalid.");
       const desk = currentDesk(event.sender, request.workdeskIdentityId);
       if ("kind" in desk) return desk;
       try {
@@ -495,18 +495,18 @@ export function createWorkdeskHandlers(dependencies: WorkdeskHandlerDependencies
         if (checked.kind !== "opened") return failure(checked.code, checked.message);
         let node: WorkdeskProjectNode;
         try { node = await register(desk, boundary); }
-        catch (error) { return asFailure(error, "The Project was created but could not be registered with the Workdesk."); }
+        catch (error) { return asFailure(error, "The Project was created but could not be registered with the Research Table."); }
         const project = await dependencies.projects.openForOwner(event.sender, boundary.canonicalRoot);
         if (project.kind !== "opened") {
           return failure(project.code, project.message);
         }
         return Object.freeze({ kind: "opened", project, node });
       } catch (error) {
-        return asFailure(error, "The Workdesk Project could not be created.");
+        return asFailure(error, "The Research Table Project could not be created.");
       }
     },
     registerWorkdeskProject: async (event, request, ...args) => {
-      if (args.length !== 0 || !isRegisterProjectRequest(request)) return failure("invalid-request", "The Workdesk Project request was invalid.");
+      if (args.length !== 0 || !isRegisterProjectRequest(request)) return failure("invalid-request", "The Research Table Project request was invalid.");
       const desk = currentDesk(event.sender, request.workdeskIdentityId);
       if ("kind" in desk) return desk;
       let selected: WorkdeskFolderSelection;
@@ -538,18 +538,18 @@ export function createWorkdeskHandlers(dependencies: WorkdeskHandlerDependencies
       }
     },
     removeWorkdeskProject: async (event, request, ...args) => {
-      if (args.length !== 0 || !isRemoveProjectRequest(request)) return failure("invalid-request", "The Workdesk Project request was invalid.");
+      if (args.length !== 0 || !isRemoveProjectRequest(request)) return failure("invalid-request", "The Research Table Project request was invalid.");
       const desk = currentDesk(event.sender, request.workdeskIdentityId);
       if ("kind" in desk) return desk;
       try {
         await dependencies.service.unregisterProject(desk, request.projectIdentityId);
         return Object.freeze({ kind: "removed" as const, projectIdentityId: request.projectIdentityId });
       } catch (error) {
-        return asFailure(error, "The Project could not be removed from this Workdesk.");
+        return asFailure(error, "The Project could not be removed from this Research Table.");
       }
     },
     openWorkdeskProject: async (event, request, ...args) => {
-      if (args.length !== 0 || !isOpenProjectRequest(request)) return failure("invalid-request", "The Workdesk Project request was invalid.");
+      if (args.length !== 0 || !isOpenProjectRequest(request)) return failure("invalid-request", "The Research Table Project request was invalid.");
       const desk = currentDesk(event.sender, request.workdeskIdentityId);
       if ("kind" in desk) return desk;
       try {
@@ -557,17 +557,17 @@ export function createWorkdeskHandlers(dependencies: WorkdeskHandlerDependencies
         const project = await dependencies.projects.openForOwner(event.sender, boundary.canonicalRoot);
         if (project.kind !== "opened") return failure(project.code, project.message);
         const node = (await nodes(dependencies.service, desk)).find((candidate) => candidate.projectIdentityId.toLowerCase() === request.projectIdentityId.toLowerCase());
-        if (!node) return failure("invalid-request", "This Project is no longer registered with the Workdesk.");
+        if (!node) return failure("invalid-request", "This Project is no longer registered with the Research Table.");
         return Object.freeze({ kind: "opened", project, node });
       } catch (error) {
         return asFailure(error, "The registered Project is unavailable on this PC.");
       }
     },
     copyWorkdeskFileToProject: async (event, request, ...args) => {
-      if (args.length !== 0 || !isCopyRequest(request)) return failure("invalid-request", "The Workdesk copy request was invalid.");
+      if (args.length !== 0 || !isCopyRequest(request)) return failure("invalid-request", "The Research Table copy request was invalid.");
       const active = activeDesks.get(event.sender);
       if (!active || active.documentId !== request.workdeskId) {
-        return failure("workdesk-not-active", "Open the source Workdesk document before copying it.");
+        return failure("workdesk-not-active", "Open the source Research Table document before copying it.");
       }
       try {
         // Resolve the source while it is still bound to its active Workdesk
@@ -582,7 +582,7 @@ export function createWorkdeskHandlers(dependencies: WorkdeskHandlerDependencies
         const copied = await dependencies.projects.copySourceToProjectForOwner(copyOwner, destination.project.projectId, source, request.documentType);
         return copied.kind === "created" ? copied : failure(copied.code, copied.message);
       } catch (error) {
-        return asFailure(error, "The Workdesk document could not be copied to the Project.");
+        return asFailure(error, "The Research Table document could not be copied to the Project.");
       }
     }
   };

@@ -67,6 +67,6 @@ describe("remembered Workdesk context startup", () => {
     });
 
     expect(result.kind).toBe("home-fallback");
-    expect(order).toEqual(["home", "error:The last Project could not be restored. The Workdesk is open. Project A is unavailable."]);
+    expect(order).toEqual(["home", "error:The last Project could not be restored. The Research Table is open. Project A is unavailable."]);
   });
 });
