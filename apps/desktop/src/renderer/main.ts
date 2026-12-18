@@ -58,6 +58,7 @@ import { stripDerivedReferenceList } from "./reference-list";
 import { ContextKeyService } from "./command-context";
 import { COMMAND_READINGS } from "./command-readings";
 import { CommandRegistry, type CommandArgs } from "./command-registry";
+import { mountFunctionIndexView } from "../../../../exo/classic/src/index";
 import { registerDocumentTabCommands, ACTIVATE_DOCUMENT_COMMAND_ID } from "./document-tab-commands";
 import {
   FIRST_RUN_COLLECTOR_BODY,
@@ -472,6 +473,7 @@ app.innerHTML = `
               </div>
               <span id="mods-status" class="mods-status" role="status" aria-live="polite">Mods not loaded</span>
             </section>
+            <div id="exo-function-index"></div>
           </section>
           <section id="properties-panel" class="properties-panel view-panel" aria-labelledby="properties-heading">
             <div class="properties-heading-row">
@@ -1734,6 +1736,44 @@ registerCoreCommands(commandRegistry, {
   saveDocument: () => controller.save(),
   contextKeys: commandContext
 });
+
+// exo/classic function index: a registry-driven list of every public command, mounted at the end of the Menu view.
+{
+  const exoFunctionIndexHost = document.querySelector<HTMLElement>("#exo-function-index");
+  if (exoFunctionIndexHost !== null) {
+    mountFunctionIndexView({
+      host: exoFunctionIndexHost,
+      source: {
+        listAll: () => commandRegistry.list(commandContext.snapshot(), true),
+        listEnabled: () => commandRegistry.list(commandContext.snapshot(), false)
+      },
+      execute: (id) => { void executeCommand(id); },
+      // Command registration (Mods) and context changes (enabled state) both redraw; bursts are coalesced to one call per microtask.
+      onDidChange: (listener) => {
+        let scheduled = false;
+        let live = true;
+        const schedule = (): void => {
+          if (scheduled) return;
+          scheduled = true;
+          queueMicrotask(() => { scheduled = false; if (live) listener(); });
+        };
+        const offRegistry = commandRegistry.onDidChange(schedule);
+        const offContext = commandContext.onDidChange(schedule);
+        return () => { live = false; offRegistry(); offContext(); };
+      }
+    });
+    commandRegistry.register({
+      id: "maginalia.exo.openFunctionIndex",
+      title: "機能一覧を開く",
+      description: "Show the Menu view and focus the function index.",
+      category: "View",
+      keywords: ["function", "index", "機能一覧", "コマンド一覧"]
+    }, async () => {
+      await executeCommand("maginalia.view.show.menu");
+      exoFunctionIndexHost.querySelector<HTMLElement>("summary, button")?.focus();
+    });
+  }
+}
 
 function updateExportPresentationSettings(patch: ExportPresentationPatch): void {
   const nextSettings = createExportPresentationSettings({
