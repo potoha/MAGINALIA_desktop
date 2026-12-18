@@ -107,6 +107,8 @@ export interface SettingsPanelRegistration {
   closeIfSelected(): boolean;
   /** Resolves when the startup hydrate (and the legacy-keybinding question) has finished. */
   readonly ready: Promise<void>;
+  /** Resolves when every user-settings write queued so far has settled (true = the last write did not fail). Used before a reload. */
+  flushUserSettings(): Promise<boolean>;
   /** Opens the settings tab at a category (a registered category name or a provider id), like `maginalia.settings.open`. */
   openCategory(category: string): Promise<void>;
   dispose(): void;
@@ -519,6 +521,10 @@ export function registerSettingsPanel(deps: RegisterSettingsPanelDeps): Settings
       return true;
     },
     ready,
+    async flushUserSettings(): Promise<boolean> {
+      await userSync.flush();
+      return userSync.getState().writes.kind !== "failed";
+    },
     async openCategory(category: string): Promise<void> {
       await commands.openSettings({ category });
     },

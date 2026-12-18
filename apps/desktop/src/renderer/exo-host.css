@@ -1,0 +1,60 @@
+/* exo host (N1): styles that belong to the host seam, not to one exo. */
+
+/*
+ * The classic editor section (#editor, class "editor") can be moved into any host element an exo provides
+ * (toolkit.mountEditor). Outside .editor-area the classic rule `.editor-area .editor` does not apply, so the host
+ * supplies the same sizing: a flex box that may shrink, with the editor filling it and no frame of its own.
+ */
+[data-exo-editor-host] {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+
+[data-exo-editor-host] > .editor {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+/* 「画面の形を切り替える」chooser (exo-switch-dialog.ts). */
+.exo-switch-dialog {
+  width: min(30rem, 92vw);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-ink-primary);
+  background: var(--color-surface);
+}
+
+.exo-switch-dialog::backdrop { background: rgb(0 0 0 / 0.35); }
+.exo-switch-dialog-title { margin: 0 0 var(--space-2); font-size: var(--font-size-heading); }
+.exo-switch-dialog-note { margin: 0 0 var(--space-3); color: var(--color-ink-muted); }
+.exo-switch-dialog-form { display: grid; gap: var(--space-3); }
+.exo-switch-dialog-choices { display: grid; gap: var(--space-2); margin: 0; padding: 0; border: 0; }
+.exo-switch-dialog-legend { padding: 0; margin-bottom: var(--space-2); color: var(--color-ink-muted); }
+
+.exo-switch-dialog-choice {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  padding: var(--space-2);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.exo-switch-dialog-choice:has(input:checked) { border-color: var(--color-accent); }
+.exo-switch-dialog-choice:has(input:focus-visible) { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.exo-switch-dialog-choice-text { display: grid; gap: 0.15rem; }
+.exo-switch-dialog-choice-summary { color: var(--color-ink-muted); }
+.exo-switch-dialog-actions { display: flex; gap: var(--space-2); justify-content: flex-end; }
+.exo-switch-dialog-button { font: inherit; padding: 0.35rem 0.9rem; }
+.exo-switch-dialog-button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+
+/* The classic shell is hidden by the exo loader while another exo shows; no display rule may override it. */
+#workbench[hidden] {
+  display: none;
+}

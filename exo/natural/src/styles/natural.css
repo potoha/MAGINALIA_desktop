@@ -1,0 +1,98 @@
+/*
+ * natural, N1 shell styles. Colors come from core's theme tokens (--color-*); nothing here is read by the export
+ * path (PDF / DOCX / typeset preview). N2 replaces this with the --exo-* layer and the dockview / Spectrum bridge.
+ */
+.exo-natural {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-canvas);
+  color: var(--color-ink-primary);
+  font-family: "Noto Sans JP", system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.exo-natural-topbar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 0 12px;
+  background: var(--color-surface-subtle);
+  border-bottom: 1px solid var(--color-border-default);
+}
+
+.exo-natural-brand {
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.exo-natural-inputbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex: 0 1 420px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border-default);
+  border-radius: 8px;
+  background: var(--color-surface-input);
+  color: var(--color-ink-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.exo-natural-inputbar:hover {
+  border-color: var(--color-border-strong);
+}
+
+.exo-natural-inputbar:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.exo-natural-inputbar-shortcut {
+  font: inherit;
+  font-size: 12px;
+  color: var(--color-ink-secondary);
+}
+
+.exo-natural-dock {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* The dockview theme class: our own variables only (design 4.4). N2 completes this bridge. */
+.exo-natural-theme {
+  --dv-group-view-background-color: var(--color-surface);
+  --dv-tabs-and-actions-container-background-color: var(--color-surface-subtle);
+  --dv-tabs-and-actions-container-height: 32px;
+  --dv-tabs-and-actions-container-font-size: 13px;
+  --dv-activegroup-visiblepanel-tab-background-color: var(--color-surface);
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--color-surface);
+  --dv-activegroup-visiblepanel-tab-color: var(--color-ink-primary);
+  --dv-inactivegroup-visiblepanel-tab-color: var(--color-ink-primary);
+  --dv-activegroup-hiddenpanel-tab-color: var(--color-ink-secondary);
+  --dv-inactivegroup-hiddenpanel-tab-color: var(--color-ink-secondary);
+  --dv-activegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-inactivegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-tab-divider-color: var(--color-border-default);
+  --dv-separator-border: var(--color-border-default);
+  --dv-paneview-header-border-color: var(--color-border-default);
+  --dv-background-color: var(--color-canvas);
+}
+
+/* The document editor fills its panel. */
+.exo-natural-editor-host {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: var(--color-surface);
+}
