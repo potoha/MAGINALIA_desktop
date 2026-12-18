@@ -59,6 +59,19 @@ import { ContextKeyService } from "./command-context";
 import { COMMAND_READINGS } from "./command-readings";
 import { CommandRegistry, type CommandArgs } from "./command-registry";
 import { mountFunctionIndexView } from "../../../../exo/classic/src/index";
+import "./exo-host.css";
+import type { SelectableExoId } from "@maginalia/exo-protocol";
+import { createDocumentThemeSource, createExoHost, moveEditorInto, panelsFromViews } from "./exo-host";
+import {
+  ACTIVE_EXO_SETTING_CATEGORY,
+  ACTIVE_EXO_SETTING_ID,
+  ACTIVE_EXO_SETTING_OWNER,
+  EXO_SWITCH_COMMAND_ID,
+  readActiveExo,
+  requestExoSwitch,
+  writeActiveExo
+} from "./exo-selection";
+import { openExoSwitchDialog } from "./exo-switch-dialog";
 import { registerDocumentTabCommands, ACTIVATE_DOCUMENT_COMMAND_ID } from "./document-tab-commands";
 import {
   FIRST_RUN_COLLECTOR_BODY,
@@ -1737,15 +1750,115 @@ registerCoreCommands(commandRegistry, {
   contextKeys: commandContext
 });
 
+// exo host (N1): the core side of the exo protocol. It wraps the registry, context keys, view manifest, palette and
+// editor below; nothing is reimplemented. Everything created later in this module is reached through closures.
+// The host is built for "classic" for now: the natural shell that honours the stored choice arrives with the bootstrap.
+function safeLocalStorage(): Storage | null {
+  try { return window.localStorage; } catch { return null; }
+}
+const startupExo: SelectableExoId = readActiveExo(safeLocalStorage());
+const exoHost = createExoHost({
+  exoId: "classic",
+  commandRegistry,
+  contextKeys: commandContext,
+  getShortcut: (id) => {
+    try {
+      const binding = keybindingService.getBinding(id);
+      return binding === null ? null : formatKeybinding(binding);
+    } catch {
+      return null; // the keybinding service is created later in this module
+    }
+  },
+  openPalette: () => commandPalette?.open(),
+  mountEditor: (host) => {
+    host.setAttribute("data-exo-editor-host", "");
+    // The editor must re-measure after it changes parent (Monaco has automaticLayout; the resize event covers the rest).
+    return moveEditorInto(editorContainer, host, () => window.dispatchEvent(new Event("resize")));
+  },
+  listPanels: () => panelsFromViews(WORKBENCH_VIEW_MANIFEST),
+  storage: safeLocalStorage(),
+  ...createDocumentThemeSource(document),
+  confirm: (message) => window.confirm(message)
+});
+
+// Screen form (exo) choice. Effective value: localStorage, read synchronously at startup (the settings file is not
+// readable yet then). The user settings file mirrors it through this registry entry, like the CM6 engine setting.
+settingsRegistry.register({
+  id: ACTIVE_EXO_SETTING_ID,
+  title: "画面の形",
+  description: "natural（ナチュラル）は、原稿を中心に置き、必要な道具だけを近くに出す新しい画面です。classic（クラシック）は、これまでの画面です。変えると画面を読み直します。文書の中身や、PDF・Word の仕上がりは変わりません。",
+  category: ACTIVE_EXO_SETTING_CATEGORY,
+  type: "enum",
+  options: ["natural", "classic"] as const,
+  defaultValue: "classic",
+  scope: "user",
+  owner: ACTIVE_EXO_SETTING_OWNER
+}, {
+  getValue: () => readActiveExo(safeLocalStorage()),
+  setValue: (value: string) => {
+    if (!writeActiveExo(safeLocalStorage(), value === "natural" ? "natural" : "classic")) {
+      throw new Error("画面の形を保存できませんでした。保存先の空き容量とアクセス権を確認してください。");
+    }
+  }
+});
+
+/** One routine for the `exo.switch` command and the settings panel: confirm, save the text, store, reload. */
+let exoSwitchBusy = false;
+async function runExoSwitch(target: SelectableExoId, alreadyStored: boolean): Promise<unknown> {
+  if (exoSwitchBusy) return "busy";
+  exoSwitchBusy = true;
+  try {
+    return await requestExoSwitch(target, {
+      running: startupExo,
+      alreadyStored,
+      confirm: (message) => window.confirm(message),
+      flush: () => flushAllAutosave(),
+      persist: async (id) => {
+        // Through the registry so the user settings file mirrors it (a bare localStorage write would be reset by the next hydrate).
+        if (settingsRegistry.setValue(ACTIVE_EXO_SETTING_ID, id).kind !== "updated") return false;
+        return await settingsPanel.flushUserSettings();
+      },
+      reload: () => window.location.reload(),
+      notify: ({ level, message }) => {
+        if (level === "error") documentStatus.dataset.state = "error";
+        documentStatus.textContent = message;
+      }
+    });
+  } finally {
+    exoSwitchBusy = false;
+  }
+}
+commandRegistry.register({
+  id: EXO_SWITCH_COMMAND_ID,
+  title: "画面の形を切り替える…",
+  description: "画面の形（ナチュラル／クラシック）を選んで切り替えます。画面を読み直しますが、文書の中身や PDF・Word の仕上がりは変わりません。",
+  category: "画面",
+  keywords: ["exo", "screen", "layout", "natural", "classic", "画面", "切り替え", "ナチュラル", "クラシック"]
+}, async () => {
+  const chosen = await openExoSwitchDialog({
+    document,
+    running: startupExo,
+    beforeOpen: () => suspendReviewerServiceView(),
+    afterClose: () => resumeReviewerServiceView()
+  });
+  if (chosen === null) return;
+  if (chosen === startupExo) {
+    documentStatus.textContent = "すでにその画面の形を使っています。";
+    return;
+  }
+  await runExoSwitch(chosen, false);
+});
+
 // exo/classic function index: a registry-driven list of every public command, mounted at the end of the Menu view.
 {
   const exoFunctionIndexHost = document.querySelector<HTMLElement>("#exo-function-index");
   if (exoFunctionIndexHost !== null) {
     mountFunctionIndexView({
       host: exoFunctionIndexHost,
+      // The function index reads commands through the exo protocol, like any other exo.
       source: {
-        listAll: () => commandRegistry.list(commandContext.snapshot(), true),
-        listEnabled: () => commandRegistry.list(commandContext.snapshot(), false)
+        listAll: () => exoHost.commands.list({ includeDisabled: true }),
+        listEnabled: () => exoHost.commands.list()
       },
       execute: (id) => { void executeCommand(id); },
       // Command registration (Mods) and context changes (enabled state) both redraw; bursts are coalesced to one call per microtask.
@@ -2498,6 +2611,21 @@ const settingsPanel = registerSettingsPanel({
   onModalStateChange: () => refreshNativeApplicationMenu()
 });
 const keybindingService = settingsPanel.keybindingService;
+// A change of 「画面の形」 made in the settings panel: the value is stored already; ask whether to reload now.
+// Armed only after the startup hydrate, so values read from the settings file never trigger the question.
+void settingsPanel.ready.then(() => {
+  const read = (): SelectableExoId => readActiveExo(safeLocalStorage());
+  let lastSeen = read();
+  settingsRegistry.onDidChange(() => {
+    const current = read();
+    if (current === lastSeen) return;
+    lastSeen = current;
+    // The switch routine itself stores the value; its own change must not ask a second time.
+    if (exoSwitchBusy) return;
+    // Deferred so the panel finishes redrawing before the question blocks the window.
+    queueMicrotask(() => { void runExoSwitch(current, true); });
+  });
+});
 for (const [selector, commandId] of [
   ["#open-settings", "maginalia.settings.open"],
   ["#open-shortcut-settings", "maginalia.settings.shortcuts"],
