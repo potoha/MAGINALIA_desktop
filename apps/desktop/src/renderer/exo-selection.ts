@@ -9,7 +9,7 @@
  *
  * Design: docs/design/exo-natural.md §3 and §10; docs/design/ui-exo-layers.md §8.
  */
-import { isSelectableExoId, type SelectableExoId } from "@maginalia/exo-protocol";
+import { isSelectableExoId, type ExoId, type SelectableExoId } from "@maginalia/exo-protocol";
 
 export const ACTIVE_EXO_STORAGE_KEY = "maginalia.exo.active.v1";
 /** Stable namespaced id in the Settings Registry (the issue text calls this setting `activeExo`). */
@@ -73,7 +73,7 @@ export interface ExoSwitchNotice {
 
 export interface ExoSwitchDeps {
   /** The exo this screen is running now. Choosing it again does nothing. */
-  readonly running: SelectableExoId;
+  readonly running: ExoId;
   /** True when the choice has already been stored (the settings panel path); a "no" then still applies at next start. */
   readonly alreadyStored?: boolean;
   /** Asks the reload question. true = reload now. */

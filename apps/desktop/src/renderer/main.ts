@@ -62,6 +62,7 @@ import { mountFunctionIndexView } from "../../../../exo/classic/src/index";
 import "./exo-host.css";
 import type { SelectableExoId } from "@maginalia/exo-protocol";
 import { createDocumentThemeSource, createExoHost, moveEditorInto, panelsFromViews } from "./exo-host";
+import type { ExoId } from "@maginalia/exo-protocol";
 import {
   ACTIVE_EXO_SETTING_CATEGORY,
   ACTIVE_EXO_SETTING_ID,
@@ -204,6 +205,18 @@ import {
 import { projectIdentityRecoveryNotice, workdeskIdentityRecoveryNotice, type FolderIdentityRecoveryNotice } from "./folder-identity-recovery-copy";
 import type { FirstRunChoices, FirstRunResult } from "../first-run-coordinator";
 import type { FirstRunStatus } from "../first-run-ipc";
+import { natural as naturalExo } from "../../../../exo/natural/src/index";
+import { rescue as rescueExo } from "../../../../exo/rescue/src/index";
+import { startExo } from "./exo-loader";
+
+// Rescue key (Ctrl+Shift+Alt+R): armed before any heavy initialisation so it can be pressed while the app starts.
+// It only matters during startup; the listener is removed once the startup exo has been chosen.
+let rescueKeyPressed = false;
+const onRescueKey = (event: KeyboardEvent): void => {
+  // Auto-repeat is accepted on purpose: the keys may already be held when this listener is installed.
+  if (event.ctrlKey && event.shiftKey && event.altKey && event.key.toLowerCase() === "r") rescueKeyPressed = true;
+};
+window.addEventListener("keydown", onRescueKey, { capture: true });
 
 const app = document.querySelector<HTMLDivElement>("#app");
 const firstRunMode = new URLSearchParams(window.location.search).get("setup") === "first-run";
@@ -1752,34 +1765,40 @@ registerCoreCommands(commandRegistry, {
 
 // exo host (N1): the core side of the exo protocol. It wraps the registry, context keys, view manifest, palette and
 // editor below; nothing is reimplemented. Everything created later in this module is reached through closures.
-// The host is built for "classic" for now: the natural shell that honours the stored choice arrives with the bootstrap.
+// `startExo` (end of this module) builds one host per exo; the classic function index below uses the classic host.
 function safeLocalStorage(): Storage | null {
   try { return window.localStorage; } catch { return null; }
 }
 const startupExo: SelectableExoId = readActiveExo(safeLocalStorage());
-const exoHost = createExoHost({
-  exoId: "classic",
-  commandRegistry,
-  contextKeys: commandContext,
-  getShortcut: (id) => {
-    try {
-      const binding = keybindingService.getBinding(id);
-      return binding === null ? null : formatKeybinding(binding);
-    } catch {
-      return null; // the keybinding service is created later in this module
-    }
-  },
-  openPalette: () => commandPalette?.open(),
-  mountEditor: (host) => {
-    host.setAttribute("data-exo-editor-host", "");
-    // The editor must re-measure after it changes parent (Monaco has automaticLayout; the resize event covers the rest).
-    return moveEditorInto(editorContainer, host, () => window.dispatchEvent(new Event("resize")));
-  },
-  listPanels: () => panelsFromViews(WORKBENCH_VIEW_MANIFEST),
-  storage: safeLocalStorage(),
-  ...createDocumentThemeSource(document),
-  confirm: (message) => window.confirm(message)
-});
+/** The exo actually showing. The stored choice until `startExo` (end of this module) says what really started; used by `exo.switch`. */
+let runningExo: ExoId = startupExo;
+/** One host per exo, so each exo's storage is namespaced by its own id. */
+function buildExoHost(exoId: ExoId) {
+  return createExoHost({
+    exoId,
+    commandRegistry,
+    contextKeys: commandContext,
+    getShortcut: (id) => {
+      try {
+        const binding = keybindingService.getBinding(id);
+        return binding === null ? null : formatKeybinding(binding);
+      } catch {
+        return null; // the keybinding service is created later in this module
+      }
+    },
+    openPalette: () => commandPalette?.open(),
+    mountEditor: (host) => {
+      host.setAttribute("data-exo-editor-host", "");
+      // The editor must re-measure after it changes parent (Monaco has automaticLayout; the resize event covers the rest).
+      return moveEditorInto(editorContainer, host, () => window.dispatchEvent(new Event("resize")));
+    },
+    listPanels: () => panelsFromViews(WORKBENCH_VIEW_MANIFEST),
+    storage: safeLocalStorage(),
+    ...createDocumentThemeSource(document),
+    confirm: (message) => window.confirm(message)
+  });
+}
+const exoHost = buildExoHost("classic");
 
 // Screen form (exo) choice. Effective value: localStorage, read synchronously at startup (the settings file is not
 // readable yet then). The user settings file mirrors it through this registry entry, like the CM6 engine setting.
@@ -1809,7 +1828,7 @@ async function runExoSwitch(target: SelectableExoId, alreadyStored: boolean): Pr
   exoSwitchBusy = true;
   try {
     return await requestExoSwitch(target, {
-      running: startupExo,
+      running: runningExo,
       alreadyStored,
       confirm: (message) => window.confirm(message),
       flush: () => flushAllAutosave(),
@@ -1837,12 +1856,12 @@ commandRegistry.register({
 }, async () => {
   const chosen = await openExoSwitchDialog({
     document,
-    running: startupExo,
+    running: runningExo,
     beforeOpen: () => suspendReviewerServiceView(),
     afterClose: () => resumeReviewerServiceView()
   });
   if (chosen === null) return;
-  if (chosen === startupExo) {
+  if (chosen === runningExo) {
     documentStatus.textContent = "すでにその画面の形を使っています。";
     return;
   }
@@ -5769,3 +5788,32 @@ window.addEventListener("keydown", (event) => {
     event.stopImmediatePropagation();
   }
 }, { capture: true });
+
+// Startup exo (N1): natural / rescue replace the classic shell; classic (the default) does nothing here.
+// Placed last so the palette, host, settings and shortcuts above are all wired before an exo can use them.
+if (!firstRunMode) {
+  const classicShell = requiredElement<HTMLElement>("#workbench");
+  void (async () => {
+    // Key events pressed while this module ran synchronously are delivered now; give them one macrotask to arrive.
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    window.removeEventListener("keydown", onRescueKey, { capture: true });
+    const started = await startExo({
+      selected: startupExo,
+      rescueKeyPressed,
+      modules: { natural: naturalExo, rescue: rescueExo },
+      createExo: (exoId) => buildExoHost(exoId),
+      createRoot: () => {
+        const root = document.createElement("div");
+        document.body.append(root);
+        return root;
+      },
+      // Only #workbench is hidden (not #app): dialogs, the palette and overlays live outside it.
+      hideClassicShell: () => { classicShell.hidden = true; },
+      showClassicShell: () => { classicShell.hidden = false; },
+      report: (message) => { documentStatus.dataset.state = "error"; documentStatus.textContent = message; }
+    });
+    runningExo = started.running;
+  })();
+} else {
+  window.removeEventListener("keydown", onRescueKey, { capture: true });
+}

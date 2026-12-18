@@ -6,13 +6,13 @@
  * cancelled) and changes nothing. The confirm step and the reload live in `requestExoSwitch` (exo-selection.ts).
  * DOM only, so it is covered by the Electron smoke rather than the node unit tests.
  */
-import type { SelectableExoId } from "@maginalia/exo-protocol";
+import type { ExoId, SelectableExoId } from "@maginalia/exo-protocol";
 import { EXO_CHOICES } from "./exo-selection";
 
 export interface ExoSwitchDialogOptions {
   readonly document: Document;
   /** The exo running now: preselected and marked. */
-  readonly running: SelectableExoId;
+  readonly running: ExoId;
   /** Runs before the dialog is shown (main parks the native Reviewer view, which would paint above a DOM dialog). */
   readonly beforeOpen?: () => void | Promise<void>;
   /** Runs after the dialog is gone, whatever the answer. */

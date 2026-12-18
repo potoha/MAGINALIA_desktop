@@ -60,6 +60,7 @@
     "smoke:bibliography": "npm run build && node test/bibliography-smoke.mjs",
     "smoke:writing-stats": "npm run build && node test/writing-stats-smoke.mjs",
     "smoke:mod-manager": "npm run build && node test/mod-manager-smoke.mjs",
+    "smoke:exo-natural": "npm run build && node test/exo-natural-smoke.mjs",
     "smoke:workspace": "npm run build && node test/workspace-smoke.mjs",
     "smoke:project": "npm run build && node test/project-smoke.mjs",
     "smoke:explorer": "npm run build && node test/explorer-smoke.mjs",
