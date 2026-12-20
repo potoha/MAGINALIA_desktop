@@ -694,17 +694,25 @@ def recognize_page(
     regions: list[dict[str, Any]] = []
     bands: list[dict[str, Any]] = []
     with tempfile.TemporaryDirectory(prefix="marginalia-band-ocr-") as temporary:
-        for number, (crop, offset) in enumerate(split_bands_with_offsets(image_path, layout), 1):
-            path = Path(temporary) / f"band-{number:02d}.jpg"
-            crop.save(path, format="JPEG", quality=95)
-            band_regions, band_provenance = recognize(path, crop.width, crop.height, f"{page_id}:band:{number}")
+        # Only preparing the 段 images may fall back to one whole read; an OCR failure must still surface.
+        try:
+            prepared: list[tuple[Path, tuple[int, int], tuple[int, int]]] = []
+            for number, (crop, offset) in enumerate(split_bands_with_offsets(image_path, layout), 1):
+                path = Path(temporary) / f"band-{number:02d}.jpg"
+                crop.save(path, format="JPEG", quality=95)
+                prepared.append((path, offset, crop.size))
+        except Exception as exc:  # noqa: BLE001 - splitting must never block OCR
+            whole_regions, whole_provenance = recognize(image_path, width, height, page_id)
+            return whole_regions, {**whole_provenance, "layout": {**summary, "mode": "whole-page", "reason": f"split failed: {type(exc).__name__}"}}
+        for number, (path, offset, size) in enumerate(prepared, 1):
+            band_regions, band_provenance = recognize(path, size[0], size[1], f"{page_id}:band:{number}")
             for region in band_regions:
-                mapped = crop_box_to_page(region, crop.size, offset, layout)
+                mapped = crop_box_to_page(region, size, offset, layout)
                 if mapped["right"] <= mapped["left"] or mapped["bottom"] <= mapped["top"]:
                     continue
                 regions.append({**region, **mapped, "band": number})
             texts = [str(r["text"]) for r in band_regions if str(r.get("text", "")).strip()]
-            bands.append({"band": number, "offset": list(offset), "size": list(crop.size), "provenance": band_provenance,
+            bands.append({"band": number, "offset": list(offset), "size": list(size), "provenance": band_provenance,
                           "lineCount": len(texts), "text": "\n".join(texts)})
     first = bands[0]["provenance"] if bands else {}
     provenance = {key: value for key, value in first.items() if key != "raw"}

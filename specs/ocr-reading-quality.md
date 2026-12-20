@@ -81,9 +81,10 @@
 
 ### ORQ-08 選んだ範囲（キャプチャ）の OCR も、ページ全体と同じ前処理と段分割を通す
 - 受け入れ条件：選んだ矩形の OCR で、切り出した画像に傾き補正と段の判別をかけ、2 段以上なら段ごとに読む（ページ全体の ORQ-04・05 と同じ処理）。ORQ-03 の 4 枚の上下 2 段にまたがる選択で、上段の行が下段の行の間に入らない。選んだ矩形が引用の範囲を決める性質（矩形外の行を拾わない）は変えない。
-- 関連コード：
-- テスト：
-- 状態：未着手
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/ocr.py（NdlocrLiteAdapter._recognize_crop、recognize_selected_region）、layout_probe.py の recognize_page（切り出し失敗時の1回読みへのフォールバック）
+- テスト：sidecars/reviewer/tests/test_layout_probe.py（test_capture_ocr_* 系、test_split_failure_falls_back_to_one_read_for_page_and_capture、test_engine_failure_is_not_swallowed_or_retried ほか）
+- 状態：実装済み
+- 実機：実 NDLOCR・実写真（ORQ-03 の 4 枚）での確認は NOT VERIFIED。pytest 全件 475 PASS・4 SKIP・1 FAIL（既知の test_magicap_bundle_contract.py::test_deep_json_string_validation_is_reported_as_bundle_error）
 - 備考：現状は `ocr.py` の `recognize_selected_region`（矩形をそのまま切って NDLOCR に渡す）→ `columns.order_regions`（幾何、最大 3 段）。ページ全体は `layout_probe.recognize_page`。この差が、ページ全体では読めて選択範囲は崩れる原因。PO の p.70 の出力で確認した（2026-12-20）：選択範囲は上段と下段の行が x 座標順に交互に混ざった。さらに、ページ全体では出ない誤読があり、切り抜いて JPEG に保存し直す経路の差かもしれない（未確認）。D-LAY（範囲外）にあった「選んだ矩形の OCR への適用」を、PO 依頼 2026-12-20 で範囲に入れる。ORQ-03 に、選択範囲の正解（矩形と文字列）を足す。
 
 ## 未解決の判断

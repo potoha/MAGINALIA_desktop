@@ -6,6 +6,7 @@ checks run only when ``MAGINALIA_LAYOUT_PHOTO`` points to the photographed
 """
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 
@@ -275,3 +276,224 @@ def test_reviewer_ocr_button_reads_one_dan_at_a_time(tmp_path: Path, monkeypatch
     assert client.put(f"/api/pages/{page_id}/regions", headers=headers, json={"regions": regions}).status_code == 200
     saved = client.get(f"/api/pages/{page_id}").json()["ocr_regions"]
     assert [r.get("band") for r in saved] == [1, 2, None]
+
+
+# ---------------------------------------------------------------- ORQ-08: selected-region (capture) OCR
+
+
+def _capture_adapter(calls):  # type: ignore[no-untyped-def]
+    """An NdlocrLiteAdapter whose engine is a fake that returns two vertical lines per image."""
+    from marginalia_reviewer.ocr import NdlocrLiteAdapter
+
+    adapter = object.__new__(NdlocrLiteAdapter)
+
+    def recognize(image_path: Path, width: int, height: int, page_id: str):  # type: ignore[no-untyped-def]
+        calls.append((width, height, page_id))
+        n = "段" + page_id.rsplit(":", 1)[-1] if ":band:" in page_id else "全体"
+        return ([{**line(.6, .1, .9, .9, f"{n}右"), "id": f"ndl:{page_id}:0"}, {**line(.1, .1, .4, .9, f"{n}左"), "id": f"ndl:{page_id}:1"}],
+                {"engine": "fake", "raw": {"n": n}})
+
+    adapter.recognize = recognize  # type: ignore[method-assign]
+    return adapter
+
+
+def _fake_two_dan(monkeypatch: pytest.MonkeyPatch, size: tuple[int, int]) -> None:
+    """Make probe/split report two 縦書き 段 (top half, bottom half) without any font or numpy work."""
+    from types import SimpleNamespace
+
+    import marginalia_reviewer.layout_probe as lp
+
+    layout = SimpleNamespace(
+        orientation="VERTICAL", columns=2, confidence=0.9, skew_degrees=0.0, original_size=size,
+        to_json=lambda: {"orientation": "VERTICAL", "columns": 2, "confidence": 0.9, "skewDegrees": 0.0, "evidence": {}},
+    )
+    half = size[1] // 2
+    monkeypatch.setattr(lp, "probe", lambda source: layout)
+    monkeypatch.setattr(lp, "split_bands_with_offsets", lambda source, lay: [
+        (Image.new("RGB", (size[0], half), "white"), (0, 0)),
+        (Image.new("RGB", (size[0], size[1] - half), "white"), (0, half)),
+    ])
+
+
+def test_capture_ocr_reads_one_dan_at_a_time_without_font(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from marginalia_reviewer.candidates import capture_ocr_candidates
+
+    page = tmp_path / "page.jpg"
+    Image.new("RGB", (400, 800), "white").save(page, format="JPEG")
+    region = {"left": .1, "top": .1, "right": .9, "bottom": .9}  # crop 320x640, spans both 段
+    _fake_two_dan(monkeypatch, (320, 640))
+    calls: list[tuple[int, int, str]] = []
+    evidence = _capture_adapter(calls).recognize_selected_region(page, 400, 800, "p", "cap", region)
+    assert [c[2] for c in calls] == ["p:capture:cap:band:1", "p:capture:cap:band:2"]
+    assert evidence["pixelBounds"] == {"left": 40, "top": 80, "right": 360, "bottom": 720}
+    regions = evidence["regions"]
+    assert sorted({r["band"] for r in regions}) == [1, 2]
+    assert len({r["id"] for r in regions}) == len(regions)  # region ids stay unique across 段
+    assert all(0 <= r["left"] < r["right"] <= 1 and 0 <= r["top"] < r["bottom"] <= 1 for r in regions)  # crop coordinates
+    # 段 1 lives in the upper half of the crop, 段 2 in the lower half.
+    assert all(r["bottom"] <= .5 + 1e-6 for r in regions if r["band"] == 1)
+    assert all(r["top"] >= .5 - 1e-6 for r in regions if r["band"] == 2)
+    layout = evidence["provenance"]["layout"]
+    assert layout["mode"] == "per-band" and layout["columns"] == 2 and [b["band"] for b in layout["bands"]] == [1, 2]
+    # Upper 段 before lower 段, right line before left line; the lines are not interleaved by x.
+    quote = capture_ocr_candidates(list(reversed(regions)), "VERTICAL")["quote"]
+    assert quote == "段1右段1左段2右段2左"
+
+
+def test_capture_ocr_probe_failure_falls_back_to_one_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import marginalia_reviewer.layout_probe as lp
+
+    def boom(source):  # type: ignore[no-untyped-def]
+        raise ValueError(str(tmp_path))  # a path in the message must not reach the provenance
+
+    monkeypatch.setattr(lp, "probe", boom)
+    page = tmp_path / "page.jpg"
+    Image.new("RGB", (400, 800), "white").save(page, format="JPEG")
+    calls: list[tuple[int, int, str]] = []
+    evidence = _capture_adapter(calls).recognize_selected_region(page, 400, 800, "p", "cap", {"left": .1, "top": .1, "right": .9, "bottom": .9})
+    assert calls == [(320, 640, "p:capture:cap")]
+    assert all("band" not in r for r in evidence["regions"])
+    layout = evidence["provenance"]["layout"]
+    assert layout["mode"] == "whole-page" and layout["reason"] == "probe failed" and layout["error"] == "ValueError"
+    dumped = json.dumps(evidence["provenance"], ensure_ascii=False)
+    assert str(tmp_path) not in dumped and tmp_path.name not in dumped and "marginalia-capture-ocr-" not in dumped
+
+
+def test_capture_ocr_without_probe_support_reads_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import builtins
+
+    real_import = builtins.__import__
+
+    def no_numpy(name, *args, **kwargs):  # type: ignore[no-untyped-def]
+        if name.endswith("layout_probe"):
+            raise ImportError("numpy is missing")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", no_numpy)
+    page = tmp_path / "page.jpg"
+    Image.new("RGB", (400, 800), "white").save(page, format="JPEG")
+    calls: list[tuple[int, int, str]] = []
+    evidence = _capture_adapter(calls).recognize_selected_region(page, 400, 800, "p", "cap", {"left": 0, "top": 0, "right": 1, "bottom": 1})
+    assert calls == [(400, 800, "p:capture:cap")]
+    assert evidence["provenance"]["layout"] == {"mode": "whole-page", "reason": "probe unavailable: ImportError"}
+
+
+def test_stored_capture_ocr_without_band_or_layout_still_reads() -> None:
+    from marginalia_reviewer.candidates import capture_ocr_candidates
+
+    legacy = [line(.6, .1, .9, .9, "右"), line(.1, .1, .4, .9, "左")]
+    assert capture_ocr_candidates(legacy, "VERTICAL")["quote"] == "右左"
+
+
+@needs_font
+def test_capture_spanning_two_dan_of_a_synthetic_page_keeps_dan_order(tmp_path: Path) -> None:
+    from marginalia_reviewer.candidates import capture_ocr_candidates
+
+    page = render_page("VERTICAL", 2, seed=21)
+    path = tmp_path / "page.jpg"
+    page.save(path, format="JPEG", quality=92)
+    calls: list[tuple[int, int, str]] = []
+    evidence = _capture_adapter(calls).recognize_selected_region(
+        path, page.width, page.height, "p", "cap", {"left": .02, "top": .02, "right": .98, "bottom": .98})
+    assert evidence["provenance"]["layout"]["mode"] == "per-band"
+    assert [c[2] for c in calls] == ["p:capture:cap:band:1", "p:capture:cap:band:2"]
+    assert capture_ocr_candidates(list(reversed(evidence["regions"])), "VERTICAL")["quote"] == "段1右段1左段2右段2左"
+
+
+def _paint_outside_black(page: Path, region: dict[str, float]) -> None:
+    image = Image.new("RGB", (400, 800), "white")
+    box = (int(region["left"] * 400), int(region["top"] * 800), int(region["right"] * 400), int(region["bottom"] * 800))
+    for x in range(400):
+        for y in range(800):
+            if not (box[0] <= x < box[2] and box[1] <= y < box[3]):
+                image.putpixel((x, y), (0, 0, 0))
+    image.save(page, format="PNG")
+
+
+def _checking_adapter(seen):  # type: ignore[no-untyped-def]
+    from marginalia_reviewer.ocr import NdlocrLiteAdapter
+
+    adapter = object.__new__(NdlocrLiteAdapter)
+
+    def recognize(image_path: Path, width: int, height: int, page_id: str):  # type: ignore[no-untyped-def]
+        with Image.open(image_path) as image:
+            rgb = image.convert("RGB")
+            assert rgb.size == (width, height)
+            seen.append((page_id, rgb.getextrema()))
+        return [{**line(.6, .1, .9, .9, "x"), "id": f"ndl:{page_id}:0"}], {"engine": "fake"}
+
+    adapter.recognize = recognize  # type: ignore[method-assign]
+    return adapter
+
+
+@pytest.mark.parametrize("two_dan", [True, False])
+def test_capture_ocr_images_have_expected_size_and_never_contain_outside_pixels(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, two_dan: bool) -> None:
+    region = {"left": .1, "top": .1, "right": .9, "bottom": .9}
+    page = tmp_path / "page.png"
+    _paint_outside_black(page, region)
+    if two_dan:
+        _fake_two_dan(monkeypatch, (320, 640))
+    else:
+        import marginalia_reviewer.layout_probe as lp
+
+        monkeypatch.setattr(lp, "probe", lambda source: (_ for _ in ()).throw(ValueError("x")))
+    seen: list = []
+    _checking_adapter(seen).recognize_selected_region(page, 400, 800, "p", "cap", region)
+    assert len(seen) == (2 if two_dan else 1)
+    for _, extrema in seen:
+        assert all(low > 200 for low, _high in extrema)  # no black (outside the rectangle) in any image given to the engine
+
+
+def test_split_failure_falls_back_to_one_read_for_page_and_capture(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import marginalia_reviewer.layout_probe as lp
+
+    _fake_two_dan(monkeypatch, (400, 800))
+    monkeypatch.setattr(lp, "split_bands_with_offsets", lambda source, layout: (_ for _ in ()).throw(ValueError(str(tmp_path))))
+    page = tmp_path / "page.jpg"
+    Image.new("RGB", (400, 800), "white").save(page, format="JPEG")
+    calls: list[tuple[int, int, str]] = []
+    adapter = _capture_adapter(calls)
+    regions, provenance = recognize_page(adapter.recognize, page, 400, 800, "p")
+    assert calls == [(400, 800, "p")] and all("band" not in r for r in regions)
+    assert provenance["layout"]["mode"] == "whole-page" and provenance["layout"]["reason"] == "split failed: ValueError"
+    assert str(tmp_path) not in json.dumps(provenance, ensure_ascii=False)
+    _fake_two_dan(monkeypatch, (320, 640))
+    monkeypatch.setattr(lp, "split_bands_with_offsets", lambda source, layout: (_ for _ in ()).throw(ValueError(str(tmp_path))))
+    calls.clear()
+    evidence = adapter.recognize_selected_region(page, 400, 800, "p", "cap", {"left": .1, "top": .1, "right": .9, "bottom": .9})
+    assert calls == [(320, 640, "p:capture:cap")]
+    assert evidence["provenance"]["layout"]["reason"] == "split failed: ValueError"
+    assert str(tmp_path) not in json.dumps(evidence["provenance"], ensure_ascii=False)
+
+
+@pytest.mark.parametrize("two_dan", [True, False])
+def test_engine_failure_is_not_swallowed_or_retried(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, two_dan: bool) -> None:
+    import marginalia_reviewer.layout_probe as lp
+    from marginalia_reviewer.ocr import NdlocrLiteAdapter
+
+    if two_dan:
+        _fake_two_dan(monkeypatch, (320, 640))
+    else:
+        monkeypatch.setattr(lp, "probe", lambda source: (_ for _ in ()).throw(ValueError("x")))
+    calls: list[str] = []
+    adapter = object.__new__(NdlocrLiteAdapter)
+
+    def recognize(image_path: Path, width: int, height: int, page_id: str):  # type: ignore[no-untyped-def]
+        calls.append(page_id)
+        raise RuntimeError("engine down")
+
+    adapter.recognize = recognize  # type: ignore[method-assign]
+    page = tmp_path / "page.jpg"
+    Image.new("RGB", (400, 800), "white").save(page, format="JPEG")
+    with pytest.raises(RuntimeError, match="engine down"):
+        adapter.recognize_selected_region(page, 400, 800, "p", "cap", {"left": .1, "top": .1, "right": .9, "bottom": .9})
+    assert len(calls) == 1  # failed on the first read, no second whole-page attempt
+
+
+def test_per_band_probe_path_provenance_has_no_paths(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _fake_two_dan(monkeypatch, (320, 640))
+    page = tmp_path / "page.jpg"
+    Image.new("RGB", (400, 800), "white").save(page, format="JPEG")
+    evidence = _capture_adapter([]).recognize_selected_region(page, 400, 800, "p", "cap", {"left": .1, "top": .1, "right": .9, "bottom": .9})
+    dumped = json.dumps(evidence["provenance"], ensure_ascii=False)
+    assert str(tmp_path) not in dumped and tmp_path.name not in dumped and "marginalia-" not in dumped
