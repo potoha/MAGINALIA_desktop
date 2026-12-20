@@ -38,6 +38,8 @@ from typing import Any
 import numpy as np
 from PIL import Image, ImageDraw, ImageOps
 
+from .ocr_details import ocr_details  # noqa: F401 - re-exported (numpy-free module)
+
 WORK_LONG_SIDE = 1600  # analysis resolution (long side, pixels)
 BACKGROUND_BLOCK = 40  # paper-colour grid cell at analysis resolution
 THICK_KERNEL = 7  # ink thicker than this (px) is a solid area, not a stroke
@@ -681,7 +683,7 @@ def recognize_page(
         layout = probe(image_path)
         summary = {key: value for key, value in layout.to_json().items() if key in {"orientation", "columns", "confidence", "skewDegrees"}}
     except Exception as exc:  # noqa: BLE001 - the probe must never block OCR
-        layout, summary = None, {"error": repr(exc)[:300]}
+        layout, summary = None, {"error": type(exc).__name__}
     if layout is None or layout.orientation not in {"VERTICAL", "HORIZONTAL"} or layout.columns < 2 \
             or layout.confidence < MIN_CONFIDENCE_FOR_BANDS or layout.original_size != (width, height):
         regions, provenance = recognize(image_path, width, height, page_id)
@@ -701,12 +703,17 @@ def recognize_page(
                 if mapped["right"] <= mapped["left"] or mapped["bottom"] <= mapped["top"]:
                     continue
                 regions.append({**region, **mapped, "band": number})
-            bands.append({"band": number, "offset": list(offset), "size": list(crop.size), "provenance": band_provenance})
+            texts = [str(r["text"]) for r in band_regions if str(r.get("text", "")).strip()]
+            bands.append({"band": number, "offset": list(offset), "size": list(crop.size), "provenance": band_provenance,
+                          "lineCount": len(texts), "text": "\n".join(texts)})
     first = bands[0]["provenance"] if bands else {}
     provenance = {key: value for key, value in first.items() if key != "raw"}
     provenance["raw"] = {"bands": [{"band": b["band"], "raw": b["provenance"].get("raw")} for b in bands]}
+    # ORQ-02: every 段 keeps its own engine info and its raw text (the top level
+    # above is only 段 1). Older pages lack "engine"/"lineCount"/"text" here.
     provenance["layout"] = {**summary, "mode": "per-band",
-                            "bands": [{k: v for k, v in b.items() if k != "provenance"} for b in bands]}
+                            "bands": [{**{k: v for k, v in b.items() if k != "provenance"},
+                                       "engine": {k: v for k, v in b["provenance"].items() if k != "raw"}} for b in bands]}
     return regions, provenance
 
 

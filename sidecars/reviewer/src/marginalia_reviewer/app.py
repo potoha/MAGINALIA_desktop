@@ -116,7 +116,7 @@ def recognize_page_layout_aware(recognize, image_path: Path, width: int, height:
         from .layout_probe import recognize_page
     except ImportError as exc:
         regions, provenance = recognize(image_path, width, height, page_id)
-        return regions, {**provenance, "layout": {"mode": "whole-page", "reason": f"probe unavailable: {exc}"[:300]}}
+        return regions, {**provenance, "layout": {"mode": "whole-page", "reason": f"probe unavailable: {type(exc).__name__}"}}
     return recognize_page(recognize, image_path, width, height, page_id)
 
 
@@ -405,6 +405,13 @@ def create_app(
         revision = Path(str(image_path)).stem if image_path else "0"
         result["imageUrl"] = f"/api/pages/{page_id}/image?v={revision}"
         return result
+
+    @app.get("/api/pages/{page_id}/ocr-details")
+    def page_ocr_details(page_id: str) -> dict[str, object]:
+        from .ocr_details import ocr_details
+
+        result = page_or_404(page_id)
+        return ocr_details(result.get("ocr_regions"), result.get("ocr_provenance"))
 
     @app.get("/api/pages/{page_id}/image")
     def page_image(page_id: str) -> FileResponse:
