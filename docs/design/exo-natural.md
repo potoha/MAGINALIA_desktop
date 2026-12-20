@@ -295,7 +295,23 @@ Spectrum の変数名は版で変わることがある。N2 では「実際に�
 
 ### 4.7 ライブプレビュー（エディタ）の変数
 
-core が既定値を持ち、exo が上書きしてよい変数だけを決める。N2 で今の CM6 の CSS から拾って一覧にする（候補: `--preview-paper-bg`、`--preview-ink`、`--preview-quote-bg`、`--preview-quote-rule`、`--preview-note-ink`、`--preview-ruby-ink`、`--preview-max-width`、`--preview-font-body`、`--preview-font-size`、`--preview-line-height`）。書き出しはこれらを読まない。
+core が既定値を持ち、exo が上書きしてよい変数だけを決める。正本は `apps/desktop/src/features/cm6-editor/renderer/cm6-editor.css`（N2 で今の CM6 の CSS から拾った）。**書き出し（PDF・DOCX・組版プレビュー）はこれらを読まない。**
+
+既定値は「`var(--preview-x, 既定値)` の第 2 引数」として持つ（エディタ要素そのものに宣言すると、祖先で上書きしても負けるため）。exo は `.exo-natural` など祖先で `--preview-*` を設定すれば上書きできる。N2 の natural は見た目を変えないため、上書きしない（`tokens.css` にコメントで例だけ示す）。
+
+| 変数 | 既定値（今の見た目と同じ） | 使う所 |
+|---|---|---|
+| `--preview-paper-bg` | `var(--color-surface-input)` | 紙の背景（`.maginalia-cm6`） |
+| `--preview-ink` | `var(--color-ink-document)` | 本文の文字色 |
+| `--preview-quote-bg` | `var(--color-accent-surface)` | 引用（`.cm-mg-quote`）の背景 |
+| `--preview-quote-rule` | `var(--color-accent-border)` | 引用の罫（左の線、インライン表示の下線） |
+| `--preview-quote-ink` | `var(--color-ink-quote)` | 引用の文字色 |
+| `--preview-note-ink` | `var(--color-ink-secondary)` | 注（`.cm-mg-note`）の文字色 |
+| `--preview-ruby-ink` | `inherit`（現状は指定なし） | ルビ（`.cm-mg-ruby rt`）の文字色 |
+| `--preview-max-width` | `none`（現状は指定なし） | 本文の最大幅（`.cm-content`） |
+| `--preview-font-body` | `"Yu Mincho", "YuMincho", "Hiragino Mincho ProN", "Noto Serif CJK JP", serif` | 本文の書体（`.cm-scroller`） |
+| `--preview-font-size` | `16px` | 本文の大きさ（`.maginalia-cm6`） |
+| `--preview-line-height` | `1.8` | 本文の行間（`.cm-scroller`） |
 
 ---
 

@@ -1,0 +1,41 @@
+/*
+ * natural: the --exo-* layer (design 4.3). Every value is read from core's theme tokens (--color-*), so a theme change
+ * moves natural with it. The block sits on natural's own classes, not :root, so a user theme's CSS (loaded later) can
+ * override any --exo-* here. .exo-natural-theme is the dockview theme class (dockview may mount it below the root).
+ * Nothing in this file is read by the export path (PDF / DOCX / typeset preview).
+ */
+.exo-natural,
+.exo-natural-theme {
+  --exo-frame-bg: var(--color-canvas);
+  --exo-dock-bg: var(--color-surface-subtle);
+  --exo-panel-bg: var(--color-surface);
+  --exo-panel-header-bg: var(--color-surface-subtle);
+  --exo-panel-tab-active-bg: var(--color-surface);
+  --exo-panel-border: var(--color-border-default);
+  --exo-paper-bg: var(--color-surface);
+  --exo-drop-target: var(--color-focus);
+  --exo-drop-target-soft: var(--color-selection);
+  --exo-grip: var(--color-border-strong);
+  --exo-chrome-text: var(--color-ink-primary);
+  --exo-chrome-text-muted: var(--color-ink-secondary);
+  --exo-accent: var(--color-accent);
+
+  --exo-topbar-height: 44px;
+  --exo-panel-header-height: 32px;
+  --exo-tab-height: 34px;
+  --exo-statusbar-height: 26px;
+  --exo-target-min: 32px;
+  --exo-splitter: 6px;
+  --exo-radius-panel: 6px;
+  --exo-radius-control: 4px;
+  --exo-radius-button: 16px;
+  --exo-radius-field: 8px;
+
+  --exo-font-ui: "Noto Sans JP", system-ui, sans-serif;
+}
+
+/*
+ * Live-preview overrides (design 4.7) are allowed here but natural leaves them unset in N2 so the editor looks the
+ * same as classic. Example:
+ *   .exo-natural { --preview-paper-bg: var(--exo-paper-bg); --preview-max-width: 42em; }
+ */

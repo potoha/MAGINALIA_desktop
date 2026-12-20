@@ -6,6 +6,9 @@ import {
   PALETTE_COMMAND_ID,
   paletteShortcutText
 } from "./input-bar";
+import { NaturalTab, TAB_COMPONENT } from "./tab";
+import "./styles/tokens.css";
+import "./styles/bridge-dockview.css";
 import "./styles/dockview-structural.css";
 import "./styles/natural.css";
 
@@ -87,6 +90,8 @@ export const natural: ExoModule = {
     try {
       api = createDockview(dockHost, {
         theme: DOCK_THEME,
+        defaultTabComponent: TAB_COMPONENT,
+        createTabComponent: ({ name }) => (name === TAB_COMPONENT ? new NaturalTab(doc) : undefined),
         createComponent: ({ name }) => {
           if (name === EDITOR_COMPONENT) return new EditorPanel(exo, doc);
           throw new Error(`natural: unknown panel component "${name}"`);
@@ -96,6 +101,7 @@ export const natural: ExoModule = {
         id: EDITOR_PANEL_ID,
         component: EDITOR_COMPONENT,
         title: EDITOR_PANEL_TITLE,
+        tabComponent: TAB_COMPONENT,
         // Keep the editor attached while its tab is inactive or the group moves; it holds live editor state.
         renderer: "always"
       });
