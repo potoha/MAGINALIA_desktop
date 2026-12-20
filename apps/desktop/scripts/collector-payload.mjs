@@ -15,7 +15,7 @@ import * as path from "node:path";
 import * as zlib from "node:zlib";
 
 /** One Desktop release ships one Host build; it equals `apps/desktop/package.json` `version`. */
-export const PAYLOAD_VERSION = "0.2.1";
+export const PAYLOAD_VERSION = "0.2.20";
 export const HOST_EXECUTABLE = "MAGINALIA-Collector-Host.exe";
 export const HOST_ADDON = "shelf_mutex.node";
 
