@@ -288,6 +288,15 @@ dockview 同梱のテーマクラス（`dockview-theme-light` など）は使わ
 
 Spectrum の変数名は版で変わることがある。N2 では「実際にどの変数が効くか」を試して、効いたものだけを書く（効かなかったものは `--mod-<部品>-*` で個別に当てる）。
 
+**N2 の実測（Spectrum 1.12.6、実 Electron、同梱 4 テーマ）**: `bridge-spectrum.css` に残したのは、外すと部品の見た目が変わった変数だけ（`node apps/desktop/test/exo-natural-theme-smoke.mjs --knockout` で 1 つずつ・まとめて外して、ふつうの状態・ホバー・押下・キーボードフォーカスを比べた）。
+
+- 効いた: フォント（`--spectrum-sans-font-family-stack`）、アクセント（`accent-background-color-default/hover/key-focus`、チェックマークが読む `--spectrum-accent-color-900`）、塗りの上の文字（`--spectrum-white` を `--color-on-emphasis` に。Spectrum は白固定で、夜の明るいアクセントの上で読めない）、フォーカスの輪（`--spectrum-focus-indicator-color`）、危険（`negative-background-color-hover/key-focus`、`--spectrum-negative-color-800/900`）、灰色の段階（`gray-25/50/100/200/300/500/700/800/900`）。
+- 効かなかった（外した）: `--spectrum-background-base/layer-1/layer-2-color`、`--spectrum-neutral-content-color-*`、`--spectrum-neutral-subdued-content-color-*`（どれも灰色の段階の置き換えで足りる）、`accent-background-color-down`、`accent-content-color-*`、`accent-visual-color`、`accent-color-800/1000`、`negative-background-color-default/down`、`negative-visual-color`、`negative-color-1000`、`gray-75/400/600`。挿入した 15 種の部品では何も変わらなかったもの。別の部品を足して色が残ったら、スモークの色の検査が非テーマ色として出す。
+- `--spectrum-cjk-font-family-stack` は設計どおり残すが、今回の部品では外しても変わらなかった。
+- 一部は「意味の名前」と「その裏の段」が対になっている（Spectrum は同じ役割を明るい・暗いで別の段に結ぶため）。`--mod-<部品>-*` を使う必要は出なかった。
+- 文字とボタンの大きさ: core が `<html data-exo-scale="medium|large">` を書き、natural は読むだけ（`sp-theme scale` と `--exo-target-min` など高さ類）。属性が無い・不明な値は medium。`exo-protocol` は変えない。
+- 書体: Noto Sans JP は同梱していない（システムにある場合だけ使われ、無ければ `system-ui`）。同梱は別の段。
+
 ### 4.6 書式を守るテスト
 
 - 書き出しの経路（`export-renderer.ts`・`features/export-preview`・`features/export-pdf`）のソースと、そこで読み込む CSS に `--exo-`・`--dv-`・`--spectrum-`・`--mod-` が出てこないこと。

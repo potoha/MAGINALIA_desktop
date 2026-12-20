@@ -35,6 +35,20 @@
 }
 
 /*
+ * Size setting "文字とボタンの大きさ: 大きめ". Core writes data-exo-scale="large" on <html> (natural only reads it);
+ * the heights below grow and the push targets reach 40px. sp-theme's own scale follows the same attribute (index.ts).
+ * The selector carries one attribute more than the block above so it wins on both classes.
+ */
+[data-exo-scale="large"] .exo-natural,
+[data-exo-scale="large"] .exo-natural-theme {
+  --exo-topbar-height: 52px;
+  --exo-panel-header-height: 40px;
+  --exo-tab-height: 40px;
+  --exo-statusbar-height: 32px;
+  --exo-target-min: 40px;
+}
+
+/*
  * Live-preview overrides (design 4.7) are allowed here but natural leaves them unset in N2 so the editor looks the
  * same as classic. Example:
  *   .exo-natural { --preview-paper-bg: var(--exo-paper-bg); --preview-max-width: 42em; }

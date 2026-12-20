@@ -14,12 +14,22 @@
   line-height: 1.5;
 }
 
+/*
+ * The whole screen sits in one sp-theme (index.ts). sp-theme wraps its slot in two 100%-sized divs, so it cannot be a
+ * flex container for its children: it fills the root, the top bar has a fixed height and the dock takes the rest.
+ */
+.exo-natural-sp-theme {
+  position: absolute;
+  inset: 0;
+}
+
 .exo-natural-topbar {
+  position: relative;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: 16px;
-  flex: 0 0 auto;
-  min-height: var(--exo-topbar-height);
+  height: var(--exo-topbar-height);
   padding: 0 12px;
   background: var(--exo-dock-bg);
   border-bottom: 1px solid var(--exo-panel-border);
@@ -36,7 +46,7 @@
   justify-content: space-between;
   gap: 12px;
   flex: 0 1 420px;
-  min-height: 32px;
+  min-height: var(--exo-target-min);
   padding: 0 12px;
   border: 1px solid var(--color-border-default);
   border-radius: 8px;
@@ -62,8 +72,8 @@
 }
 
 .exo-natural-dock {
-  position: relative;
-  flex: 1 1 auto;
+  position: absolute;
+  inset: var(--exo-topbar-height) 0 0 0;
   min-height: 0;
 }
 
