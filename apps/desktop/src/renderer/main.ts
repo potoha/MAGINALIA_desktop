@@ -73,6 +73,18 @@ import {
   writeActiveExo
 } from "./exo-selection";
 import { openExoSwitchDialog } from "./exo-switch-dialog";
+import {
+  EXO_SCALE_CHOICES,
+  EXO_SCALE_SETTING_CATEGORY,
+  EXO_SCALE_SETTING_ID,
+  EXO_SCALE_SETTING_OWNER,
+  EXO_SCALE_TOGGLE_COMMAND_ID,
+  applyExoScale,
+  normalizeExoScale,
+  readExoScale,
+  toggleExoScale,
+  writeExoScale
+} from "./exo-scale";
 import { registerDocumentTabCommands, ACTIVATE_DOCUMENT_COMMAND_ID } from "./document-tab-commands";
 import {
   FIRST_RUN_COLLECTOR_BODY,
@@ -1770,6 +1782,8 @@ function safeLocalStorage(): Storage | null {
   try { return window.localStorage; } catch { return null; }
 }
 const startupExo: SelectableExoId = readActiveExo(safeLocalStorage());
+// Size setting for natural: hand it over on <html> as early as possible (classic has no rule for it, so it looks the same).
+applyExoScale(document, readExoScale(safeLocalStorage()));
 /** The exo actually showing. The stored choice until `startExo` (end of this module) says what really started; used by `exo.switch`. */
 let runningExo: ExoId = startupExo;
 /** One host per exo, so each exo's storage is namespaced by its own id. */
@@ -1819,6 +1833,45 @@ settingsRegistry.register({
       throw new Error("画面の形を保存できませんでした。保存先の空き容量とアクセス権を確認してください。");
     }
   }
+});
+
+// Size of text and buttons (natural only). Effective value: localStorage, mirrored to the user settings file like the
+// screen form above. Applying on every set means a change (panel, command, or the settings file loading) shows at once.
+settingsRegistry.register({
+  id: EXO_SCALE_SETTING_ID,
+  title: "文字とボタンの大きさ",
+  description: "natural でだけ変わります。原稿の書式や書き出しは変わりません。",
+  category: EXO_SCALE_SETTING_CATEGORY,
+  type: "enum",
+  options: EXO_SCALE_CHOICES.map((choice) => choice.id),
+  defaultValue: "medium",
+  scope: "user",
+  owner: EXO_SCALE_SETTING_OWNER
+}, {
+  getValue: () => readExoScale(safeLocalStorage()),
+  setValue: (value: string) => {
+    const scale = normalizeExoScale(value);
+    if (!writeExoScale(safeLocalStorage(), scale)) {
+      throw new Error("文字とボタンの大きさを保存できませんでした。保存先の空き容量とアクセス権を確認してください。");
+    }
+    applyExoScale(document, scale);
+  }
+});
+commandRegistry.register({
+  id: EXO_SCALE_TOGGLE_COMMAND_ID,
+  title: "文字とボタンの大きさを切り替える",
+  description: "文字とボタンの大きさを「ふつう」と「大きめ」で切り替えます。natural でだけ変わります。原稿の書式や書き出しは変わりません。",
+  category: "画面",
+  keywords: ["scale", "size", "large", "ふつう", "大きめ", "文字", "ボタン", "大きさ"]
+}, async () => {
+  const next = toggleExoScale(readExoScale(safeLocalStorage()));
+  if (settingsRegistry.setValue(EXO_SCALE_SETTING_ID, next).kind !== "updated") {
+    documentStatus.dataset.state = "error";
+    documentStatus.textContent = "文字とボタンの大きさを保存できませんでした。";
+    return;
+  }
+  await settingsPanel.flushUserSettings();
+  documentStatus.textContent = `文字とボタンの大きさを「${next === "large" ? "大きめ" : "ふつう"}」にしました。`;
 });
 
 /** One routine for the `exo.switch` command and the settings panel: confirm, save the text, store, reload. */

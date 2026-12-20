@@ -235,6 +235,7 @@ try {
     await mkdir(SHOT_DIR, { recursive: true });
     for (const theme of THEMES) await checkTheme(theme);
     await checkScale();
+    await checkCoreScaleSetting();
     await checkFixtureCleanup();
   }
 
@@ -402,7 +403,7 @@ try {
       return { attr: document.documentElement.getAttribute("data-exo-scale"), scale: sp.scale, target: px("--exo-target-min"), topbar: px("--exo-topbar-height"), panelHeader: px("--exo-panel-header-height"), inputBar: Math.round(document.querySelector(".exo-natural-inputbar").getBoundingClientRect().height), dock: Math.round(document.querySelector(".exo-natural-dock").getBoundingClientRect().top) };
     });
     const medium = await read();
-    check("scale: without data-exo-scale on <html>, sp-theme is medium and --exo-target-min is 32px", medium.attr === null && medium.scale === "medium" && medium.target === "32px", JSON.stringify(medium));
+    check("scale: with data-exo-scale=medium (written by core at startup), sp-theme is medium and --exo-target-min is 32px", medium.attr === "medium" && medium.scale === "medium" && medium.target === "32px", JSON.stringify(medium));
     await page.evaluate(() => document.documentElement.setAttribute("data-exo-scale", "large"));
     await page.waitForTimeout(500);
     const large = await read();
@@ -417,6 +418,49 @@ try {
     await page.waitForTimeout(500);
     const back = await read();
     check("scale: a Spectrum button is at least 40px tall in large; an unknown value falls back to medium; removing the attribute restores medium", buttonHeight >= 40 && fallback.scale === "medium" && back.scale === "medium" && back.target === "32px", `button ${buttonHeight}px, nonsense -> ${fallback.scale}, removed -> ${back.scale}/${back.target}`);
+  }
+
+  // Core side of the scale: the command natural.scale.toggle flips the setting, writes data-exo-scale, stores it, and
+  // the choice survives a reload (the same localStorage the restart reads). The stored value is put back afterwards.
+  async function checkCoreScaleSetting() {
+    // The smoke chose natural by a bare localStorage write, which the settings file would reset on load; write it again before each reload.
+    const reloadIntoNatural = async () => {
+      await page.evaluate((key) => window.localStorage.setItem(key, "natural"), STORAGE_KEY);
+      await page.reload();
+      await page.waitForSelector(".exo-natural", { timeout: 30_000 });
+      await page.waitForTimeout(1500);
+    };
+    const state = () => page.evaluate(() => ({ attr: document.documentElement.getAttribute("data-exo-scale"), stored: window.localStorage.getItem("maginalia.exo.scale.v1"), scale: document.querySelector("sp-theme.exo-natural-sp-theme")?.scale ?? null }));
+    await page.evaluate(() => { window.localStorage.removeItem("maginalia.exo.scale.v1"); });
+    await reloadIntoNatural();
+    const start = await state();
+    check("core scale: default start is data-exo-scale=medium and sp-theme medium", start.attr === "medium" && start.scale === "medium", JSON.stringify(start));
+    await runPaletteCommand("文字とボタンの大きさを切り替える");
+    await page.waitForTimeout(800);
+    const large = await state();
+    check("core scale: command natural.scale.toggle makes data-exo-scale=large, stores it, and sp-theme becomes large", large.attr === "large" && large.stored === "large" && large.scale === "large", JSON.stringify(large));
+    await reloadIntoNatural();
+    const after = await state();
+    check("core scale: large is still applied after a reload", after.attr === "large" && after.scale === "large", JSON.stringify(after));
+    await runPaletteCommand("文字とボタンの大きさを切り替える");
+    await page.waitForTimeout(800);
+    const back = await state();
+    check("core scale: the command toggles back to medium", back.attr === "medium" && back.stored === "medium" && back.scale === "medium", JSON.stringify(back));
+  }
+
+  async function runPaletteCommand(query) {
+    const input = page.locator(".command-palette input").first();
+    if (await input.isVisible().catch(() => false)) { await page.keyboard.press("Escape"); await page.waitForTimeout(300); }
+    await page.keyboard.press("Control+Shift+P");
+    if (!(await input.waitFor({ timeout: 5_000 }).then(() => true, () => false))) {
+      await page.keyboard.press("Control+Shift+P");
+      await input.waitFor({ timeout: 10_000 });
+    }
+    await page.waitForTimeout(200);
+    await input.fill(`>${query}`);
+    await page.waitForTimeout(500);
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(800);
   }
 
   async function checkFixtureCleanup() {

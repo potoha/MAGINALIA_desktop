@@ -173,5 +173,6 @@ export const COMMAND_READINGS: Readonly<Record<string, readonly string[]>> = Obj
   "maginalia.collector.configureSaveDestination": ["これくたーのほぞんさきをせってい", "ほぞんさき"],
   "maginalia.collector.clearSaveDestination": ["これくたーのほぞんさきをかいじょ", "ほぞんさき"],
   // Screen form (exo)
-  "exo.switch": ["がめんのかたちをきりかえる", "がめんのかたち", "がめん"]
+  "exo.switch": ["がめんのかたちをきりかえる", "がめんのかたち", "がめん"],
+  "natural.scale.toggle": ["もじとぼたんのおおきさをきりかえる", "もじとぼたんのおおきさ", "おおきさ", "もじ"]
 });
