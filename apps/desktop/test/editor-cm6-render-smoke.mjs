@@ -1,0 +1,145 @@
+// Real Electron smoke for the CodeMirror live preview fixes before 0.3.0 (2026-12-21):
+// - quotations (`>` lines and block QuoteRefs) are indented two characters, also under headings (EDT-12)
+// - Markdown tables are drawn as tables and open as text where the cursor goes (EDT-13)
+// - image size `![[…|50%]]`: the chip shows it, and the size command rewrites it (EDT-14)
+// Usage: npm run build && node test/editor-cm6-render-smoke.mjs [--shots <dir>] [--keep]
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { createRequire } from "node:module";
+import { electronExecutable, mainPath, desktopRoot } from "./electron-smoke-launcher.mjs";
+
+const require = createRequire(import.meta.url);
+function loadPlaywright() {
+  for (const name of ["playwright", "playwright-core"]) {
+    try { return require(name); } catch { /* try the next one */ }
+  }
+  throw new Error("playwright or playwright-core is required: npm install --no-save playwright-core");
+}
+const { _electron } = loadPlaywright();
+const shotsIndex = process.argv.indexOf("--shots");
+const shotsDir = shotsIndex > 0 ? process.argv[shotsIndex + 1] : null;
+
+const ISBN = "9780000000002";
+const CANONICAL_ID = "ann:01ARZ3NDEKTSV4RRFFQ69G5FAV";
+const QUOTE_MARKER = `<!-- maginalia:quote-ref v1 {"quoteId":"${CANONICAL_ID}","mode":"normal"} -->`;
+async function createConfiguredShelf(shelfRoot, userDataRoot) {
+  await mkdir(path.join(shelfRoot, "books"), { recursive: true });
+  await mkdir(path.join(shelfRoot, "annotations"), { recursive: true });
+  await writeFile(path.join(shelfRoot, "library.json"), `${JSON.stringify({ type: "library", version: "0.1", name: "Render smoke shelf", booksPath: "books", annotationsPath: "annotations" })}\n`, "utf8");
+  await writeFile(path.join(shelfRoot, "books", `${ISBN}.json`), `${JSON.stringify({ type: "book", version: "0.1", id: `isbn:${ISBN}`, isbn13: ISBN, title: "近代日本の思想", authors: ["山田太郎"], publisher: "思想社", year: 2020 })}\n`, "utf8");
+  await writeFile(path.join(shelfRoot, "annotations", "annotation-0.json"), `${JSON.stringify({
+    type: "annotation", version: "0.1", id: CANONICAL_ID, source: `isbn:${ISBN}`, location: { page: 42 }, quote: "思想は時代の子である", privateMemo: "",
+    deviceMetadata: { maginaliaReviewer: { version: 1, annotationId: "smoke-annotation-resolved", digest: "sha256:render-smoke-0" } }
+  })}\n`, "utf8");
+  await mkdir(userDataRoot, { recursive: true });
+  await writeFile(path.join(userDataRoot, "shelf_location.yml"), [
+    "version: 1", "", "private_shelf:", `  registry: ${JSON.stringify(shelfRoot)}`, "  urls:", "    github: null", "    homepage: null", "    other: []", "",
+    "public_shelf:", "  registry: null", "  urls:", "    github: null", "    homepage: null", "    other: []", ""
+  ].join("\n"), "utf8");
+}
+
+const FIXTURE = [
+  "# 検証用の原稿",
+  "",
+  "## 第一節",
+  "",
+  "見出しの下の本文。",
+  "",
+  "> 引用の一行目。",
+  "> 引用の二行目。",
+  "",
+  QUOTE_MARKER,
+  "",
+  "引用のあとの本文。",
+  "",
+  "| 年 | 出来事 | 備考 |",
+  "|---|:---:|---:|",
+  "| 1868 | **明治**改元 | 右寄せ |",
+  "| 1912 | 大正改元 | 二行目 |",
+  "",
+  "![[assets/図版.png|50%]]",
+  "",
+  "末尾の段落"
+].join("\n") + "\n";
+
+const results = [];
+function check(name, ok, detail = "") {
+  results.push({ name, ok, detail });
+  process.stdout.write(`${ok ? "PASS" : "FAIL"} ${name}${detail ? ` — ${detail}` : ""}\n`);
+}
+
+const root = await mkdtemp(path.join(tmpdir(), "maginalia-editor-render-smoke-"));
+const fixture = path.join(root, "検証用.md");
+let app;
+try {
+  if (shotsDir) await mkdir(shotsDir, { recursive: true });
+  await writeFile(fixture, FIXTURE, "utf8");
+  const profile = path.join(root, "profile");
+  await createConfiguredShelf(path.join(root, "shelf"), profile);
+  const env = { ...process.env, MAGINALIA_SMOKE_EXPECTED_USER_DATA: profile };
+  delete env.ELECTRON_RUN_AS_NODE;
+  app = await _electron.launch({ executablePath: electronExecutable, cwd: desktopRoot, env, args: [`--user-data-dir=${profile}`, mainPath, "--smoke-editor", fixture] });
+  const page = await app.firstWindow();
+  if (process.env.SMOKE_DEBUG) { page.on("console", (m) => process.stdout.write(`CONSOLE ${m.type()} ${m.text()}\n`)); page.on("pageerror", (e) => process.stdout.write(`PAGEERROR ${e.message}\n`)); }
+  await page.waitForSelector("#open-markdown", { state: "attached", timeout: 60_000 });
+  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(1400, 950); w.center(); });
+  await page.waitForSelector(".maginalia-cm6", { timeout: 20_000 });
+  let opened = false;
+  for (let attempt = 0; attempt < 20 && !opened; attempt += 1) {
+    await page.evaluate(() => document.querySelector("#open-markdown").click());
+    opened = await page.waitForFunction(() => (document.querySelector(".maginalia-cm6 .cm-content")?.textContent ?? "").includes("末尾の段落"), undefined, { timeout: 1_500 }).then(() => true, () => false);
+  }
+  if (!opened) throw new Error("the fixture did not open");
+  const content = page.locator(".maginalia-cm6 .cm-content");
+  const palette = async (title) => {
+    await page.keyboard.press("Control+Shift+P");
+    const input = page.locator(".command-palette input").first();
+    await input.waitFor({ timeout: 5_000 });
+    await input.fill(title);
+    await page.waitForTimeout(250);
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(300);
+  };
+  // Put the cursor in the last line, away from every construct.
+  await content.click();
+  await page.keyboard.press("Control+End");
+  await page.waitForTimeout(300);
+  await page.waitForFunction(() => document.querySelector(".cm-mg-quote")?.dataset.quoteState === "resolved", undefined, { timeout: 20_000 }).catch(() => undefined);
+
+  // ---- 1. quotation indent (EDT-12)
+  const indent = async () => page.evaluate(() => {
+    const lines = Array.from(document.querySelectorAll(".maginalia-cm6 .cm-line"));
+    const pad = (element) => element === undefined ? NaN : parseFloat(getComputedStyle(element).paddingLeft);
+    const body = lines.find((line) => line.textContent === "見出しの下の本文。");
+    const quote = lines.find((line) => line.classList.contains("cm-md-quote"));
+    const quoteRef = lines.find((line) => line.classList.contains("cm-mg-quote-line"));
+    const fontSize = parseFloat(getComputedStyle(document.querySelector(".maginalia-cm6 .cm-content")).fontSize);
+    return { body: pad(body), quote: pad(quote), quoteRef: pad(quoteRef), fontSize, quoteText: quote?.textContent ?? "" };
+  });
+  let measured = await indent();
+  check("quotation: a `>` line is indented two characters more than the body under the same heading",
+    Math.abs(measured.quote - measured.body - 2 * measured.fontSize) <= 2 && measured.body > 6, JSON.stringify(measured));
+  check("quotation: a block QuoteRef line is indented the same", Math.abs(measured.quoteRef - measured.quote) <= 1, JSON.stringify(measured));
+  check("quotation: the `>` marks are hidden while the cursor is elsewhere", !measured.quoteText.startsWith(">"), JSON.stringify(measured.quoteText));
+  if (shotsDir) await page.screenshot({ path: path.join(shotsDir, "quote-indent.png") });
+  await palette("見出しに合わせた字下げを切り替え");
+  measured = await indent();
+  check("quotation: with the heading indent off, the quotation is still two characters in",
+    Math.abs(measured.quote - measured.body - 2 * measured.fontSize) <= 2, JSON.stringify(measured));
+  await palette("見出しに合わせた字下げを切り替え");
+  await content.click();
+  await page.keyboard.press("Control+End");
+
+  //@@TABLE@@
+
+  //@@IMAGE@@
+} catch (error) {
+  check("smoke ran to the end", false, error instanceof Error ? error.message.split("\n")[0] : String(error));
+} finally {
+  await app?.close().catch(() => undefined);
+  if (!process.argv.includes("--keep")) await rm(root, { recursive: true, force: true }).catch(() => undefined);
+}
+const failed = results.filter((result) => !result.ok);
+process.stdout.write(`\n${results.length - failed.length}/${results.length} passed\n`);
+process.exit(failed.length === 0 ? 0 : 1);

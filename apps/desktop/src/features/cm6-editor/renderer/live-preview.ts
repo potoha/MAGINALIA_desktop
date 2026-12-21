@@ -73,6 +73,13 @@ export function findMaginaliaMarkers(text: string): MarkerRange[] {
   return result;
 }
 
+/** 0.2.7: inline QuoteRefs read inside the sentence; block ones keep the card look (and the quotation indent). */
+function quoteDisplay(marker: string, quote: QuotePreview | undefined): "block" | "inline" {
+  return quote?.display ?? (/maginalia:quote-ref v2 [^\n]*"display":"inline"/u.test(marker) ? "inline" : "block");
+}
+
+const quoteLine = Decoration.line({ class: "cm-mg-quote-line" });
+
 class QuoteWidget extends WidgetType {
   public constructor(private readonly marker: string, private readonly quote: QuotePreview | undefined) { super(); }
   public override eq(other: QuoteWidget): boolean {
@@ -84,8 +91,7 @@ class QuoteWidget extends WidgetType {
     const element = document.createElement("span");
     element.className = "cm-mg-quote";
     element.dataset.quoteState = this.quote?.state ?? "pending";
-    // 0.2.7: inline QuoteRefs read inside the sentence; block ones keep the card look.
-    element.dataset.quoteDisplay = this.quote?.display ?? (/maginalia:quote-ref v2 [^\n]*"display":"inline"/u.test(this.marker) ? "inline" : "block");
+    element.dataset.quoteDisplay = quoteDisplay(this.marker, this.quote);
     if (this.quote?.state === "resolved") {
       element.textContent = `「${this.quote.text ?? ""}」`;
       if (this.quote.provenance !== undefined) {
@@ -264,9 +270,8 @@ function noNewline(state: EditorState, from: number, to: number): boolean {
   return !state.doc.sliceString(from, to).includes("\n");
 }
 
-function buildMarkdown(view: EditorView, out: Range<Decoration>[]): void {
-  const { state } = view;
-  for (const { from, to } of view.visibleRanges) {
+function buildMarkdown(state: EditorState, visibleRanges: readonly { readonly from: number; readonly to: number }[], out: Range<Decoration>[]): void {
+  for (const { from, to } of visibleRanges) {
     syntaxTree(state).iterate({
       from,
       to,
@@ -334,6 +339,15 @@ function buildMarkdown(view: EditorView, out: Range<Decoration>[]): void {
         }
         if (name === "Blockquote") {
           lineDecorationsFor(state, node.from, node.to, Decoration.line({ class: "cm-md-quote" }), out);
+          // The quotation is shown by its indent; the `>` marks come back while the cursor is in it.
+          if (!selectionTouches(state, node.from, node.to)) {
+            node.node.cursor().iterate((child) => {
+              if (child.name !== "QuoteMark") return undefined;
+              const end = state.doc.sliceString(child.to, child.to + 1) === " " ? child.to + 1 : child.to;
+              if (noNewline(state, child.from, end)) out.push(hidden.range(child.from, end));
+              return false;
+            });
+          }
           return undefined;
         }
         if (name === "FencedCode") {
@@ -376,12 +390,19 @@ function buildSpecial(state: EditorState, spans: readonly SpecialSyntaxSpan[], o
 function markerDecorations(state: EditorState): DecorationSet {
   const quotes = state.field(quotePreviewField, false) ?? new Map();
   const synced = state.field(syncedPreviewField, false) ?? new Map();
-  const ranges = findMaginaliaMarkers(state.doc.toString()).map((marker) => {
-    if (marker.kind === "quote-ref") return Decoration.replace({ widget: new QuoteWidget(marker.marker, quotes.get(marker.marker)) }).range(marker.from, marker.to);
+  const ranges: Range<Decoration>[] = [];
+  for (const marker of findMaginaliaMarkers(state.doc.toString())) {
+    const fillsLine = state.doc.lineAt(marker.from).from === marker.from && state.doc.lineAt(marker.to).to === marker.to;
+    if (marker.kind === "quote-ref") {
+      const quote = quotes.get(marker.marker);
+      ranges.push(Decoration.replace({ widget: new QuoteWidget(marker.marker, quote) }).range(marker.from, marker.to));
+      // A block quotation on its own line is indented like a `>` quotation (and like the export's blockquote).
+      if (fillsLine && quoteDisplay(marker.marker, quote) === "block") ranges.push(quoteLine.range(marker.from));
+      continue;
+    }
     // Only a marker that fills its line becomes a block card; one inside a sentence stays a compact label.
-    const block = state.doc.lineAt(marker.from).from === marker.from && state.doc.lineAt(marker.to).to === marker.to;
-    return Decoration.replace({ widget: new SyncedBlockWidget(marker.marker, synced.get(marker.marker), block), block }).range(marker.from, marker.to);
-  });
+    ranges.push(Decoration.replace({ widget: new SyncedBlockWidget(marker.marker, synced.get(marker.marker), fillsLine), block: fillsLine }).range(marker.from, marker.to));
+  }
   return Decoration.set(ranges, true);
 }
 
@@ -412,7 +433,7 @@ const livePreviewPlugin = ViewPlugin.fromClass(class {
 
   private build(view: EditorView): DecorationSet {
     const out: Range<Decoration>[] = [];
-    buildMarkdown(view, out);
+    buildMarkdown(view.state, view.visibleRanges, out);
     buildSpecial(view.state, this.spans, out);
     try {
       return Decoration.set(out, true);
@@ -422,6 +443,21 @@ const livePreviewPlugin = ViewPlugin.fromClass(class {
     }
   }
 }, { decorations: (plugin) => plugin.decorations });
+
+/** For tests: the decorations the live preview builds for the whole document (no view, no DOM). */
+export function livePreviewDecorationsForTest(state: EditorState): DecorationSet {
+  const out: Range<Decoration>[] = [];
+  buildMarkdown(state, [{ from: 0, to: state.doc.length }], out);
+  buildSpecial(state, parseSpecialSyntax(state.doc.toString()), out);
+  return Decoration.set([...out, ...rangesOf(markerDecorations(state))], true);
+}
+
+function rangesOf(set: DecorationSet): Range<Decoration>[] {
+  const out: Range<Decoration>[] = [];
+  const cursor = set.iter();
+  for (; cursor.value !== null; cursor.next()) out.push(cursor.value.range(cursor.from, cursor.to));
+  return out;
+}
 
 /** Live preview on: hidden marks, styled headings, ruby/note widgets and atomic markers. Off = raw Markdown. */
 export function livePreview(enabled: boolean): Extension {

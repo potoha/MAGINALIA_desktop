@@ -19,7 +19,14 @@
 .maginalia-cm6 .cm-md-strike { text-decoration: line-through; }
 .maginalia-cm6 .cm-md-code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 0.9em; background: var(--color-surface-subtle); border-radius: 3px; }
 .maginalia-cm6 .cm-md-link { color: var(--color-accent); text-decoration: underline; }
-.maginalia-cm6 .cm-md-quote { border-inline-start: 3px solid var(--color-border-strong); color: var(--color-ink-blockquote); }
+/* Line start = CodeMirror's 6px + heading indent (outline-indent-extension.ts) + quotation indent. */
+.maginalia-cm6 .cm-content .cm-line { padding-inline-start: calc(6px + var(--mg-outline-indent, 0em) + var(--mg-quote-indent, 0em)); }
+/* Quotations are indented two characters, like the export (blockquote margin-inline: 2em). The rule sits inside the indent. */
+.maginalia-cm6 .cm-content .cm-line.cm-md-quote,
+.maginalia-cm6 .cm-content .cm-line.cm-mg-quote-line { --mg-quote-indent: 2em; position: relative; }
+.maginalia-cm6 .cm-content .cm-line.cm-md-quote::before,
+.maginalia-cm6 .cm-content .cm-line.cm-mg-quote-line::before { content: ""; position: absolute; top: 0; bottom: 0; inset-inline-start: calc(6px + var(--mg-outline-indent, 0em) + 0.7em); width: 3px; background: var(--color-border-strong); }
+.maginalia-cm6 .cm-md-quote { color: var(--color-ink-blockquote); }
 .maginalia-cm6 .cm-md-fence { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 0.9em; background: var(--color-surface-subtle); }
 .maginalia-cm6 .cm-md-bullet { display: inline-block; min-width: 1ch; color: var(--color-ink-muted, inherit); }
 .maginalia-cm6 .cm-md-list-mark { color: var(--color-ink-muted, inherit); }
