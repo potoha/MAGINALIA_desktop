@@ -35,6 +35,7 @@ export const COMMAND_READINGS: Readonly<Record<string, readonly string[]>> = Obj
   "maginalia.editor.insertTable": ["ひょうをいれる", "ひょう"],
   "maginalia.editor.importImage": ["がぞうをとりこむ", "がぞう"],
   "maginalia.editor.setImageSize": ["がぞうのおおきさをかえる", "がぞうのおおきさ", "さいず"],
+  "maginalia.authoring.toggleNoIndent": ["このだんらくはじさげしない", "じさげしない", "じさげ"],
   "maginalia.editor.toggleEngine": ["えでぃたをきりかえ"],
   "maginalia.editor.toggleLivePreview": ["らいぶぷれびゅーをきりかえ"],
   "maginalia.editor.toggleOutlineIndent": ["みだしにあわせたじさげ", "じさげ"],

@@ -52,6 +52,7 @@
 .maginalia-cm6 .cm-mg-synced-open { flex: none; font: inherit; cursor: pointer; }
 .maginalia-cm6 .cm-mg-synced-body > .markdown-preview-document { max-width: none; }
 .maginalia-cm6 .cm-mg-synced-message { margin: 0; color: var(--color-alert-ink); }
+.maginalia-cm6 .cm-mg-no-indent { display: inline-block; margin-inline-end: 0.3em; padding: 0 0.35em; border: 1px dashed var(--color-border-strong); border-radius: 3px; font-size: 0.75em; line-height: 1.5; color: var(--color-ink-muted, inherit); vertical-align: 0.1em; }
 .maginalia-cm6 .cm-mg-retreat { color: var(--color-ink-faint); background: var(--color-surface-subtle); }
 .maginalia-cm6 .cm-mg-retreat-mark, .maginalia-cm6 .cm-mg-syntax-mark { color: var(--color-ink-placeholder); }
 .maginalia-cm6 .cm-mg-memo { color: var(--color-ink-faint); background: var(--color-surface-subtle); border-radius: 3px; }

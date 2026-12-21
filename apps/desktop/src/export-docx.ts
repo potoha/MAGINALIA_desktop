@@ -1,4 +1,5 @@
 import { access, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { startsWithNoIndent, stripNoIndent } from "./features/paragraph-indent/shared/no-indent";
 import { splitAltSize, splitWikiMedia, type MediaSize } from "./features/image-size/shared/media-size";
 import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -103,6 +104,8 @@ function setParagraphIndent(stylesXml: string, enabled: boolean): string {
   let result = styleWithIndent(stylesXml, "BodyText", enabled ? "100" : null);
   result = styleWithIndent(result, "FirstParagraph", enabled ? "100" : null);
   result = styleWithIndent(result, "Compact", "0");
+  // EDT-15: Pandoc adds the custom style "No Indent" only when a paragraph uses it.
+  if (/w:styleId="NoIndent"/u.test(result)) result = styleWithIndent(result, "NoIndent", "0");
   return result;
 }
 
@@ -398,14 +401,24 @@ function rewriteInlineImages(
   return output;
 }
 
+/** EDT-15: a Pandoc fenced div with the "No Indent" paragraph style (made flush in styles.xml after Pandoc). */
+export function noIndentDocxParagraph(markdown: string): string {
+  const eol = /\r\n/u.test(markdown) ? "\r\n" : "\n";
+  const body = markdown.replace(/(?:\r?\n)+$/u, "");
+  const trailing = markdown.slice(body.length);
+  return `::: {custom-style="No Indent"}${eol}${body}${eol}:::${trailing.length > 0 ? trailing : eol}`;
+}
+
 function markdownWithDocxImages(
   model: ExportDocumentModel,
   images: ExportImageAssets,
   resources: ReadonlyMap<string, DocxImageResource>
 ): string {
-  return model.blocks.map((block) => block.kind === "metadata" || block.kind === "raw" || block.kind === "code"
-    ? block.markdown
-    : rewriteInlineImages(block.markdown, images, resources)).join("");
+  return model.blocks.map((block) => {
+    if (block.kind === "metadata" || block.kind === "raw" || block.kind === "code") return block.markdown;
+    if (block.kind === "paragraph" && startsWithNoIndent(block.markdown)) return noIndentDocxParagraph(rewriteInlineImages(stripNoIndent(block.markdown), images, resources));
+    return rewriteInlineImages(block.markdown, images, resources);
+  }).join("");
 }
 
 function validateDocxBytes(bytes: Uint8Array): void {

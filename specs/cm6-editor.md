@@ -93,6 +93,12 @@
 - テスト：`features/image-size/image-size.test.ts`、Electron スモーク `test/editor-cm6-render-smoke.mjs`（札・右クリック・ダイアログ・75%・元に戻す・元の大きさ）。Vivliostyle での実寸（横書き 50% = 行の 50%、縦書き 50% = 段の高さの 50%）は 2026-12-21 にコンテナの Chromium で確認。
 - 既知の制限：縦書きで横長の画像を大きくすると、版面の幅で止まり、上下に余白が出る。
 
+### EDT-15 この段落は字下げしない（2026-12-21、PO 依頼）
+- 記法：段落の 1 行目の先頭に `<!-- maginalia:no-indent -->`（見えない印。引用・同期ブロックの印と同じ HTML コメントなので、他の Markdown アプリでは見えない）。
+- 受け入れ条件：書き出し設定「段落の字下げ」がオンでも、印のある段落だけは 1 行目を字下げしない（プレビュー・印刷ビュー・PDF は `p.body-paragraph.no-indent { text-indent: 0 }`、DOCX は Pandoc の段落スタイル「No Indent」を字下げ 0 にする）。印は段落の頭以外にあっても印刷されない。コマンド「この段落は字下げしない（切り替え）」（`maginalia.authoring.toggleNoIndent`、パレット・右クリックのカーソル／選択メニュー、読み「じさげしない」）で、カーソルのある段落の印を付け外しし、1 回の元に戻すで戻る。見出し・箇条書き・引用・表・コード・印だけの行では実行しない。書く画面では印を「字下げなし」の小さな札にする（ソースコードモードでは文字のまま）。
+- 実装：`features/paragraph-indent/`。
+- テスト：`features/paragraph-indent/paragraph-indent.test.ts`、Electron スモーク `test/editor-cm6-render-smoke.mjs`（コマンド・札・プレビューで 0px）。DOCX の実変換はこのコンテナの Pandoc が古く NOT VERIFIED。
+
 ## 既知の制限
 - 縦書き編集（D-EDT-05）。
 - 表は 2026-12-21 からライブプレビューで表として見える（EDT-13）。表の見た目のままの直接編集（セルに直接入力）はしない（クリックで Markdown に戻して編集）。画像は 0.2.6 から札（🖼 説明）で、画像そのものは出さない。

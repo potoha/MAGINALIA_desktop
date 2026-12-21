@@ -1,6 +1,7 @@
 import { parseMarkdownInlines, type MarkdownInline } from "../../../renderer/markdown-inline";
 import { assertExportImagesResolved, type ExportImageAssets } from "../../../export-project-images";
 import type { MediaSize } from "../../image-size/shared/media-size";
+import { NO_INDENT_MARKER, startsWithNoIndent, stripNoIndent } from "../../paragraph-indent/shared/no-indent";
 import { isMarkdownFenceClosing, openingMarkdownFence, parseMarkdownHeading } from "../../../renderer/markdown-fence";
 import { parseMarkdownListItem } from "../../../renderer/markdown-structure";
 import { parseSpecialSyntax, rewrite } from "../../special-syntax/shared/special-syntax";
@@ -88,6 +89,8 @@ const PLACEHOLDER_BASE = 0xe000;
  * ordinary inline parse, so emphasis around it still pairs, and is rendered back into the escaped output.
  */
 function inline(value: string, images: ExportImageAssets): string {
+  // EDT-15: the no-indent marker is only meaningful at a paragraph start; anywhere else it is dropped, never printed.
+  if (value.includes(NO_INDENT_MARKER)) value = value.split(NO_INDENT_MARKER).join("");
   const spans = parseSpecialSyntax(value).filter((span) => span.kind === "ruby" || span.kind === "note");
   if (spans.length === 0 || /[\uE000-\uF8FF]/u.test(value)) return plainInline(value, images);
   const rendered: string[] = [];
@@ -135,7 +138,10 @@ function blockHtml(block: ExportDocumentBlock, images: ExportImageAssets): strin
     return heading === null ? `<p>${inline(line, images)}</p>` : `<h${heading.level}>${inline(heading.content, images)}</h${heading.level}>`;
   }
   if (block.kind === "paragraph") {
-    return `<p class="body-paragraph">${inline(block.markdown.replace(/\r?\n$/u, "").replace(/\r?\n/gu, "\n"), images)}</p>`;
+    // EDT-15: a paragraph that starts with the no-indent marker keeps its first line flush.
+    const flush = startsWithNoIndent(block.markdown);
+    const text = flush ? stripNoIndent(block.markdown) : block.markdown;
+    return `<p class="body-paragraph${flush ? " no-indent" : ""}">${inline(text.replace(/\r?\n$/u, "").replace(/\r?\n/gu, "\n"), images)}</p>`;
   }
   if (block.kind === "blockquote") {
     const text = block.markdown.split(/\r?\n/gu).filter((line) => line.length > 0).map((line) => line.replace(/^>\s?/u, "")).join("\n");
@@ -198,6 +204,7 @@ html { font-family: ${bodyFont}; font-size: ${settings.fontSize}pt;${vertical ? 
 body { color: #111; line-height: ${settings.lineHeight}; margin: 0;${settings.columns > 1 ? ` column-count: ${settings.columns}; column-gap: 2em;` : ""} }
 p { margin: 0 0 0.5em; }
 .body-paragraph { white-space: pre-wrap; ${settings.paragraphIndent ? "text-indent: 1em;" : ""} }
+.body-paragraph.no-indent { text-indent: 0; }
 h1, h2, h3, h4, h5, h6 { font-family: ${headingFont}; line-height: 1.4; break-after: avoid; }
 h1 { font-size: 1.6em; } h2 { font-size: 1.35em; } h3 { font-size: 1.15em; } h4, h5, h6 { font-size: 1em; }
 blockquote { margin-block: 1em; margin-inline: 2em; border-inline-start: 0.2em solid #888; padding-inline-start: 1em; }

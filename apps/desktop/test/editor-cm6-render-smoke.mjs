@@ -2,6 +2,7 @@
 // - quotations (`>` lines and block QuoteRefs) are indented two characters, also under headings (EDT-12)
 // - Markdown tables are drawn as tables and open as text where the cursor goes (EDT-13)
 // - image size `![[…|50%]]`: the chip shows it, and the size command rewrites it (EDT-14)
+// - 「この段落は字下げしない」: the marker, its chip, and a flush first line in the preview (EDT-15)
 // Usage: npm run build && node test/editor-cm6-render-smoke.mjs [--shots <dir>] [--keep]
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -203,6 +204,31 @@ try {
   await page.waitForTimeout(800);
   saved = await readFile(fixture, "utf8");
   check("image: 元の大きさ removes the size", saved.includes("![[assets/図版.png]]"));
+
+  // ---- 4. この段落は字下げしない (EDT-15)
+  await page.locator(".maginalia-cm6 .cm-line", { hasText: "引用のあとの本文。" }).click();
+  await palette("この段落は字下げしない");
+  await page.keyboard.press("Control+End");
+  await page.waitForTimeout(300);
+  await page.keyboard.press("Control+S");
+  await page.waitForTimeout(800);
+  saved = await readFile(fixture, "utf8");
+  check("no indent: the command puts the marker at the paragraph start", saved.includes("\n<!-- maginalia:no-indent -->引用のあとの本文。\n"));
+  const noIndentChip = await page.locator(".maginalia-cm6 .cm-mg-no-indent").count();
+  check("no indent: the editor shows a chip, not the comment", noIndentChip === 1 && !(await content.innerText()).includes("maginalia:no-indent"));
+  if (shotsDir) await page.screenshot({ path: path.join(shotsDir, "no-indent-chip.png") });
+  await palette("プレビュー（読み取り専用）");
+  const flow = page.frameLocator("#export-preview iframe.export-preview-frame");
+  await flow.locator("p").first().waitFor({ timeout: 20_000 }).catch(() => undefined);
+  const indents = await flow.locator("body").evaluate(() => {
+    const paragraphs = Array.from(document.querySelectorAll("p.body-paragraph"));
+    const find = (text) => paragraphs.find((p) => p.textContent?.includes(text));
+    const indent = (p) => p === undefined ? "missing" : getComputedStyle(p).textIndent;
+    return { normal: indent(find("見出しの下の本文")), flush: indent(find("引用のあとの本文")), printed: document.body.textContent?.includes("no-indent") ?? true };
+  });
+  check("no indent: the preview keeps that paragraph flush and indents the others", indents.flush === "0px" && indents.normal !== "0px" && indents.normal !== "missing" && !indents.printed, JSON.stringify(indents));
+  if (shotsDir) await page.screenshot({ path: path.join(shotsDir, "no-indent-preview.png") });
+  await palette("書く（エディタ）");
 } catch (error) {
   check("smoke ran to the end", false, error instanceof Error ? error.message.split("\n")[0] : String(error));
 } finally {

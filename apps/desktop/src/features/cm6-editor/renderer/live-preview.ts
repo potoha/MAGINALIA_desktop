@@ -10,6 +10,7 @@ import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate
 import { parseSpecialSyntax, type SpecialSyntaxSpan } from "../../special-syntax/shared/special-syntax";
 import { tablePreview } from "./table-preview";
 import { describeMediaSize, findMediaReferences } from "../../image-size/shared/media-size";
+import { NO_INDENT_MARKER } from "../../paragraph-indent/shared/no-indent";
 
 export interface QuotePreview {
   readonly state: "resolved" | "unresolved";
@@ -191,6 +192,19 @@ class SyncedBlockWidget extends WidgetType {
   }
   // The widget handles its own clicks and keys; the editor must not move the cursor into the atomic marker.
   public override ignoreEvent(): boolean { return true; }
+}
+
+/** EDT-15: the no-indent marker as a small chip; one unit to select, delete and undo. */
+class NoIndentWidget extends WidgetType {
+  public override eq(): boolean { return true; }
+  public toDOM(): HTMLElement {
+    const element = document.createElement("span");
+    element.className = "cm-mg-no-indent";
+    element.textContent = "字下げなし";
+    element.title = "この段落は書き出しで字下げしません（右クリック「この段落は字下げしない（切り替え）」で外せます）。";
+    return element;
+  }
+  public override ignoreEvent(): boolean { return false; }
 }
 
 class RubyWidget extends WidgetType {
@@ -401,7 +415,7 @@ function markerDecorations(state: EditorState): DecorationSet {
   const quotes = state.field(quotePreviewField, false) ?? new Map();
   const synced = state.field(syncedPreviewField, false) ?? new Map();
   const ranges: Range<Decoration>[] = [];
-  for (const marker of findMaginaliaMarkers(state.doc.toString())) {
+  for (const marker of findMaginaliaMarkers(state.doc.sliceString(0))) {
     const fillsLine = state.doc.lineAt(marker.from).from === marker.from && state.doc.lineAt(marker.to).to === marker.to;
     if (marker.kind === "quote-ref") {
       const quote = quotes.get(marker.marker);
@@ -412,6 +426,10 @@ function markerDecorations(state: EditorState): DecorationSet {
     }
     // Only a marker that fills its line becomes a block card; one inside a sentence stays a compact label.
     ranges.push(Decoration.replace({ widget: new SyncedBlockWidget(marker.marker, synced.get(marker.marker), fillsLine), block: fillsLine }).range(marker.from, marker.to));
+  }
+  const text = state.doc.toString();
+  for (let index = text.indexOf(NO_INDENT_MARKER); index >= 0; index = text.indexOf(NO_INDENT_MARKER, index + NO_INDENT_MARKER.length)) {
+    ranges.push(Decoration.replace({ widget: new NoIndentWidget() }).range(index, index + NO_INDENT_MARKER.length));
   }
   return Decoration.set(ranges, true);
 }
