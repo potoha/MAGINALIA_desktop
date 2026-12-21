@@ -9,6 +9,7 @@ import { type EditorState, type Extension, type Range, StateEffect, StateField }
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
 import { parseSpecialSyntax, type SpecialSyntaxSpan } from "../../special-syntax/shared/special-syntax";
 import { tablePreview } from "./table-preview";
+import { describeMediaSize, findMediaReferences } from "../../image-size/shared/media-size";
 
 export interface QuotePreview {
   readonly state: "resolved" | "unresolved";
@@ -244,13 +245,20 @@ class RuleWidget extends WidgetType {
 }
 
 class ImageWidget extends WidgetType {
-  public constructor(private readonly alt: string, private readonly target: string) { super(); }
-  public override eq(other: ImageWidget): boolean { return other.alt === this.alt && other.target === this.target; }
-  public toDOM(): HTMLElement {
+  public constructor(private readonly alt: string, private readonly target: string, private readonly size: string) { super(); }
+  public override eq(other: ImageWidget): boolean { return other.alt === this.alt && other.target === this.target && other.size === this.size; }
+  public toDOM(view: EditorView): HTMLElement {
     const element = document.createElement("span");
     element.className = "cm-md-image";
-    element.textContent = `🖼 ${this.alt.length > 0 ? this.alt : "画像"}`;
-    element.title = `画像：${this.target}（カーソルを置くと記法が見えます。画像そのものはプレビューと書き出しで表示します）`;
+    element.textContent = `🖼 ${this.alt.length > 0 ? this.alt : "画像"}${this.size.length > 0 ? `（${this.size}）` : ""}`;
+    element.title = `画像：${this.target}${this.size.length > 0 ? `、大きさ ${this.size}` : ""}（クリックで記法が見えます。右クリックで大きさを変えられます。画像そのものはプレビューと書き出しで表示します）`;
+    // A click (also a right click) puts the cursor on the image, so its notation shows and the image menu applies to it.
+    element.addEventListener("mousedown", (event) => {
+      event.preventDefault();
+      const pos = view.posAtDOM(element);
+      view.dispatch({ selection: { anchor: pos } });
+      view.focus();
+    });
     return element;
   }
 }
@@ -331,10 +339,11 @@ function buildMarkdown(state: EditorState, visibleRanges: readonly { readonly fr
         }
         if (name === "Image") {
           if (!selectionTouches(state, node.from, node.to) && noNewline(state, node.from, node.to)) {
-            const marks = node.node.getChildren("LinkMark");
-            const url = node.node.getChild("URL");
-            const alt = marks.length >= 2 ? state.doc.sliceString(marks[0]!.to, marks[1]!.from) : "";
-            out.push(Decoration.replace({ widget: new ImageWidget(alt, url === null ? "" : state.doc.sliceString(url.from, url.to)) }).range(node.from, node.to));
+            // `![[path|50%]]` (the Project asset notation) and `![説明|50%](path)`; the size is shown on the chip (EDT-14).
+            const [reference] = findMediaReferences(state.doc.sliceString(node.from, node.to));
+            if (reference !== undefined && reference.to === node.to - node.from) {
+              out.push(Decoration.replace({ widget: new ImageWidget(reference.alt, reference.target, reference.size === null ? "" : describeMediaSize(reference.size)) }).range(node.from, node.to));
+            }
           }
           return false;
         }

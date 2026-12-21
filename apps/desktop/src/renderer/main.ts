@@ -90,6 +90,7 @@ import { createEditorSurface, registerCm6Editor } from "../features/cm6-editor/r
 import { createSyncedPreviewMap } from "../features/cm6-editor/renderer/synced-card";
 import { registerQuoteInsertion } from "../features/quote-insertion/renderer/register";
 import { registerInsertionUi } from "../features/insertion-ui/renderer/register";
+import { registerImageSize } from "../features/image-size/renderer/register";
 import { registerPreflight } from "../features/preflight/renderer/register";
 import { registerNumberNotation } from "../features/number-notation/renderer/register";
 import { registerShelfCapture } from "../features/shelf-capture/renderer/register";
@@ -2626,6 +2627,7 @@ for (const contribution of [
 registerSpecialSyntax({ commandRegistry, contextMenuRegistry, writing: controller });
 // 0.2.8 (#160): the toolbar entries (core ids kept, Japanese labels, grouped) live in the insertion UI.
 registerInsertionUi({ document, commandRegistry, contextMenuRegistry, utilityBar, writing: controller });
+registerImageSize({ document, commandRegistry, contextMenuRegistry, writing: controller });
 registerNumberNotation({ document, commandRegistry, contextMenuRegistry, writing: controller });
 registerQuoteInsertion({
   document,

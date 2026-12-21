@@ -1,4 +1,5 @@
 import { access, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { splitAltSize, splitWikiMedia, type MediaSize } from "./features/image-size/shared/media-size";
 import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
@@ -267,9 +268,19 @@ function validateModel(model: ExportDocumentModel, images: ExportImageAssets): s
   return serializeExportDocumentModel(model);
 }
 
-interface DocxImageResource {
+export interface DocxImageResource {
   readonly relativePath: string;
   readonly widthInches: number;
+  /** Line length (the text width) and the largest width that still fits the page height, for sized images (EDT-14). */
+  readonly lineWidthInches: number;
+  readonly fitWidthInches: number;
+}
+
+/** Width of one occurrence: a percentage is of the line length, px are 96 per inch; never wider than the page allows. */
+export function docxImageWidth(resource: DocxImageResource, size: MediaSize | null): number {
+  if (size === null) return resource.widthInches;
+  const wanted = size.kind === "percent" ? resource.lineWidthInches * size.value / 100 : size.width / 96;
+  return Math.max(0.05, Math.min(wanted, resource.fitWidthInches));
 }
 
 function dataUrlBytes(image: ExportImageAsset): Buffer {
@@ -326,7 +337,12 @@ async function materializeDocxImages(
     }
     const fileName = `image-${index + 1}.${extension}`;
     await writeFile(path.join(assetsDirectory, fileName), outputBytes, { flag: "wx" });
-    resources.set(target, { relativePath: `assets/${fileName}`, widthInches });
+    resources.set(target, {
+      relativePath: `assets/${fileName}`,
+      widthInches,
+      lineWidthInches: maximumWidthInches,
+      fitWidthInches: Math.max(0.05, Math.min(maximumWidthInches, maximumHeightInches * dimensions.width / dimensions.height))
+    });
   }
   return resources;
 }
@@ -354,12 +370,12 @@ function rewriteInlineImages(
     if (source.startsWith("![[", cursor)) {
       const close = source.indexOf("]]", cursor + 3);
       if (close >= 0) {
-        const target = source.slice(cursor + 3, close);
+        const { target, size } = splitWikiMedia(source.slice(cursor + 3, close));
         const resource = resources.get(target);
         const resolved = images.get(target);
         if (resource !== undefined && resolved !== undefined) {
           const alt = target.split("/").at(-1) ?? "image";
-          output += `![${escapeMarkdownImageAlt(alt)}](${resource.relativePath}){width=${resource.widthInches.toFixed(2)}in}`;
+          output += `![${escapeMarkdownImageAlt(alt)}](${resource.relativePath}){width=${docxImageWidth(resource, size).toFixed(2)}in}`;
           cursor = close + 2;
           continue;
         }
@@ -370,7 +386,8 @@ function rewriteInlineImages(
       const target = imageMarkdown[2]!;
       const resource = resources.get(target);
       if (resource !== undefined && images.has(target)) {
-        output += `![${imageMarkdown[1]}](${resource.relativePath}){width=${resource.widthInches.toFixed(2)}in}`;
+        const described = splitAltSize(imageMarkdown[1] ?? "");
+        output += `![${described.alt}](${resource.relativePath}){width=${docxImageWidth(resource, described.size).toFixed(2)}in}`;
         cursor += imageMarkdown[0].length;
         continue;
       }

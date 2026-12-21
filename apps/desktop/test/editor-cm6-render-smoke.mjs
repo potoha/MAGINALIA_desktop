@@ -167,7 +167,42 @@ try {
   const savedTable = await readFile(fixture, "utf8");
   check("table: the file holds Markdown text (only the added row changed)", savedTable.includes("| 1912 | 大正改元 | 二行目 |\n|") && savedTable.split("\n").length === FIXTURE.split("\n").length + 1);
 
-  //@@IMAGE@@
+  // ---- 3. image size (EDT-14)
+  await page.keyboard.press("Control+End");
+  await page.waitForTimeout(200);
+  const chip = page.locator(".maginalia-cm6 .cm-md-image").first();
+  const chipText = await chip.innerText().catch(() => "");
+  check("image: the chip shows the file and its size", chipText.includes("図版.png") && chipText.includes("50%") && !chipText.includes("[["), JSON.stringify(chipText));
+  await chip.click({ button: "right" });
+  await page.waitForTimeout(400);
+  const menuText = await page.locator(".workbench-context-menu").first().innerText().catch(() => "");
+  check("image: right-clicking the chip offers 画像の大きさを変える…", menuText.includes("画像の大きさを変える"), JSON.stringify(menuText.slice(0, 120)));
+  if (menuText.includes("画像の大きさを変える")) await page.locator(".workbench-context-menu").getByText("画像の大きさを変える").click();
+  else { await page.keyboard.press("Escape"); await palette("画像の大きさを変える"); }
+  const dialog = page.locator("dialog.image-size-dialog");
+  const dialogShown = await dialog.waitFor({ timeout: 5_000 }).then(() => true, () => false);
+  check("image: the size dialog opens with the current size pressed", dialogShown && await dialog.locator('[data-size-percent="50"][aria-pressed="true"]').count() === 1);
+  if (shotsDir) await page.screenshot({ path: path.join(shotsDir, "image-size-dialog.png") });
+  await dialog.locator('[data-size-percent="75"]').click();
+  await page.waitForTimeout(300);
+  await page.keyboard.press("Control+S");
+  await page.waitForTimeout(800);
+  let saved = await readFile(fixture, "utf8");
+  check("image: choosing 75% rewrites only the size", saved.includes("![[assets/図版.png|75%]]") && !saved.includes("|50%]]"));
+  await page.keyboard.press("Control+Z");
+  await page.waitForTimeout(200);
+  await page.keyboard.press("Control+S");
+  await page.waitForTimeout(800);
+  saved = await readFile(fixture, "utf8");
+  check("image: one undo restores the previous size", saved.includes("![[assets/図版.png|50%]]"));
+  await palette("画像の大きさを変える");
+  await dialog.waitFor({ timeout: 5_000 }).catch(() => undefined);
+  await dialog.locator('[data-size-percent="none"]').click().catch(() => undefined);
+  await page.waitForTimeout(300);
+  await page.keyboard.press("Control+S");
+  await page.waitForTimeout(800);
+  saved = await readFile(fixture, "utf8");
+  check("image: 元の大きさ removes the size", saved.includes("![[assets/図版.png]]"));
 } catch (error) {
   check("smoke ran to the end", false, error instanceof Error ? error.message.split("\n")[0] : String(error));
 } finally {
