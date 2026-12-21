@@ -14,6 +14,12 @@ from marginalia_reviewer.orq_eval import (
     judge,
     lcs_length,
     normalize_text,
+    classify_lines,
+    count_neighbor_lines,
+    extra_report,
+    load_neighbors,
+    orq04_verdict,
+    matched_output_flags,
     overall_verdict,
     run,
     score_text,
@@ -108,3 +114,66 @@ def test_real_photos_through_the_reviewer_ocr_path() -> None:
     if result["status"] == "NOT VERIFIED":
         pytest.skip(result.get("reason", "engine or page could not be read"))
     assert result["status"] in {"PASS", "FAIL"}  # the measurement itself is the deliverable, not a gate
+
+
+def region(text: str, left: float, top: float, right: float, bottom: float) -> dict:
+    return {"text": text, "left": left, "top": top, "right": right, "bottom": bottom, "kind": "LINE"}
+
+
+def test_matched_flags_follow_the_alignment() -> None:
+    flags = matched_output_flags("あいう", "あxいう")
+    assert flags == [True, False, True, True]
+
+
+def test_extra_lines_are_flagged_and_summarised() -> None:
+    a, b, junk = rand(12, 7), rand(12, 8), "ABC12"
+    # vertical lines read right to left: x order b-line, junk (near the left edge), a-line
+    regions = [region(a, 0.7, 0.1, 0.75, 0.9), region(b, 0.5, 0.1, 0.55, 0.9), region(junk, 0.02, 0.1, 0.06, 0.9)]
+    lines = classify_lines(a + b, regions, "VERTICAL")
+    assert [line["extra"] for line in lines] == [False, False, True]
+    extras, summary = extra_report(lines)
+    assert summary == {"extraLines": 1, "extraChars": 5, "edgeLines": 1, "edgeChars": 5, "centreLines": 0, "centreChars": 0}
+    assert extras[0]["classes"] == {"kana": 0, "kanji": 0, "digit": 2, "latin": 3, "symbol": 0}
+    assert "text" not in extras[0]
+
+
+def test_neighbor_lines_are_counted_beyond_the_boundary_only() -> None:
+    regions = [
+        {"left": 0.10, "right": 0.14, "text": rand(8, 1)},  # centre 0.12, near side
+        {"left": 0.80, "right": 0.84, "text": rand(5, 2)},  # beyond a right-hand boundary at 0.75
+        {"left": 0.90, "right": 0.94, "text": " \n"},  # blank text is not a line
+        {"left": 0.70, "right": 0.76, "text": rand(3, 3)},  # centre 0.73 stays
+    ]
+    assert count_neighbor_lines(regions, "right", 0.75) == {"side": "right", "gutterX": 0.75, "lines": 1, "chars": 5}
+    assert count_neighbor_lines(regions, "left", 0.25)["lines"] == 1  # only the line centred at 0.12
+
+
+def test_orq04_verdict_needs_a_boundary_for_every_page(tmp_path: Path) -> None:
+    clean = {"wholePage": {"neighborLines": {"lines": 0, "chars": 0}}}
+    dirty = {"wholePage": {"neighborLines": {"lines": 2, "chars": 9}}}
+    unknown = {"wholePage": {"neighborLines": None}}
+    assert orq04_verdict([clean, clean]) == "PASS"
+    assert orq04_verdict([clean, dirty]) == "FAIL"
+    assert orq04_verdict([clean, unknown]) == "NOT VERIFIED"
+    assert orq04_verdict([]) == "NOT VERIFIED"
+    assert orq04_verdict([{"status": "NOT VERIFIED"}]) == "NOT VERIFIED"
+    (tmp_path / "pages.json").write_text(json.dumps({
+        "_note": "x", "a": {"neighborSide": "left", "gutterX": 0.2}, "b": {"neighborSide": "up", "gutterX": 0.2}, "c": {"neighborSide": "right"},
+    }), encoding="utf-8")
+    assert load_neighbors(tmp_path) == ({"a": {"neighborSide": "left", "gutterX": 0.2}}, None)
+    entries, problem = load_neighbors(tmp_path / "missing")
+    assert entries == {} and problem
+
+
+def test_single_page_entry_needs_nothing_detected_and_a_broken_file_is_not_verified(tmp_path: Path) -> None:
+    (tmp_path / "pages.json").write_text(json.dumps({"s": {"neighborSide": "none"}, "t": {"neighborSide": "right", "gutterX": 0.8}}), encoding="utf-8")
+    entries, problem = load_neighbors(tmp_path)
+    assert problem is None and entries["s"] == {"neighborSide": "none"}
+    quiet = {"wholePage": {"neighborLines": {"side": "none", "lines": 0, "chars": 0, "detected": False, "excluded": False}}}
+    found = {"wholePage": {"neighborLines": {"side": "none", "lines": 0, "chars": 0, "detected": True, "excluded": False}}}
+    assert orq04_verdict([quiet]) == "PASS" and orq04_verdict([found]) == "FAIL"
+    for text in ("[1, 2]", "{not json", '"x"', "null"):
+        (tmp_path / "pages.json").write_text(text, encoding="utf-8")
+        assert load_neighbors(tmp_path)[0] == {} and load_neighbors(tmp_path)[1]
+    (tmp_path / "pages.json").write_text(json.dumps({"a": [1], "b": {"neighborSide": "right", "gutterX": True}}), encoding="utf-8")
+    assert load_neighbors(tmp_path) == ({}, None)  # unusable entries are skipped: those pages are NOT VERIFIED

@@ -294,7 +294,8 @@ class NdlocrLiteAdapter:
         except ImportError as exc:
             regions, provenance = self.recognize(crop_path, width, height, recognition_id)
             return regions, {**provenance, "layout": {"mode": "whole-page", "reason": f"probe unavailable: {type(exc).__name__}"}}
-        return recognize_page(self.recognize, crop_path, width, height, recognition_id)
+        # The rectangle decides the quoted range, so no neighbouring page is cut away (ORQ-04 does not apply).
+        return recognize_page(self.recognize, crop_path, width, height, recognition_id, exclude_neighbor=False)
 
     @staticmethod
     def _normalize_region(
