@@ -8,6 +8,7 @@ import { syntaxTree } from "@codemirror/language";
 import { type EditorState, type Extension, type Range, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
 import { parseSpecialSyntax, type SpecialSyntaxSpan } from "../../special-syntax/shared/special-syntax";
+import { tablePreview } from "./table-preview";
 
 export interface QuotePreview {
   readonly state: "resolved" | "unresolved";
@@ -461,5 +462,5 @@ function rangesOf(set: DecorationSet): Range<Decoration>[] {
 
 /** Live preview on: hidden marks, styled headings, ruby/note widgets and atomic markers. Off = raw Markdown. */
 export function livePreview(enabled: boolean): Extension {
-  return enabled ? [markerField, livePreviewPlugin] : [];
+  return enabled ? [markerField, livePreviewPlugin, tablePreview()] : [];
 }

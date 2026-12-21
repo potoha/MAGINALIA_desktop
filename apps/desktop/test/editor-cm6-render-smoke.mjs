@@ -131,7 +131,41 @@ try {
   await content.click();
   await page.keyboard.press("Control+End");
 
-  //@@TABLE@@
+  // ---- 2. tables (EDT-13)
+  const tableShown = await page.locator(".maginalia-cm6 .cm-md-table").count();
+  const rawDivider = (await content.innerText()).includes("|---|");
+  check("table: drawn as a table while the cursor is elsewhere (no `|---|` text)", tableShown === 1 && !rawDivider, `${tableShown} tables, divider text ${rawDivider}`);
+  const shape = await page.evaluate(() => {
+    const table = document.querySelector(".maginalia-cm6 .cm-md-table");
+    return {
+      headers: Array.from(table?.querySelectorAll("th") ?? []).map((cell) => cell.textContent),
+      rows: table?.querySelectorAll("tbody tr").length ?? 0,
+      bold: table?.querySelector("td strong")?.textContent ?? "",
+      center: table?.querySelectorAll("td")[1]?.style.textAlign ?? "",
+      right: table?.querySelectorAll("td")[2]?.style.textAlign ?? ""
+    };
+  });
+  check("table: header row, body rows, bold and alignment", shape.headers.join("|") === "年|出来事|備考" && shape.rows === 2 && shape.bold === "明治" && shape.center === "center" && shape.right === "right", JSON.stringify(shape));
+  if (shotsDir) await page.screenshot({ path: path.join(shotsDir, "table-rendered.png") });
+  await page.locator(".maginalia-cm6 .cm-md-table td", { hasText: "大正改元" }).click();
+  await page.waitForTimeout(300);
+  const openedTable = await page.evaluate(() => {
+    const selection = window.getSelection();
+    const line = selection?.anchorNode?.parentElement?.closest(".cm-line");
+    return { tables: document.querySelectorAll(".maginalia-cm6 .cm-md-table").length, line: line?.textContent ?? "", source: document.querySelectorAll(".cm-line.cm-md-table-source").length };
+  });
+  check("table: clicking a cell opens the table as Markdown with the cursor on that row", openedTable.tables === 0 && openedTable.line.includes("1912") && openedTable.source === 4, JSON.stringify(openedTable));
+  if (shotsDir) await page.screenshot({ path: path.join(shotsDir, "table-opened.png") });
+  await palette("Add Table Row Below");
+  await page.waitForTimeout(300);
+  await page.keyboard.press("Control+End");
+  await page.waitForTimeout(300);
+  const rowsAfter = await page.evaluate(() => document.querySelector(".maginalia-cm6 .cm-md-table")?.querySelectorAll("tbody tr").length ?? 0);
+  check("table: the row command still works on the opened table, and leaving draws it again with the new row", rowsAfter === 3, `${rowsAfter} body rows`);
+  await page.keyboard.press("Control+S");
+  await page.waitForTimeout(800);
+  const savedTable = await readFile(fixture, "utf8");
+  check("table: the file holds Markdown text (only the added row changed)", savedTable.includes("| 1912 | 大正改元 | 二行目 |\n|") && savedTable.split("\n").length === FIXTURE.split("\n").length + 1);
 
   //@@IMAGE@@
 } catch (error) {
