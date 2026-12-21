@@ -57,3 +57,17 @@ describe("live preview: quotations (EDT-12)", () => {
     expect(lineClasses(found, 0)).not.toContain("cm-mg-quote-line");
   });
 });
+
+describe("live preview: 字下げなし `<<` (EDT-15)", () => {
+  const widgets = (doc: string, cursor: number) => list(livePreviewDecorationsForTest(stateOf(doc, cursor)))
+    .filter((item) => item.decoration.spec.widget !== undefined && doc.slice(item.from, item.to).startsWith("<<"));
+  it("shows `<<` at a paragraph start as a chip while the cursor is elsewhere", () => {
+    const doc = "本文。\n\n<< と述べている。\n\n末尾";
+    expect(widgets(doc, doc.length).map((item) => doc.slice(item.from, item.to))).toEqual(["<< "]);
+    expect(widgets(doc, doc.indexOf("<<") + 1)).toHaveLength(0);
+  });
+  it("leaves `<<` alone inside a paragraph, on a continuation line or before a heading", () => {
+    const doc = "本文 << 途中\n<<続きの行\n\n<<# 見出し\n\n末尾";
+    expect(widgets(doc, doc.length)).toHaveLength(0);
+  });
+});

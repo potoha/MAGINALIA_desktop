@@ -2,22 +2,30 @@
  * 「この段落は字下げしない」(EDT-15, 2026-12-21). Pure functions: no DOM, no editor.
  *
  * The export setting 段落の字下げ (paragraphIndent) indents the first line of every body paragraph by one character.
- * A paragraph whose first line starts with the marker below is not indented, in PDF, preview, print view and DOCX —
- * for example a sentence that continues after a block quotation. The marker is an HTML comment like the QuoteRef and
- * Synced Block markers: other Markdown apps do not show it, and the MAGINALIA editor shows it as a small chip.
+ * A paragraph whose first line starts with `<<` is not indented, in PDF, preview, print view and DOCX — for example a
+ * sentence that continues after a block quotation. `<<` is typed by hand (PO decision 2026-12-21) or toggled by the
+ * command; the MAGINALIA editor hides it behind a small chip while the cursor is elsewhere. One space after it is part
+ * of the mark. It is never printed. Only a paragraph start counts: `<<` anywhere else is ordinary text.
  */
-export const NO_INDENT_MARKER = "<!-- maginalia:no-indent -->";
+export const NO_INDENT_MARKER = "<<";
+
+/** Length of the mark at the start of `text` (`<<` and one optional space), or 0. */
+export function noIndentMarkLength(text: string): number {
+  if (!text.startsWith(NO_INDENT_MARKER) || text.startsWith("<<<")) return 0;
+  return text[NO_INDENT_MARKER.length] === " " ? NO_INDENT_MARKER.length + 1 : NO_INDENT_MARKER.length;
+}
 
 /** True when the paragraph (its Markdown, first line first) starts with the marker. */
 export function startsWithNoIndent(paragraph: string): boolean {
-  return paragraph.replace(/^\uFEFF/u, "").startsWith(NO_INDENT_MARKER);
+  return noIndentMarkLength(paragraph.replace(/^\uFEFF/u, "")) > 0;
 }
 
 /** The paragraph without its leading marker (and nothing else changed). */
 export function stripNoIndent(paragraph: string): string {
   const bom = paragraph.startsWith("\uFEFF") ? "\uFEFF" : "";
   const body = paragraph.slice(bom.length);
-  return body.startsWith(NO_INDENT_MARKER) ? bom + body.slice(NO_INDENT_MARKER.length) : paragraph;
+  const length = noIndentMarkLength(body);
+  return length > 0 ? bom + body.slice(length) : paragraph;
 }
 
 /** Where the paragraph that holds the caret starts: the first line after a blank line (or the document start). */
@@ -45,11 +53,11 @@ export function toggleNoIndentAt(text: string, caret: number): NoIndentEdit | nu
   const start = paragraphStartAt(text, caret);
   const lineEnd = text.indexOf("\n", start);
   const firstLine = text.slice(start, lineEnd < 0 ? text.length : lineEnd).replace(/\r$/u, "");
-  if (firstLine.trim().length === 0 || !isBodyParagraphLine(firstLine.replace(/^\uFEFF/u, "").replace(NO_INDENT_MARKER, ""))) return null;
+  const bare = firstLine.replace(/^\uFEFF/u, "");
+  if (firstLine.trim().length === 0 || !isBodyParagraphLine(bare.slice(noIndentMarkLength(bare)))) return null;
   const offset = start === 0 && text.startsWith("\uFEFF") ? 1 : 0;
-  if (text.startsWith(NO_INDENT_MARKER, start + offset)) {
-    return { start: start + offset, end: start + offset + NO_INDENT_MARKER.length, replacement: "", adds: false };
-  }
+  const existing = noIndentMarkLength(text.slice(start + offset, start + offset + NO_INDENT_MARKER.length + 2));
+  if (existing > 0) return { start: start + offset, end: start + offset + existing, replacement: "", adds: false };
   return { start: start + offset, end: start + offset, replacement: NO_INDENT_MARKER, adds: true };
 }
 

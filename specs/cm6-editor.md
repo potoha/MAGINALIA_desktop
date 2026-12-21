@@ -94,10 +94,11 @@
 - 既知の制限：縦書きで横長の画像を大きくすると、版面の幅で止まり、上下に余白が出る。
 
 ### EDT-15 この段落は字下げしない（2026-12-21、PO 依頼）
-- 記法：段落の 1 行目の先頭に `<!-- maginalia:no-indent -->`（見えない印。引用・同期ブロックの印と同じ HTML コメントなので、他の Markdown アプリでは見えない）。
-- 受け入れ条件：書き出し設定「段落の字下げ」がオンでも、印のある段落だけは 1 行目を字下げしない（プレビュー・印刷ビュー・PDF は `p.body-paragraph.no-indent { text-indent: 0 }`、DOCX は Pandoc の段落スタイル「No Indent」を字下げ 0 にする）。印は段落の頭以外にあっても印刷されない。コマンド「この段落は字下げしない（切り替え）」（`maginalia.authoring.toggleNoIndent`、パレット・右クリックのカーソル／選択メニュー、読み「じさげしない」）で、カーソルのある段落の印を付け外しし、1 回の元に戻すで戻る。見出し・箇条書き・引用・表・コード・印だけの行では実行しない。書く画面では印を「字下げなし」の小さな札にする（ソースコードモードでは文字のまま）。
+- 記法（PO 決定 2026-12-21：手で打つ記号）：段落の 1 行目の先頭に `<<`（直後の半角空白 1 つまで印に含む）。段落の頭（空行の直後の行）だけが印で、文中や続きの行の `<<`、`<<<` はふつうの文字。
+- 受け入れ条件：書き出し設定「段落の字下げ」がオンでも、印のある段落だけは 1 行目を字下げしない（プレビュー・印刷ビュー・PDF は `p.body-paragraph.no-indent { text-indent: 0 }`、DOCX は Pandoc の段落スタイル「No Indent」を字下げ 0 にする）。印は印刷されない。コマンド「この段落は字下げしない（切り替え）」（`maginalia.authoring.toggleNoIndent`、パレット・右クリックのカーソル／選択メニュー、読み「じさげしない」）で、カーソルのある段落の `<<` を付け外しし、1 回の元に戻すで戻る。見出し・箇条書き・引用・表・コード・印だけの行では実行しない。書く画面では、カーソルが触れていない `<<` を「字下げなし」の小さな札にする（触れると記号が見える。ソースコードモードでは文字のまま）。
 - 実装：`features/paragraph-indent/`。
-- テスト：`features/paragraph-indent/paragraph-indent.test.ts`、Electron スモーク `test/editor-cm6-render-smoke.mjs`（コマンド・札・プレビューで 0px）。DOCX の実変換はこのコンテナの Pandoc が古く NOT VERIFIED。
+- テスト：`features/paragraph-indent/paragraph-indent.test.ts`、`renderer/live-preview.test.ts`、Electron スモーク `test/editor-cm6-render-smoke.mjs`（コマンド・札・プレビューで 0px）。DOCX の実変換はこのコンテナの Pandoc が古く NOT VERIFIED。
+- 既知の制限：他の Markdown アプリでは `<<` が文字として見える（PO 了承の上で手で打てる記号を選んだ）。
 
 ## 既知の制限
 - 縦書き編集（D-EDT-05）。

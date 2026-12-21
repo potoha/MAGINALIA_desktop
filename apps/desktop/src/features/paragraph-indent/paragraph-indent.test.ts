@@ -21,7 +21,8 @@ describe("この段落は字下げしない (EDT-15)", () => {
     const once = apply(text, caret);
     expect(once).toBe(text.replace("二段落目", `${NO_INDENT_MARKER}二段落目`));
     expect(apply(once, once.indexOf("二行目"))).toBe(text);
-    expect(apply("\uFEFF本文", 2)).toBe(`\uFEFF${NO_INDENT_MARKER}本文`);
+    expect(apply("\uFEFF本文", 2)).toBe("\uFEFF<<本文");
+    expect(apply("<< 本文", 4)).toBe("本文"); // the one space after a hand-typed << is part of the mark
   });
 
   it("refuses headings, lists, quotations, tables, blank lines and marker-only lines", () => {
@@ -33,19 +34,22 @@ describe("この段落は字下げしない (EDT-15)", () => {
     expect(toggleNoIndentAt("本文\n\n\n", 5)).toBeNull();
   });
 
-  it("is recognised and removed without touching the rest", () => {
-    expect(startsWithNoIndent(`${NO_INDENT_MARKER}本文`)).toBe(true);
-    expect(startsWithNoIndent(`本文${NO_INDENT_MARKER}`)).toBe(false);
-    expect(stripNoIndent(`${NO_INDENT_MARKER}本文\n`)).toBe("本文\n");
+  it("is `<<` at the paragraph start, typed by hand or by the command, and removed without touching the rest", () => {
+    expect(NO_INDENT_MARKER).toBe("<<");
+    expect(startsWithNoIndent("<<本文")).toBe(true);
+    expect(startsWithNoIndent("<< 本文")).toBe(true);
+    expect(startsWithNoIndent("<<<矢印")).toBe(false);
+    expect(startsWithNoIndent("本文<<")).toBe(false);
+    expect(stripNoIndent("<< 本文\n")).toBe("本文\n");
+    expect(stripNoIndent("<<本文 << 続き\n")).toBe("本文 << 続き\n");
   });
 
   it("keeps that paragraph flush in the PDF/preview HTML and never prints the marker", () => {
-    const html = renderExportDocumentHtml(createExportDocumentModel(`一段落目。\n\n${NO_INDENT_MARKER}と述べている。\n\n- ${NO_INDENT_MARKER}項目\n`), createExportPresentationSettings({ paragraphIndent: true }));
+    const html = renderExportDocumentHtml(createExportDocumentModel("一段落目。\n\n<<と述べている。\n\n文中の << はそのまま。\n"), createExportPresentationSettings({ paragraphIndent: true }));
     expect(html).toContain('<p class="body-paragraph">一段落目。</p>');
     expect(html).toContain('<p class="body-paragraph no-indent">と述べている。</p>');
+    expect(html).toContain('<p class="body-paragraph">文中の &lt;&lt; はそのまま。</p>');
     expect(html).toContain(".body-paragraph.no-indent { text-indent: 0; }");
-    expect(html).not.toContain("maginalia:no-indent");
-    expect(html).not.toContain("&lt;!--");
   });
 
   it("wraps that paragraph in a No Indent fenced div for DOCX", () => {

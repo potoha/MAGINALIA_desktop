@@ -1,7 +1,7 @@
 import { parseMarkdownInlines, type MarkdownInline } from "../../../renderer/markdown-inline";
 import { assertExportImagesResolved, type ExportImageAssets } from "../../../export-project-images";
 import type { MediaSize } from "../../image-size/shared/media-size";
-import { NO_INDENT_MARKER, startsWithNoIndent, stripNoIndent } from "../../paragraph-indent/shared/no-indent";
+import { startsWithNoIndent, stripNoIndent } from "../../paragraph-indent/shared/no-indent";
 import { isMarkdownFenceClosing, openingMarkdownFence, parseMarkdownHeading } from "../../../renderer/markdown-fence";
 import { parseMarkdownListItem } from "../../../renderer/markdown-structure";
 import { parseSpecialSyntax, rewrite } from "../../special-syntax/shared/special-syntax";
@@ -89,8 +89,6 @@ const PLACEHOLDER_BASE = 0xe000;
  * ordinary inline parse, so emphasis around it still pairs, and is rendered back into the escaped output.
  */
 function inline(value: string, images: ExportImageAssets): string {
-  // EDT-15: the no-indent marker is only meaningful at a paragraph start; anywhere else it is dropped, never printed.
-  if (value.includes(NO_INDENT_MARKER)) value = value.split(NO_INDENT_MARKER).join("");
   const spans = parseSpecialSyntax(value).filter((span) => span.kind === "ruby" || span.kind === "note");
   if (spans.length === 0 || /[\uE000-\uF8FF]/u.test(value)) return plainInline(value, images);
   const rendered: string[] = [];

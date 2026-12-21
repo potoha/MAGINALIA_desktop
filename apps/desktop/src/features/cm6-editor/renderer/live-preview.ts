@@ -10,7 +10,7 @@ import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate
 import { parseSpecialSyntax, type SpecialSyntaxSpan } from "../../special-syntax/shared/special-syntax";
 import { tablePreview } from "./table-preview";
 import { describeMediaSize, findMediaReferences } from "../../image-size/shared/media-size";
-import { NO_INDENT_MARKER } from "../../paragraph-indent/shared/no-indent";
+import { isBodyParagraphLine, noIndentMarkLength } from "../../paragraph-indent/shared/no-indent";
 
 export interface QuotePreview {
   readonly state: "resolved" | "unresolved";
@@ -194,17 +194,16 @@ class SyncedBlockWidget extends WidgetType {
   public override ignoreEvent(): boolean { return true; }
 }
 
-/** EDT-15: the no-indent marker as a small chip; one unit to select, delete and undo. */
+/** EDT-15: `<<` at a paragraph start shown as a small chip while the cursor is elsewhere on that line. */
 class NoIndentWidget extends WidgetType {
   public override eq(): boolean { return true; }
   public toDOM(): HTMLElement {
     const element = document.createElement("span");
     element.className = "cm-mg-no-indent";
     element.textContent = "字下げなし";
-    element.title = "この段落は書き出しで字下げしません（右クリック「この段落は字下げしない（切り替え）」で外せます）。";
+    element.title = "この段落は書き出しで字下げしません（行頭の << 。カーソルを置くと記号が見えます）。";
     return element;
   }
-  public override ignoreEvent(): boolean { return false; }
 }
 
 class RubyWidget extends WidgetType {
@@ -384,6 +383,20 @@ function buildMarkdown(state: EditorState, visibleRanges: readonly { readonly fr
   }
 }
 
+/** EDT-15: `<<` at the start of a body paragraph (first line after a blank line) becomes the 字下げなし chip. */
+function buildNoIndent(state: EditorState, visibleRanges: readonly { readonly from: number; readonly to: number }[], out: Range<Decoration>[]): void {
+  for (const { from, to } of visibleRanges) {
+    for (let number = state.doc.lineAt(from).number; number <= state.doc.lineAt(to).number; number += 1) {
+      const line = state.doc.line(number);
+      const length = noIndentMarkLength(line.text);
+      if (length === 0 || !isBodyParagraphLine(line.text.slice(length))) continue;
+      if (number > 1 && state.doc.line(number - 1).text.trim().length > 0) continue;
+      if (selectionTouches(state, line.from, line.from + length)) out.push(Decoration.mark({ class: "cm-mg-syntax-mark" }).range(line.from, line.from + length));
+      else out.push(Decoration.replace({ widget: new NoIndentWidget() }).range(line.from, line.from + length));
+    }
+  }
+}
+
 function buildSpecial(state: EditorState, spans: readonly SpecialSyntaxSpan[], out: Range<Decoration>[]): void {
   for (const span of spans) {
     if (span.kind === "retreat-paragraph") {
@@ -427,10 +440,6 @@ function markerDecorations(state: EditorState): DecorationSet {
     // Only a marker that fills its line becomes a block card; one inside a sentence stays a compact label.
     ranges.push(Decoration.replace({ widget: new SyncedBlockWidget(marker.marker, synced.get(marker.marker), fillsLine), block: fillsLine }).range(marker.from, marker.to));
   }
-  const text = state.doc.toString();
-  for (let index = text.indexOf(NO_INDENT_MARKER); index >= 0; index = text.indexOf(NO_INDENT_MARKER, index + NO_INDENT_MARKER.length)) {
-    ranges.push(Decoration.replace({ widget: new NoIndentWidget() }).range(index, index + NO_INDENT_MARKER.length));
-  }
   return Decoration.set(ranges, true);
 }
 
@@ -462,6 +471,7 @@ const livePreviewPlugin = ViewPlugin.fromClass(class {
   private build(view: EditorView): DecorationSet {
     const out: Range<Decoration>[] = [];
     buildMarkdown(view.state, view.visibleRanges, out);
+    buildNoIndent(view.state, view.visibleRanges, out);
     buildSpecial(view.state, this.spans, out);
     try {
       return Decoration.set(out, true);
@@ -476,6 +486,7 @@ const livePreviewPlugin = ViewPlugin.fromClass(class {
 export function livePreviewDecorationsForTest(state: EditorState): DecorationSet {
   const out: Range<Decoration>[] = [];
   buildMarkdown(state, [{ from: 0, to: state.doc.length }], out);
+  buildNoIndent(state, [{ from: 0, to: state.doc.length }], out);
   buildSpecial(state, parseSpecialSyntax(state.doc.toString()), out);
   return Decoration.set([...out, ...rangesOf(markerDecorations(state))], true);
 }
