@@ -70,3 +70,18 @@
   border-right: 1px solid var(--color-border-default);
   background: transparent;
 }
+
+/* EDT-16: the image itself, sized like the typesetting (percent of the line), with a drag handle at its corner. */
+.maginalia-cm6 .cm-md-image-frame { position: relative; display: inline-block; max-width: 100%; vertical-align: bottom; line-height: 0; text-indent: 0; cursor: default; }
+.maginalia-cm6 .cm-md-image-frame img { display: block; width: 100%; height: auto; }
+.maginalia-cm6 .cm-md-image-frame.natural img { width: auto; max-width: 100%; max-height: 60vh; }
+.maginalia-cm6 .cm-md-image-frame:hover, .maginalia-cm6 .cm-md-image-frame.dragging { outline: 1px solid var(--color-accent, #4a7bd0); }
+.maginalia-cm6 .cm-md-image-handle { position: absolute; right: -5px; bottom: -5px; width: 12px; height: 12px; border: 1px solid #fff; border-radius: 2px; background: var(--color-accent, #4a7bd0); cursor: nwse-resize; opacity: 0; touch-action: none; }
+.maginalia-cm6 .cm-md-image-frame.align-right .cm-md-image-handle { right: auto; left: -5px; cursor: nesw-resize; }
+.maginalia-cm6 .cm-md-image-frame:hover .cm-md-image-handle, .maginalia-cm6 .cm-md-image-frame.dragging .cm-md-image-handle { opacity: 1; }
+.maginalia-cm6 .cm-md-image-size { position: absolute; top: 4px; right: 4px; padding: 1px 6px; border-radius: 3px; background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 12px; line-height: 1.5; pointer-events: none; opacity: 0; }
+.maginalia-cm6 .cm-md-image-frame:hover .cm-md-image-size, .maginalia-cm6 .cm-md-image-frame.dragging .cm-md-image-size { opacity: 1; }
+.maginalia-cm6 .cm-mg-image-line { text-indent: 0; }
+.maginalia-cm6 .cm-mg-image-line.cm-mg-align-left { text-align: left; }
+.maginalia-cm6 .cm-mg-image-line.cm-mg-align-center { text-align: center; }
+.maginalia-cm6 .cm-mg-image-line.cm-mg-align-right { text-align: right; }

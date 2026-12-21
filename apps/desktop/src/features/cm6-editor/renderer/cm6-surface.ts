@@ -15,6 +15,7 @@ import type { WritingSurface, WritingTextLineEnding, WritingTextRange } from "..
 import { ASCII_PAIRS } from "../shared/japanese-pairs";
 import { detectLineEnding, posToText, textToPos, type LineEnding } from "../shared/offsets";
 import { japanesePairs, simulateCommittedComposition } from "./japanese-pairs-extension";
+import { mediaPreviewField, setMediaPreviewEffect, type MediaPreviewMap } from "./image-preview";
 import { livePreview, quotePreviewField, setQuotePreviewEffect, setSyncedPreviewEffect, syncedPreviewField, type QuotePreviewMap, type SyncedPreviewMap } from "./live-preview";
 import { outlineIndent } from "./outline-indent-extension";
 
@@ -110,6 +111,7 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
       placeholder("ここに書きます"),
       quotePreviewField,
       syncedPreviewField,
+      mediaPreviewField,
       this.livePreviewCompartment.of(livePreview(this.options.livePreview && !this.sourceView)),
       this.outlineCompartment.of(outlineIndent(this.options.outlineIndent && !this.sourceView)),
       this.sourceCompartment.of(sourceViewExtensions(this.sourceView)),
@@ -186,10 +188,12 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
     // The previous QuoteRef answers stay until the resolver answers again: a known quotation beats a bare placeholder.
     const quotes = this.view.state.field(quotePreviewField, false);
     const synced = this.view.state.field(syncedPreviewField, false);
+    const media = this.view.state.field(mediaPreviewField, false);
     this.view.setState(this.createState(text));
     const effects = [
       ...(quotes !== undefined && quotes.size > 0 ? [setQuotePreviewEffect.of(quotes)] : []),
-      ...(synced !== undefined && synced.size > 0 ? [setSyncedPreviewEffect.of(synced)] : [])
+      ...(synced !== undefined && synced.size > 0 ? [setSyncedPreviewEffect.of(synced)] : []),
+      ...(media !== undefined && media.size > 0 ? [setMediaPreviewEffect.of(media)] : [])
     ];
     if (effects.length > 0) this.view.dispatch({ effects });
   }
@@ -271,6 +275,11 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
 
   public setSyncedPreview(map: SyncedPreviewMap): void {
     this.view.dispatch({ effects: setSyncedPreviewEffect.of(map) });
+  }
+
+  /** EDT-16: the images the Project can show, drawn in place of their chips. */
+  public setMediaPreview(map: MediaPreviewMap): void {
+    this.view.dispatch({ effects: setMediaPreviewEffect.of(map) });
   }
 
   public setLivePreview(enabled: boolean): void {

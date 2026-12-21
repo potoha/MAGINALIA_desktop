@@ -9,7 +9,9 @@ import { type EditorState, type Extension, type Range, StateEffect, StateField }
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
 import { parseSpecialSyntax, type SpecialSyntaxSpan } from "../../special-syntax/shared/special-syntax";
 import { tablePreview } from "./table-preview";
-import { describeMediaSize, findMediaReferences } from "../../image-size/shared/media-size";
+import { findMediaReferences } from "../../image-size/shared/media-size";
+import { imageOnlyTargets } from "../../image-size/shared/image-align";
+import { editorImageAlign, ImageWidget, mediaPreviewField, setMediaPreviewEffect } from "./image-preview";
 import { isBodyParagraphLine, noIndentMarkLength } from "../../paragraph-indent/shared/no-indent";
 
 export interface QuotePreview {
@@ -257,25 +259,6 @@ class RuleWidget extends WidgetType {
   }
 }
 
-class ImageWidget extends WidgetType {
-  public constructor(private readonly alt: string, private readonly target: string, private readonly size: string) { super(); }
-  public override eq(other: ImageWidget): boolean { return other.alt === this.alt && other.target === this.target && other.size === this.size; }
-  public toDOM(view: EditorView): HTMLElement {
-    const element = document.createElement("span");
-    element.className = "cm-md-image";
-    element.textContent = `🖼 ${this.alt.length > 0 ? this.alt : "画像"}${this.size.length > 0 ? `（${this.size}）` : ""}`;
-    element.title = `画像：${this.target}${this.size.length > 0 ? `、大きさ ${this.size}` : ""}（クリックで記法が見えます。右クリックで大きさを変えられます。画像そのものはプレビューと書き出しで表示します）`;
-    // A click (also a right click) puts the cursor on the image, so its notation shows and the image menu applies to it.
-    element.addEventListener("mousedown", (event) => {
-      event.preventDefault();
-      const pos = view.posAtDOM(element);
-      view.dispatch({ selection: { anchor: pos } });
-      view.focus();
-    });
-    return element;
-  }
-}
-
 const hidden = Decoration.replace({});
 
 function selectionTouches(state: EditorState, from: number, to: number): boolean {
@@ -351,11 +334,20 @@ function buildMarkdown(state: EditorState, visibleRanges: readonly { readonly fr
           return false;
         }
         if (name === "Image") {
-          if (!selectionTouches(state, node.from, node.to) && noNewline(state, node.from, node.to)) {
-            // `![[path|50%]]` (the Project asset notation) and `![説明|50%](path)`; the size is shown on the chip (EDT-14).
+          // The notation shows only while the selection is inside it: a caret right after the image keeps the image (EDT-16).
+          const inside = state.selection.ranges.some((range) => range.from < node.to && range.to > node.from && (range.from > node.from || range.to < node.to || !range.empty));
+          if (!inside && noNewline(state, node.from, node.to)) {
+            // `![[path|50%]]` (the Project asset notation) and `![説明|50%](path)` (EDT-14).
             const [reference] = findMediaReferences(state.doc.sliceString(node.from, node.to));
             if (reference !== undefined && reference.to === node.to - node.from) {
-              out.push(Decoration.replace({ widget: new ImageWidget(reference.alt, reference.target, reference.size === null ? "" : describeMediaSize(reference.size)) }).range(node.from, node.to));
+              const align = editorImageAlign(state, reference.target);
+              const dataUrl = state.field(mediaPreviewField, false)?.get(reference.target);
+              out.push(Decoration.replace({ widget: new ImageWidget(reference.alt, reference.target, reference.size, dataUrl, align) }).range(node.from, node.to));
+              // An image-only line is placed as the typesetting places it (EDT-16).
+              const line = state.doc.lineAt(node.from);
+              if (align !== null && imageOnlyTargets(line.text, findMediaReferences(line.text))?.[0] === reference.target) {
+                out.push(Decoration.line({ class: `cm-mg-image-line cm-mg-align-${align}` }).range(line.from));
+              }
             }
           }
           return false;
@@ -463,7 +455,8 @@ const livePreviewPlugin = ViewPlugin.fromClass(class {
 
   public update(update: ViewUpdate): void {
     if (update.docChanged) this.spans = parseSpecialSyntax(update.state.doc.toString());
-    if (update.docChanged || update.selectionSet || update.viewportChanged || syntaxTree(update.startState) !== syntaxTree(update.state)) {
+    if (update.docChanged || update.selectionSet || update.viewportChanged || syntaxTree(update.startState) !== syntaxTree(update.state)
+      || update.transactions.some((transaction) => transaction.effects.some((effect) => effect.is(setMediaPreviewEffect)))) {
       this.decorations = this.build(update.view);
     }
   }
@@ -502,3 +495,5 @@ function rangesOf(set: DecorationSet): Range<Decoration>[] {
 export function livePreview(enabled: boolean): Extension {
   return enabled ? [markerField, livePreviewPlugin, tablePreview()] : [];
 }
+
+export { mediaPreviewField, setMediaPreviewEffect, type MediaPreviewMap } from "./image-preview";

@@ -100,9 +100,18 @@
 - テスト：`features/paragraph-indent/paragraph-indent.test.ts`、`renderer/live-preview.test.ts`、Electron スモーク `test/editor-cm6-render-smoke.mjs`（コマンド・札・プレビューで 0px）。DOCX の実変換はこのコンテナの Pandoc が古く NOT VERIFIED。
 - 既知の制限：他の Markdown アプリでは `<<` が文字として見える（PO 了承の上で手で打てる記号を選んだ）。
 
+### EDT-16 画像のドラッグと揃え（2026-12-21、PO 依頼）
+- 書く画面（Project を開いているとき）：画像の札ではなく画像そのものを、記法の大きさ（% は行の長さに対する割合、px は幅）で描く。右下の角（右揃えでは左下）をドラッグすると大きさが変わり、ドラッグ中は「N%」を出す。離すと記法の大きさを `|N%`（行の長さに対する整数 %、5〜100）に書き換える。1 回の元に戻すで戻る。中央揃えの画像は両側に広がるのでポインタの 2 倍で動く。画像をクリック（右クリックも）するとカーソルは画像の直後に移り、画像は見えたまま。記法はカーソルを記法の中に入れたときだけ見える。Project の外・ファイルが無い画像は従来の札（EDT-14）。
+- 揃え（PO 決定 2026-12-21：本文に書かず、ヘッダーと同じく文書のプロパティとして持ち、組版のときに見る）：先頭のプロパティ（front matter）のキー `image-align`。文字列（`left`・`center`・`right`）は文書全体の既定。画像ごとの指定は mapping（`default:` と画像のパス）。指定が無ければ今までどおり（揃えない）。
+- 操作：画像の右クリック `editor.media`（パレットからも）に「この画像を左に揃える」「この画像を中央に揃える」「この画像を右に揃える」「この画像の揃えを文書の設定に戻す」（`maginalia.editor.alignImage{Left,Center,Right,Default}`、読み「がぞうのそろえ」）。文書全体の既定はプロパティ欄の「画像の揃え（文書全体）」。どれも front matter だけを書き換え（ほかのキーとコメントは残す。無ければ作る）、1 回の元に戻すで戻る。既定と同じ値の画像ごとの指定は残さない。
+- 受け入れ条件：画像だけの段落（画像と空白だけ）を揃える。プレビュー・印刷ビュー・PDF は `p.image-block.align-*`（`text-align: start / center / end`、字下げなし。縦書きでは左＝上、右＝下）。DOCX は Pandoc の段落スタイル「Image Left / Center / Right」を字下げ 0・`w:jc` にする。書く画面も同じ揃えで画像の行を描く。文中の画像は揃えない。
+- 実装：`features/image-size/shared/image-align.ts`（読み書き）、`features/cm6-editor/renderer/image-preview.ts`（画像の描画とドラッグ）、`media-preview.ts`（Project の画像の取得、`resolveProjectAsset`。画像ごとに 1 回）。
+- テスト：`features/image-size/image-align.test.ts`、Electron スモーク `test/image-drag-align-smoke.mjs`（Project を開き、画像の描画 50%・ドラッグで 60%・元に戻す・右クリックで右揃え・プロパティ欄の既定・プレビューの揃え・戻す、12/12）。DOCX の実変換は NOT VERIFIED（コンテナの Pandoc が古い）。
+- 既知の制限：書く画面では front matter が原文のまま見える（以前から）。同じ画像を 2 回置くと、画像ごとの揃えは両方に効く（パスで持つため）。
+
 ## 既知の制限
 - 縦書き編集（D-EDT-05）。
-- 表は 2026-12-21 からライブプレビューで表として見える（EDT-13）。表の見た目のままの直接編集（セルに直接入力）はしない（クリックで Markdown に戻して編集）。画像は 0.2.6 から札（🖼 説明）で、画像そのものは出さない。
+- 表は 2026-12-21 からライブプレビューで表として見える（EDT-13）。表の見た目のままの直接編集（セルに直接入力）はしない（クリックで Markdown に戻して編集）。画像は Project を開いていれば画像そのものを描く（EDT-16）。Project の外では札（🖼 説明）。
 - 旧来の Preview（Edit／Preview の切り替え）は残る。CodeMirror でも Preview に切り替えられる。
 - macOS・Linux の実機：NOT VERIFIED（Linux のコンテナでの Electron スモークのみ）。
 - 長文（20 万字）の入力遅延：Linux のコンテナで中央値 約 19ms・p95 約 32ms（EDT-11）。Windows 実機は NOT VERIFIED。

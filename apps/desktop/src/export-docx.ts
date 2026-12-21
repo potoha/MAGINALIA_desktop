@@ -1,6 +1,7 @@
 import { access, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { startsWithNoIndent, stripNoIndent } from "./features/paragraph-indent/shared/no-indent";
-import { splitAltSize, splitWikiMedia, type MediaSize } from "./features/image-size/shared/media-size";
+import { findMediaReferences, splitAltSize, splitWikiMedia, type MediaSize } from "./features/image-size/shared/media-size";
+import { imageAlignFor, imageOnlyTargets, NO_IMAGE_ALIGNMENT, readImageAlignment, type ImageAlign, type ImageAlignment } from "./features/image-size/shared/image-align";
 import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
@@ -98,6 +99,17 @@ function styleWithIndent(styleXml: string, styleId: string, firstLineChars: stri
   return styleXml.replace(match[0], updatedStyle);
 }
 
+function styleWithJustification(styleXml: string, styleId: string, jc: string): string {
+  const stylePattern = new RegExp(`<w:style\\b(?=[^>]*\\bw:styleId="${styleId}")[^>]*>[\\s\\S]*?<\\/w:style>`, "u");
+  const match = stylePattern.exec(styleXml);
+  if (match === null) return styleXml;
+  const updated = match[0].replace(/<w:pPr\b[^>]*>[\s\S]*?<\/w:pPr>/u, (pPr) => {
+    const withoutJc = pPr.replace(/<w:jc\b[^>]*\/>/gu, "");
+    return withoutJc.replace("</w:pPr>", `<w:jc w:val="${jc}"/></w:pPr>`);
+  });
+  return styleXml.replace(match[0], updated);
+}
+
 function setParagraphIndent(stylesXml: string, enabled: boolean): string {
   // Pandoc emits ordinary Markdown prose as BodyText/FirstParagraph. Compact
   // is used for list and table content and must not inherit body indentation.
@@ -106,6 +118,10 @@ function setParagraphIndent(stylesXml: string, enabled: boolean): string {
   result = styleWithIndent(result, "Compact", "0");
   // EDT-15: Pandoc adds the custom style "No Indent" only when a paragraph uses it.
   if (/w:styleId="NoIndent"/u.test(result)) result = styleWithIndent(result, "NoIndent", "0");
+  // EDT-16: likewise the image alignment styles: no first-line indent, and the paragraph aligned.
+  for (const style of Object.values(DOCX_IMAGE_ALIGN_STYLES)) {
+    if (new RegExp(`w:styleId="${style.id}"`, "u").test(result)) result = styleWithJustification(styleWithIndent(result, style.id, "0"), style.id, style.jc);
+  }
   return result;
 }
 
@@ -403,10 +419,29 @@ function rewriteInlineImages(
 
 /** EDT-15: a Pandoc fenced div with the "No Indent" paragraph style (made flush in styles.xml after Pandoc). */
 export function noIndentDocxParagraph(markdown: string): string {
+  return styledDocxParagraph(markdown, "No Indent");
+}
+
+function styledDocxParagraph(markdown: string, style: string): string {
   const eol = /\r\n/u.test(markdown) ? "\r\n" : "\n";
   const body = markdown.replace(/(?:\r?\n)+$/u, "");
   const trailing = markdown.slice(body.length);
-  return `::: {custom-style="No Indent"}${eol}${body}${eol}:::${trailing.length > 0 ? trailing : eol}`;
+  return `::: {custom-style="${style}"}${eol}${body}${eol}:::${trailing.length > 0 ? trailing : eol}`;
+}
+
+/** EDT-16: the Pandoc paragraph styles of aligned image paragraphs, aligned in styles.xml after Pandoc. */
+export const DOCX_IMAGE_ALIGN_STYLES: Readonly<Record<ImageAlign, { readonly name: string; readonly id: string; readonly jc: string }>> = Object.freeze({
+  left: { name: "Image Left", id: "ImageLeft", jc: "left" },
+  center: { name: "Image Center", id: "ImageCenter", jc: "center" },
+  right: { name: "Image Right", id: "ImageRight", jc: "right" }
+});
+
+/** EDT-16: an image-only paragraph with the document's (or its own) alignment gets the matching paragraph style. */
+export function imageAlignDocxParagraph(markdown: string, alignment: ImageAlignment): string | null {
+  const targets = imageOnlyTargets(markdown, findMediaReferences(markdown));
+  if (targets === null) return null;
+  const align = imageAlignFor(alignment, targets[0]!);
+  return align === null ? null : styledDocxParagraph(markdown, DOCX_IMAGE_ALIGN_STYLES[align].name);
 }
 
 function markdownWithDocxImages(
@@ -414,8 +449,14 @@ function markdownWithDocxImages(
   images: ExportImageAssets,
   resources: ReadonlyMap<string, DocxImageResource>
 ): string {
+  const metadata = model.blocks.find((block) => block.kind === "metadata");
+  const alignment = metadata === undefined ? NO_IMAGE_ALIGNMENT : readImageAlignment(metadata.markdown);
   return model.blocks.map((block) => {
     if (block.kind === "metadata" || block.kind === "raw" || block.kind === "code") return block.markdown;
+    if (block.kind === "paragraph" && !startsWithNoIndent(block.markdown)) {
+      const aligned = imageAlignDocxParagraph(block.markdown, alignment);
+      if (aligned !== null) return rewriteInlineImages(aligned, images, resources);
+    }
     if (block.kind === "paragraph" && startsWithNoIndent(block.markdown)) return noIndentDocxParagraph(rewriteInlineImages(stripNoIndent(block.markdown), images, resources));
     return rewriteInlineImages(block.markdown, images, resources);
   }).join("");
