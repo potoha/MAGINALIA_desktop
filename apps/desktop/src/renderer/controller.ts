@@ -40,6 +40,8 @@ export interface WritingSurface {
   /** Optional editor command capability; the controller never exposes Monaco. */
   undo?(): void;
   redo?(): void;
+  canUndo?(): boolean;
+  canRedo?(): boolean;
   find?(): void;
   findReplace?(): void;
 }
@@ -431,6 +433,12 @@ export class WritingController {
     }
     this.surface.focus();
     return true;
+  }
+
+  /** Whether the active document has something to undo / redo (an engine that cannot say counts as yes). */
+  public editHistory(): { readonly canUndo: boolean; readonly canRedo: boolean } {
+    if (this.getActiveSession() === null) return { canUndo: false, canRedo: false };
+    return { canUndo: this.surface.canUndo?.() ?? true, canRedo: this.surface.canRedo?.() ?? true };
   }
 
   /** Monaco remains behind WritingSurface; undo follows its normal edit stack. */

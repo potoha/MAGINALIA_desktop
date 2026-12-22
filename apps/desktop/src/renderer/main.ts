@@ -62,6 +62,8 @@ import { mountFunctionIndexView } from "../../../../exo/classic/src/index";
 import "./exo-host.css";
 import type { SelectableExoId } from "@maginalia/exo-protocol";
 import { createDocumentThemeSource, createExoHost, moveEditorInto, panelsFromViews } from "./exo-host";
+import { createExoUiState, type ExoUiController } from "./exo-ui-state";
+import { localDay, streak, summarize } from "../features/writing-stats/shared/stats";
 import type { ExoId } from "@maginalia/exo-protocol";
 import {
   ACTIVE_EXO_SETTING_CATEGORY,
@@ -78,7 +80,6 @@ import {
   EXO_SCALE_SETTING_CATEGORY,
   EXO_SCALE_SETTING_ID,
   EXO_SCALE_SETTING_OWNER,
-  EXO_SCALE_TOGGLE_COMMAND_ID,
   applyExoScale,
   normalizeExoScale,
   readExoScale,
@@ -757,7 +758,6 @@ const primarySidebar = requiredElement<HTMLElement>("#primary-sidebar");
 const secondarySidebar = requiredElement<HTMLElement>("#secondary-sidebar");
 const primarySidebarResizer = requiredElement<HTMLElement>("#primary-sidebar-resizer");
 const secondarySidebarResizer = requiredElement<HTMLElement>("#secondary-sidebar-resizer");
-const editorArea = requiredElement<HTMLElement>(".editor-area");
 const documentTabs = requiredElement<HTMLElement>("#document-tabs");
 const activityViewButtons = [...document.querySelectorAll<HTMLButtonElement>("[data-workbench-view]")];
 const viewPanels = [...document.querySelectorAll<HTMLElement>("[data-workbench-view-panel]")];
@@ -854,6 +854,7 @@ const projectSearchError = requiredElement<HTMLElement>("#project-search-error")
 const modViewHost = requiredElement<HTMLElement>("#mod-view-host");
 const modCommandHost = requiredElement<HTMLElement>("#mod-command-host");
 const editorContainer = requiredElement<HTMLElement>("#editor");
+const editorArea = requiredElement<HTMLElement>(".editor-area");
 const centralServiceView = requiredElement<HTMLElement>("#central-service-view");
 const reviewerServiceSlot = requiredElement<HTMLElement>("#reviewer-service-slot");
 const closeReviewerViewButton = requiredElement<HTMLButtonElement>("#close-reviewer-view");
@@ -1534,6 +1535,8 @@ verticalDirectionButton.addEventListener("click", () => void executeCommand("mag
 // Command surfaces are deliberately mounted beside the Workbench rather than
 // into Monaco.  Later toolbar/menu contributions use this same registry.
 const commandContext = new ContextKeyService();
+// Assigned further down; the context updaters above that point run before an exo can be listening.
+let exoUi: ExoUiController | undefined;
 const commandRegistry = new CommandRegistry();
 // Romaji / kana reach (UI policy 4): "hozon" and "ほぞん" both find 「保存」.
 for (const [id, readings] of Object.entries(COMMAND_READINGS)) commandRegistry.addReadings(id, readings);
@@ -1745,6 +1748,7 @@ const updateCommandContext = (): void => {
   projectOverflowButton.title = actionLabel;
   projectOverflowMenu.setAttribute("aria-label", workdeskHomeActive ? "Workdesk actions" : "Project actions");
   workdeskNewProjectButton.disabled = !workdeskHomeActive || selectedProjectDocumentType !== null;
+  exoUi?.changed();
 };
 commandContextReady = true;
 controller.onDocumentChange(() => {
@@ -1760,6 +1764,18 @@ controller.onDocumentChange(() => {
 // the single source of truth and no filesystem polling is introduced.
 controller.onSelectionChange(() => updateCommandContext());
 registerWorkbenchCommands(commandRegistry, workbench, WORKBENCH_VIEW_MANIFEST);
+commandRegistry.register({
+  id: "maginalia.editor.revealLine",
+  title: "指定した行へ移動",
+  category: "Editor",
+  visibility: "internal"
+}, (args?: CommandArgs) => {
+  const current = controller.getDocumentState();
+  const line = Number(args?.line);
+  if (current === null || !Number.isSafeInteger(line) || line < 1) return;
+  const offset = current.currentText.split("\n").slice(0, line - 1).reduce((sum, text) => sum + text.length + 1, 0);
+  controller.revealRange({ start: offset, end: offset });
+});
 function requireExportController(): ExportController {
   if (exportController === undefined) throw new Error("書き出しはこの環境では利用できません。");
   return exportController;
@@ -1773,6 +1789,84 @@ registerCoreCommands(commandRegistry, {
   exportDocx: () => requireExportController().exportDocx(),
   saveDocument: () => controller.save(),
   contextKeys: commandContext
+});
+
+// exo ui state (protocol 1.1): read-only lists for an exo's screen. Everything is read through closures, because
+// the controllers are created later in this module.
+const modViews = (): { viewId: string; title: string; commands: { label: string; command: string }[] }[] => {
+  const contributions = modController?.getState().snapshot.contributions ?? [];
+  return contributions.flatMap((entry) => entry.contribution.kind !== "view" ? [] : [{
+    viewId: `mod.${entry.modId}.${entry.contribution.id}`,
+    title: entry.contribution.title,
+    commands: contributions.flatMap((other) => other.modId === entry.modId && other.contribution.kind === "command"
+      ? [{ label: other.contribution.title, command: other.contribution.id }] : [])
+  }]);
+};
+const contextActionsAt = (): { label: string; command: string; group?: string }[] =>
+  contextMenuRegistry.list(contextMenuLocation(), commandRegistry, commandContext.snapshot())
+    .map((item) => ({ label: item.title, command: item.command, group: item.group }));
+exoUi = createExoUiState({
+  documents: () => mainTabDocumentIds().flatMap((id) => {
+    const session = controller.getDocumentState(id);
+    return session === null ? [] : [{
+      id, title: session.displayName, dirty: session.currentText !== session.savedText,
+      text: session.currentText, active: controller.getDocumentState()?.documentId === id
+    }];
+  }),
+  workdeskName: () => activeWorkdesk?.workdesk.title ?? null,
+  projectName: () => projectController?.getState().project?.displayName ?? null,
+  files: () => (projectController?.getState().files ?? []).map((file) => ({
+    id: file.fileId, name: file.displayName, active: file.fileId === projectController?.getState().activeFileId
+  })),
+  shelf: () => {
+    const state = shelfController?.getState();
+    return state === undefined ? null : {
+      query: state.query,
+      error: state.error,
+      results: state.results.map((result) => ({
+        id: result.annotationId, quote: result.quote, title: result.title,
+        ...(result.page === undefined ? {} : { page: result.page }), selected: result.annotationId === state.selectedAnnotationId
+      }))
+    };
+  },
+  references: () => {
+    const state = referencesController?.getState();
+    return state === undefined ? { message: "文書を開くと、引用の状態が出ます。", unresolvedCount: 0 } : { message: state.message, unresolvedCount: state.unresolvedCount };
+  },
+  properties: () => {
+    const current = controller.getDocumentState();
+    if (current === null || propertiesFormTarget === null || !ownsCurrentPropertiesTarget(propertiesFormTarget, current)) return null;
+    return [
+      { label: "題名", value: propertiesTitle.value },
+      { label: "著者", value: propertiesAuthor.value },
+      { label: "タグ", value: propertiesTags.value.split("\n").filter(Boolean).join("、") },
+      { label: "種類", value: propertiesType.value },
+      { label: "作成日", value: propertiesCreated.value }
+    ];
+  },
+  writingRecord: () => {
+    const store = createWritingStatsStore(window.localStorage);
+    const stats = store.get();
+    const day = localDay(new Date());
+    const total = summarize(stats, day, day);
+    return [
+      { label: "今日書いた字数", value: `${total.typed} 字` },
+      { label: "続けて書いた日数", value: `${streak(stats, day)} 日` }
+    ];
+  },
+  mods: modViews,
+  history: () => controller.editHistory(),
+  viewMode: () => viewMode,
+  saveStatus: () => documentStatus.textContent ?? "",
+  shelfName: () => libraryName.textContent ?? "",
+  contextBar: () => {
+    // Nothing to edit while the settings tab or a read-only view covers the manuscript.
+    if (editorArea.hasAttribute("data-settings-open") || isReadingMode()) return [];
+    const bar = utilityBar.visibleEntries().map((entry) => ({ label: entry.label, command: entry.command, group: entry.group }));
+    const menu = contextActionsAt().filter((item) => !bar.some((other) => other.command === item.command));
+    return [...menu, ...bar];
+  },
+  contextMenu: contextActionsAt
 });
 
 // exo host (N1): the core side of the exo protocol. It wraps the registry, context keys, view manifest, palette and
@@ -1803,9 +1897,12 @@ function buildExoHost(exoId: ExoId) {
     openPalette: () => commandPalette?.open(),
     mountEditor: (host) => {
       host.setAttribute("data-exo-editor-host", "");
+      // The whole editor area moves (editor, read-only preview, settings and Reviewer views live inside it); its
+      // classic tab strip and buttons are hidden by exo-host.css because the exo draws its own.
       // The editor must re-measure after it changes parent (Monaco has automaticLayout; the resize event covers the rest).
-      return moveEditorInto(editorContainer, host, () => window.dispatchEvent(new Event("resize")));
+      return moveEditorInto(editorArea, host, () => window.dispatchEvent(new Event("resize")));
     },
+    ...(exoId === "natural" && exoUi !== undefined ? { ui: exoUi } : {}),
     listPanels: () => panelsFromViews(WORKBENCH_VIEW_MANIFEST),
     storage: safeLocalStorage(),
     ...createDocumentThemeSource(document),
@@ -1858,7 +1955,7 @@ settingsRegistry.register({
   }
 });
 commandRegistry.register({
-  id: EXO_SCALE_TOGGLE_COMMAND_ID,
+  id: "natural.scale.toggle",
   title: "文字とボタンの大きさを切り替える",
   description: "文字とボタンの大きさを「ふつう」と「大きめ」で切り替えます。natural でだけ変わります。原稿の書式や書き出しは変わりません。",
   category: "画面",
@@ -3305,6 +3402,7 @@ function renderDocumentTabs(change: DocumentSessionChange): void {
   }
   documentTabs.hidden = mainViews.length === 0;
   if (commandContextReady) updateCommandContext();
+  exoUi?.changed();
 }
 
 /** Opaque document IDs of the central tab strip, in visual order. */
@@ -4098,6 +4196,7 @@ const workspaceView: WorkspaceNavigationView = {
 
 const projectView: ProjectNavigationView = {
   setProjectState(state: ProjectNavigationState): void {
+    queueMicrotask(() => exoUi?.changed());
     renderProjectState(state);
     refreshPropertiesPanel();
     updateCommandContext();
@@ -4442,6 +4541,7 @@ function renderReferencesState(state: ReferencesViewState): void {
 
 const shelfView: ShelfControllerView = {
   setShelfState(state: ShelfViewState): void {
+    queueMicrotask(() => exoUi?.changed());
     shelfResultSelected = state.selectedAnnotationId !== null
       && state.results.some((result) => result.annotationId === state.selectedAnnotationId);
     renderShelfState(state);
@@ -5471,6 +5571,7 @@ closeReviewerViewButton.addEventListener("click", () => executeShelfCommand("mag
 
 const referencesView: ReferencesControllerView = {
   setReferencesState(state: ReferencesViewState): void {
+    queueMicrotask(() => exoUi?.changed());
     renderReferencesState(state);
   }
 };

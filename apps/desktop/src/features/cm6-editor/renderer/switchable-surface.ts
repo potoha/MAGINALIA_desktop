@@ -116,6 +116,8 @@ export class SwitchableWritingSurface implements WritingSurface {
   public focus(): void { this.inner.focus(); }
   public undo(): void { this.inner.undo?.(); }
   public redo(): void { this.inner.redo?.(); }
+  public canUndo(): boolean { return this.inner.canUndo?.() ?? true; }
+  public canRedo(): boolean { return this.inner.canRedo?.() ?? true; }
   public find(): void { this.inner.find?.(); }
   public findReplace(): void { this.inner.findReplace?.(); }
   public appendTextForSmoke(text: string): void { this.inner.appendTextForSmoke?.(text); }

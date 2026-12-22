@@ -124,6 +124,9 @@ export class MonacoMarkdownSurface implements WritingSurface {
 
   public undo(): void { this.editor.trigger("maginalia-command", "undo", undefined); }
   public redo(): void { this.editor.trigger("maginalia-command", "redo", undefined); }
+  // TextModel has these; they are not in the public typings.
+  public canUndo(): boolean { return (this.model as { canUndo?(): boolean } | null)?.canUndo?.() ?? false; }
+  public canRedo(): boolean { return (this.model as { canRedo?(): boolean } | null)?.canRedo?.() ?? false; }
   public find(): void { this.editor.trigger("maginalia-command", "actions.find", undefined); }
   public findReplace(): void {
     this.editor.trigger("maginalia-command", "editor.action.startFindReplaceAction", undefined);
