@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { lstat, readFile, writeFile } from "node:fs/promises";
+import { lstat, readFile, realpath } from "node:fs/promises";
 import * as path from "node:path";
+import { writeFileAtomic } from "./atomic-file";
 import {
   MAX_MARKDOWN_BYTES,
   type MarkdownConflict,
@@ -14,6 +15,8 @@ interface MarkdownSession {
   readonly sessionId: string;
   readonly owner: object;
   readonly filePath: string;
+  /** Normalized identity of the file (see `sessionKeyForPath`). */
+  readonly key: string;
   readonly displayName: string;
   /** Main-process-only Project association used to authorize Project assets during export. */
   projectId?: string;
@@ -123,6 +126,33 @@ async function readMarkdown(filePath: string): Promise<ReadMarkdownResult> {
   return { kind: "read", text: bytes.toString("utf8") };
 }
 
+/**
+ * One file may be reached through different spellings: a different letter case
+ * or an 8.3 short name on Windows, NFD vs NFC on macOS. Sessions are keyed by
+ * the real path, case-folded where the file system is case-insensitive, so the
+ * same file never gets two sessions with separate save baselines.
+ */
+async function sessionKeyForPath(filePath: string): Promise<string> {
+  let resolved: string;
+  try {
+    resolved = await realpath(filePath);
+  } catch {
+    resolved = path.resolve(filePath);
+  }
+  const normalized = resolved.normalize("NFC");
+  return process.platform === "win32" || process.platform === "darwin" ? normalized.toLowerCase() : normalized;
+}
+
+function isSameOrInside(key: string, targetKey: string): boolean {
+  return key === targetKey || key.startsWith(targetKey.endsWith(path.sep) ? targetKey : `${targetKey}${path.sep}`);
+}
+
+/** Sessions taken out of service while their file is moved or deleted; see `detachSessionsUnder`. */
+export interface DetachedMarkdownSessions {
+  readonly owner: object;
+  readonly sessions: readonly MarkdownSession[];
+}
+
 export class MarkdownFileService {
   private readonly sessions = new Map<string, MarkdownSession>();
   private owners = new Map<object, Map<string, MarkdownSession>>();
@@ -131,7 +161,7 @@ export class MarkdownFileService {
   public async openForOwner(owner: object, filePath: string, projectId?: string): Promise<OpenMarkdownResult> {
     if (!isMarkdownPath(filePath)) return INVALID_EXTENSION;
 
-    const readResult = await readMarkdown(filePath);
+    let readResult = await readMarkdown(filePath);
     if (readResult.kind !== "read") return readResult;
 
     let ownerSessions = this.owners.get(owner);
@@ -142,8 +172,21 @@ export class MarkdownFileService {
     // Opening the same path again is activation, not replacement. Keeping a
     // stable host session lets the renderer switch tabs without losing its
     // DocumentSession's unsaved text or creating duplicate save baselines.
-    const existing = ownerSessions.get(filePath);
-    if (existing !== undefined) {
+    const key = await sessionKeyForPath(filePath);
+    const existing = ownerSessions.get(key);
+    const pendingSave = existing === undefined ? undefined : this.saveQueues.get(existing.sessionId);
+    if (pendingSave !== undefined) {
+      // Compare against the baseline only after this session's own save settled.
+      await pendingSave.catch(() => undefined);
+      readResult = await readMarkdown(filePath);
+      if (readResult.kind !== "read") return readResult;
+    }
+    // If the file on disk no longer matches the session's save baseline (it was
+    // edited outside MAGINALIA, or replaced), the old session would return stale
+    // text and could never save again. Open a fresh session from the disk text
+    // instead. The old session is left as it is, so a tab that still has it
+    // keeps reporting the external change and never overwrites the new text.
+    if (existing !== undefined && existing.savedText === readResult.text) {
       // A generic file open may precede a Project navigation. Upgrade that
       // main-process session with the Project ID supplied only after
       // ProjectService has resolved the file through the owner's workspace.
@@ -161,11 +204,12 @@ export class MarkdownFileService {
       sessionId: randomUUID(),
       owner,
       filePath,
+      key,
       displayName: path.basename(filePath),
       ...(projectId === undefined ? {} : { projectId }),
       savedText: readResult.text
     };
-    ownerSessions.set(filePath, session);
+    ownerSessions.set(key, session);
     this.sessions.set(session.sessionId, session);
 
     return {
@@ -206,6 +250,41 @@ export class MarkdownFileService {
     });
   }
 
+  /**
+   * Take every session of `owner` whose file is `targetPath` or lies inside it
+   * out of service before the file is moved or deleted. Saves already running
+   * for those sessions finish first; later saves fail with "not open", so an
+   * autosave can never recreate a deleted file or write to a moved one, and a
+   * new file at the old path opens with its own content.
+   * Call `reattachSessions` if the move or delete then fails.
+   */
+  public async detachSessionsUnder(owner: object, targetPath: string): Promise<DetachedMarkdownSessions> {
+    const targetKey = await sessionKeyForPath(targetPath);
+    const ownerSessions = this.owners.get(owner);
+    const detached: MarkdownSession[] = [];
+    for (const session of this.sessions.values()) {
+      if (session.owner !== owner || !isSameOrInside(session.key, targetKey)) continue;
+      detached.push(session);
+      this.sessions.delete(session.sessionId);
+      if (ownerSessions?.get(session.key) === session) ownerSessions.delete(session.key);
+    }
+    await Promise.all(detached.map((session) => this.saveQueues.get(session.sessionId)?.catch(() => undefined)));
+    return { owner, sessions: detached };
+  }
+
+  /** Undo `detachSessionsUnder` after the move or delete failed and the files are where they were. */
+  public reattachSessions(detached: DetachedMarkdownSessions): void {
+    let ownerSessions = this.owners.get(detached.owner);
+    if (ownerSessions === undefined) {
+      ownerSessions = new Map<string, MarkdownSession>();
+      this.owners.set(detached.owner, ownerSessions);
+    }
+    for (const session of detached.sessions) {
+      this.sessions.set(session.sessionId, session);
+      if (!ownerSessions.has(session.key)) ownerSessions.set(session.key, session);
+    }
+  }
+
   public dispose(): void {
     this.sessions.clear();
     this.owners = new Map<object, Map<string, MarkdownSession>>();
@@ -224,7 +303,9 @@ export class MarkdownFileService {
     }
 
     try {
-      await writeFile(session.filePath, Buffer.from(request.text, "utf8"));
+      // Temporary file + fsync + rename: a crash, power loss or full disk during
+      // the save leaves the previous manuscript intact instead of a truncated one.
+      await writeFileAtomic(session.filePath, Buffer.from(request.text, "utf8"));
     } catch (_error: unknown) {
       return SAVE_FAILED;
     }

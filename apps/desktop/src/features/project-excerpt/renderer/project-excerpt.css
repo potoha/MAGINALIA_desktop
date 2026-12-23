@@ -1,0 +1,20 @@
+/* 「Project の文書の一部を挿入」(0.2.10). Minimal on purpose; theme tokens only. */
+.project-excerpt-dialog {
+  width: min(48rem, 94vw);
+  max-height: 90vh;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-ink-primary);
+  background: var(--color-surface);
+}
+.project-excerpt-dialog::backdrop { background: rgb(0 0 0 / 0.35); }
+.project-excerpt-title { margin: 0 0 var(--space-2); font-size: var(--font-size-heading); }
+.project-excerpt-help, .project-excerpt-label { display: block; margin: var(--space-2) 0 var(--space-1, 4px); color: var(--color-ink-muted); }
+.project-excerpt-text { width: 100%; box-sizing: border-box; font: inherit; line-height: 1.7; resize: vertical; }
+.project-excerpt-modes { margin: var(--space-2) 0; border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); }
+.project-excerpt-mode { display: block; }
+.project-excerpt-preview { max-height: 8em; overflow: auto; margin: 0; padding: var(--space-2); white-space: pre-wrap; border-inline-start: 3px solid var(--color-accent-border); background: var(--color-accent-surface); }
+.project-excerpt-error { min-height: 1.4em; color: var(--color-danger); }
+.project-excerpt-actions { display: flex; gap: var(--space-2); justify-content: flex-end; margin-top: var(--space-3); }
+.project-excerpt-button:focus-visible, .project-excerpt-text:focus-visible, .project-excerpt-source-picker:focus-visible { outline: 2px solid var(--color-focus-ring, var(--color-accent-border)); outline-offset: 2px; }

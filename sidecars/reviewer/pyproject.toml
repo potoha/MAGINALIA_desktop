@@ -12,6 +12,8 @@ dependencies = [
   "fastapi>=0.115,<1",
   "jsonschema[format]>=4.23,<5",
   "keyring>=25,<26",
+  # Page layout probe: page OCR one 段 at a time (marginalia_reviewer.layout_probe)
+  "numpy>=1.26,<3",
   "Pillow>=11,<12",
   "python-multipart>=0.0.18,<1",
   "uvicorn>=0.30,<1",

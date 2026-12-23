@@ -256,7 +256,7 @@ try {
 
   const outputA = await readFile(path.join(projectRoot, "export-1.resolved.md"), "utf8");
   if (!outputA.includes(`> ${quote}`)
-    || !outputA.includes(`（${author}『${title}』、p.42）`)
+    || !outputA.includes(`（${author}『${title}』Export Smoke Publisher、2024年、p.42）`)
     || !outputA.includes(`- ${author}『${title}』 Export Smoke Publisher、2024。`)
     || !outputA.includes("Unsaved export-only edit.")
     || !outputA.includes("Synced child prose")

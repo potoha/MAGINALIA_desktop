@@ -27,8 +27,13 @@ export interface ProjectSearchApi {
   searchProjectMarkdown(request: { readonly projectId: string; readonly query: string }): Promise<SearchProjectMarkdownResult>;
 }
 
+/**
+ * The same normalisation as the main-process Shelf search (library-service `searchableText`): NFKC, so full-width
+ * Latin and half-width kana typed through an IME match, then locale lower case (#116). A renderer filter that
+ * normalised differently dropped results the main process had matched.
+ */
 export function normalizeSearchText(value: string): string {
-  return value.normalize("NFC").toLocaleLowerCase();
+  return value.normalize("NFKC").toLocaleLowerCase();
 }
 
 function includesLiteral(value: string | null | undefined, query: string): boolean {

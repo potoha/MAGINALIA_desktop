@@ -334,3 +334,38 @@ describe("ExportController", () => {
     expect(states.at(-1)).toMatchObject({ status: "error", message: expect.stringContaining("Synced Block sources changed") });
   });
 });
+
+describe("MOD export hooks (0.2.17)", () => {
+  it("writes the export.document hook output and reports skipped hooks without failing", async () => {
+    const writes: WriteExportRequest[] = [];
+    const view: ExportControllerView = { setExportState: () => undefined };
+    const controller = new ExportController({
+      api: { resolveExport: async () => success(), writeExport: async (request) => { writes.push(request); return exported(); } },
+      writing: new FakeWriting({ documentId: "a", text: "# A\n" }),
+      view,
+      modHooks: {
+        transformQuotes: async () => { throw new Error("no quotes expected"); },
+        transformDocument: async (input) => ({ output: { ...input, text: `${input.text}<!-- mod -->\n` }, failures: [{ modId: "dev.example.bad", message: "boom" }] })
+      }
+    });
+    await controller.exportMarkdown();
+    expect(writes[0]?.text).toBe("# A\n<!-- mod -->\n");
+    expect(controller.getState().message).toContain("MOD の整形 1 件は使えなかった");
+  });
+
+  it("exports the core text when a hook port throws", async () => {
+    const writes: WriteExportRequest[] = [];
+    const controller = new ExportController({
+      api: { resolveExport: async () => success(), writeExport: async (request) => { writes.push(request); return exported(); } },
+      writing: new FakeWriting({ documentId: "a", text: "# A\n" }),
+      view: { setExportState: () => undefined },
+      modHooks: {
+        transformQuotes: async () => { throw new Error("x"); },
+        transformDocument: async () => { throw new Error("ipc down"); }
+      }
+    });
+    await controller.exportMarkdown();
+    expect(writes[0]?.text).toBe("# A\n");
+    expect(controller.getState().status).toBe("success");
+  });
+});

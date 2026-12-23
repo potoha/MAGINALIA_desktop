@@ -51,3 +51,61 @@ export class AutosaveShutdownCoordinator {
       });
   }
 }
+
+export interface WindowCloseEvent {
+  preventDefault(): void;
+}
+
+export interface WindowCloseFlushOptions {
+  /** Ask the renderer to finish every pending save; `true` when all succeeded. */
+  readonly requestFlush: () => boolean | Promise<boolean>;
+  /** Close the window for real (the guard lets that second close through). */
+  readonly close: () => void;
+  /**
+   * Called when the flush failed. Resolve `true` to close anyway (the person
+   * chose to discard), `false` to keep the window open.
+   */
+  readonly onFailure: () => boolean | Promise<boolean>;
+}
+
+/**
+ * Guards a window's close button (Windows/Linux ×, macOS red button).
+ *
+ * Closing the last window on Windows/Linux destroys it before `before-quit`
+ * runs, so the quit handshake alone would find no window and skip the flush.
+ * This guard holds the close, waits for the renderer's pending saves, and only
+ * then closes. A failed save keeps the window open unless the person chooses
+ * to close without saving.
+ */
+export class WindowCloseFlushGuard {
+  private readonly options: WindowCloseFlushOptions;
+  private closeAllowed = false;
+  private inFlight: Promise<void> | undefined;
+
+  public constructor(options: WindowCloseFlushOptions) {
+    this.options = options;
+  }
+
+  /** Let the next close through without a flush (the quit handshake already flushed). */
+  public allowClose(): void {
+    this.closeAllowed = true;
+  }
+
+  public onClose(event: WindowCloseEvent): void {
+    if (this.closeAllowed) return;
+    event.preventDefault();
+    if (this.inFlight !== undefined) return;
+    this.inFlight = Promise.resolve()
+      .then(() => this.options.requestFlush())
+      .catch(() => false)
+      .then(async (ok) => ok === true || await Promise.resolve(this.options.onFailure()).catch(() => false))
+      .then((close) => {
+        if (!close) return;
+        this.closeAllowed = true;
+        this.options.close();
+      })
+      .finally(() => {
+        this.inFlight = undefined;
+      });
+  }
+}

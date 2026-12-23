@@ -25,3 +25,9 @@ sidecars/reviewer/.pytest_cache/
 docs/handoff-*.md
 docs/report-*.md
 docs/human-tasks-*/
+
+# Notebook result JSON (generated when a human-notes notebook is run; never committed)
+docs/handoff/*-result.json
+
+# N2 natural theme check notebook result (generated when the notebook is run; never committed)
+docs/notebooks/*.result.json

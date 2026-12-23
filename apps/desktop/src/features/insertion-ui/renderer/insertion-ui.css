@@ -1,0 +1,19 @@
+/* Insertion dialogs (0.2.8). Theme tokens only. */
+.insertion-dialog {
+  width: min(30rem, 92vw);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-ink-primary);
+  background: var(--color-surface);
+}
+.insertion-dialog::backdrop { background: rgb(0 0 0 / 0.35); }
+.insertion-dialog-title { margin: 0 0 var(--space-3); font-size: var(--font-size-heading); }
+.insertion-dialog-form { display: grid; gap: var(--space-2); }
+.insertion-dialog-field { color: var(--color-ink-muted); }
+.insertion-dialog-form input[type="text"] { font: inherit; padding: 0.3rem 0.4rem; }
+.insertion-dialog-check { display: flex; gap: var(--space-2); align-items: center; }
+.insertion-dialog-preview { min-height: 1.4em; margin: 0; color: var(--color-ink-muted); font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; }
+.insertion-dialog-error { margin: 0; color: var(--color-danger); }
+.insertion-dialog-actions { display: flex; gap: var(--space-2); justify-content: flex-end; }
+.editor-utility-group[aria-label]::before { content: none; }

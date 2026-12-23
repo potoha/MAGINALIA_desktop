@@ -139,6 +139,19 @@ export class ProjectNavigationController {
     this.replaceState({ ...this.state, files, activeFileId });
   }
 
+  /**
+   * Apply the main process's re-read file list after an Explorer rename, move
+   * or delete. File IDs are path-derived, so moved files get new IDs; callers
+   * close affected tabs first and reopen them by their new IDs.
+   */
+  public applyExplorerRefresh(files: readonly ProjectFileSummary[]): void {
+    const present = new Set(files.map((file) => file.fileId));
+    for (const fileId of [...this.openedFileIds]) if (!present.has(fileId)) this.openedFileIds.delete(fileId);
+    for (const fileId of [...this.fileSessionIds.keys()]) if (!present.has(fileId)) this.fileSessionIds.delete(fileId);
+    const activeFileId = this.state.activeFileId !== null && present.has(this.state.activeFileId) ? this.state.activeFileId : null;
+    this.replaceState({ ...this.state, files, activeFileId });
+  }
+
   public syncOpenDocuments(documentIds: readonly string[]): void {
     const orderedFileIds = documentIds.flatMap((sessionId) => {
       const fileId = [...this.fileSessionIds.entries()]

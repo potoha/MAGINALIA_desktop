@@ -1,0 +1,34 @@
+import { describe, expect, it } from "vitest";
+import { renderExportDocumentHtml } from "../../export-pdf";
+import { createExportPresentationSettings } from "../../export-presentation-settings";
+import { createExportDocumentModel } from "../../renderer/export-document-model";
+
+const render = (markdown: string, vertical = false): string => renderExportDocumentHtml(
+  createExportDocumentModel(markdown),
+  createExportPresentationSettings(vertical ? { writingMode: "vertical" } : {})
+);
+
+describe("special syntax in the PDF HTML", () => {
+  it("renders group and mono ruby", () => {
+    expect(render("(漢字)[かんじ]を読む\n")).toContain("<ruby>漢字<rt>かんじ</rt></ruby>を読む");
+    expect(render("(漢字)[かん|じ]\n")).toContain("<ruby>漢<rt>かん</rt>字<rt>じ</rt></ruby>");
+  });
+
+  it("renders notes as footnotes with their placement and keeps emphasis around them", () => {
+    const html = render("本文^[_脚注の*強調*]と*外の(親)[おや]強調*\n");
+    expect(html).toContain('<span class="footnote note-foot">脚注の<em>強調</em></span>');
+    expect(html).toContain("<em>外の<ruby>親<rt>おや</rt></ruby>強調</em>");
+    expect(html).toContain("float: footnote");
+  });
+
+  it("escapes ruby text and note bodies", () => {
+    const html = render("(a)[<b>]^[<script>]\n");
+    expect(html).not.toContain("<script>");
+    expect(html).toContain("<rt>&lt;b&gt;</rt>");
+  });
+
+  it("uses sesame emphasis marks for emphasis on vertical pages only", () => {
+    expect(render("*強調*\n", true)).toContain("text-emphasis: filled sesame");
+    expect(render("*強調*\n", false)).not.toContain("text-emphasis");
+  });
+});

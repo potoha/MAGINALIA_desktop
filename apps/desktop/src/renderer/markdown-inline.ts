@@ -14,6 +14,8 @@ export type MarkdownInline =
 
 export interface PreviewQuote {
   readonly state: "resolved" | "unresolved";
+  /** 0.2.7 (QIN-04): an inline QuoteRef reads as 「…」 inside the sentence; absent = block. */
+  readonly display?: "block" | "inline";
   readonly text?: string;
   readonly provenance?: string;
   readonly reason?: string;

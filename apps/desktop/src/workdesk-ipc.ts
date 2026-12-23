@@ -11,6 +11,13 @@ import type {
   ValidatedWorkdesk,
 } from "./workdesk-service.js";
 
+/** The Workdesk's `projects/` folder, matched without regard to letter case (Windows/macOS). */
+function isReservedProjectsName(displayName: string): boolean {
+  const normalized = displayName.normalize("NFC");
+  const folded = process.platform === "win32" || process.platform === "darwin" ? normalized.toLowerCase() : normalized;
+  return folded === "projects" || folded.startsWith("projects/");
+}
+
 export const OPEN_WORKDESK_CHANNEL = "maginalia:open-workdesk";
 export const CREATE_WORKDESK_CHANNEL = "maginalia:create-workdesk";
 export const RESTORE_WORKDESK_CHANNEL = "maginalia:restore-workdesk";
@@ -270,7 +277,7 @@ async function opened(
   // A Workdesk may contain independent child Project repositories below
   // `projects/`. They are never loose Workdesk documents, even briefly while
   // the renderer's Explorer request is in flight.
-  const looseFiles = loose.files.filter((file) => file.displayName !== "projects" && !file.displayName.startsWith("projects/"));
+  const looseFiles = loose.files.filter((file) => !isReservedProjectsName(file.displayName));
   const workdeskProjects = await nodes(dependencies.service, desk);
   await dependencies.service.setPrimary(desk);
   // IPC results are deliberately reconstructed as a data-only DTO. The
@@ -302,7 +309,7 @@ async function recovered(
 ): Promise<WorkdeskRecovered | WorkdeskFailure> {
   const loose = await dependencies.projects.openWorkdeskLooseFilesForOwner(owner, recovery.canonicalRoot, { rememberAsProject: false });
   if (loose.kind !== "opened") return failure("workdesk-open-failed", loose.message);
-  const looseFiles = loose.files.filter((file) => file.displayName !== "projects" && !file.displayName.startsWith("projects/"));
+  const looseFiles = loose.files.filter((file) => !isReservedProjectsName(file.displayName));
   return {
     kind: "recovery",
     workdesk: { documentId: loose.project.projectId, title: recovery.title },

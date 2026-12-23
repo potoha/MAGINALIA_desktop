@@ -1,7 +1,7 @@
 !include "nsDialogs.nsh"
 !include "LogicLib.nsh"
 !include "${PROJECT_DIR}\\packaging\\runtime\\ndlocr-installer-size.nsh"
-!include "${PROJECT_DIR}\\packaging\\collector-uninstall.nsh"
+!include "${PROJECT_DIR}\\packaging\\collector-install.nsh"
 
 # α1 display name. Only used to retire the α1 Desktop shortcut on upgrade.
 !define MAGINALIA_LEGACY_NAME "MAGINALIA desktop α1"
@@ -126,4 +126,5 @@ FunctionEnd
       MessageBox MB_ICONEXCLAMATION|MB_OK "同じ名前のショートカットがあるため、デスクトップには追加しませんでした。"
     MAGINALIA_DesktopShortcutDone:
   ${EndIf}
+  !insertmacro MAGINALIA_RegisterCollectorHost
 !macroend

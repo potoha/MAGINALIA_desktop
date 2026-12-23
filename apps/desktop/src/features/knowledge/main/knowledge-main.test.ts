@@ -2,7 +2,8 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { KNOWLEDGE_GET_CHANNEL, KNOWLEDGE_IMPORT_CHANNEL, KNOWLEDGE_LIST_CHANNEL, KNOWLEDGE_SEARCH_CHANNEL } from "../shared/ipc-contract";
+import { KNOWLEDGE_GET_CHANNEL,
+  KNOWLEDGE_OCR_CHANNEL, KNOWLEDGE_IMPORT_CHANNEL, KNOWLEDGE_LIST_CHANNEL, KNOWLEDGE_SEARCH_CHANNEL } from "../shared/ipc-contract";
 import { createKnowledgeHandlers, electronKnowledgePicker, registerKnowledgeMain, type KnowledgeMainOptions } from "./knowledge-main";
 
 const temporary: string[] = [];
@@ -80,12 +81,12 @@ describe("knowledge IPC handlers (KNW-08)", () => {
     expect(JSON.stringify(calls[0]![1])).toContain("docx");
   });
 
-  it("registers exactly the four channels", () => {
+  it("registers exactly the five channels (0.2.11 adds OCR)", () => {
     const handled: string[] = [];
     registerKnowledgeMain({
       ipcMain: { handle: (channel) => { handled.push(channel); }, removeHandler: () => undefined },
       resolveProjectRoot: async () => ({ kind: "missing" })
     });
-    expect(handled.sort()).toEqual([KNOWLEDGE_GET_CHANNEL, KNOWLEDGE_IMPORT_CHANNEL, KNOWLEDGE_LIST_CHANNEL, KNOWLEDGE_SEARCH_CHANNEL].sort());
+    expect(handled.sort()).toEqual([KNOWLEDGE_GET_CHANNEL, KNOWLEDGE_IMPORT_CHANNEL, KNOWLEDGE_LIST_CHANNEL, KNOWLEDGE_SEARCH_CHANNEL, KNOWLEDGE_OCR_CHANNEL].sort());
   });
 });

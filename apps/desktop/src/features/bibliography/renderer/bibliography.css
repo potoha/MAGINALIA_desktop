@@ -1,0 +1,34 @@
+/* Project bibliography (0.2.13). Minimal on purpose; theme tokens only. */
+.bibliography-dialog {
+  width: min(44rem, 94vw);
+  max-height: 90vh;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-ink-primary);
+  background: var(--color-surface);
+}
+.bibliography-dialog::backdrop { background: rgb(0 0 0 / 0.35); }
+.bibliography-title { margin: 0 0 var(--space-2); font-size: var(--font-size-heading); }
+.bibliography-summary, .bibliography-help { margin: 0 0 var(--space-2); color: var(--color-ink-muted); }
+.bibliography-items { list-style: none; margin: 0 0 var(--space-3); padding: 0; max-height: 60vh; overflow: auto; }
+.bibliography-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: inherit;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.bibliography-row:hover, .bibliography-row:focus-visible { border-color: var(--color-accent-border); background: var(--color-accent-surface); }
+.bibliography-detail { color: var(--color-ink-muted); }
+.bibliography-missing, .bibliography-error { color: var(--color-danger); }
+.bibliography-field { display: flex; flex-direction: column; gap: var(--space-1); margin: 0 0 var(--space-2); }
+.bibliography-input { width: 100%; }
+.bibliography-check { display: block; margin: 0 0 var(--space-2); }
+.bibliography-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }

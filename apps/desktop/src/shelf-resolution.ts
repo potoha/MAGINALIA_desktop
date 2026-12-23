@@ -235,11 +235,17 @@ export async function resolveShelfQuoteRefs(
       continue;
     }
 
+    const quotation = resolvedQuotation(quoteRef, annotation, book);
+    if (quoteRef.excerpt !== undefined && writingCore.quoteTextFor(quotation.quote, quoteRef).kind === "stale") {
+      // 0.2.7 (QIN-02): never show a guessed excerpt of a changed quotation.
+      unresolved.push({ occurrence, quoteRef, code: "excerpt-stale" });
+      continue;
+    }
     sourcesById.set(source.id, source);
     resolved.push(Object.freeze({
       occurrence,
       quoteRef,
-      quotation: resolvedQuotation(quoteRef, annotation, book),
+      quotation,
       source
     }));
   }

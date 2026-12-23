@@ -1,0 +1,326 @@
+/**
+ * exo protocol: the only surface an exo (the swappable UI layer) may use to reach core.
+ * Types and a version number only; this package imports nothing and touches no DOM
+ * object at runtime (DOM types appear only in signatures).
+ *
+ * Versioning: "major.minor". Adding to the protocol raises minor; breaking it raises major.
+ * An exo declares the range it accepts (for example "^1.0"); a mismatch falls back to rescue.
+ *
+ * Design: docs/design/ui-exo-layers.md §4 and docs/design/exo-natural.md §3.
+ */
+
+export const EXO_PROTOCOL_VERSION = "1.1";
+
+/** The exo that ship with the app. Installed exo (userData/exo/<id>) are out of scope for 1.0. */
+export const EXO_IDS = ["classic", "natural", "rescue"] as const;
+export type ExoId = typeof EXO_IDS[number];
+/** The exo a person can choose as their screen. `rescue` is reached only by failure or the rescue key. */
+export const SELECTABLE_EXO_IDS = ["natural", "classic"] as const;
+export type SelectableExoId = typeof SELECTABLE_EXO_IDS[number];
+
+export type ExoDisposer = () => void;
+
+// ---------------------------------------------------------------- commands
+
+/** Structural copy of the core command descriptor. Core may carry more fields; exo may rely on these only. */
+export interface ExoCommandDescriptor {
+  readonly id: string;
+  readonly title: string;
+  readonly description?: string;
+  readonly category?: string;
+  readonly keywords?: readonly string[];
+  /** Context-key expression; evaluated by core. */
+  readonly when?: string;
+  /** Internal commands are executable but omitted from discovery surfaces unless asked for. */
+  readonly visibility?: "public" | "internal";
+}
+
+export interface ExoCommandTextRange {
+  /** UTF-16 offset with an exclusive end. */
+  readonly start: number;
+  readonly end: number;
+}
+
+export interface ExoCommandSearchResult {
+  readonly descriptor: ExoCommandDescriptor;
+  readonly relevance: number;
+  readonly titleMatches: readonly ExoCommandTextRange[];
+  readonly categoryMatches: readonly ExoCommandTextRange[];
+  readonly descriptionMatches: readonly ExoCommandTextRange[];
+}
+
+/** Bounded, opaque scalar arguments (never paths). Core validates them. */
+export type ExoCommandArgs = Readonly<Record<string, string>>;
+
+export type ExoCommandResult =
+  | { readonly kind: "executed" }
+  | { readonly kind: "disabled" }
+  | { readonly kind: "missing" }
+  | { readonly kind: "failed"; readonly error: Error };
+
+export interface ExoCommandListOptions {
+  /** Include commands whose `when` is currently false. Default false. */
+  readonly includeDisabled?: boolean;
+  /** Include `visibility: "internal"` commands. Default false. */
+  readonly includeInternal?: boolean;
+}
+
+export interface ExoCommands {
+  list(options?: ExoCommandListOptions): readonly ExoCommandDescriptor[];
+  search(query: string, options?: Pick<ExoCommandListOptions, "includeInternal">): readonly ExoCommandSearchResult[];
+  /** An exo never implements a feature itself: a button calls this. */
+  execute(id: string, args?: ExoCommandArgs): Promise<ExoCommandResult>;
+  /** Fires when commands are registered or removed (Mods). The context is reported through `state.context`. */
+  onDidChange(listener: () => void): ExoDisposer;
+  /** Display text of the effective shortcut (for example "Ctrl+S"), or null when unbound. */
+  keybindingFor(id: string): string | null;
+  /**
+   * 1.1: an exo adds commands for its own screen (ids must start with "<exoId>."), so the palette and the shortcuts
+   * reach them like any other command. The disposer removes them when the exo is taken down.
+   */
+  register(descriptor: ExoCommandDescriptor, handler: (args?: ExoCommandArgs) => void | Promise<void>): ExoDisposer;
+}
+
+// ------------------------------------------------------------------- state
+
+export type ExoContextValue = boolean | string;
+export type ExoContext = Readonly<Record<string, ExoContextValue>>;
+
+export interface ExoContextKeys {
+  get(key: string): ExoContextValue | undefined;
+  snapshot(): ExoContext;
+  /** Calls the listener with the current snapshot once, then on every change. */
+  onDidChange(listener: (context: ExoContext) => void): ExoDisposer;
+}
+
+/** Read-only state. Anything that changes state does so by calling a command. */
+export interface ExoState {
+  readonly context: ExoContextKeys;
+  /** 1.1: what an exo's screen shows. */
+  readonly ui: ExoUiState;
+}
+
+// ---------------------------------------------------------------- ui state (1.1)
+
+export interface ExoDocumentTab {
+  readonly id: string;
+  readonly title: string;
+  readonly dirty: boolean;
+  readonly active: boolean;
+}
+
+/** A command an exo can offer as a button or menu item. */
+export interface ExoAction {
+  readonly label: string;
+  readonly command: string;
+  readonly args?: ExoCommandArgs;
+  readonly group?: string;
+}
+
+export interface ExoUiSnapshot {
+  readonly documents: readonly ExoDocumentTab[];
+  /** Workdesk › Project › document; a step with a command can be pressed. */
+  readonly location: readonly { readonly label: string; readonly action?: ExoAction }[];
+  readonly canUndo: boolean;
+  readonly canRedo: boolean;
+  readonly viewMode: "edit" | "source" | "preview" | "print";
+  readonly saveStatus: string;
+  readonly shelfName: string;
+  /** Quotations that could not be resolved. */
+  readonly attentionCount: number;
+  /** Text of the character counter; undefined until core has one. */
+  readonly manuscriptCount?: string;
+}
+
+export interface ExoPanelRow {
+  readonly id: string;
+  readonly label: string;
+  readonly detail?: string;
+  /** Indent level (outline). */
+  readonly depth?: number;
+  readonly current?: boolean;
+  readonly action?: ExoAction;
+}
+
+export interface ExoPanelContent {
+  /** One line shown above the rows (empty state, note). */
+  readonly message?: string;
+  readonly rows: readonly ExoPanelRow[];
+  readonly actions: readonly ExoAction[];
+  /** A search box that runs this command with `{ query }`. */
+  readonly search?: { readonly label: string; readonly command: string; readonly value: string };
+}
+
+export interface ExoPanelInfo {
+  /** Same ids as the panel slots, plus core views without a sidebar (outline, preflight, ...). */
+  readonly id: string;
+  readonly title: string;
+}
+
+export interface ExoUiState {
+  snapshot(): ExoUiSnapshot;
+  /** Panels that have content to draw, in display order (Mods add their views). */
+  panels(): readonly ExoPanelInfo[];
+  panel(id: string): ExoPanelContent;
+  /** Source text of an open document (read only), for a pane that is not the focused one. */
+  documentText(id: string): string | null;
+  /** Actions for the floating context bar over the focused document (slot "context-bar"). */
+  contextBar(): readonly ExoAction[];
+  /** Actions of the right-click menu for what the caret or selection is on. */
+  contextMenu(): readonly ExoAction[];
+  /** Fires (coalesced) when anything above may have changed. */
+  onDidChange(listener: () => void): ExoDisposer;
+}
+
+// ------------------------------------------------------------------- slots
+
+/** Where a feature or Mod asked to be shown. An exo draws it where it likes; an undrawn slot stays reachable from the palette. */
+export const EXO_SLOT_IDS = ["panel", "toolbar", "context-menu", "status", "center", "dialog", "context-bar"] as const;
+export type ExoSlotId = typeof EXO_SLOT_IDS[number];
+
+export interface ExoPanelSlot {
+  /** View id, shared with core and Mod views (for example "library" or "mod.<modId>.<viewId>"). */
+  readonly id: string;
+  readonly title: string;
+  /** Where core would put it by default. An exo may place it anywhere. */
+  readonly defaultRegion: "primary" | "secondary";
+}
+
+export interface ExoSlots {
+  /** Slots this protocol version can describe. */
+  readonly supported: readonly ExoSlotId[];
+  panels(): readonly ExoPanelSlot[];
+  onDidChangePanels(listener: () => void): ExoDisposer;
+}
+
+// ----------------------------------------------------------------- toolkit
+
+export type ExoServiceViewId = "reviewer";
+
+export type ExoDialogDeclaration =
+  | {
+    readonly kind: "confirm";
+    readonly title: string;
+    readonly message: string;
+    readonly confirmLabel?: string;
+    readonly cancelLabel?: string;
+  };
+
+export type ExoDialogResult = { readonly kind: "confirm"; readonly confirmed: boolean };
+
+/** Thrown (or used as a rejection) by a toolkit entry this core cannot serve yet. */
+export class ExoUnsupportedError extends Error {
+  public readonly feature: string;
+  public constructor(feature: string) {
+    super(`exo protocol: ${feature} is not supported by this core.`);
+    this.name = "ExoUnsupportedError";
+    this.feature = feature;
+  }
+}
+
+export interface ExoToolkit {
+  /** Hands the document editor (and its tabs state) a place to live. The returned disposer gives the editor back to core. */
+  mountEditor(host: HTMLElement): ExoDisposer;
+  /** Document preview / typeset view. Unsupported entries throw `ExoUnsupportedError`. */
+  mountPreview(host: HTMLElement): ExoDisposer;
+  mountServiceView(id: ExoServiceViewId, host: HTMLElement): ExoDisposer;
+  /** The one command palette every exo can reach. */
+  openPalette(): void;
+  showDialog(declaration: ExoDialogDeclaration): Promise<ExoDialogResult>;
+}
+
+// ----------------------------------------------------------------- storage
+
+/** A small key-value store private to one exo. Values are JSON. Core decides where it lives. */
+export interface ExoStorage {
+  get<T = unknown>(key: string): T | undefined;
+  /** Returns false when the value could not be stored. Never throws. */
+  set(key: string, value: unknown): boolean;
+  remove(key: string): void;
+}
+
+// ------------------------------------------------------------------- theme
+
+export interface ExoThemeInfo {
+  readonly id: string;
+  readonly scheme: "light" | "dark";
+}
+
+/** Theme colors reach an exo as CSS variables; this only reports which theme is active. */
+export interface ExoTheme {
+  get(): ExoThemeInfo;
+  onDidChange(listener: (theme: ExoThemeInfo) => void): ExoDisposer;
+}
+
+// ----------------------------------------------------------------- windows
+
+export interface ExoWindowBounds {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** Native windows land in N5. Until then `supported` is false and every method rejects with `ExoUnsupportedError`. */
+export interface ExoWindows {
+  readonly supported: boolean;
+  open(request: { readonly id: string; readonly url: string; readonly bounds?: ExoWindowBounds }): Promise<void>;
+  close(id: string): Promise<void>;
+  focus(id: string): Promise<void>;
+  clampBounds(bounds: ExoWindowBounds): Promise<ExoWindowBounds>;
+  onDidClose(listener: (id: string) => void): ExoDisposer;
+}
+
+// ---------------------------------------------------------------- protocol
+
+export interface ExoProtocol {
+  readonly version: string;
+  /** The exo this protocol object was built for. Storage is namespaced by it. */
+  readonly exoId: ExoId;
+  readonly commands: ExoCommands;
+  readonly state: ExoState;
+  readonly slots: ExoSlots;
+  readonly toolkit: ExoToolkit;
+  readonly storage: ExoStorage;
+  readonly theme: ExoTheme;
+  readonly windows: ExoWindows;
+}
+
+/** What an exo returns from `activate` so core can take it down (switching, rescue). */
+export type ExoDeactivate = () => void;
+
+export interface ExoModule {
+  /** Draw the whole screen into `root`. A thrown error (or rejection) sends core to rescue. */
+  activate(exo: ExoProtocol, root: HTMLElement): void | ExoDeactivate | Promise<void | ExoDeactivate>;
+}
+
+// ----------------------------------------------------------------- version
+
+export interface ExoProtocolVersion {
+  readonly major: number;
+  readonly minor: number;
+}
+
+export function parseExoProtocolVersion(value: string): ExoProtocolVersion | null {
+  const match = /^(\d{1,4})\.(\d{1,4})$/u.exec(value.trim());
+  return match === null ? null : { major: Number(match[1]), minor: Number(match[2]) };
+}
+
+/**
+ * Does `version` satisfy `range`? Supported ranges: "1.0" (exactly that), "^1.0" (same major, minor at least 0).
+ * Anything else (including an unparsable range or version) is incompatible, so rescue takes over.
+ */
+export function isExoProtocolCompatible(range: string, version: string = EXO_PROTOCOL_VERSION): boolean {
+  const actual = parseExoProtocolVersion(version);
+  if (actual === null) return false;
+  const trimmed = range.trim();
+  const caret = trimmed.startsWith("^");
+  const wanted = parseExoProtocolVersion(caret ? trimmed.slice(1) : trimmed);
+  if (wanted === null) return false;
+  if (caret) return actual.major === wanted.major && actual.minor >= wanted.minor;
+  return actual.major === wanted.major && actual.minor === wanted.minor;
+}
+
+export function isSelectableExoId(value: unknown): value is SelectableExoId {
+  return typeof value === "string" && (SELECTABLE_EXO_IDS as readonly string[]).includes(value);
+}

@@ -547,8 +547,10 @@ export async function runHSmoke(options: {
   }
   await activatePaletteSelection(options.window, "running the registered native Find command");
   await waitForRenderer(options.window,
-    `document.querySelector(".monaco-editor .find-widget")?.classList.contains("visible") === true`,
-    "Monaco's native Find widget");
+    // 0.2.6: CodeMirror is the default engine; Monaco remains selectable.
+    `document.querySelector(".monaco-editor .find-widget")?.classList.contains("visible") === true
+      || document.querySelector(".maginalia-cm6 .cm-search input[name=search]") !== null`,
+    "the editor's native Find panel");
   await openPaletteShortcut(options.window, "commands");
   const replaceCommand = await searchPalette(options.window, "> 本文内を置換");
   if (replaceCommand?.commandId !== "maginalia.editor.replaceInDocument") {
@@ -556,8 +558,9 @@ export async function runHSmoke(options: {
   }
   await activatePaletteSelection(options.window, "running the registered native Replace command");
   await waitForRenderer(options.window,
-    `document.querySelector(".monaco-editor .find-widget")?.classList.contains("replaceToggled") === true`,
-    "Monaco's native Find and Replace widget");
+    `document.querySelector(".monaco-editor .find-widget")?.classList.contains("replaceToggled") === true
+      || document.querySelector(".maginalia-cm6 .cm-search input[name=replace]") !== null`,
+    "the editor's native Find and Replace panel");
   const sourceTextAfterFind = await options.window.webContents.executeJavaScript(
     `document.querySelector("#editor")?.dataset.smokeText ?? null`, true
   ) as string | null;
@@ -566,24 +569,25 @@ export async function runHSmoke(options: {
   }
   await runRendererAction(options.window,
     `(() => { const button = document.querySelector("#document-preview-mode"); if (!(button instanceof HTMLButtonElement)) return false; button.click(); return true; })()`,
-    "showing Preview after native Find and Replace");
+    "showing the read-only プレビュー after native Find and Replace");
   await waitForRenderer(options.window,
-    `document.querySelector("#document-preview-mode")?.getAttribute("aria-pressed") === "true"`,
-    "Preview mode after native Find and Replace");
+    `document.querySelector("#document-preview-mode")?.getAttribute("aria-pressed") === "true"
+      && document.querySelector("#export-preview")?.hidden === false && document.querySelector("#editor")?.hidden === true`,
+    "the read-only プレビュー (export preview shown, source editor hidden) after native Find and Replace");
   await openPaletteShortcut(options.window, "commands");
   const previewFindCommand = await searchPalette(options.window, "> 本文内を検索");
   if (previewFindCommand?.rows !== 0) {
-    throw new Error(`Native source Find remained available in Preview mode: ${JSON.stringify(previewFindCommand)}.`);
+    throw new Error(`Native source Find remained available in the read-only プレビュー (when: view.id != preview && view.id != print): ${JSON.stringify(previewFindCommand)}.`);
   }
   await runRendererAction(options.window, `(() => {
     const input = document.querySelector(".command-palette > input");
     if (!(input instanceof HTMLInputElement)) return false;
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     return true;
-  })()`, "closing the Preview-mode command palette");
+  })()`, "closing the プレビュー-mode command palette");
   await waitForRenderer(options.window,
     `document.querySelector(".command-palette")?.hidden === true`,
-    "Preview-mode Command Palette Escape");
+    "プレビュー-mode Command Palette Escape");
   await runRendererAction(options.window,
     `(() => { const button = document.querySelector("#document-edit-mode"); if (!(button instanceof HTMLButtonElement)) return false; button.click(); return true; })()`,
     "returning to source editing after Find and Replace smoke");

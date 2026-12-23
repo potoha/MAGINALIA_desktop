@@ -1,4 +1,4 @@
-import { parseQuoteRef, type QuoteRef } from "@maginalia/writing-core";
+import { parseQuoteRef, quoteTextFor, type QuoteRef } from "@maginalia/writing-core";
 import type { Source } from "@maginalia/source-core";
 import type {
   ResolvedQuoteRef,
@@ -14,6 +14,16 @@ import {
 } from "./reference-list";
 import { renderInternalLinksForExport } from "../project-links";
 import { createExportDocumentModel, serializeExportDocumentModel } from "./export-document-model";
+import {
+  DEFAULT_CITATION_NOTATION,
+  isCitationNotation,
+  planCitationNotations,
+  type CitationNotation,
+  type CitationOccurrence
+} from "../features/citation-notation/shared/notation";
+import { parseMarkdownHeading } from "./markdown-structure";
+import type { ExportQuoteHookItem, ModExportFormat } from "../features/mod-manager/shared/mod-contract";
+import { isMarkdownFenceClosing, openingMarkdownFence } from "./markdown-fence";
 
 /** The immutable input captured from the active DocumentSession at export start. */
 export interface ExportDocumentSnapshot {
@@ -29,6 +39,14 @@ export type ExportRenderBlockCode =
   | "resolution-incomplete"
   | "reference-marker-conflict";
 
+/** A reason the document could not be exported as it stands; only reported by the preview mode, which does not stop. */
+export interface ExportRenderIssue {
+  readonly code: "unresolved-quote" | "resolution-error" | "reference-marker-conflict" | "resolution-incomplete";
+  readonly message: string;
+  /** Number of affected places (quotations) when it makes sense. */
+  readonly count?: number;
+}
+
 export interface ExportRenderSuccess {
   readonly kind: "rendered";
   readonly documentId: string;
@@ -36,6 +54,8 @@ export interface ExportRenderSuccess {
   readonly text: string;
   readonly resolvedCount: number;
   readonly sourceCount: number;
+  /** Preview mode only: what would stop a real export. Empty or absent when the export would succeed. */
+  readonly issues?: readonly ExportRenderIssue[];
 }
 
 export interface ExportRenderBlocked {
@@ -145,13 +165,28 @@ function normalizeEol(value: string, eol: string): string {
  */
 export function renderResolvedQuote(
   resolved: ResolvedQuoteRef,
-  eol = "\n"
+  eol = "\n",
+  provenanceText?: string,
+  textOverride?: string
 ): string {
-  const quote = normalizeEol(normalizeQuoteText(resolved.quotation.quote), eol);
+  // 0.2.7 (QIN-02): an excerpt shows only its parts joined with （中略）. A stale excerpt never reaches
+  // here (the resolvers report it unresolved), but fall back to nothing rather than the whole text.
+  const text = textOverride ?? shownQuoteText(resolved);
+  const provenance = provenanceText ?? renderResolvedProvenance(resolved);
+  if (resolved.quoteRef.display === "inline") {
+    // QIN-04: inside the sentence as 「…」（出典）, on one line.
+    const inline = normalizeQuoteText(text).replace(/\s*(?:\r\n|\r|\n)\s*/gu, " ");
+    return `「${escapeMarkdownLiteral(inline)}」${provenance}`;
+  }
+  const quote = normalizeEol(normalizeQuoteText(text), eol);
   const lines = quote.split(eol).map((line) => `> ${escapeMarkdownLiteral(line)}`);
   const block = lines.join(eol);
-  const provenance = renderResolvedProvenance(resolved);
   return provenance.length === 0 ? block : `${block}${eol}${eol}${provenance}`;
+}
+
+function shownQuoteText(resolved: ResolvedQuoteRef): string {
+  const shown = quoteTextFor(resolved.quotation.quote, resolved.quoteRef);
+  return shown.kind === "text" ? shown.text : "";
 }
 
 /**
@@ -173,6 +208,46 @@ export function renderResolvedProvenance(resolved: ResolvedQuoteRef): string {
   if (title.length > 0) body += `『${escapeProvenanceField(title)}』`;
   if (pageLabel.length > 0) body += `${body.length > 0 ? "、" : ""}p.${escapeProvenanceField(pageLabel)}`;
   return body.length === 0 ? "" : `（${body}）`;
+}
+
+/** Cleaned, Markdown-escaped citation fields of one resolved quotation (CNT-01). No ids leave this function. */
+function citationOccurrenceOf(resolved: ResolvedQuoteRef): CitationOccurrence {
+  const quotation = resolved.quotation;
+  const source = resolved.source;
+  const authors = (source.authors.length > 0 ? source.authors : quotation.authors)
+    .map(cleanExternalText)
+    .filter((author) => author.length > 0)
+    .map(escapeProvenanceField);
+  return Object.freeze({
+    sourceKey: source.id,
+    authors: Object.freeze(authors),
+    title: escapeProvenanceField(cleanExternalText(source.title) || cleanExternalText(quotation.title)),
+    publisher: escapeProvenanceField(cleanExternalText(source.publisher)),
+    publishedDate: cleanExternalText(source.publishedDate),
+    pageLabel: escapeProvenanceField(cleanExternalText(quotation.pageLabel)),
+    offset: resolved.occurrence.offset
+  });
+}
+
+/** Offsets of ATX heading lines outside fenced code; a heading resets 「同上」 (CNT-04). */
+export function markdownHeadingOffsets(text: string): readonly number[] {
+  const offsets: number[] = [];
+  let fence: ReturnType<typeof openingMarkdownFence> = null;
+  let cursor = 0;
+  while (cursor < text.length) {
+    let lineEnd = cursor;
+    while (lineEnd < text.length && text[lineEnd] !== "\r" && text[lineEnd] !== "\n") lineEnd += 1;
+    const line = text.slice(cursor, lineEnd);
+    if (fence !== null) {
+      if (isMarkdownFenceClosing(line, fence)) fence = null;
+    } else {
+      const opening = openingMarkdownFence(line);
+      if (opening !== null) fence = opening;
+      else if (parseMarkdownHeading(line) !== null) offsets.push(cursor);
+    }
+    cursor = lineEnd + (text[lineEnd] === "\r" && text[lineEnd + 1] === "\n" ? 2 : 1);
+  }
+  return offsets;
 }
 
 function dedupeSources(sources: readonly Source[]): Source[] {
@@ -288,25 +363,80 @@ function sameOccurrence(left: ResolvedQuoteRef, right: ResolvedQuoteRef): boolea
     && left.occurrence.marker === right.occurrence.marker;
 }
 
-function replaceResolvedQuoteMarkers(
-  text: string,
-  resolved: readonly ResolvedQuoteRef[],
-  eol: string
-): string | null {
+function orderedQuotes(resolved: readonly ResolvedQuoteRef[]): readonly ResolvedQuoteRef[] | null {
   const ordered = [...resolved].sort((left, right) => left.occurrence.offset - right.occurrence.offset);
   for (let index = 1; index < ordered.length; index += 1) {
     if (sameOccurrence(ordered[index - 1], ordered[index])) return null;
   }
+  return ordered;
+}
+
+function replaceResolvedQuoteMarkers(
+  text: string,
+  resolved: readonly ResolvedQuoteRef[],
+  eol: string,
+  notation: CitationNotation,
+  overrides?: ReadonlyMap<number, ExportQuoteOverride>
+): string | null {
+  const ordered = orderedQuotes(resolved);
+  if (ordered === null) return null;
+  // CNT-01〜05: decide 初出／短縮／同上 in the order the reader meets the quotations in this composed text.
+  const provenance = planCitationNotations(ordered.map(citationOccurrenceOf), {
+    notation,
+    headingOffsets: markdownHeadingOffsets(text)
+  });
 
   let output = text;
   for (let index = ordered.length - 1; index >= 0; index -= 1) {
-    const item = ordered[index];
+    const item = ordered[index]!;
     const start = item.occurrence.offset;
     const end = start + item.occurrence.marker.length;
-    output = `${output.slice(0, start)}${renderResolvedQuote(item, eol)}${output.slice(end)}`;
+    // 0.2.17: a MOD's export.quote hook may replace the shown text and/or the citation text.
+    const override = overrides?.get(index);
+    const rendered = renderResolvedQuote(item, eol, override?.provenance ?? provenance[index]!.text, override?.text);
+    output = `${output.slice(0, start)}${rendered}${output.slice(end)}`;
   }
   return output;
 }
+
+/**
+ * 0.2.17: what the export.quote MOD hook sees, in reading order — the same text and citation the export
+ * would use. Returns [] when there is nothing to hand over (no quotations, or the render would block).
+ */
+export function planExportQuoteHookItems(
+  snapshot: ExportDocumentSnapshot,
+  resolution: ReviewerResolutionResult,
+  options: ExportRenderOptions = {}
+): readonly ExportQuoteHookItem[] {
+  if (resolution.kind !== "resolved" || resolution.unresolved.length > 0 || !hasValidSnapshot(snapshot)) return [];
+  const ordered = orderedQuotes(resolution.resolved);
+  if (ordered === null || ordered.length === 0) return [];
+  const notation = isCitationNotation(options.citationNotation) ? options.citationNotation : DEFAULT_CITATION_NOTATION;
+  const provenance = planCitationNotations(ordered.map(citationOccurrenceOf), {
+    notation,
+    headingOffsets: markdownHeadingOffsets(snapshot.currentText)
+  });
+  return Object.freeze(ordered.map((item, index) => {
+    const authors = (item.source.authors.length > 0 ? item.source.authors : item.quotation.authors)
+      .map(cleanExternalText)
+      .filter((author) => author.length > 0);
+    return Object.freeze({
+      index,
+      display: item.quoteRef.display === "inline" ? "inline" as const : "block" as const,
+      text: shownQuoteText(item),
+      provenance: provenance[index]!.text,
+      citation: Object.freeze({
+        authors: Object.freeze(authors),
+        title: cleanExternalText(item.source.title) || cleanExternalText(item.quotation.title),
+        publisher: cleanExternalText(item.source.publisher),
+        publishedDate: cleanExternalText(item.source.publishedDate),
+        pageLabel: cleanExternalText(item.quotation.pageLabel)
+      })
+    });
+  }));
+}
+
+export type { ModExportFormat };
 
 function resolutionErrorMessage(failure: ReviewerResolutionFailure): string {
   return failure.message.length > 0
@@ -319,13 +449,121 @@ function resolutionErrorMessage(failure: ReviewerResolutionFailure): string {
  * already-computed Reviewer resolution result, and returns ordinary Markdown
  * or an explicit block.  It never mutates the input snapshot or editor state.
  */
+export interface ExportRenderOptions {
+  /** 表記の自動補完（CNT-01）。Omitted or invalid: the default notation. */
+  readonly citationNotation?: CitationNotation;
+  /**
+   * 0.2.17: MOD export.quote results by reading-order index. `text` is plain text (escaped like the
+   * original); `provenance` is Markdown and used as given.
+   */
+  readonly quoteOverrides?: ReadonlyMap<number, ExportQuoteOverride>;
+  /**
+   * "export" (default) blocks on anything unresolved. "preview" never blocks: a quotation that cannot be
+   * resolved becomes a visible 〔引用：…〕 mark, and what would have blocked an export is reported in `issues`.
+   */
+  readonly mode?: "export" | "preview";
+}
+
+export interface ExportQuoteOverride {
+  readonly text?: string;
+  readonly provenance?: string;
+}
+
+/** The text shown in place of a quotation the preview could not resolve (never reaches a real export). */
+export function previewUnresolvedQuoteMark(reason?: string): string {
+  return reason === undefined ? "〔引用：未解決〕" : `〔引用：${reason}〕`;
+}
+
+function renderPreviewMarkdown(
+  snapshot: ExportDocumentSnapshot,
+  resolution: ReviewerResolutionResult,
+  options: ExportRenderOptions,
+  notation: CitationNotation
+): ExportRenderSuccess {
+  const text = snapshot.currentText;
+  const issues: ExportRenderIssue[] = [];
+  const occurrences = scanExportQuoteRefs(text);
+  const eol = preferredEol(text);
+  const failed = resolution.kind === "error";
+  const byOffset = new Map(occurrences.map((occurrence) => [occurrence.offset, occurrence]));
+  const valid = new Map<number, ResolvedQuoteRef>();
+  if (resolution.kind === "resolved") {
+    for (const item of resolution.resolved) {
+      if (valid.has(item.occurrence.offset)) continue;
+      if (validResolvedOccurrence(text, item) && byOffset.get(item.occurrence.offset)?.marker === item.occurrence.marker) {
+        valid.set(item.occurrence.offset, item);
+      }
+    }
+  }
+  const ordered = [...valid.values()].sort((left, right) => left.occurrence.offset - right.occurrence.offset);
+  const provenance = planCitationNotations(ordered.map(citationOccurrenceOf), {
+    notation,
+    headingOffsets: markdownHeadingOffsets(text)
+  });
+  const edits: { readonly start: number; readonly end: number; readonly value: string }[] = [];
+  ordered.forEach((item, index) => {
+    const override = options.quoteOverrides?.get(index);
+    edits.push({
+      start: item.occurrence.offset,
+      end: item.occurrence.offset + item.occurrence.marker.length,
+      value: renderResolvedQuote(item, eol, override?.provenance ?? provenance[index]!.text, override?.text)
+    });
+  });
+  const mark = previewUnresolvedQuoteMark(failed ? "Reviewer に接続できません" : undefined);
+  let unresolvedCount = 0;
+  for (const occurrence of occurrences) {
+    if (valid.has(occurrence.offset)) continue;
+    unresolvedCount += 1;
+    edits.push({ start: occurrence.offset, end: occurrence.offset + occurrence.marker.length, value: mark });
+  }
+  if (unresolvedCount > 0) {
+    issues.push({
+      code: failed ? "resolution-error" : "unresolved-quote",
+      message: failed
+        ? `引用 ${unresolvedCount} 件を確認できません（${resolution.message.split("。")[0] || "Reviewer に接続できません"}）`
+        : `未解決の引用が ${unresolvedCount} 件あります`,
+      count: unresolvedCount
+    });
+  }
+  let replaced = text;
+  for (const edit of [...edits].sort((left, right) => right.start - left.start)) {
+    replaced = `${replaced.slice(0, edit.start)}${edit.value}${replaced.slice(edit.end)}`;
+  }
+
+  let withReferences = replaced;
+  const sources = resolution.kind === "resolved" ? resolution.sources : [];
+  if (hasUnknownReferenceMarker(replaced)) {
+    issues.push({ code: "reference-marker-conflict", message: "参考文献一覧の目印の版か形が不明です" });
+  } else if (!failed) {
+    const references = refreshReferenceList(replaced, sources);
+    if (references.kind === "conflict") {
+      issues.push({ code: "reference-marker-conflict", message: "参考文献一覧の目印が食い違っています" });
+    } else {
+      withReferences = references.text;
+    }
+  }
+  const output = renderInternalLinksForExport(removeReferenceMarkers(withReferences));
+  return Object.freeze({
+    kind: "rendered",
+    documentId: snapshot.documentId,
+    revision: snapshot.revision,
+    text: serializeExportDocumentModel(createExportDocumentModel(output)),
+    resolvedCount: ordered.length,
+    sourceCount: dedupeSources(sources).length,
+    issues: Object.freeze(issues)
+  });
+}
+
 export function renderResolvedMarkdown(
   snapshot: ExportDocumentSnapshot,
-  resolution: ReviewerResolutionResult
+  resolution: ReviewerResolutionResult,
+  options: ExportRenderOptions = {}
 ): ExportRenderResult {
+  const notation = isCitationNotation(options.citationNotation) ? options.citationNotation : DEFAULT_CITATION_NOTATION;
   if (!hasValidSnapshot(snapshot)) {
     return blocked("invalid-snapshot", "The active document snapshot is invalid. The Markdown was not exported.");
   }
+  if (options.mode === "preview") return renderPreviewMarkdown(snapshot, resolution, options, notation);
 
   const occurrences = scanExportQuoteRefs(snapshot.currentText);
   const hasQuoteRefMarker = occurrences.length > 0;
@@ -340,7 +578,7 @@ export function renderResolvedMarkdown(
       resolved: [],
       unresolved: []
     };
-    return renderResolvedMarkdown(snapshot, noQuoteResolution);
+    return renderResolvedMarkdown(snapshot, noQuoteResolution, options);
   }
 
   if (resolution.unresolved.length > 0) {
@@ -377,7 +615,7 @@ export function renderResolvedMarkdown(
   }
 
   const eol = preferredEol(snapshot.currentText);
-  const replaced = replaceResolvedQuoteMarkers(snapshot.currentText, resolution.resolved, eol);
+  const replaced = replaceResolvedQuoteMarkers(snapshot.currentText, resolution.resolved, eol, notation, options.quoteOverrides);
   if (replaced === null) {
     return blocked(
       "resolution-incomplete",

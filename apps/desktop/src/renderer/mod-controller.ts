@@ -18,7 +18,15 @@ export interface ModControllerState {
   readonly message: string;
 }
 
+/** 0.2.17: the renderer draws MOD dialogs; the controller only validates and forwards. */
+export interface ModUiPort {
+  pick(modId: string, request: { readonly title: string; readonly items: readonly { readonly id: string; readonly label: string; readonly detail?: string }[] }): Promise<string | null>;
+  input(modId: string, request: { readonly title: string; readonly value?: string; readonly placeholder?: string }): Promise<string | null>;
+  notify(modId: string, message: string): void;
+}
+
 export interface ModControllerOptions {
+  readonly ui?: ModUiPort;
   readonly api: Pick<MarkdownPreloadApi, "loadMods" | "reloadMods" | "openModsFolder" | "invokeModCommand"> & {
     readonly onModCapabilityRequest?: MarkdownPreloadApi["onModCapabilityRequest"];
   };
@@ -81,6 +89,7 @@ export class ModController {
   private readonly api: ModControllerOptions["api"];
   private readonly writing: WritingController;
   private readonly view: ModControllerView;
+  private readonly ui: ModUiPort | undefined;
   private readonly removeCapabilityListener: (() => void) | undefined;
   private snapshotValue: ModSnapshotResult = EMPTY_SNAPSHOT;
   private busy = false;
@@ -90,6 +99,7 @@ export class ModController {
     this.api = options.api;
     this.writing = options.writing;
     this.view = options.view;
+    this.ui = options.ui;
     this.removeCapabilityListener = this.api.onModCapabilityRequest?.((request) => this.handleCapability(request));
     this.render();
   }
@@ -196,6 +206,15 @@ export class ModController {
         ? errorResponse("Open a Markdown document before using this Mod.")
         : { kind: "ok", value: { documentId: active.documentId, displayName: active.displayName } };
     }
+    if (request.kind === "get-selection" || request.kind === "get-document-text" || request.kind === "replace-selection") {
+      return this.handleEditorCapability(request.kind, request.value);
+    }
+    if (request.kind === "ui-pick" || request.kind === "ui-input" || request.kind === "ui-notify") {
+      return this.handleUiCapability(request.modId, request.kind, request.value);
+    }
+    if (request.kind !== "open-document-view" && request.kind !== "close-view") {
+      return errorResponse("The Mod capability is unavailable.");
+    }
     if (request.kind === "close-view") {
       return errorResponse("Closing Mod views is unavailable in this single-placement slice.");
     }
@@ -211,6 +230,65 @@ export class ModController {
       return errorResponse("This Markdown is already open in the central editor. A second pane is deferred.");
     }
     return errorResponse("Secondary Markdown views are deferred in this slice.");
+  }
+
+  /** 0.2.17. Permissions were already checked by the host; this checks shapes and document state. */
+  private handleEditorCapability(kind: "get-selection" | "get-document-text" | "replace-selection", value: unknown): ModCapabilityResponse {
+    const active = this.writing.getDocumentState();
+    if (active === null) return errorResponse("Open a Markdown document before using this Mod.");
+    if (kind === "get-document-text") {
+      if (value !== null) return errorResponse("The document request was invalid.");
+      return { kind: "ok", value: { documentId: active.documentId, text: active.currentText } };
+    }
+    if (kind === "get-selection") {
+      if (value !== null) return errorResponse("The selection request was invalid.");
+      const range = this.writing.getSelection();
+      return { kind: "ok", value: { documentId: active.documentId, start: range.start, end: range.end, text: active.currentText.slice(range.start, range.end) } };
+    }
+    if (!isRecord(value) || Object.keys(value).some((key) => key !== "text") || typeof value.text !== "string" || value.text.length > 1_000_000) {
+      return errorResponse("The replacement must be { text } of at most 1,000,000 characters.");
+    }
+    const target = this.writing.captureInsertionTarget();
+    if (target === null) return errorResponse("Open a Markdown document before using this Mod.");
+    const caret = target.range.start + value.text.length;
+    const applied = this.writing.applyCommandEdit({ ...target, replacement: value.text }, { start: target.range.start, end: caret });
+    return applied.kind === "applied" ? { kind: "ok", value: { kind: "applied" } } : errorResponse(applied.message);
+  }
+
+  private async handleUiCapability(modId: string, kind: "ui-pick" | "ui-input" | "ui-notify", value: unknown): Promise<ModCapabilityResponse> {
+    if (this.ui === undefined) return errorResponse("MOD dialogs are unavailable.");
+    const title = (candidate: unknown): candidate is string => typeof candidate === "string" && candidate.length > 0 && candidate.length <= 200;
+    if (kind === "ui-notify") {
+      if (!isRecord(value) || typeof value.message !== "string" || value.message.length === 0 || value.message.length > 500) {
+        return errorResponse("The notification must be { message } of at most 500 characters.");
+      }
+      this.ui.notify(modId, value.message);
+      return { kind: "ok", value: null };
+    }
+    if (kind === "ui-input") {
+      if (!isRecord(value) || !title(value.title)
+        || (value.value !== undefined && (typeof value.value !== "string" || value.value.length > 10_000))
+        || (value.placeholder !== undefined && !title(value.placeholder))) return errorResponse("The input request was invalid.");
+      const answer = await this.ui.input(modId, {
+        title: value.title,
+        ...(value.value === undefined ? {} : { value: value.value as string }),
+        ...(value.placeholder === undefined ? {} : { placeholder: value.placeholder as string })
+      });
+      return { kind: "ok", value: answer };
+    }
+    if (!isRecord(value) || !title(value.title) || !Array.isArray(value.items) || value.items.length === 0 || value.items.length > 500) {
+      return errorResponse("The pick request was invalid.");
+    }
+    const items: Array<{ id: string; label: string; detail?: string }> = [];
+    for (const item of value.items as unknown[]) {
+      if (!isRecord(item) || typeof item.id !== "string" || item.id.length === 0 || item.id.length > 200 || !title(item.label)
+        || (item.detail !== undefined && (typeof item.detail !== "string" || item.detail.length > 500))) {
+        return errorResponse("The pick request was invalid.");
+      }
+      items.push({ id: item.id, label: item.label, ...(item.detail === undefined ? {} : { detail: item.detail as string }) });
+    }
+    const answer = await this.ui.pick(modId, { title: value.title, items });
+    return { kind: "ok", value: answer !== null && items.some((item) => item.id === answer) ? answer : null };
   }
 
   private describeSnapshot(snapshot: ModSnapshotResult): string {

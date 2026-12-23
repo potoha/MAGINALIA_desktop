@@ -70,9 +70,51 @@ def _groups(body: list[dict[str, Any]], vertical: bool) -> list[list[dict[str, A
     return groups
 
 
+def _band(region: dict[str, Any]) -> int | None:
+    value = region.get("band")
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 1 else None
+
+
+def _order_by_band(regions: list[dict[str, Any]], vertical: bool) -> tuple[list[dict[str, Any]], int] | None:
+    """Pages read one 段 at a time (layout probe) carry ``band`` on each line.
+    Lines without it (added by hand) join the 段 whose box holds their centre,
+    else the nearest one. ``None`` when no line carries ``band``."""
+    banded = [r for r in regions if _band(r) is not None]
+    if not banded:
+        return None
+    try:
+        boxes: dict[int, list[float]] = {}
+        for region in banded:
+            left, top, right, bottom = _box(region)
+            box = boxes.setdefault(_band(region), [left, top, right, bottom])  # type: ignore[arg-type]
+            box[:] = [min(box[0], left), min(box[1], top), max(box[2], right), max(box[3], bottom)]
+        groups: dict[int, list[dict[str, Any]]] = {number: [] for number in boxes}
+        for region in regions:
+            number = _band(region)
+            if number is None:
+                left, top, right, bottom = _box(region)
+                cx, cy = (left + right) / 2, (top + bottom) / 2
+
+                def distance(n: int, cx: float = cx, cy: float = cy) -> float:
+                    b = boxes[n]
+                    return max(b[0] - cx, 0, cx - b[2]) + max(b[1] - cy, 0, cy - b[3])
+
+                number = min(boxes, key=lambda n: (distance(n), n))
+            groups[number].append(region)
+    except (KeyError, TypeError, ValueError):
+        return None
+    ordered: list[dict[str, Any]] = []
+    for number in sorted(groups):
+        ordered += sorted(groups[number], key=lambda region: _line_order(region, vertical))
+    return ordered, len(groups)
+
+
 def order_regions(regions: list[dict[str, Any]], orientation: str) -> tuple[list[dict[str, Any]], int]:
     """Return ``(regions in reading order, detected column count)``."""
     vertical = orientation == "VERTICAL"
+    by_band = _order_by_band(regions, vertical)
+    if by_band is not None:
+        return by_band
     plain = sorted(regions, key=lambda region: _line_order(region, vertical))
     if len(regions) < 2 * MIN_REGIONS:
         return plain, 1

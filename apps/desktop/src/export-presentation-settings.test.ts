@@ -25,7 +25,8 @@ describe("ExportPresentationSettings", () => {
       fontSize: 10.5,
       lineHeight: 1.7,
       writingMode: "horizontal",
-      columns: 1
+      columns: 1,
+      citationNotation: "author-date"
     });
   });
 

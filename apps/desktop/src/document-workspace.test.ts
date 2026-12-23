@@ -108,6 +108,12 @@ describe("Document workspace service", () => {
       expect(await service.createFolderForOwner(owner, documentId, null, "資料")).toMatchObject({ kind: "error", code: "folder-exists" });
       expect(await service.createManuscriptForOwner(owner, documentId, "覚書.MD", "overwrite", folder.entry.entryId)).toMatchObject({ kind: "error", code: "manuscript-exists" });
       expect(await service.createFolderForOwner(owner, documentId, null, "'presentational")).toMatchObject({ kind: "created" });
+      // Review #8: the Workdesk's reserved projects/ folder cannot be created from the Explorer.
+      expect(await service.createFolderForOwner(owner, documentId, null, "projects", ["projects"])).toMatchObject({ kind: "error", code: "invalid-folder-name" });
+      if (process.platform === "win32" || process.platform === "darwin") {
+        expect(await service.createFolderForOwner(owner, documentId, null, "Projects", ["projects"])).toMatchObject({ kind: "error", code: "invalid-folder-name" });
+      }
+      expect(await service.createFolderForOwner(owner, documentId, folder.entry.entryId, "projects", ["projects"])).toMatchObject({ kind: "created" });
     });
   });
 

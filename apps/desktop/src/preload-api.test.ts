@@ -7,6 +7,7 @@ import {
   LIST_EXPLORER_CHANNEL,
   CREATE_EXPLORER_FOLDER_CHANNEL,
   DELETE_EXPLORER_FILE_CHANNEL,
+  MOVE_EXPLORER_ENTRY_CHANNEL,
   OPEN_PROJECT_CHANNEL,
   CREATE_PROJECT_CHANNEL,
   RESTORE_PROJECT_CHANNEL,
@@ -61,8 +62,7 @@ import {
 import { GET_FIRST_RUN_STATUS_CHANNEL, RUN_FIRST_RUN_SETUP_CHANNEL } from "./first-run-ipc";
 import { OPEN_BUNDLED_MANUAL_CHANNEL } from "./manual-ipc";
 import { CLEAR_COLLECTOR_SAVE_DESTINATION_CHANNEL, CONFIGURE_COLLECTOR_SAVE_DESTINATION_CHANNEL } from "./collector-save-destination-ipc";
-import { COLLECTOR_INTEGRATION_CHANNEL, COLLECTOR_NOTICES_EVENT_CHANNEL, DISMISS_COLLECTOR_NOTICE_CHANNEL, GET_COLLECTOR_NOTICES_CHANNEL } from "./collector-integration-ipc";
-import { buildAlpha1MigrationNotice } from "./collector-integration-notices";
+import { COLLECTOR_LINK_CHANNEL } from "./collector-link-ipc";
 import { APPLICATION_MENU_COMMAND_CHANNEL, UPDATE_APPLICATION_MENU_CHANNEL } from "./application-menu-contract";
 
 describe("preload boundary", () => {
@@ -82,10 +82,7 @@ describe("preload boundary", () => {
       "openBundledManual",
       "configureCollectorSaveDestination",
       "clearCollectorSaveDestination",
-      "runCollectorIntegration",
-      "getCollectorNotices",
-      "dismissCollectorNotice",
-      "onCollectorNotices",
+      "runCollectorLink",
       "openMarkdown",
       "saveMarkdown",
       "openDocument",
@@ -93,6 +90,7 @@ describe("preload boundary", () => {
       "listExplorer",
       "createExplorerFolder",
       "deleteExplorerFile",
+      "moveExplorerEntry",
       "openProject",
       "createProject",
       "restoreProject",
@@ -147,7 +145,11 @@ describe("preload boundary", () => {
       "settingsPanel",
       "theme",
       "exportPresets",
-      "knowledge"
+      "knowledge",
+      "modManager",
+      "shelfCapture",
+      "bibliography",
+      "libraryIndex"
     ]);
     await api.getFirstRunStatus();
     await api.runFirstRunSetup({ workdeskMode: "new", privateShelfMode: "existing", registerPublicShelf: false });
@@ -165,6 +167,7 @@ describe("preload boundary", () => {
     await api.listExplorer({ documentId: "00000000-0000-4000-8000-000000000000" });
     await api.createExplorerFolder({ documentId: "00000000-0000-4000-8000-000000000000", parentEntryId: null, name: "資料" });
     await api.deleteExplorerFile({ documentId: "00000000-0000-4000-8000-000000000000", entryId: "11111111-1111-4111-8111-111111111111" });
+    await api.moveExplorerEntry({ documentId: "00000000-0000-4000-8000-000000000000", entryId: "11111111-1111-4111-8111-111111111111", parentEntryId: null, name: "史料.md" });
     await api.openProject();
     await api.createProject({ title: "Coffee" });
     await api.restoreProject();
@@ -243,7 +246,8 @@ describe("preload boundary", () => {
         fontSize: 10.5,
         lineHeight: 1.7,
         writingMode: "horizontal",
-        columns: 1
+        columns: 1,
+        citationNotation: "author-date"
       }
     });
     await api.resolveInternalLink({ projectId: "77777777-7777-4777-8777-777777777777", target: "notes/eco.md" });
@@ -302,6 +306,7 @@ describe("preload boundary", () => {
       { channel: LIST_EXPLORER_CHANNEL, args: [{ documentId: "00000000-0000-4000-8000-000000000000" }] },
       { channel: CREATE_EXPLORER_FOLDER_CHANNEL, args: [{ documentId: "00000000-0000-4000-8000-000000000000", parentEntryId: null, name: "資料" }] },
       { channel: DELETE_EXPLORER_FILE_CHANNEL, args: [{ documentId: "00000000-0000-4000-8000-000000000000", entryId: "11111111-1111-4111-8111-111111111111" }] },
+      { channel: MOVE_EXPLORER_ENTRY_CHANNEL, args: [{ documentId: "00000000-0000-4000-8000-000000000000", entryId: "11111111-1111-4111-8111-111111111111", parentEntryId: null, name: "史料.md" }] },
       { channel: OPEN_PROJECT_CHANNEL, args: [] },
       { channel: CREATE_PROJECT_CHANNEL, args: [{ title: "Coffee" }] },
       { channel: RESTORE_PROJECT_CHANNEL, args: [] },
@@ -412,7 +417,8 @@ describe("preload boundary", () => {
             fontSize: 10.5,
             lineHeight: 1.7,
             writingMode: "horizontal",
-            columns: 1
+            columns: 1,
+            citationNotation: "author-date"
           }
         }]
       },
@@ -523,42 +529,17 @@ describe("preload boundary", () => {
   });
 });
 
-describe("Collector integration preload boundary", () => {
+describe("Collector link preload boundary", () => {
   it("sends only validated, enumerated intents and copies only the known fields", async () => {
     const calls: Array<{ channel: string; args: unknown[] }> = [];
-    const api = createMarkdownPreloadApi(async (channel, ...args) => { calls.push({ channel, args: [...args] }); return { kind: "busy" }; });
-    await api.runCollectorIntegration({ intent: "setup", confirmReplaceForeign: true });
-    for (const bad of [null, "setup", { intent: "run", command: "calc" }, { intent: "inspect", path: "C:\\x" }, { intent: "setup", proceedWithoutSupportedBrowser: "yes" }, { intent: "remove", confirmReplaceForeign: true }, { intent: "openBrowserExtensions", browser: "C:\\x\\chrome.exe" }, { intent: "openBrowserExtensions", browser: "brave" }, { intent: "setup", browser: "brave" }, { intent: "inspect", browser: "chrome" }, { intent: "openBrowserDownloadPage", url: "https://example.test" }, { intent: "openBrowserDownloadPage", browser: "https://example.test" }]) {
-      expect(() => api.runCollectorIntegration(bad as never)).toThrow("request is invalid");
+    const api = createMarkdownPreloadApi(async (channel, ...args) => { calls.push({ channel, args: [...args] }); return { kind: "invalid-request" }; });
+    await api.runCollectorLink({ intent: "status" });
+    for (const bad of [null, "status", { intent: "setup" }, { intent: "repair" }, { intent: "status", path: "C:\\x" }, { intent: "openBrowserExtensions", browser: "C:\\x\\chrome.exe" }, { intent: "openBrowserExtensions", browser: "brave" }, { intent: "status", browser: "chrome" }, { intent: "copyExtensionPath", url: "https://example.test" }]) {
+      expect(() => api.runCollectorLink(bad as never)).toThrow("request is invalid");
     }
-    expect(calls).toEqual([{ channel: COLLECTOR_INTEGRATION_CHANNEL, args: [{ intent: "setup", confirmReplaceForeign: true }] }]);
-    await api.runCollectorIntegration({ intent: "openBrowserExtensions", browser: "edge" });
-    expect(calls[1]).toEqual({ channel: COLLECTOR_INTEGRATION_CHANNEL, args: [{ intent: "openBrowserExtensions", browser: "edge" }] });
-    await api.runCollectorIntegration({ intent: "setup", browser: "chrome" });
-    expect(calls[2]).toEqual({ channel: COLLECTOR_INTEGRATION_CHANNEL, args: [{ intent: "setup", browser: "chrome" }] });
-    await api.runCollectorIntegration({ intent: "openBrowserDownloadPage", browser: "edge" });
-    expect(calls[3]).toEqual({ channel: COLLECTOR_INTEGRATION_CHANNEL, args: [{ intent: "openBrowserDownloadPage", browser: "edge" }] });
-  });
-
-  it("validates notice ids going out and notice lists coming in", async () => {
-    const calls: Array<{ channel: string; args: unknown[] }> = [];
-    const notice = buildAlpha1MigrationNotice();
-    const events: Array<{ channel: string; listener: (value: unknown) => void }> = [];
-    const api = createMarkdownPreloadApi(
-      async (channel, ...args) => { calls.push({ channel, args: [...args] }); return channel === GET_COLLECTOR_NOTICES_CHANNEL ? [notice] : { not: "a list" }; },
-      (channel, listener) => { events.push({ channel, listener }); return () => undefined; }
-    );
-    expect(await api.getCollectorNotices()).toEqual([notice]);
-    expect(await api.dismissCollectorNotice(notice.id)).toEqual([]);
-    await expect(api.dismissCollectorNotice("collector.notice.unknown")).rejects.toThrow("notice id is invalid");
-    expect(calls.map((call) => call.channel)).toEqual([GET_COLLECTOR_NOTICES_CHANNEL, DISMISS_COLLECTOR_NOTICE_CHANNEL]);
-    const received: unknown[] = [];
-    api.onCollectorNotices((notices) => received.push(notices));
-    expect(events[0]?.channel).toBe(COLLECTOR_NOTICES_EVENT_CHANNEL);
-    events[0]?.listener([notice]);
-    events[0]?.listener([{ ...notice, id: "collector.notice.injected" }]);
-    events[0]?.listener("junk");
-    expect(received).toEqual([[notice]]);
+    expect(calls).toEqual([{ channel: COLLECTOR_LINK_CHANNEL, args: [{ intent: "status" }] }]);
+    await api.runCollectorLink({ intent: "openBrowserExtensions", browser: "edge" });
+    expect(calls[1]).toEqual({ channel: COLLECTOR_LINK_CHANNEL, args: [{ intent: "openBrowserExtensions", browser: "edge" }] });
   });
 
   it("sends the Private Shelf change request without arguments and returns only the allow-listed result", async () => {

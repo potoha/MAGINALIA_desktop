@@ -56,3 +56,35 @@ export function buildTextPdf(pages: readonly (readonly string[])[], title?: stri
   out += `trailer\n<< /Size ${objects.length} /Root 1 0 R${title !== undefined ? ` /Info ${infoId} 0 R` : ""} >>\nstartxref\n${xref}\n%%EOF\n`;
   return Uint8Array.from(Buffer.from(out, "latin1"));
 }
+
+/** A PNG header (signature + IHDR) of the given size: enough for imageInfo and the fake OCR engine. */
+export function pngHeader(width: number, height: number): Uint8Array {
+  const bytes = new Uint8Array(33);
+  bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(16, width);
+  view.setUint32(20, height);
+  bytes.set([8, 0, 0, 0, 0], 24);
+  return bytes;
+}
+
+/** A one-page PDF that only paints a grey square image (a "scan"), with no text layer. */
+export function buildScanPdf(size = 240): Uint8Array {
+  const pixels = Buffer.alloc(size * size, 0x80);
+  const stream = `q ${size} 0 0 ${size} 72 400 cm /Im1 Do Q`;
+  const parts: (string | Buffer)[] = [];
+  const offsets: number[] = [];
+  let length = 0;
+  const push = (chunk: string | Buffer): void => { parts.push(chunk); length += typeof chunk === "string" ? Buffer.byteLength(chunk, "latin1") : chunk.length; };
+  push("%PDF-1.4\n");
+  const object = (id: number, body: (string | Buffer)[]): void => { offsets[id] = length; push(`${id} 0 obj\n`); body.forEach(push); push("\nendobj\n"); };
+  object(1, ["<< /Type /Catalog /Pages 2 0 R >>"]);
+  object(2, ["<< /Type /Pages /Kids [3 0 R] /Count 1 >>"]);
+  object(3, ["<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /XObject << /Im1 5 0 R >> >> /Contents 4 0 R >>"]);
+  object(4, [`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`]);
+  object(5, [`<< /Type /XObject /Subtype /Image /Width ${size} /Height ${size} /ColorSpace /DeviceGray /BitsPerComponent 8 /Length ${pixels.length} >>\nstream\n`, pixels, "\nendstream"]);
+  const xref = length;
+  push(`xref\n0 6\n0000000000 65535 f \n${[1, 2, 3, 4, 5].map((id) => `${String(offsets[id]).padStart(10, "0")} 00000 n \n`).join("")}`);
+  push(`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  return Uint8Array.from(Buffer.concat(parts.map((part) => typeof part === "string" ? Buffer.from(part, "latin1") : part)));
+}

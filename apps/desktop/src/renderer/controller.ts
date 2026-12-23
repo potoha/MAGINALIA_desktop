@@ -40,6 +40,8 @@ export interface WritingSurface {
   /** Optional editor command capability; the controller never exposes Monaco. */
   undo?(): void;
   redo?(): void;
+  canUndo?(): boolean;
+  canRedo?(): boolean;
   find?(): void;
   findReplace?(): void;
 }
@@ -352,11 +354,15 @@ export class WritingController {
       || typeof target.replacement !== "string") {
       return { kind: "error", code: "surface-failed", message: "The Preview edit range is invalid." };
     }
-    const nextText = `${current.currentText.slice(0, start)}${target.replacement}${current.currentText.slice(end)}`;
-    const nextOffset = start + target.replacement.length;
+    // The surface stores the document in its own line ending (CM6 and Monaco both
+    // convert inserted text). Use that ending here too, so the stored text and
+    // the caret offset match what the surface holds in a CRLF document.
+    const replacement = target.replacement.replace(/\r\n|\r|\n/gu, this.getLineEnding());
+    const nextText = `${current.currentText.slice(0, start)}${replacement}${current.currentText.slice(end)}`;
+    const nextOffset = start + replacement.length;
     const revisionBeforeEdit = current.revision;
     try {
-      this.surface.applyEdit({ start, end }, target.replacement, { start: nextOffset, end: nextOffset });
+      this.surface.applyEdit({ start, end }, replacement, { start: nextOffset, end: nextOffset });
     } catch {
       return { kind: "error", code: "surface-failed", message: "The Preview edit could not be applied." };
     }
@@ -372,6 +378,67 @@ export class WritingController {
     const updated = this.getActiveSession();
     if (updated === null) return { kind: "error", code: "surface-failed", message: "The Preview document is no longer available." };
     return { kind: "applied", revision: updated.revision, range: { start, end: nextOffset } };
+  }
+
+  /**
+   * Apply one revision-checked source patch from an editor command (0.2.5, #120) and place the selection.
+   * Unlike `applySourceEdit` it leaves selection ownership with the writing surface in Edit mode.
+   */
+  public applyCommandEdit(target: WritingSourceEditTarget, selection: WritingTextRange): WritingSourceEditResult {
+    const current = this.getActiveSession();
+    if (current === null || !this.isInsertionTargetCurrent(target)) {
+      return { kind: "error", code: "stale-target", message: "The edit is no longer current." };
+    }
+    if (this.externalSelection !== undefined) return this.applySourceEdit(target);
+    const { start, end } = target.range;
+    const nextText = `${current.currentText.slice(0, start)}${target.replacement}${current.currentText.slice(end)}`;
+    if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < start || end > current.currentText.length
+      || typeof target.replacement !== "string"
+      || !Number.isInteger(selection.start) || !Number.isInteger(selection.end)
+      || selection.start < 0 || selection.end < selection.start || selection.end > nextText.length) {
+      return { kind: "error", code: "surface-failed", message: "The edit range is invalid." };
+    }
+    const revisionBeforeEdit = current.revision;
+    try {
+      this.surface.applyEdit({ start, end }, target.replacement, selection);
+    } catch {
+      return { kind: "error", code: "surface-failed", message: "The edit could not be applied." };
+    }
+    const surfaceEmittedChange = this.getActiveSession()?.revision !== revisionBeforeEdit;
+    if (!surfaceEmittedChange) {
+      this.store.updateText(current.documentId, nextText);
+      this.saveErrors.delete(current.documentId);
+    }
+    this.errorMessage = undefined;
+    this.render();
+    if (!surfaceEmittedChange) this.notifyDocumentChange();
+    const updated = this.getActiveSession();
+    if (updated === null) return { kind: "error", code: "surface-failed", message: "The document is no longer available." };
+    return { kind: "applied", revision: updated.revision, range: { start, end: start + target.replacement.length } };
+  }
+
+  /**
+   * Move the cursor to `range` in the active document and focus the editor (0.2.9 pre-export check).
+   * A zero-length edit only places the selection, as when the editor engine is switched.
+   */
+  public revealRange(range: WritingTextRange): boolean {
+    const current = this.getActiveSession();
+    if (current === null) return false;
+    const length = current.currentText.length;
+    if (!Number.isInteger(range.start) || !Number.isInteger(range.end) || range.start < 0 || range.end < range.start || range.end > length) return false;
+    try {
+      this.surface.applyEdit({ start: range.start, end: range.start }, "", range);
+    } catch {
+      return false;
+    }
+    this.surface.focus();
+    return true;
+  }
+
+  /** Whether the active document has something to undo / redo (an engine that cannot say counts as yes). */
+  public editHistory(): { readonly canUndo: boolean; readonly canRedo: boolean } {
+    if (this.getActiveSession() === null) return { canUndo: false, canRedo: false };
+    return { canUndo: this.surface.canUndo?.() ?? true, canRedo: this.surface.canRedo?.() ?? true };
   }
 
   /** Monaco remains behind WritingSurface; undo follows its normal edit stack. */

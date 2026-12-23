@@ -4,6 +4,12 @@
  * These values describe how a resolved ExportDocumentModel is presented. They
  * are not Markdown metadata and are never persisted into an authoring source.
  */
+import {
+  DEFAULT_CITATION_NOTATION,
+  isCitationNotation,
+  type CitationNotation
+} from "./features/citation-notation/shared/notation";
+
 export type ExportPaperSize =
   | "A3"
   | "A4"
@@ -54,6 +60,8 @@ export interface ExportPresentationSettings {
   readonly writingMode: ExportWritingMode;
   /** 段組 (0.2.4, EXP-11): 1 to 3 columns (縦書きでは段は上下に並ぶ). */
   readonly columns: ExportColumnCount;
+  /** 引用の出典の表記（#123 §4、CNT-01）。Markdown・PDF・Word の書き出しに共通。 */
+  readonly citationNotation: CitationNotation;
 }
 
 export type ExportWritingMode = "horizontal" | "vertical";
@@ -129,7 +137,8 @@ export const DEFAULT_EXPORT_PRESENTATION_SETTINGS: ExportPresentationSettings = 
   fontSize: 10.5,
   lineHeight: 1.7,
   writingMode: "horizontal",
-  columns: 1
+  columns: 1,
+  citationNotation: DEFAULT_CITATION_NOTATION
 });
 
 export function isExportFontFamily(value: unknown): value is ExportFontFamily {
@@ -196,7 +205,8 @@ export function isExportPresentationSettings(value: unknown): value is ExportPre
     && (value.fontSize === undefined || isExportFontSizePt(value.fontSize))
     && (value.lineHeight === undefined || isExportLineHeight(value.lineHeight))
     && (value.writingMode === undefined || isExportWritingMode(value.writingMode))
-    && (value.columns === undefined || isExportColumnCount(value.columns));
+    && (value.columns === undefined || isExportColumnCount(value.columns))
+    && (value.citationNotation === undefined || isCitationNotation(value.citationNotation));
 }
 
 export interface ExportPresentationSettingsInput {
@@ -221,6 +231,7 @@ export interface ExportPresentationSettingsInput {
   readonly lineHeight?: unknown;
   readonly writingMode?: unknown;
   readonly columns?: unknown;
+  readonly citationNotation?: unknown;
 }
 
 function text(value: unknown, fallback: string): string {
@@ -268,6 +279,8 @@ export function createExportPresentationSettings(
   if (!isExportWritingMode(writingMode)) throw new RangeError("Unsupported export writing mode.");
   const columns = input.columns ?? DEFAULT_EXPORT_PRESENTATION_SETTINGS.columns;
   if (!isExportColumnCount(columns)) throw new RangeError("Export columns must be 1, 2 or 3.");
+  const citationNotation = input.citationNotation ?? DEFAULT_EXPORT_PRESENTATION_SETTINGS.citationNotation;
+  if (!isCitationNotation(citationNotation)) throw new RangeError("Unsupported citation notation.");
 
   const sourceHeader = input.header ?? {};
   const header = Object.freeze({
@@ -287,6 +300,7 @@ export function createExportPresentationSettings(
     fontSize,
     lineHeight,
     writingMode,
-    columns
+    columns,
+    citationNotation
   });
 }

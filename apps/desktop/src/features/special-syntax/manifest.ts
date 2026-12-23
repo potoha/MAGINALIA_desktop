@@ -1,0 +1,29 @@
+/** Special authoring syntax manifest (0.2.5, #120): commands and menu entries. Pure data. */
+export const SPECIAL_SYNTAX_FEATURE_ID = "maginalia.authoring";
+export const SPECIAL_SYNTAX_COMMAND_CATEGORY = "執筆";
+
+export const SPECIAL_SYNTAX_COMMANDS = Object.freeze([
+  {
+    id: "maginalia.authoring.toggleRetreat",
+    title: "退避・メモを切り替え（%%）",
+    description: "段落を退避するか、選んだ範囲をメモ（%%…%%）にします。もう一度で元に戻します。退避とメモは書き出しに出ません。",
+    keywords: ["retreat", "memo", "comment", "%%", "退避", "メモ", "コメント"]
+  },
+  {
+    id: "maginalia.authoring.toHalfWidth",
+    title: "選択範囲を半角にする",
+    description: "選んだ範囲の全角英数字・記号を半角にします。「」は [] にします。。と、は変えません。",
+    keywords: ["half-width", "hankaku", "ascii", "半角", "全角"]
+  }
+] as const);
+
+/** Defaults live in the central keybinding table; this mirrors them for the boundary test. */
+export const SPECIAL_SYNTAX_DEFAULT_KEYBINDINGS = Object.freeze({
+  "maginalia.authoring.toggleRetreat": "Mod+Shift+%"
+} as const);
+
+export const SPECIAL_SYNTAX_MENU = Object.freeze([
+  { id: "authoring.menu.caret.retreat", location: "editor.caret", command: "maginalia.authoring.toggleRetreat", group: "authoring", order: 10 },
+  { id: "authoring.menu.selection.retreat", location: "editor.selection", command: "maginalia.authoring.toggleRetreat", group: "authoring", order: 10 },
+  { id: "authoring.menu.selection.halfwidth", location: "editor.selection", command: "maginalia.authoring.toHalfWidth", group: "authoring", order: 20 }
+] as const);

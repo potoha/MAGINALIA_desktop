@@ -25,6 +25,19 @@ For development-only direct Reviewer runs, `--ndlocr-config PATH` or `MARGINALIA
 
 The review screen overlays read-only mobile OCR boxes in blue, editable NDL OCR boxes in green, and original annotation strokes in red. Select an NDL box to drag it or resize its lower-right handle, then correct its text in the **Selected NDL OCR text** field; **Add NDL region**, **Delete selected**, and **Save regions** persist the edited normalized boxes and text to SQLite.
 
+## Page layout probe (縦書き/横書き・段組み, before NDLOCR-Lite)
+
+`marginalia_reviewer.layout_probe` decides, by image processing only (no OCR, no LLM), whether a page is 縦書き or 横書き and how many 段 / columns it has, and reports the evidence (skew, orientation vote and agreement, line pitch, the 段 boundaries it linked across the page, and the bands it rejected such as headers, page numbers or a camera banner). It flattens shadows, removes solid dark areas and long straight lines, deskews, votes on orientation over windows of about four line pitches, and links blank bands across narrow strips so slanted (perspective) boundaries still count. It then cuts one deskewed image per 段 in reading order (縦書き: top 段 first; 横書き: left column first) so each can be given to NDLOCR-Lite on its own, and joins the per-段 OCR text in that order.
+
+```powershell
+uv run python -m marginalia_reviewer.layout_probe probe page.jpg --out out
+uv run python -m marginalia_reviewer.layout_probe probe page.jpg --out out --ndlocr-config "%APPDATA%\@maginalia\desktop\ndlocr.json" --compare-whole-page
+uv run python tests/layout_testdata.py dataset --photo page.jpg --photo-label VERTICAL/4
+uv run python -m marginalia_reviewer.layout_probe eval dataset/labels.json
+```
+
+`--out` writes `layout.json`, `overlay.png` and `band-01.png`, `band-02.png`, … ; with an OCR configuration it also writes `ocr.txt` (段 joined in reading order) and, with `--compare-whole-page`, `ocr-whole-page.txt`. `--ndlocr-command python path/to/ocr.py` runs an unmanaged NDLOCR-Lite checkout for development. The Reviewer's **Run NDLOCR-Lite** uses the probe too (PO decision 2026-12-10): when it finds two or more 段 with confidence ≥ 0.5, the page is read one 段 at a time, each line is mapped back onto the page and tagged with `band`, and the transcription follows the 段 order (`columns.order_regions`); otherwise the whole page is read as before. `ocr_provenance.layout` records which way was taken.
+
 ## GitHub credentials and publishing
 
 GitHub publication uses the private repository `<GitHub login>/my-MAGI-shelf` on the `main` branch. Use a fine-grained personal access token that can read and write repository contents for that repository. Store it without putting it on the command line:

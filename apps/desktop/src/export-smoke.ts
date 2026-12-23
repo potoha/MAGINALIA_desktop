@@ -40,41 +40,25 @@ interface ExportRendererState {
   readonly tabs: readonly { readonly name: string; readonly active: boolean }[];
 }
 
+/** What the read-only プレビュー (the export HTML in `#export-preview iframe.export-preview-frame`) shows. */
 interface PreviewRendererState {
+  /** `#export-preview` is shown and the source editor is hidden. */
   readonly visible: boolean;
-  readonly direction: string | null;
+  /** Any editable element in the preview host or the frame document. */
+  readonly editable: boolean;
+  readonly sandbox: string;
+  /** Computed writing-mode of the frame document's root element. */
   readonly writingMode: string;
-  readonly quoteState: string | null;
-  readonly internalStates: readonly string[];
-  readonly embedKinds: readonly string[];
-  readonly imageCount: number;
-  readonly videoCount: number;
-  readonly headingSizes: readonly number[];
-  readonly proseIndent: string | null;
-  readonly proseTexts: readonly string[];
-  readonly structuralIndent: string | null;
-  readonly imageDisplay: string | null;
-  readonly imageMaxWidth: string | null;
-  readonly mediaWritingModes: readonly string[];
-  readonly unresolvedMediaCount: number;
-  readonly unresolvedMediaWritingModes: readonly string[];
-  readonly unresolvedMediaClientWidths: readonly number[];
+  /** h1-h6 of the frame document. */
+  readonly headingTexts: readonly string[];
+  readonly bodyText: string;
+  readonly imageSources: readonly string[];
+  readonly unresolvedMarks: readonly string[];
   readonly tableCount: number;
-  readonly tableImageCount: number;
-  readonly tableTagName: string | null;
   readonly tableHeaderTexts: readonly string[];
   readonly tableBodyRowCount: number;
   readonly tableFirstRowCellCount: number;
-  readonly tableOverflowX: string | null;
-  readonly tableWritingMode: string | null;
-  readonly tableClientWidth: number | null;
-  readonly tableScrollWidth: number | null;
-  readonly tableClientHeight: number | null;
-  readonly tableScrollHeight: number | null;
   readonly hasExecutableScript: boolean;
-  readonly syncedBlockCount: number;
-  readonly syncedBlockTexts: readonly string[];
-  readonly syncedBlockQuoteStates: readonly string[];
 }
 
 const READ_STATE_SCRIPT = `(() => {
@@ -134,72 +118,29 @@ const READ_STATE_SCRIPT = `(() => {
   };
 })()`;
 
+// The flow iframe is `sandbox="allow-same-origin"` (no scripts), so the main window can read its document.
 const READ_PREVIEW_SCRIPT = `(() => {
-  const preview = document.querySelector("#markdown-preview");
-  const root = preview?.querySelector(".markdown-preview-document");
-  if (!(preview instanceof HTMLElement) || !(root instanceof HTMLElement)) return null;
+  const host = document.querySelector("#export-preview");
+  const frame = host?.querySelector("iframe.export-preview-frame");
+  const editor = document.querySelector("#editor");
+  if (!(host instanceof HTMLElement) || !(frame instanceof HTMLIFrameElement) || !(editor instanceof HTMLElement)) return null;
+  const doc = frame.contentDocument;
+  // The frame has its own realm: its elements are not instances of this window's classes.
+  if (doc === null || doc.body === null || doc.body.children.length === 0) return null;
   return {
-    visible: !preview.hidden,
-    direction: root.dataset.writingDirection ?? null,
-    writingMode: getComputedStyle(root).writingMode,
-    quoteState: root.querySelector(".rendered-quote-ref")?.getAttribute("data-quote-state") ?? null,
-    internalStates: [...root.querySelectorAll(".rendered-internal-link")].map((link) => link.getAttribute("data-internal-link-state") ?? ""),
-    embedKinds: [...root.querySelectorAll(".rendered-embed-card")].map((card) => card.getAttribute("data-embed-kind") ?? ""),
-    imageCount: root.querySelectorAll("img.rendered-local-media").length,
-    videoCount: root.querySelectorAll("video.rendered-local-media").length,
-    headingSizes: [1, 2, 3, 4, 5, 6].map((depth) => {
-      const heading = root.querySelector("h" + depth);
-      return heading instanceof HTMLElement ? Number.parseFloat(getComputedStyle(heading).fontSize) : 0;
-    }),
-    proseIndent: root.querySelector(".markdown-prose") instanceof HTMLElement
-      ? getComputedStyle(root.querySelector(".markdown-prose")).textIndent
-      : null,
-    proseTexts: [...root.querySelectorAll(".markdown-prose")].map((paragraph) => paragraph.textContent ?? ""),
-    structuralIndent: root.querySelector(".markdown-structural-paragraph") instanceof HTMLElement
-      ? getComputedStyle(root.querySelector(".markdown-structural-paragraph")).textIndent
-      : null,
-    imageDisplay: root.querySelector("img.rendered-local-media") instanceof HTMLElement
-      ? getComputedStyle(root.querySelector("img.rendered-local-media")).display
-      : null,
-    imageMaxWidth: root.querySelector("img.rendered-local-media") instanceof HTMLElement
-      ? getComputedStyle(root.querySelector("img.rendered-local-media")).maxWidth
-      : null,
-    mediaWritingModes: [...root.querySelectorAll("img.rendered-local-media, video.rendered-local-media")]
-      .map((media) => getComputedStyle(media).writingMode),
-    unresolvedMediaCount: root.querySelectorAll(".rendered-local-media.unresolved").length,
-    unresolvedMediaWritingModes: [...root.querySelectorAll(".rendered-local-media.unresolved")]
-      .map((media) => getComputedStyle(media).writingMode),
-    unresolvedMediaClientWidths: [...root.querySelectorAll(".rendered-local-media.unresolved")]
-      .map((media) => media instanceof HTMLElement ? media.clientWidth : 0),
-    tableCount: root.querySelectorAll(".markdown-table").length,
-    tableImageCount: root.querySelectorAll(".markdown-table img.rendered-local-media").length,
-    tableTagName: root.querySelector(".markdown-table")?.tagName.toLowerCase() ?? null,
-    tableHeaderTexts: [...root.querySelectorAll(".markdown-table thead th")].map((cell) => cell.textContent ?? ""),
-    tableBodyRowCount: root.querySelectorAll(".markdown-table tbody tr").length,
-    tableFirstRowCellCount: root.querySelector(".markdown-table tbody tr")?.querySelectorAll("td").length ?? 0,
-    tableOverflowX: root.querySelector(".markdown-table-wrapper") instanceof HTMLElement
-      ? getComputedStyle(root.querySelector(".markdown-table-wrapper")).overflowX
-      : null,
-    tableWritingMode: root.querySelector(".markdown-table-wrapper") instanceof HTMLElement
-      ? getComputedStyle(root.querySelector(".markdown-table-wrapper")).writingMode
-      : null,
-    tableClientWidth: root.querySelector(".markdown-table-wrapper") instanceof HTMLElement
-      ? root.querySelector(".markdown-table-wrapper").clientWidth
-      : null,
-    tableScrollWidth: root.querySelector(".markdown-table-wrapper") instanceof HTMLElement
-      ? root.querySelector(".markdown-table-wrapper").scrollWidth
-      : null,
-    tableClientHeight: root.querySelector(".markdown-table-wrapper") instanceof HTMLElement
-      ? root.querySelector(".markdown-table-wrapper").clientHeight
-      : null,
-    tableScrollHeight: root.querySelector(".markdown-table-wrapper") instanceof HTMLElement
-      ? root.querySelector(".markdown-table-wrapper").scrollHeight
-      : null,
-    hasExecutableScript: root.querySelector("script") !== null,
-    syncedBlockCount: root.querySelectorAll(".rendered-synced-block").length,
-    syncedBlockTexts: [...root.querySelectorAll(".rendered-synced-block-content")].map((block) => block.textContent ?? ""),
-    syncedBlockQuoteStates: [...root.querySelectorAll(".rendered-synced-block .rendered-quote-ref")]
-      .map((quote) => quote.getAttribute("data-quote-state") ?? "")
+    visible: !host.hidden && editor.hidden,
+    editable: host.querySelector("[contenteditable]") !== null || doc.querySelector("[contenteditable]") !== null || doc.designMode === "on",
+    sandbox: frame.getAttribute("sandbox") ?? "",
+    writingMode: doc.defaultView.getComputedStyle(doc.documentElement).writingMode,
+    headingTexts: [...doc.querySelectorAll("h1, h2, h3, h4, h5, h6")].map((heading) => heading.textContent ?? ""),
+    bodyText: doc.body.textContent ?? "",
+    imageSources: [...doc.querySelectorAll("img")].map((image) => image.getAttribute("src") ?? ""),
+    unresolvedMarks: [...doc.querySelectorAll(".preview-unresolved")].map((mark) => mark.textContent ?? ""),
+    tableCount: doc.querySelectorAll("table").length,
+    tableHeaderTexts: [...doc.querySelectorAll("table thead th")].map((cell) => cell.textContent ?? ""),
+    tableBodyRowCount: doc.querySelectorAll("table tbody tr").length,
+    tableFirstRowCellCount: doc.querySelector("table tbody tr")?.querySelectorAll("td").length ?? 0,
+    hasExecutableScript: doc.querySelector("script") !== null
   };
 })()`;
 
@@ -215,10 +156,13 @@ async function readState(window: BrowserWindow): Promise<ExportRendererState | n
   }
 }
 
+let lastPreviewError = "";
+
 async function readPreviewState(window: BrowserWindow): Promise<PreviewRendererState | null> {
   try {
     return await window.webContents.executeJavaScript(READ_PREVIEW_SCRIPT, true) as PreviewRendererState | null;
-  } catch {
+  } catch (error) {
+    lastPreviewError = String(error);
     return null;
   }
 }
@@ -253,7 +197,20 @@ async function waitForPreviewState(
     if (last !== null && predicate(last)) return last;
     await delay(POLL_INTERVAL_MS);
   }
-  throw new Error(`Export smoke timed out waiting for ${description}. Last preview: ${last ? JSON.stringify(last) : "unavailable"}.`);
+  const diagnostic = last !== null ? "" : await window.webContents.executeJavaScript(`(() => {
+    const host = document.querySelector("#export-preview");
+    const frame = host?.querySelector("iframe.export-preview-frame");
+    return JSON.stringify({
+      hostHidden: host?.hidden ?? null,
+      frame: frame instanceof HTMLIFrameElement,
+      bodyChildren: frame instanceof HTMLIFrameElement ? frame.contentDocument?.body?.children.length ?? null : null,
+      bodyText: frame instanceof HTMLIFrameElement ? (frame.contentDocument?.body?.textContent ?? "").slice(0, 200) : null,
+      notice: host?.querySelector(".export-preview-notice")?.textContent ?? null,
+      status: host?.querySelector(".export-preview-status")?.textContent ?? null,
+      editorHidden: document.querySelector("#editor")?.hidden ?? null
+    });
+  })()`, true).catch((error: unknown) => String(error)) as string;
+  throw new Error(`Export smoke timed out waiting for ${description}. Last preview: ${last ? JSON.stringify(last) : `unavailable ${diagnostic} ${lastPreviewError}`}.`);
 }
 
 async function runScript(window: BrowserWindow, script: string, description: string): Promise<void> {
@@ -297,23 +254,6 @@ function assertIncludes(value: string, expected: string, message: string): void 
   assert(value.includes(expected), `${message}: missing ${JSON.stringify(expected)}`);
 }
 
-function assertWideTable(state: PreviewRendererState, direction: string): void {
-  assert(
-    state.tableClientWidth !== null
-      && state.tableScrollWidth !== null
-      && state.tableClientWidth > 0
-      && state.tableScrollWidth > state.tableClientWidth,
-    `${direction} wide table did not expose horizontal scrolling (${state.tableScrollWidth}/${state.tableClientWidth}).`
-  );
-  assert(
-    state.tableClientHeight !== null
-      && state.tableScrollHeight !== null
-      && state.tableClientHeight > 0
-      && state.tableScrollHeight >= state.tableClientHeight,
-    `${direction} wide table did not expose usable vertical dimensions (${state.tableScrollHeight}/${state.tableClientHeight}).`
-  );
-}
-
 /** Verify dirty active-session projection, ordinary Markdown output, and tab selection. */
 export async function runExportSmoke(window: BrowserWindow, fixtureRoot: string): Promise<void> {
   const root = path.resolve(fixtureRoot);
@@ -347,77 +287,52 @@ export async function runExportSmoke(window: BrowserWindow, fixtureRoot: string)
   );
   assert(opened.saveEnabled === false, "initial document unexpectedly dirty");
 
-  // Slice F is a presentation projection: it must resolve the existing
-  // quotation boundary, links and Project media without touching source text.
+  // The read-only プレビュー is a presentation projection of the export HTML: it must resolve the existing
+  // quotation boundary, Synced Blocks and Project images without touching source text or becoming editable.
   const initialPreviewText = opened.text;
-  await clickButton(window, "#document-preview-mode", "open Preview");
+  await clickButton(window, "#document-preview-mode", "open プレビュー");
   const horizontal = await waitForPreviewState(
     window,
     (state) => state.visible
-      && state.direction === "horizontal"
-      && state.quoteState === "resolved"
-      && state.internalStates.includes("resolved")
-      && state.internalStates.includes("unresolved")
-      && state.embedKinds.includes("generic-web")
-      && state.embedKinds.includes("youtube")
-      && state.embedKinds.includes("sns")
-      && state.imageCount === 3
-      && state.videoCount === 1
+      && state.writingMode === "horizontal-tb"
+      && state.headingTexts.includes("第二章")
+      && state.headingTexts.includes("第六級")
+      && state.bodyText.includes(EXPORT_SMOKE_QUOTE)
+      && state.bodyText.includes("Synced child prose")
+      && state.bodyText.includes("Nested synced prose")
       && state.tableCount === 1
-      && state.tableImageCount === 1
-      && state.tableTagName === "table"
       && state.tableBodyRowCount === 1
-      && state.tableFirstRowCellCount === 8
-      && state.syncedBlockCount === 2
-      && state.syncedBlockTexts.some((text) => text.includes("Synced child prose"))
-      && state.syncedBlockTexts.some((text) => text.includes("Nested synced prose"))
-      && state.syncedBlockQuoteStates.length === 2
-      && state.syncedBlockQuoteStates.every((quoteState) => quoteState === "resolved"),
-    "resolved horizontal Markdown Preview"
+      && state.imageSources.length >= 2,
+    "the resolved horizontal read-only プレビュー"
   );
-  assert(!horizontal.hasExecutableScript, "authoring HTML created an executable script in Preview");
-  assert(horizontal.headingSizes.every((size, index, sizes) => size > 0 && (index === sizes.length - 1 || size > sizes[index + 1]!)), "H1-H6 hierarchy was not visually distinct");
-  assert(horizontal.proseIndent !== null && horizontal.proseIndent !== "0px", "ordinary prose did not receive a visual first-line indent");
-  assert(horizontal.proseTexts.some((text) => text.startsWith("これは通常の文章です。参考リンク") && text.endsWith("を参照します。")), "ordinary external-link prose lost prose presentation");
-  assert(horizontal.proseTexts.some((text) => text.startsWith("本文 YouTube") && text.endsWith("を参照します。")), "mixed prose and embed content lost prose presentation");
-  assert(horizontal.structuralIndent === "0px", "media-bearing structural paragraph was incorrectly indented");
-  assert(horizontal.imageDisplay === "block" && horizontal.imageMaxWidth === "100%", "Project media did not receive responsive block layout");
+  assert(horizontal.sandbox === "allow-same-origin", `the flow プレビュー frame was not scriptless (sandbox="${horizontal.sandbox}")`);
+  assert(!horizontal.editable, "the read-only プレビュー contained editable content");
+  assert(!horizontal.hasExecutableScript, "authoring HTML created an executable script in the プレビュー");
+  assert(horizontal.bodyText.split(EXPORT_SMOKE_QUOTE).length - 1 >= 3, "the resolved quotation was not shown in the document and in both composed children");
+  assert(!horizontal.bodyText.includes("Child local title"), "Synced Block projection exposed its child H1");
+  assert(!horizontal.bodyText.includes("Nested local title"), "Synced Block projection exposed its nested child H1");
+  assert(!horizontal.bodyText.includes("stale child reference"), "プレビュー retained a child-derived reference list");
+  assert(!horizontal.bodyText.includes("maginalia:"), "プレビュー exposed a Maginalia marker");
   assert(horizontal.tableHeaderTexts.join("|") === "列一|列二|列三|列四|列五|列六|列七|列八", "Japanese table headers were not preserved structurally");
-  assert(horizontal.tableOverflowX === "auto", "wide table overflow behavior was not defined");
-  assert(!horizontal.syncedBlockTexts.some((text) => text.includes("Child local title")), "Synced Block projection exposed its child H1");
-  assert(!horizontal.syncedBlockTexts.some((text) => text.includes("stale child reference")), "Preview retained a child-derived reference list");
-  assertWideTable(horizontal, "horizontal");
-  await clickButton(window, "#document-vertical", "switch Preview to vertical");
+  assert(horizontal.tableFirstRowCellCount === 8, `the wide table lost cells (${horizontal.tableFirstRowCellCount})`);
+  assert(horizontal.imageSources.every((source) => source.startsWith("data:image/")), `プレビュー images were not embedded as data URLs: ${JSON.stringify(horizontal.imageSources.map((source) => source.slice(0, 24)))}`);
+  assert(horizontal.unresolvedMarks.some((mark) => mark.includes("missing.png")), `the missing image was not marked .preview-unresolved: ${JSON.stringify(horizontal.unresolvedMarks)}`);
+  await clickButton(window, "#document-vertical", "switch the export direction to vertical");
   const vertical = await waitForPreviewState(
     window,
-    (state) => state.visible
-      && state.direction === "vertical"
-      && state.writingMode === "vertical-rl"
-      && state.imageCount === 3
-      && state.videoCount === 1
-      && state.tableCount === 1
-      && state.tableImageCount === 1
-      && state.unresolvedMediaCount === 1
-      && state.mediaWritingModes.length === 4
-      && state.mediaWritingModes.every((mode) => mode === "horizontal-tb")
-      && state.unresolvedMediaWritingModes.every((mode) => mode === "horizontal-tb")
-      && state.tableWritingMode === "horizontal-tb",
-    "vertical Markdown Preview"
+    (state) => state.visible && state.writingMode === "vertical-rl" && state.tableCount === 1 && state.imageSources.length >= 2,
+    "the vertical read-only プレビュー"
   );
-  assert(vertical.imageCount === 3 && vertical.videoCount === 1, "vertical Preview lost Project media");
-  assert(vertical.proseIndent !== null && vertical.proseIndent !== "0px", "vertical prose lost its visual first-line indent");
-  assert(vertical.structuralIndent === "0px", "vertical media-bearing structural paragraph was incorrectly indented");
-  assert(vertical.unresolvedMediaClientWidths.every((width) => width >= 120), "vertical unresolved media placeholder was too narrow to read");
-  assertWideTable(vertical, "vertical");
-  await clickButton(window, "#document-horizontal", "switch Preview to horizontal");
-  await waitForPreviewState(window, (state) => state.visible && state.direction === "horizontal", "horizontal Markdown Preview restoration");
-  await clickButton(window, "#document-edit-mode", "return to Edit");
+  assert(vertical.bodyText.includes("Synced child prose") && !vertical.editable, "the vertical プレビュー lost the composed children or became editable");
+  await clickButton(window, "#document-horizontal", "switch the export direction back to horizontal");
+  await waitForPreviewState(window, (state) => state.visible && state.writingMode === "horizontal-tb" && state.tableCount === 1, "the horizontal プレビュー restoration");
+  await clickButton(window, "#document-edit-mode", "return to 書く");
   const afterPresentation = await waitForState(
     window,
     (state) => state.status === "saved" && !state.saveEnabled && state.text === initialPreviewText,
-    "non-mutating Preview presentation"
+    "non-mutating プレビュー presentation"
   );
-  assert(afterPresentation.text === initialPreviewText, "Preview changed authoring text");
+  assert(afterPresentation.text === initialPreviewText, "プレビュー changed authoring text");
 
   await editActive(window, dirtySentinel);
   const dirty = await waitForState(
@@ -460,7 +375,7 @@ export async function runExportSmoke(window: BrowserWindow, fixtureRoot: string)
   const outputA = await readFile(path.join(root, "export-1.resolved.md"), "utf8");
   assertIncludes(outputA, `> ${EXPORT_SMOKE_QUOTE}`, "resolved quotation output");
   assertIncludes(outputA, `> ${EXPORT_SMOKE_DIRTY_CHILD_QUOTE}`, "dirty child-session quotation output");
-  assertIncludes(outputA, `（${EXPORT_SMOKE_AUTHOR}『${EXPORT_SMOKE_TITLE}』、p.${EXPORT_SMOKE_PAGE}）`, "human-readable provenance output");
+  assertIncludes(outputA, `（${EXPORT_SMOKE_AUTHOR}『${EXPORT_SMOKE_TITLE}』Export Smoke Publisher、2024年、p.${EXPORT_SMOKE_PAGE}）`, "human-readable provenance output");
   assertIncludes(outputA, `- ${EXPORT_SMOKE_AUTHOR}『${EXPORT_SMOKE_TITLE}』 Export Smoke Publisher、2024。`, "bibliography output");
   assertIncludes(outputA, dirtySentinel.trim(), "dirty currentText output");
   assertIncludes(outputA, "Synced child prose", "composed child prose output");

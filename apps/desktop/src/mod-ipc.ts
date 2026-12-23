@@ -5,6 +5,7 @@ import type {
   ModCapabilityResponse,
   ModHostSnapshot
 } from "./mod-host";
+import { isModCapabilityKind } from "./features/mod-manager/shared/mod-contract";
 
 export type { ModCapabilityResponse } from "./mod-host";
 
@@ -82,9 +83,7 @@ export function isModCapabilityRequestEvent(value: unknown): value is ModCapabil
     && hasExactKeys(value, ["modId", "kind", "requestId", "value"])
     && isSafeId(value.modId, MOD_ID)
     && isSafeId(value.requestId, REQUEST_ID)
-    && (value.kind === "open-document-view"
-      || value.kind === "close-view"
-      || value.kind === "get-active-document");
+    && isModCapabilityKind(value.kind);
 }
 
 export function isModCapabilityResponse(value: unknown): value is ModCapabilityResponse {

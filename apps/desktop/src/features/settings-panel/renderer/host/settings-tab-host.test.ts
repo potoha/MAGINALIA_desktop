@@ -61,7 +61,7 @@ function setup(extra: Partial<SettingsTabHostOptions> = {}, centralExtra: { fall
   const editor = make("section", "editor", "editor");
   const serviceView = make("section", "central-service-view", "central-service-view");
   serviceView.hidden = true;
-  editorArea.append(strip, make("div", "editor-utility-bar"), make("div", "document-presentation-controls"), editor, make("section", "markdown-preview"), serviceView);
+  editorArea.append(strip, make("div", "editor-utility-bar"), make("div", "document-presentation-controls"), editor, make("section", "export-preview"), serviceView);
   doc.body.append(editorArea);
 
   const registry = new SettingsRegistry();
@@ -169,7 +169,7 @@ describe("settings tab host: opening (SET-01)", () => {
     expect(rig.serviceView.hidden).toBe(true);
     const css = buildCentralTabCss("settings");
     expect(css).toContain(".editor-area[data-settings-open] > #editor");
-    expect(css).toContain(".editor-area[data-settings-open] > #markdown-preview");
+    expect(css).toContain(".editor-area[data-settings-open] > #export-preview");
     expect(css).not.toContain("central-service-view");
   });
 

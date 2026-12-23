@@ -16,7 +16,11 @@ export function filterCanonicalShelfResults(
   const normalizedQuery = normalizeSearchText(query);
   if (normalizedQuery.length === 0) return results;
   return results.filter((reference) => (
-    (fields.has("quote") && normalizeSearchText(reference.quote).includes(normalizedQuery))
+    // The main process also matches the annotation and source ids (to find one record by id); the field
+    // checkboxes do not cover ids, so an id match is always kept (#116).
+    normalizeSearchText(reference.annotationId).includes(normalizedQuery)
+    || normalizeSearchText(reference.sourceId).includes(normalizedQuery)
+    || (fields.has("quote") && normalizeSearchText(reference.quote).includes(normalizedQuery))
     || (fields.has("privateMemo") && normalizeSearchText(reference.privateMemo ?? "").includes(normalizedQuery))
     || (fields.has("title") && normalizeSearchText(reference.title).includes(normalizedQuery))
     || (fields.has("authors") && reference.authors.some((author) => normalizeSearchText(author).includes(normalizedQuery)))

@@ -12,7 +12,9 @@ import {
   isExportPresentationSettings,
   type ExportPresentationSettings
 } from "../export-presentation-settings";
-import { renderResolvedMarkdown } from "./export-renderer";
+import { planExportQuoteHookItems, renderResolvedMarkdown, type ExportQuoteOverride } from "./export-renderer";
+import type { ExportDocumentHookInput, ExportQuoteHookInput } from "../features/mod-manager/shared/mod-contract";
+import { stripRetreatForExport } from "../features/special-syntax/shared/special-syntax";
 import type { ComposedMarkdownProjection } from "./synced-block";
 
 export interface ExportControllerApi {
@@ -23,6 +25,17 @@ export interface ExportControllerApi {
 export interface ExportWritingPort {
   getDocumentState(): (DocumentState & { readonly revision: number }) | null;
   onDocumentChange(listener: (document: DocumentState | null) => void): () => void;
+}
+
+/** 0.2.17: the MOD formatting hooks as the export sees them. A failing hook is skipped, never fatal. */
+export interface ExportModHookResult<T> {
+  readonly output: T;
+  readonly failures: readonly { readonly modId: string; readonly message: string }[];
+}
+
+export interface ExportModHooks {
+  transformQuotes(input: ExportQuoteHookInput): Promise<ExportModHookResult<ExportQuoteHookInput>>;
+  transformDocument(input: ExportDocumentHookInput): Promise<ExportModHookResult<ExportDocumentHookInput>>;
 }
 
 export type ExportViewStatus = "empty" | "ready" | "exporting" | "success" | "cancelled" | "error";
@@ -44,6 +57,8 @@ export interface ExportControllerOptions {
   readonly compose?: (document: ResolveExportRequest) => Promise<ComposedMarkdownProjection>;
   /** Read the current persisted UI selection when a PDF/DOCX export starts. */
   readonly getPresentationSettings?: () => ExportPresentationSettings;
+  /** 0.2.17: MOD hooks (export.quote / export.document). Omitted: no MOD runs. */
+  readonly modHooks?: ExportModHooks;
 }
 
 const EMPTY_STATE: ExportViewState = Object.freeze({
@@ -85,6 +100,7 @@ export class ExportController {
   private readonly view: ExportControllerView;
   private readonly compose: ((document: ResolveExportRequest) => Promise<ComposedMarkdownProjection>) | null;
   private readonly getPresentationSettings: () => ExportPresentationSettings;
+  private readonly modHooks: ExportModHooks | null;
   private readonly removeDocumentListener: () => void;
   private state: ExportViewState;
   private exporting = false;
@@ -94,6 +110,7 @@ export class ExportController {
     this.writing = options.writing;
     this.view = options.view;
     this.compose = options.compose ?? null;
+    this.modHooks = options.modHooks ?? null;
     this.getPresentationSettings = options.getPresentationSettings ?? (() => DEFAULT_EXPORT_PRESENTATION_SETTINGS);
     this.state = this.writing.getDocumentState() === null ? EMPTY_STATE : READY_STATE;
     this.removeDocumentListener = this.writing.onDocumentChange((document) => {
@@ -126,7 +143,10 @@ export class ExportController {
 
     // Snapshot the settings with the document before asynchronous resolution.
     // A UI change during export applies to the next export, not this one.
-    const presentationSettings = format === "markdown" ? undefined : this.readPresentationSettings();
+    const currentSettings = this.readPresentationSettings();
+    const presentationSettings = format === "markdown" ? undefined : currentSettings;
+    // CNT-01: the citation notation applies to every format, Markdown included.
+    const citationNotation = currentSettings.citationNotation;
 
     const document = this.writing.getDocumentState();
     if (document === null) {
@@ -167,6 +187,9 @@ export class ExportController {
         return;
       }
     }
+    // Retreated paragraphs and memos (#120) never reach any export format, and quotations inside them are
+    // neither resolved nor counted.
+    composedText = stripRetreatForExport(composedText);
     const composedSnapshot: ResolveExportRequest = Object.freeze({ ...snapshot, currentText: composedText });
 
     let resolved: ResolveExportResult;
@@ -194,9 +217,39 @@ export class ExportController {
       return;
     }
 
+    // 0.2.17: MOD export.quote hooks see each quotation as it would be exported and may change its text or
+    // citation. Any failure leaves the quotation as the core renders it.
+    let modFailures = 0;
+    let quoteOverrides: Map<number, ExportQuoteOverride> | undefined;
+    if (this.modHooks !== null) {
+      const quotes = planExportQuoteHookItems(composedSnapshot, resolved.resolution, { citationNotation });
+      if (quotes.length > 0) {
+        try {
+          const hooked = await this.modHooks.transformQuotes(Object.freeze({ format, quotes }));
+          modFailures += hooked.failures.length;
+          quoteOverrides = new Map();
+          for (const quote of hooked.output.quotes) {
+            const original = quotes[quote.index];
+            if (original === undefined) continue;
+            const override: { text?: string; provenance?: string } = {};
+            if (quote.text !== original.text) override.text = quote.text;
+            if (quote.provenance !== original.provenance) override.provenance = quote.provenance;
+            if (override.text !== undefined || override.provenance !== undefined) quoteOverrides.set(quote.index, override);
+          }
+        } catch {
+          modFailures += 1;
+          quoteOverrides = undefined;
+        }
+        if (!compositionCurrent()) {
+          this.finish({ status: "error", message: COMPOSITION_STALE, enabled: true });
+          return;
+        }
+      }
+    }
+
     let rendered;
     try {
-      rendered = renderResolvedMarkdown(composedSnapshot, resolved.resolution);
+      rendered = renderResolvedMarkdown(composedSnapshot, resolved.resolution, { citationNotation, ...(quoteOverrides === undefined ? {} : { quoteOverrides }) });
     } catch {
       this.finish({
         status: "error",
@@ -219,11 +272,26 @@ export class ExportController {
       return;
     }
 
+    let exportedText = rendered.text;
+    if (this.modHooks !== null) {
+      try {
+        const hooked = await this.modHooks.transformDocument(Object.freeze({ format, text: exportedText }));
+        modFailures += hooked.failures.length;
+        exportedText = hooked.output.text;
+      } catch {
+        modFailures += 1;
+      }
+      if (!compositionCurrent()) {
+        this.finish({ status: "error", message: COMPOSITION_STALE, enabled: true });
+        return;
+      }
+    }
+
     const writeRequest: WriteExportRequest = Object.freeze({
       exportId: resolved.exportId,
       documentId: snapshot.documentId,
       revision: snapshot.revision,
-      text: rendered.text,
+      text: exportedText,
       ...(format === "markdown" ? {} : {
         format,
         settings: presentationSettings ?? DEFAULT_EXPORT_PRESENTATION_SETTINGS
@@ -245,7 +313,7 @@ export class ExportController {
     if (written.kind === "exported") {
       this.finish({
         status: "success",
-        message: `Exported ${formatName}: ${written.fileName}`,
+        message: `Exported ${formatName}: ${written.fileName}${modFailures > 0 ? `（MOD の整形 ${modFailures} 件は使えなかったため、元の形で書き出しました）` : ""}`,
         enabled: true
       });
     } else if (written.kind === "cancelled") {

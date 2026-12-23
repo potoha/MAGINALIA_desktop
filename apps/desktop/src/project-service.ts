@@ -521,6 +521,30 @@ export class ProjectService {
     return Object.freeze({ kind: "results", results: Object.freeze(matches), total });
   }
 
+  /** Re-read the Project's Markdown list after an Explorer rename, move or delete. */
+  public async refreshFilesForOwner(owner: object, projectId: string): Promise<ProjectOpened | DocumentWorkspaceFailure> {
+    const refreshed = await this.workspace.refreshForOwner(owner, projectId);
+    if (refreshed.kind !== "opened") return refreshed;
+    return this.enrich(owner, refreshed);
+  }
+
+  /**
+   * Count Project Markdown files whose internal links ([[target]]) or Synced Block
+   * markers still name an old path. For a folder, any path under it counts.
+   * Read-only: links are reported, never rewritten.
+   */
+  public async countPathReferencesForOwner(owner: object, projectId: string, oldRelativeName: string, folder: boolean): Promise<number> {
+    const records = await this.workspace.listProjectMarkdownForOwner(owner, projectId);
+    if (!Array.isArray(records)) return 0;
+    let count = 0;
+    for (const record of records) {
+      let text: string;
+      try { text = await readFile(record.canonicalPath, "utf8"); } catch { continue; }
+      if (mentionsProjectPath(text, oldRelativeName, folder)) count += 1;
+    }
+    return count;
+  }
+
   /** Resolve a validated authoring link to an opaque file ID, never a path. */
   public async resolveInternalLinkForOwner(
     owner: object,
@@ -716,4 +740,17 @@ export class ProjectService {
       // Persistence is a convenience; a successfully opened Project remains usable.
     }
   }
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+}
+
+/** True when text links to the path ([[path]] / [[path|label]]) or embeds it as a Synced Block. */
+export function mentionsProjectPath(text: string, relativeName: string, folder: boolean): boolean {
+  const target = escapeRegExp(relativeName);
+  const tail = folder ? "/[^\\]|\"\\n]+" : "";
+  const link = new RegExp(`\\[\\[${target}${tail}(?:\\|[^\\]\\n]*)?\\]\\]`, "u");
+  const synced = new RegExp(`"target"\\s*:\\s*"${target}${tail}"`, "u");
+  return link.test(text) || synced.test(text);
 }

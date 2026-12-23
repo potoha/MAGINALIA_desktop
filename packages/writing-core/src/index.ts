@@ -41,9 +41,28 @@ export interface QuotationInsertionInput {
  */
 export type QuoteRefMode = "normal";
 
+/** How the quotation sits in the text (0.2.7, #126): its own block (default) or inside a sentence. */
+export type QuoteRefDisplay = "block" | "inline";
+
+/**
+ * A part of the quotation (0.2.7, #126): UTF-16 ranges over the quotation text as stored in the Shelf, joined
+ * with 「（中略）」, plus optional 「（前略）」/「（後略）」. `basis` fingerprints the whole quotation text at
+ * insertion time; when the Shelf text later changes, the excerpt is reported as stale instead of guessed.
+ * The marker still carries no quotation text.
+ */
+export interface QuoteRefExcerpt {
+  readonly ranges: readonly (readonly [number, number])[];
+  readonly lead: boolean;
+  readonly tail: boolean;
+  readonly basis: string;
+}
+
 export interface QuoteRef {
   readonly quoteId: string;
   readonly mode: QuoteRefMode;
+  /** Absent = "block" (the v1 behavior). */
+  readonly display?: QuoteRefDisplay;
+  readonly excerpt?: QuoteRefExcerpt;
 }
 
 export interface QuoteRefInsertionFailure {
@@ -121,14 +140,110 @@ export function isDirty(state: DocumentState): boolean {
 }
 
 const QUOTE_REF_PREFIX = "<!-- maginalia:quote-ref v1 ";
+const QUOTE_REF_V2_PREFIX = "<!-- maginalia:quote-ref v2 ";
+const MAX_EXCERPT_RANGES = 64;
 const QUOTE_REF_SUFFIX = " -->";
+
+function isExcerptRecord(value: unknown): value is QuoteRefExcerpt {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  const candidate = value as { readonly ranges?: unknown; readonly lead?: unknown; readonly tail?: unknown; readonly basis?: unknown };
+  const keys = Object.keys(value);
+  if (keys.length !== 4 || !["ranges", "lead", "tail", "basis"].every((key) => keys.includes(key))) return false;
+  if (typeof candidate.lead !== "boolean" || typeof candidate.tail !== "boolean") return false;
+  if (typeof candidate.basis !== "string" || !/^\d+:[0-9a-f]{8}$/u.test(candidate.basis)) return false;
+  if (!Array.isArray(candidate.ranges) || candidate.ranges.length === 0 || candidate.ranges.length > MAX_EXCERPT_RANGES) return false;
+  let previousEnd = -1;
+  for (const range of candidate.ranges as unknown[]) {
+    if (!Array.isArray(range) || range.length !== 2) return false;
+    const [start, end] = range as unknown[];
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end)) return false;
+    // Sorted, non-empty and separated: adjacent ranges would hide an elision.
+    if ((start as number) <= previousEnd || (end as number) <= (start as number)) return false;
+    previousEnd = end as number;
+  }
+  return previousEnd <= Number(candidate.basis.split(":")[0]);
+}
 
 function isQuoteRefRecord(value: unknown): value is QuoteRef {
   if (value === null || typeof value !== "object") return false;
-  const candidate = value as { readonly quoteId?: unknown; readonly mode?: unknown };
+  const candidate = value as { readonly quoteId?: unknown; readonly mode?: unknown; readonly display?: unknown; readonly excerpt?: unknown };
   return typeof candidate.quoteId === "string"
     && candidate.quoteId.length > 0
-    && candidate.mode === "normal";
+    && candidate.mode === "normal"
+    && (candidate.display === undefined || candidate.display === "block" || candidate.display === "inline")
+    && (candidate.excerpt === undefined || isExcerptRecord(candidate.excerpt));
+}
+
+/** True when the QuoteRef needs the v2 marker (inline display or an excerpt). */
+function needsV2(value: QuoteRef): boolean {
+  return value.display === "inline" || value.excerpt !== undefined;
+}
+
+/** FNV-1a 32-bit over UTF-16 code units; a fingerprint, not a security boundary. */
+function fnv1a32(value: string): string {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(16).padStart(8, "0");
+}
+
+/** The `basis` of an excerpt over this quotation text. */
+export function quoteBasis(quote: string): string {
+  return `${quote.length}:${fnv1a32(quote)}`;
+}
+
+export const QUOTE_ELISION = "（中略）";
+export const QUOTE_LEAD = "（前略）";
+export const QUOTE_TAIL = "（後略）";
+
+export type QuoteTextResult =
+  | { readonly kind: "text"; readonly text: string }
+  | { readonly kind: "stale"; readonly message: string };
+
+/**
+ * The text a QuoteRef shows for a resolved quotation: the whole quotation, or the excerpt joined with
+ * （中略） and framed by （前略）/（後略）. A changed Shelf text makes the excerpt stale (never guessed).
+ */
+export function quoteTextFor(quote: string, ref: QuoteRef): QuoteTextResult {
+  const excerpt = ref.excerpt;
+  if (excerpt === undefined) return { kind: "text", text: quote };
+  if (quoteBasis(quote) !== excerpt.basis) {
+    return { kind: "stale", message: "引用元の文が変わったため、引用した部分を確かめられません。引用を挿入し直してください。" };
+  }
+  const parts = excerpt.ranges.map(([start, end]) => quote.slice(start, end));
+  return { kind: "text", text: `${excerpt.lead ? QUOTE_LEAD : ""}${parts.join(QUOTE_ELISION)}${excerpt.tail ? QUOTE_TAIL : ""}` };
+}
+
+/**
+ * Build an excerpt from user-chosen ranges over the quotation text: ranges are clipped, sorted and merged
+ * (touching or overlapping ranges become one, so no hidden elision), and empty ranges are dropped.
+ * Returns null when nothing is left or the whole quotation is chosen without lead/tail.
+ */
+export function createQuoteExcerpt(
+  quote: string,
+  ranges: readonly (readonly [number, number])[],
+  options: { readonly lead: boolean; readonly tail: boolean }
+): QuoteRefExcerpt | null {
+  const clipped = ranges
+    .map(([start, end]) => [Math.max(0, Math.min(quote.length, Math.min(start, end))), Math.max(0, Math.min(quote.length, Math.max(start, end)))] as [number, number])
+    .filter(([start, end]) => end > start)
+    .sort((left, right) => left[0] - right[0]);
+  const merged: [number, number][] = [];
+  for (const range of clipped) {
+    const last = merged[merged.length - 1];
+    if (last !== undefined && range[0] <= last[1]) last[1] = Math.max(last[1], range[1]);
+    else merged.push([range[0], range[1]]);
+  }
+  if (merged.length === 0 || merged.length > MAX_EXCERPT_RANGES) return null;
+  if (merged.length === 1 && merged[0]![0] === 0 && merged[0]![1] === quote.length && !options.lead && !options.tail) return null;
+  return Object.freeze({
+    ranges: Object.freeze(merged.map((range) => Object.freeze([range[0], range[1]] as const))),
+    lead: options.lead,
+    tail: options.tail,
+    basis: quoteBasis(quote)
+  });
 }
 
 /** Return true for a Slice C QuoteRef (opaque id, normal mode only). */
@@ -155,11 +270,25 @@ export function serializeQuoteRef(value: QuoteRef): string {
   if (!isQuoteRefRecord(value)) {
     throw new TypeError("Invalid QuoteRef.");
   }
-  const payload = escapeQuoteRefJson(JSON.stringify({
-    quoteId: value.quoteId,
-    mode: "normal"
-  }));
-  return `${QUOTE_REF_PREFIX}${payload}${QUOTE_REF_SUFFIX}`;
+  if (!needsV2(value)) {
+    // Block display without an excerpt keeps the exact v1 marker (older builds read it unchanged).
+    const payload = escapeQuoteRefJson(JSON.stringify({
+      quoteId: value.quoteId,
+      mode: "normal"
+    }));
+    return `${QUOTE_REF_PREFIX}${payload}${QUOTE_REF_SUFFIX}`;
+  }
+  const record: Record<string, unknown> = { quoteId: value.quoteId, mode: "normal" };
+  if (value.display === "inline") record.display = "inline";
+  if (value.excerpt !== undefined) {
+    record.excerpt = {
+      ranges: value.excerpt.ranges.map(([start, end]) => [start, end]),
+      lead: value.excerpt.lead,
+      tail: value.excerpt.tail,
+      basis: value.excerpt.basis
+    };
+  }
+  return `${QUOTE_REF_V2_PREFIX}${escapeQuoteRefJson(JSON.stringify(record))}${QUOTE_REF_SUFFIX}`;
 }
 
 /**
@@ -167,13 +296,11 @@ export function serializeQuoteRef(value: QuoteRef): string {
  * malformed payloads return null so callers can leave source text untouched.
  */
 export function parseQuoteRef(marker: unknown): QuoteRef | null {
-  if (typeof marker !== "string"
-    || !marker.startsWith(QUOTE_REF_PREFIX)
-    || !marker.endsWith(QUOTE_REF_SUFFIX)) {
-    return null;
-  }
+  if (typeof marker !== "string" || !marker.endsWith(QUOTE_REF_SUFFIX)) return null;
+  const version = marker.startsWith(QUOTE_REF_PREFIX) ? 1 : marker.startsWith(QUOTE_REF_V2_PREFIX) ? 2 : 0;
+  if (version === 0) return null;
 
-  const payloadText = marker.slice(QUOTE_REF_PREFIX.length, -QUOTE_REF_SUFFIX.length);
+  const payloadText = marker.slice((version === 1 ? QUOTE_REF_PREFIX : QUOTE_REF_V2_PREFIX).length, -QUOTE_REF_SUFFIX.length);
   if (payloadText.length === 0) return null;
 
   let payload: unknown;
@@ -184,19 +311,29 @@ export function parseQuoteRef(marker: unknown): QuoteRef | null {
   }
   if (!isQuoteRefRecord(payload)) return null;
 
-  // Keep the v1 payload deliberately closed.  A future version can add fields
-  // without making an unknown field look like an understood authoring value.
+  // Keep each version's payload deliberately closed.  A future version can add
+  // fields without making an unknown field look like an understood value.
   const keys = Object.keys(payload);
-  if (keys.length !== 2
-    || !keys.includes("quoteId")
-    || !keys.includes("mode")) {
-    return null;
+  if (!keys.includes("quoteId") || !keys.includes("mode")) return null;
+  if (version === 1) {
+    if (keys.length !== 2) return null;
+    return { quoteId: payload.quoteId, mode: "normal" };
   }
-
-  return {
-    quoteId: payload.quoteId,
-    mode: "normal"
-  };
+  const allowed = new Set(["quoteId", "mode", "display", "excerpt"]);
+  if (keys.some((key) => !allowed.has(key))) return null;
+  // A v2 marker that a v1 marker could express is not canonical; reject it so one value has one spelling.
+  if (!needsV2(payload) || payload.display === "block") return null;
+  const result: { quoteId: string; mode: "normal"; display?: QuoteRefDisplay; excerpt?: QuoteRefExcerpt } = { quoteId: payload.quoteId, mode: "normal" };
+  if (payload.display === "inline") result.display = "inline";
+  if (payload.excerpt !== undefined) {
+    result.excerpt = Object.freeze({
+      ranges: Object.freeze(payload.excerpt.ranges.map(([start, end]) => Object.freeze([start, end] as const))),
+      lead: payload.excerpt.lead,
+      tail: payload.excerpt.tail,
+      basis: payload.excerpt.basis
+    });
+  }
+  return result;
 }
 
 const MARKDOWN_CONTROL_CHARACTERS = new Set([
@@ -383,7 +520,10 @@ export function insertQuoteRef(
   const eolMatch = state.currentText.match(/\r\n|\r|\n/);
   const eol = eolMatch?.[0] ?? "\n";
   const marker = serializeQuoteRef(input);
-  const insertedText = `${insertionSeparatorBefore(state.currentText, target.start, eol)}${marker}${insertionSeparatorAfter(state.currentText, target.end, eol)}`;
+  // An inline QuoteRef goes exactly at the cursor, inside the sentence; a block one gets its own paragraph.
+  const insertedText = input.display === "inline"
+    ? marker
+    : `${insertionSeparatorBefore(state.currentText, target.start, eol)}${marker}${insertionSeparatorAfter(state.currentText, target.end, eol)}`;
   const currentText = `${state.currentText.slice(0, target.start)}${insertedText}${state.currentText.slice(target.end)}`;
   const selection = target.start + insertedText.length;
   return {

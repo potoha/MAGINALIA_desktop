@@ -39,6 +39,17 @@ describe("canonical Shelf search presentation", () => {
       .toEqual([withUrl, withoutUrl]);
   });
 
+  it("keeps what the main process matched: NFKC like main, and annotation or source ids (#116)", () => {
+    // Full-width Latin typed through an IME matches the half-width quote (main normalises with NFKC too).
+    expect(filterCanonicalShelfResults([withUrl, withoutUrl], "ＣＯＬＬＥＣＴＯＲ", new Set(["quote"]))).toEqual([withUrl]);
+    // Half-width kana matches full-width kana.
+    const kana: CanonicalShelfSearchReference = { ...withoutUrl, annotationId: "ann:kana", quote: "カタカナの引用" };
+    expect(filterCanonicalShelfResults([kana], "ｶﾀｶﾅ", new Set(["quote"]))).toEqual([kana]);
+    // An id match is kept whatever fields are chosen.
+    expect(filterCanonicalShelfResults([withUrl, withoutUrl], "9780306406157", new Set(["quote"]))).toEqual([withoutUrl]);
+    expect(filterCanonicalShelfResults([withUrl, withoutUrl], "5FAV", new Set(["title"]))).toEqual([withUrl]);
+  });
+
   it("renders an optional URL as text and omits it for records without provenance", () => {
     const span = { className: "", textContent: "" };
     const document = { createElement: vi.fn(() => span) } as unknown as Document;

@@ -7,7 +7,13 @@ import type {
   CapturedInsertionTarget,
   WritingInsertionResult
 } from "./controller";
-import type { QuoteRef } from "@maginalia/writing-core";
+import type { QuoteRef, QuoteRefDisplay, QuoteRefExcerpt } from "@maginalia/writing-core";
+
+/** 0.2.7 (#126): how a Shelf quotation is inserted; absent = whole quotation as its own block (v1). */
+export interface ShelfInsertShape {
+  readonly display?: QuoteRefDisplay;
+  readonly excerpt?: QuoteRefExcerpt;
+}
 
 export interface ShelfControllerApi {
   searchShelf(request: SearchShelfRequest): Promise<SearchShelfResult>;
@@ -140,7 +146,13 @@ export class ShelfController {
     return this.searchOperation(operation, request);
   }
 
-  public async insertResult(annotationId?: string): Promise<void> {
+  /** The selected Shelf result (with its public quotation text), or null. */
+  public getSelectedResult(): CanonicalShelfSearchReference | null {
+    const selected = this.state.results.find((candidate) => candidate.annotationId === this.state.selectedAnnotationId);
+    return selected === undefined ? null : copyReference(selected);
+  }
+
+  public async insertResult(annotationId?: string, shape: ShelfInsertShape = {}): Promise<void> {
     const selectedId = annotationId ?? this.state.selectedAnnotationId;
     const result = selectedId === undefined || selectedId === null
       ? undefined
@@ -174,7 +186,9 @@ export class ShelfController {
     try {
       insertion = this.writing.insertQuoteRef(target, {
         quoteId: result.annotationId,
-        mode: "normal"
+        mode: "normal",
+        ...(shape.display === "inline" ? { display: "inline" as const } : {}),
+        ...(shape.excerpt === undefined ? {} : { excerpt: shape.excerpt })
       });
     } catch (_error: unknown) {
       if (operation === this.generation) this.replaceState({ status: "error", error: STALE_INSERT });

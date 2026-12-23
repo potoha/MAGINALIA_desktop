@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -184,6 +184,96 @@ describe("Markdown file service", () => {
 
       expect(result).toMatchObject({ kind: "saved", text: savedText });
       expect(await readFile(filePath)).toEqual(Buffer.from(savedText, "utf8"));
+    });
+  });
+
+  it("saves through a temporary file and leaves no temporary file behind (review #2)", async () => {
+    await withTempDirectory(async (directory) => {
+      const filePath = path.join(directory, "draft.md");
+      await writeFile(filePath, "old\n");
+      const owner = {};
+      const service = new MarkdownFileService();
+      const session = opened(await service.openForOwner(owner, filePath));
+      expect((await service.saveForOwner(owner, { sessionId: session.sessionId, text: "new\n" })).kind).toBe("saved");
+      expect(await readFile(filePath, "utf8")).toBe("new\n");
+      expect((await readdir(directory)).sort()).toEqual(["draft.md"]);
+    });
+  });
+
+  it("opens a fresh session when the file changed on disk, so it can be saved again (review #3b)", async () => {
+    await withTempDirectory(async (directory) => {
+      const filePath = path.join(directory, "a.md");
+      await writeFile(filePath, "old\n");
+      const owner = {};
+      const service = new MarkdownFileService();
+      const first = opened(await service.openForOwner(owner, filePath));
+      await writeFile(filePath, "changed elsewhere\n");
+      expect((await service.saveForOwner(owner, { sessionId: first.sessionId, text: "mine\n" })).kind).toBe("conflict");
+      const reopened = opened(await service.openForOwner(owner, filePath));
+      expect(reopened.sessionId).not.toBe(first.sessionId);
+      expect(reopened.text).toBe("changed elsewhere\n");
+      expect((await service.saveForOwner(owner, { sessionId: reopened.sessionId, text: "merged\n" })).kind).toBe("saved");
+      // The old tab still cannot overwrite the newer text.
+      expect((await service.saveForOwner(owner, { sessionId: first.sessionId, text: "stale\n" })).kind).toBe("conflict");
+      expect(await readFile(filePath, "utf8")).toBe("merged\n");
+    });
+  });
+
+  it("keeps the same session when the file is unchanged (tab activation)", async () => {
+    await withTempDirectory(async (directory) => {
+      const filePath = path.join(directory, "a.md");
+      await writeFile(filePath, "same\n");
+      const owner = {};
+      const service = new MarkdownFileService();
+      const first = opened(await service.openForOwner(owner, filePath));
+      const again = opened(await service.openForOwner(owner, filePath));
+      expect(again.sessionId).toBe(first.sessionId);
+    });
+  });
+
+  it("retires sessions under a moved or deleted path and reopens new content there (review #3a)", async () => {
+    await withTempDirectory(async (directory) => {
+      const filePath = path.join(directory, "a.md");
+      await writeFile(filePath, "old\n");
+      const owner = {};
+      const service = new MarkdownFileService();
+      const first = opened(await service.openForOwner(owner, filePath));
+      const detached = await service.detachSessionsUnder(owner, directory);
+      expect(detached.sessions).toHaveLength(1);
+      await rename(filePath, path.join(directory, "b.md"));
+      // A late autosave of the moved file must not recreate a.md.
+      expect((await service.saveForOwner(owner, { sessionId: first.sessionId, text: "late\n" })).kind).toBe("error");
+      expect((await readdir(directory)).sort()).toEqual(["b.md"]);
+      await writeFile(filePath, "new\n");
+      const fresh = opened(await service.openForOwner(owner, filePath));
+      expect(fresh.sessionId).not.toBe(first.sessionId);
+      expect(fresh.text).toBe("new\n");
+      expect((await service.saveForOwner(owner, { sessionId: fresh.sessionId, text: "newer\n" })).kind).toBe("saved");
+    });
+  });
+
+  it("restores retired sessions when the move or delete failed", async () => {
+    await withTempDirectory(async (directory) => {
+      const filePath = path.join(directory, "a.md");
+      await writeFile(filePath, "old\n");
+      const owner = {};
+      const service = new MarkdownFileService();
+      const first = opened(await service.openForOwner(owner, filePath));
+      service.reattachSessions(await service.detachSessionsUnder(owner, filePath));
+      expect((await service.saveForOwner(owner, { sessionId: first.sessionId, text: "kept\n" })).kind).toBe("saved");
+      expect(opened(await service.openForOwner(owner, filePath)).sessionId).toBe(first.sessionId);
+    });
+  });
+
+  it("does not retire a sibling whose name only starts with the same text", async () => {
+    await withTempDirectory(async (directory) => {
+      await writeFile(path.join(directory, "a.md"), "a\n");
+      await writeFile(path.join(directory, "a.md.bak.md"), "b\n");
+      const owner = {};
+      const service = new MarkdownFileService();
+      opened(await service.openForOwner(owner, path.join(directory, "a.md")));
+      opened(await service.openForOwner(owner, path.join(directory, "a.md.bak.md")));
+      expect((await service.detachSessionsUnder(owner, path.join(directory, "a.md"))).sessions).toHaveLength(1);
     });
   });
 });
