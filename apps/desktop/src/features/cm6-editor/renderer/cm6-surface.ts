@@ -4,7 +4,7 @@
  * revision-checked edits through `applyEdit`, and one undo step per applied edit.
  */
 import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
-import { history, isolateHistory, redo, undo } from "@codemirror/commands";
+import { history, isolateHistory, redo, redoDepth, undo, undoDepth } from "@codemirror/commands";
 import { standardKeymap } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { indentUnit } from "@codemirror/language";
@@ -262,6 +262,8 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
   public focus(): void { this.view.focus(); }
   public undo(): void { undo(this.view); }
   public redo(): void { redo(this.view); }
+  public canUndo(): boolean { return undoDepth(this.view.state) > 0; }
+  public canRedo(): boolean { return redoDepth(this.view.state) > 0; }
   public find(): void { openSearchPanel(this.view); }
   public findReplace(): void { openSearchPanel(this.view); }
 

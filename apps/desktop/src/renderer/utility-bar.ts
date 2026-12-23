@@ -78,9 +78,10 @@ export class UtilityBar {
 
   public refresh(): void { this.render(); }
 
-  private render(): void {
+  /** The entries usable right now, in display order (also what an exo's context bar offers). */
+  public visibleEntries(): readonly UtilityBarContribution[] {
     const context = this.options.getContext();
-    const entries = [...this.contributions.values()]
+    return [...this.contributions.values()]
       .filter((entry) => matchesWhen(context, entry.when))
       .filter((entry) => {
         const command = this.options.commandRegistry.get(entry.command);
@@ -89,6 +90,10 @@ export class UtilityBar {
       .sort((left, right) => left.group.localeCompare(right.group)
         || (left.order ?? 0) - (right.order ?? 0)
         || left.id.localeCompare(right.id));
+  }
+
+  private render(): void {
+    const entries = this.visibleEntries();
     const focused = (this.options.root.ownerDocument.activeElement as HTMLElement | null)?.dataset?.utilityContribution;
     this.options.root.replaceChildren();
     this.groups.clear();

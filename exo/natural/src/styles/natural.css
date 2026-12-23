@@ -73,18 +73,241 @@
 
 .exo-natural-dock {
   position: absolute;
-  inset: var(--exo-topbar-height) 0 0 0;
+  inset: var(--exo-topbar-height) 0 var(--exo-statusbar-height) 0;
   min-height: 0;
 }
 
-/* The document editor fills its panel. */
+/* Room for the floating context bar above the manuscript. */
+.exo-natural-editor-host {
+  box-sizing: border-box;
+  padding-top: 36px;
+}
+
+/*
+ * Tab titles must stay readable (and draggable) in a narrow pane: panel tabs have no 閉じる of their own (it is in
+ * 操作 and the 表示 menu), and of the document tabs only the selected one offers it.
+ */
+.exo-natural-tab[data-tab-panel]:not([data-tab-panel^="doc:"]) .exo-natural-tab-close,
+.dv-tab.dv-inactive-tab .exo-natural-tab-close {
+  display: none;
+}
+
+/* Documents: the focused frame holds the editor, the others a read-only copy of their text. */
+.exo-natural-document,
 .exo-natural-editor-host {
   display: flex;
   flex-direction: column;
   width: 100%;
   height: 100%;
   min-height: 0;
-  background: var(--color-surface);
+  background: var(--exo-paper-bg);
+}
+
+.exo-natural-document-copy {
+  flex: 1;
+  margin: 0;
+  padding: 48px 24px 16px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font: inherit;
+  color: var(--exo-chrome-text-muted);
+  cursor: text;
+}
+
+.exo-natural-menubar,
+.exo-natural-location,
+.exo-natural-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.exo-natural-location {
+  flex: 1 1 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.exo-natural-location-step + .exo-natural-location-step::before {
+  content: "›";
+  padding-inline: 6px;
+  color: var(--exo-chrome-text-muted);
+}
+
+button.exo-natural-brand,
+button.exo-natural-location-step,
+.exo-natural-statusbar button {
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.exo-natural-header-actions {
+  height: 100%;
+  padding-inline: 4px;
+}
+
+/* 書き出す is the one primary button of the header. */
+.exo-natural-export {
+  border-radius: var(--exo-radius-button);
+  background: var(--exo-accent);
+  --spectrum-actionbutton-content-color-default: var(--color-on-emphasis);
+  color: var(--color-on-emphasis);
+}
+
+.exo-natural-statusbar {
+  position: absolute;
+  inset: auto 0 0 0;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: var(--exo-statusbar-height);
+  padding: 0 12px;
+  overflow: hidden;
+  white-space: nowrap;
+  background: var(--exo-dock-bg);
+  border-top: 1px solid var(--exo-panel-border);
+  font-size: 12px;
+}
+
+.exo-natural-status-reset {
+  margin-inline-start: auto;
+}
+
+.exo-natural-status-problem {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.exo-natural-contextbar {
+  position: fixed;
+  z-index: 20;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  white-space: nowrap;
+  background: var(--exo-panel-bg);
+  border: 1px solid var(--exo-panel-border);
+  border-radius: var(--exo-radius-field);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.18);
+}
+
+.exo-natural-contextbar[hidden],
+.exo-natural-drop-hint[hidden] {
+  display: none;
+}
+
+.exo-natural-popup,
+.exo-natural-drop-hint {
+  position: fixed;
+  z-index: 1200;
+  background: var(--exo-panel-bg);
+  color: var(--exo-chrome-text);
+  border: 1px solid var(--exo-panel-border);
+  border-radius: var(--exo-radius-field);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.22);
+}
+
+.exo-natural-popup {
+  max-height: 80vh;
+  overflow: auto;
+}
+
+.exo-natural-drop-hint {
+  max-width: 320px;
+  padding: 6px 10px;
+  border-color: var(--exo-drop-target);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+/* Panels */
+.exo-natural-panel {
+  box-sizing: border-box;
+  height: 100%;
+  overflow: auto;
+  padding: 8px;
+  background: var(--exo-panel-bg);
+}
+
+.exo-natural-panel-message {
+  margin: 4px 0 8px;
+  color: var(--exo-chrome-text-muted);
+}
+
+.exo-natural-search {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--exo-target-min);
+  padding: 0 8px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--exo-radius-field);
+  background: var(--color-surface-input);
+  color: inherit;
+  font: inherit;
+}
+
+.exo-natural-rows {
+  margin: 4px 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.exo-natural-row {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  width: 100%;
+  min-height: var(--exo-target-min);
+  padding-block: 2px;
+  border: 0;
+  border-radius: var(--exo-radius-control);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+
+button.exo-natural-row {
+  cursor: pointer;
+}
+
+button.exo-natural-row:hover,
+.exo-natural-row[aria-current="true"] {
+  background: var(--color-selection);
+}
+
+.exo-natural-row-detail {
+  font-size: 12px;
+  color: var(--exo-chrome-text-muted);
+}
+
+.exo-natural-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.exo-natural-tab-grip {
+  color: var(--exo-grip);
+}
+
+.exo-natural-brand:focus-visible,
+.exo-natural-statusbar button:focus-visible,
+.exo-natural-row:focus-visible,
+.exo-natural-search:focus-visible,
+button.exo-natural-location-step:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
 }
 
 /* Tabs (tab.ts). The selected tab is underlined 2px in the accent color; dockview marks it with .dv-active-tab. */
@@ -95,7 +318,7 @@
   gap: 4px;
   height: 100%;
   min-height: var(--exo-target-min);
-  padding: 0 4px 0 12px;
+  padding: 0 8px;
   border-bottom: 2px solid transparent;
   font-family: var(--exo-font-ui);
   white-space: nowrap;
@@ -131,4 +354,8 @@
 .exo-natural-tab-close:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: -2px;
+}
+
+.exo-natural-export > [slot="label-only"] {
+  color: var(--color-on-emphasis);
 }

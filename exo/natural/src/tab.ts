@@ -16,7 +16,7 @@ export class NaturalTab implements ITabRenderer {
   private api: DockviewPanelApi | null = null;
   private offTitle: { dispose(): void } | null = null;
 
-  public constructor(doc: Document = document) {
+  public constructor(doc: Document = document, onClose?: (panelId: string) => void) {
     this.element = doc.createElement("div");
     this.element.className = "exo-natural-tab";
 
@@ -32,14 +32,23 @@ export class NaturalTab implements ITabRenderer {
     this.close.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
-      this.api?.close();
+      if (this.api === null) return;
+      if (onClose === undefined) this.api.close();
+      else onClose(this.api.id);
     });
 
-    this.element.append(this.title, this.close);
+    // The grip says "this can be dragged"; the whole tab is the handle.
+    const grip = doc.createElement("span");
+    grip.className = "exo-natural-tab-grip";
+    grip.textContent = "⠿";
+    grip.setAttribute("aria-hidden", "true");
+
+    this.element.append(grip, this.title, this.close);
   }
 
   public init(parameters: TabPartInitParameters): void {
     this.api = parameters.api;
+    this.element.setAttribute("data-tab-panel", parameters.api.id);
     this.setTitle(parameters.title);
     this.offTitle?.dispose();
     this.offTitle = parameters.api.onDidTitleChange((event) => this.setTitle(event.title));

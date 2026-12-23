@@ -24,7 +24,7 @@ export type RescueStartReason = "key" | "version" | "failed";
 
 /** Protocol range each shipped exo accepts. */
 export const EXO_PROTOCOL_RANGES: Readonly<Record<"natural" | "rescue", string>> = Object.freeze({
-  natural: "^1.0",
+  natural: "^1.1",
   rescue: "^1.0"
 });
 

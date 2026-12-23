@@ -13,6 +13,8 @@ import "@spectrum-web-components/theme/spectrum-two/theme-dark.js";
 import "@spectrum-web-components/theme/spectrum-two/scale-medium.js";
 import "@spectrum-web-components/theme/spectrum-two/scale-large.js";
 import "@spectrum-web-components/button/sp-button.js";
+import "@spectrum-web-components/action-button/sp-action-button.js";
+import "@spectrum-web-components/action-group/sp-action-group.js";
 import "@spectrum-web-components/action-menu/sp-action-menu.js";
 import "@spectrum-web-components/menu/sp-menu.js";
 import "@spectrum-web-components/menu/sp-menu-item.js";
@@ -33,6 +35,8 @@ import type { NaturalScale, NaturalScheme } from "./scale";
 export const SPECTRUM_ELEMENTS: readonly string[] = Object.freeze([
   "sp-theme",
   "sp-button",
+  "sp-action-button",
+  "sp-action-group",
   "sp-action-menu",
   "sp-menu",
   "sp-menu-item",

@@ -9,7 +9,7 @@
  * Design: docs/design/ui-exo-layers.md §4 and docs/design/exo-natural.md §3.
  */
 
-export const EXO_PROTOCOL_VERSION = "1.0";
+export const EXO_PROTOCOL_VERSION = "1.1";
 
 /** The exo that ship with the app. Installed exo (userData/exo/<id>) are out of scope for 1.0. */
 export const EXO_IDS = ["classic", "natural", "rescue"] as const;
@@ -74,6 +74,11 @@ export interface ExoCommands {
   onDidChange(listener: () => void): ExoDisposer;
   /** Display text of the effective shortcut (for example "Ctrl+S"), or null when unbound. */
   keybindingFor(id: string): string | null;
+  /**
+   * 1.1: an exo adds commands for its own screen (ids must start with "<exoId>."), so the palette and the shortcuts
+   * reach them like any other command. The disposer removes them when the exo is taken down.
+   */
+  register(descriptor: ExoCommandDescriptor, handler: (args?: ExoCommandArgs) => void | Promise<void>): ExoDisposer;
 }
 
 // ------------------------------------------------------------------- state
@@ -91,6 +96,80 @@ export interface ExoContextKeys {
 /** Read-only state. Anything that changes state does so by calling a command. */
 export interface ExoState {
   readonly context: ExoContextKeys;
+  /** 1.1: what an exo's screen shows. */
+  readonly ui: ExoUiState;
+}
+
+// ---------------------------------------------------------------- ui state (1.1)
+
+export interface ExoDocumentTab {
+  readonly id: string;
+  readonly title: string;
+  readonly dirty: boolean;
+  readonly active: boolean;
+}
+
+/** A command an exo can offer as a button or menu item. */
+export interface ExoAction {
+  readonly label: string;
+  readonly command: string;
+  readonly args?: ExoCommandArgs;
+  readonly group?: string;
+}
+
+export interface ExoUiSnapshot {
+  readonly documents: readonly ExoDocumentTab[];
+  /** Workdesk › Project › document; a step with a command can be pressed. */
+  readonly location: readonly { readonly label: string; readonly action?: ExoAction }[];
+  readonly canUndo: boolean;
+  readonly canRedo: boolean;
+  readonly viewMode: "edit" | "source" | "preview" | "print";
+  readonly saveStatus: string;
+  readonly shelfName: string;
+  /** Quotations that could not be resolved. */
+  readonly attentionCount: number;
+  /** Text of the character counter; undefined until core has one. */
+  readonly manuscriptCount?: string;
+}
+
+export interface ExoPanelRow {
+  readonly id: string;
+  readonly label: string;
+  readonly detail?: string;
+  /** Indent level (outline). */
+  readonly depth?: number;
+  readonly current?: boolean;
+  readonly action?: ExoAction;
+}
+
+export interface ExoPanelContent {
+  /** One line shown above the rows (empty state, note). */
+  readonly message?: string;
+  readonly rows: readonly ExoPanelRow[];
+  readonly actions: readonly ExoAction[];
+  /** A search box that runs this command with `{ query }`. */
+  readonly search?: { readonly label: string; readonly command: string; readonly value: string };
+}
+
+export interface ExoPanelInfo {
+  /** Same ids as the panel slots, plus core views without a sidebar (outline, preflight, ...). */
+  readonly id: string;
+  readonly title: string;
+}
+
+export interface ExoUiState {
+  snapshot(): ExoUiSnapshot;
+  /** Panels that have content to draw, in display order (Mods add their views). */
+  panels(): readonly ExoPanelInfo[];
+  panel(id: string): ExoPanelContent;
+  /** Source text of an open document (read only), for a pane that is not the focused one. */
+  documentText(id: string): string | null;
+  /** Actions for the floating context bar over the focused document (slot "context-bar"). */
+  contextBar(): readonly ExoAction[];
+  /** Actions of the right-click menu for what the caret or selection is on. */
+  contextMenu(): readonly ExoAction[];
+  /** Fires (coalesced) when anything above may have changed. */
+  onDidChange(listener: () => void): ExoDisposer;
 }
 
 // ------------------------------------------------------------------- slots

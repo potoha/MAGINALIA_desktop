@@ -27,6 +27,7 @@ import {
   type ExoTheme,
   type ExoThemeInfo,
   type ExoToolkit,
+  type ExoUiState,
   type ExoWindows
 } from "@maginalia/exo-protocol";
 import type { ContextKeyService } from "./command-context";
@@ -59,10 +60,22 @@ export interface ExoHostDeps {
   readonly onDidChangeTheme: (listener: (theme: ExoThemeInfo) => void) => ExoDisposer;
   /** Synchronous yes/no question (main passes window.confirm). */
   readonly confirm: (message: string) => boolean;
+  /** What an exo's screen shows. Omitted hosts (tests, rescue before wiring) get an empty state. */
+  readonly ui?: ExoUiState;
 }
 
+const EMPTY_UI: ExoUiState = Object.freeze({
+  snapshot: () => ({ documents: [], location: [], canUndo: false, canRedo: false, viewMode: "edit" as const, saveStatus: "", shelfName: "", attentionCount: 0 }),
+  panels: () => [],
+  panel: () => ({ rows: [], actions: [] }),
+  documentText: () => null,
+  contextBar: () => [],
+  contextMenu: () => [],
+  onDidChange: () => () => undefined
+});
+
 /** Slots this core serves today. Add an id here only together with a real mount point. */
-export const EXO_SERVED_SLOTS: readonly ExoSlotId[] = Object.freeze(["panel", "center"] as const);
+export const EXO_SERVED_SLOTS: readonly ExoSlotId[] = Object.freeze(["panel", "center", "context-menu", "context-bar"] as const);
 
 const NOOP_DISPOSER: ExoDisposer = () => undefined;
 
@@ -128,6 +141,12 @@ function createCommands(deps: ExoHostDeps): ExoCommands {
     },
     keybindingFor(id: string): string | null {
       return deps.getShortcut(id);
+    },
+    register(descriptor, handler) {
+      if (!descriptor.id.startsWith(`${deps.exoId}.`)) {
+        throw new Error(`exo ${deps.exoId} may only register "${deps.exoId}.*" commands: ${descriptor.id}`);
+      }
+      return commandRegistry.register(descriptor, (args) => handler(args));
     }
   };
 }
@@ -275,7 +294,7 @@ export function createExoHost(deps: ExoHostDeps): ExoProtocol {
     version: EXO_PROTOCOL_VERSION,
     exoId: deps.exoId,
     commands: createCommands(deps),
-    state: { context: createContextKeys(deps.contextKeys) },
+    state: { context: createContextKeys(deps.contextKeys), ui: deps.ui ?? EMPTY_UI },
     slots: createSlots(deps),
     toolkit: createToolkit(deps),
     storage: createExoStorage(deps.exoId, deps.storage),

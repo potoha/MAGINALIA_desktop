@@ -58,3 +58,20 @@
 #workbench[hidden] {
   display: none;
 }
+
+/*
+ * toolkit.mountEditor moves the whole .editor-area into the exo's host. The exo draws its own tabs, view buttons and
+ * context bar, so the classic ones are hidden there. The tab strip comes back while the settings tab is open, because
+ * its close button lives in it.
+ */
+[data-exo-editor-host] > .editor-area {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+[data-exo-editor-host] > .editor-area > #editor-utility-bar,
+[data-exo-editor-host] > .editor-area > #document-presentation-controls,
+[data-exo-editor-host] > .editor-area:not([data-settings-open]) > #document-tabs {
+  display: none;
+}

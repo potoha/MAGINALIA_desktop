@@ -173,7 +173,8 @@ function resolve(value, constants) {
 function classifyId(raw) {
   if (raw === null) return { kind: "unknown" };
   if (raw.includes("${")) return { kind: "dynamic", pattern: raw };
-  return ID_RE.test(raw) && raw.startsWith("maginalia.") ? { kind: "static", id: raw } : { kind: "unknown" };
+  // natural.* are the screen's own commands that core registers (the text size switch).
+  return (ID_RE.test(raw) && raw.startsWith("maginalia.")) || /^natural\.[a-z][A-Za-z0-9.]*$/.test(raw) ? { kind: "static", id: raw } : { kind: "unknown" };
 }
 
 function newCommand(id) {
