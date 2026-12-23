@@ -263,10 +263,11 @@
 | ORQ-02 | 段ごとの OCR の出所を全段分残す | specs/ocr-reading-quality.md | 実装済み |
 | ORQ-03 | 評価データ（実写 4 枚、リポジトリ外） | specs/ocr-reading-quality.md | 実装済み |
 | ORQ-04 | 指・湾曲・隣の面が写っていても段を判別する | specs/ocr-reading-quality.md | 実装済み |
-| ORQ-05 | 全体読みに落ちたときも段の境目で行を並べる | specs/ocr-reading-quality.md | 未着手 |
-| ORQ-06 | 信頼度の低い行を、消さずに印を付けて除く | specs/ocr-reading-quality.md | 未着手 |
+| ORQ-05 | 全体読みに落ちたときも段の境目で行を並べる | specs/ocr-reading-quality.md | 廃止 |
+| ORQ-06 | 信頼度の低い行を、消さずに印を付けて除く | specs/ocr-reading-quality.md | 廃止 |
 | ORQ-07 | 文字起こしで話者の行と段の切れ目を残す | specs/ocr-reading-quality.md | 実装済み |
 | ORQ-08 | 選んだ範囲の OCR も同じ前処理と段分割を通す | specs/ocr-reading-quality.md | 実装済み |
+| ORQ-09 | 話者名の行で改行するオプション | specs/ocr-reading-quality.md | 未着手 |
 | PRV-01 | プレビュー（流す表示、読み取り専用） | specs/export-preview.md | 実装済み |
 | PRV-02 | 印刷ビュー（ページ表示、Vivliostyle） | specs/export-preview.md | 実装済み |
 | PRV-03 | 書き出しと同じ内容（出典・参考文献・特殊記法・同期ブロック・MOD） | specs/export-preview.md | 実装済み |
