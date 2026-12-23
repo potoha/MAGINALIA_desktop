@@ -148,6 +148,7 @@ describe("preload boundary", () => {
       "knowledge",
       "modManager",
       "shelfCapture",
+      "notion",
       "bibliography",
       "libraryIndex"
     ]);

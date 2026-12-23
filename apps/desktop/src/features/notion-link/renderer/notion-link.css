@@ -1,0 +1,29 @@
+/* 「Notion から引用を取り込む」. Minimal on purpose; theme tokens only. */
+.notion-link-dialog {
+  width: min(48rem, 94vw);
+  max-height: 88vh;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-ink-primary);
+  background: var(--color-surface);
+}
+.notion-link-dialog::backdrop { background: rgb(0 0 0 / 0.35); }
+.notion-link-title { margin: 0 0 var(--space-2); font-size: var(--font-size-heading); }
+.notion-link-help, .notion-link-label { display: block; margin: var(--space-2) 0 var(--space-1, 4px); color: var(--color-ink-muted); }
+.notion-link-steps { margin: var(--space-2) 0; padding-left: 1.4em; line-height: 1.7; user-select: text; }
+.notion-link-input, .notion-link-select { width: 100%; box-sizing: border-box; font: inherit; }
+.notion-link-message { min-height: 1.4em; }
+.notion-link-message[data-state="error"] { color: var(--color-danger); }
+.notion-link-sources { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1, 4px); }
+.notion-link-source { width: 100%; text-align: left; display: flex; justify-content: space-between; gap: var(--space-2); }
+.notion-link-badge { padding: 0 6px; border: 1px solid var(--color-accent-border, var(--color-border-strong)); border-radius: var(--radius-sm); font-size: 12px; }
+.notion-link-grid { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-1, 4px) var(--space-2); align-items: center; }
+.notion-link-grid .notion-link-label { margin: 0; }
+.notion-link-preview { width: 100%; border-collapse: collapse; font-size: 13px; }
+.notion-link-preview th, .notion-link-preview td { border-bottom: 1px solid var(--color-border-strong); padding: 4px 6px; text-align: left; vertical-align: top; }
+.notion-link-quote { max-width: 24em; white-space: pre-wrap; }
+.notion-link-row, .notion-link-actions { display: flex; gap: var(--space-2); justify-content: flex-end; margin-top: var(--space-3); }
+.notion-link-button { min-height: 32px; padding: 0 12px; font: inherit; }
+.notion-link-button-primary { font-weight: 600; }
+.notion-link-button:focus-visible, .notion-link-input:focus-visible, .notion-link-select:focus-visible { outline: 2px solid var(--color-focus-ring, var(--color-accent-border)); outline-offset: 2px; }
