@@ -270,7 +270,7 @@ def test_reviewer_ocr_button_reads_one_dan_at_a_time(tmp_path: Path, monkeypatch
     assert client.post(f"/api/pages/{page_id}/ocr", headers=headers).status_code == 200
     detail = client.get(f"/api/pages/{page_id}").json()
     assert [r["band"] for r in detail["ocr_regions"]] == [1, 2]
-    assert detail["page_ocr_transcription"] == "段1段2"
+    assert detail["page_ocr_transcription"] == "段1\n\n段2"
     assert detail["ocr_provenance"]["layout"]["mode"] == "per-band"
     # Saving edited regions keeps the 段 tags; a hand-added line has none.
     regions = detail["ocr_regions"] + [{"id": "ndl:manual", "left": .1, "top": .6, "right": .2, "bottom": .9, "kind": "LINE", "text": "手"}]

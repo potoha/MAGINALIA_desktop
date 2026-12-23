@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from .columns import detect_columns, order_regions
+from .columns import detect_columns, order_regions, order_regions_with_bands
 
 SENTENCE_END = re.compile(r"(?<=[。！？!?])")
 PAGE_LABEL = re.compile(r"^(?:[0-9０-９]{1,6}|[ivxlcdmIVXLCDM]{1,12})$")
@@ -11,6 +11,7 @@ CHAPTER_LABEL = re.compile(
     r"(?:第.{1,16}[章節部]|序章|終章|まえがき|あとがき|はじめに|おわりに|プロローグ|エピローグ)"
 )
 OCR_ORIENTATIONS = frozenset({"VERTICAL", "HORIZONTAL"})
+BAND_BREAK = "\n\n"  # between two 段 of a page read one 段 at a time (ORQ-07)
 
 
 def detect_ocr_orientation(regions: list[dict[str, Any]]) -> str:
@@ -129,12 +130,26 @@ def annotation_candidates(
     }
 
 
-def ocr_transcription(regions: list[dict[str, Any]], orientation: str) -> str:
-    """Return every non-blank OCR region in page reading order."""
+def ocr_transcription(regions: list[dict[str, Any]], orientation: str, breaks: bool = False) -> str:
+    """Return every non-blank OCR region in page reading order.
+
+    The default joins the lines with nothing in between: that is the text a quote is made of, and a
+    line feed there would change what gets copied (D-ORQ-06). ``breaks=True`` is for the full-page
+    transcription a person reads (ORQ-07): a blank line separates two 段 of a page that was read one
+    段 at a time. Pages without 段 numbers (old format, whole-page reading) get no breaks. Lines inside
+    a 段 are never separated, so a hand-added line joins the 段 that holds it."""
     if orientation not in OCR_ORIENTATIONS:
         return ""
-    ordered = _ordered([region for region in regions if str(region.get("text", "")).strip()], orientation)
-    return "".join(str(region["text"]).strip() for region in ordered)
+    lines = [region for region in regions if str(region.get("text", "")).strip()]
+    if not breaks:
+        return "".join(str(region["text"]).strip() for region in _ordered(lines, orientation))
+    ordered, bands = order_regions_with_bands(lines, orientation)
+    parts: list[str] = []
+    for index, region in enumerate(ordered):
+        if bands is not None and index and bands[index] != bands[index - 1]:
+            parts.append(BAND_BREAK)
+        parts.append(str(region["text"]).strip())
+    return "".join(parts)
 
 
 def capture_ocr_candidates(regions: list[dict[str, Any]], orientation: str) -> dict[str, str]:
