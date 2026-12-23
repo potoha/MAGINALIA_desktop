@@ -4,6 +4,7 @@ import type { NaturalDock } from "./dock";
 import { INPUT_BAR_ARIA_LABEL, INPUT_BAR_LABEL, PALETTE_COMMAND_ID, paletteShortcutText } from "./input-bar";
 import { MENU_NAMES, menuFor } from "./menus";
 import type { PanelRegion } from "./panels";
+import { createRunner, disabledCommands, type Run } from "./run";
 import { actionMenu, button, el, type MenuEntry } from "./ui";
 
 const BAR_LIMIT = 6;
@@ -13,10 +14,19 @@ const PANES: readonly (readonly [PanelRegion, string, string])[] = [
   ["bottom", "下ペイン", "natural.pane.toggleBottom"]
 ];
 
-export interface Chrome { readonly header: HTMLElement; readonly footer: HTMLElement; readonly contextBar: HTMLElement; bind(dock: NaturalDock): void; update(): void; dispose(): void }
+export interface Chrome { readonly header: HTMLElement; readonly footer: HTMLElement; readonly contextBar: HTMLElement; readonly execute: Run; bind(dock: NaturalDock): void; update(): void; dispose(): void }
 
 export function createChrome(exo: ExoProtocol, doc: Document): Chrome {
-  const run = (command: string, args?: ExoCommandArgs): void => { void exo.commands.execute(command, args); };
+  // What went wrong with the last command; empty (and hidden) after one that worked.
+  const problem = el(doc, "span", "exo-natural-status-problem");
+  problem.setAttribute("role", "alert");
+  problem.hidden = true;
+  const execute = createRunner(exo, (message) => {
+    problem.textContent = message;
+    problem.title = message;
+    problem.hidden = message === "";
+  });
+  const run = (command: string, args?: ExoCommandArgs): void => { void execute(command, args); };
   let dock: NaturalDock | null = null;
 
   // ------------------------------------------------------------ header
@@ -39,12 +49,14 @@ export function createChrome(exo: ExoProtocol, doc: Document): Chrome {
   inputBar.addEventListener("click", () => exo.toolkit.openPalette());
 
   const exportMenu = actionMenu(doc, "書き出す", "exo-natural-export");
-  exportMenu.set([
-    { label: "PDF にする", run: () => run("maginalia.document.exportPdf") },
-    { label: "Word（DOCX）にする", run: () => run("maginalia.document.exportDocx") },
-    { label: "Markdown にする", run: () => run("maginalia.document.export") },
-    { label: "書き出し前のチェック", divider: true, run: () => run("maginalia.document.preflight") }
-  ]);
+  function updateExportMenu(disabled: ReadonlySet<string>): void {
+    exportMenu.set(([
+      ["PDF にする", "maginalia.document.exportPdf"],
+      ["Word（DOCX）にする", "maginalia.document.exportDocx"],
+      ["Markdown にする", "maginalia.document.export"],
+      ["書き出し前のチェック", "maginalia.document.preflight"]
+    ] as const).map(([label, command], index) => ({ label, divider: index === 3, disabled: disabled.has(command), run: () => run(command) })));
+  }
   const settings = button(doc, "設定", () => run("maginalia.settings.open"));
   header.append(brand, menuBar, undo, redo, location, inputBar, exportMenu.element, settings);
 
@@ -55,7 +67,7 @@ export function createChrome(exo: ExoProtocol, doc: Document): Chrome {
   const shelf = button(doc, "", () => dock?.show("library"), { className: "exo-natural-status-shelf", tag: "button" });
   const attention = button(doc, "", () => dock?.show("references"), { className: "exo-natural-status-attention", tag: "button" });
   const reset = button(doc, "配置を初期に戻す", () => run("natural.layout.reset"), { className: "exo-natural-status-reset", tag: "button" });
-  footer.append(status, count, shelf, attention, reset);
+  footer.append(status, count, shelf, attention, problem, reset);
 
   // ------------------------------------------------------------ context bar
   const contextBar = el(doc, "div", "exo-natural-contextbar");
@@ -63,11 +75,12 @@ export function createChrome(exo: ExoProtocol, doc: Document): Chrome {
   contextBar.setAttribute("aria-label", "いまの作業の操作");
   let barSignature = "";
 
-  function contextEntries(): { label: string; command: string; args?: ExoCommandArgs }[] {
+  function contextEntries(): { label: string; command: string; args?: ExoCommandArgs; disabled: boolean }[] {
+    const disabled = disabledCommands(exo);
     const panelActions = dock?.focusedPanelActions() ?? null;
-    if (panelActions === null) return [...exo.state.ui.contextBar()];
+    if (panelActions === null) return exo.state.ui.contextBar().map((entry) => ({ ...entry, disabled: disabled.has(entry.command) }));
     const known = new Map(exo.commands.list({ includeDisabled: true, includeInternal: true }).map((entry) => [entry.id, entry.title]));
-    return panelActions.flatMap((id) => known.has(id) ? [{ label: known.get(id)!, command: id }] : []);
+    return panelActions.flatMap((id) => known.has(id) ? [{ label: known.get(id)!, command: id, disabled: disabled.has(id) }] : []);
   }
 
   function updateBar(): void {
@@ -83,11 +96,12 @@ export function createChrome(exo: ExoProtocol, doc: Document): Chrome {
         const item = button(doc, entry.label, () => run(entry.command, entry.args));
         item.setAttribute("size", "s");
         item.setAttribute("data-command", entry.command);
+        item.toggleAttribute("disabled", entry.disabled);
         return item;
       });
       if (entries.length > limit) {
         const more = actionMenu(doc, "ほか", "exo-natural-contextbar-more");
-        more.set(entries.slice(limit).map((entry) => ({ label: entry.label, run: () => run(entry.command, entry.args) })));
+        more.set(entries.slice(limit).map((entry) => ({ label: entry.label, disabled: entry.disabled, run: () => run(entry.command, entry.args) })));
         shown.push(more.element);
       }
       contextBar.replaceChildren(...shown);
@@ -132,8 +146,15 @@ export function createChrome(exo: ExoProtocol, doc: Document): Chrome {
   let lastLocation = "";
   function update(): void {
     const snapshot = exo.state.ui.snapshot();
-    undo.toggleAttribute("disabled", !snapshot.canUndo);
-    redo.toggleAttribute("disabled", !snapshot.canRedo);
+    const disabled = disabledCommands(exo);
+    undo.toggleAttribute("disabled", !snapshot.canUndo || disabled.has("maginalia.editor.undo"));
+    redo.toggleAttribute("disabled", !snapshot.canRedo || disabled.has("maginalia.editor.redo"));
+    for (const [element, command] of [[brand, "maginalia.workdesk.return"], [settings, "maginalia.settings.open"], [count, "maginalia.manuscriptCount.open"]] as const) {
+      element.toggleAttribute("disabled", disabled.has(command));
+    }
+    // Not `disabled`: the save state (and a save error) must stay readable.
+    status.setAttribute("aria-disabled", String(disabled.has("maginalia.document.save")));
+    updateExportMenu(disabled);
     hint.textContent = paletteShortcutText(exo.commands.keybindingFor(PALETTE_COMMAND_ID));
     const steps = JSON.stringify(snapshot.location);
     if (steps !== lastLocation) {
@@ -145,6 +166,7 @@ export function createChrome(exo: ExoProtocol, doc: Document): Chrome {
           : button(doc, step.label, () => run(action.command, action.args), { className: "exo-natural-location-step", tag: "button" });
       }));
     }
+    snapshot.location.forEach((step, index) => location.children[index]?.toggleAttribute("disabled", step.action !== undefined && disabled.has(step.action.command)));
     status.textContent = snapshot.saveStatus;
     count.textContent = snapshot.manuscriptCount ?? "";
     count.hidden = snapshot.manuscriptCount === undefined;
@@ -162,7 +184,7 @@ export function createChrome(exo: ExoProtocol, doc: Document): Chrome {
   let offDock: () => void = () => undefined;
 
   return {
-    header, footer, contextBar,
+    header, footer, contextBar, execute,
     bind(next) {
       dock = next;
       offDock = next.onDidChange(update);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canDrop, maxBottomHeight, regionOf, type DropPosition, type DropQuestion, type Region } from "./rules";
+import { canDrop, maxBottomHeight, regionOf, splitTree, type DropPosition, type DropQuestion, type Region } from "./rules";
 
 const ask = (over: Partial<DropQuestion> & { region?: Region | "float"; tabStrip?: boolean }): boolean => canDrop({
   kind: over.kind ?? "panel",
@@ -39,8 +39,18 @@ describe("natural dock rules", () => {
 
   it("the outer edge only opens a pane that does not exist yet", () => {
     const occupied = new Set<Region>(["center"]);
-    for (const position of ["left", "right", "bottom"] as const) expect(ask({ target: { type: "edge" }, position, occupied })).toBe(true);
-    expect(ask({ target: { type: "edge" }, position: "top", occupied })).toBe(false);
+    for (const position of ["left", "right"] as const) expect(ask({ target: { type: "edge" }, position, occupied })).toBe(true);
+    // The outer bottom edge spans the side panes too, so it is refused even without a bottom pane.
+    for (const position of ["top", "bottom"] as const) expect(ask({ target: { type: "edge" }, position, occupied })).toBe(false);
+  });
+
+  it("reads nested document splits back from their boxes", () => {
+    const at = (id: string, left: number, top: number, right: number, bottom: number) => ({ id, box: { left, top, right, bottom } });
+    expect(splitTree([at("a", 0, 0, 10, 10)])).toEqual({ leaf: "a" });
+    expect(splitTree([at("c", 100, 100, 200, 200), at("a", 0, 0, 100, 200), at("b", 100, 0, 200, 100)])).toEqual({
+      direction: "right",
+      children: [{ leaf: "a" }, { direction: "below", children: [{ leaf: "b" }, { leaf: "c" }] }]
+    });
   });
 
   it("classifies frames around the documents and caps the bottom pane", () => {

@@ -72,7 +72,7 @@ export const natural: ExoModule = {
       scaleObserver.observe(doc.documentElement, { attributes: true, attributeFilter: [SCALE_ATTRIBUTE] });
       disposers.push(() => scaleObserver.disconnect());
 
-      const dock = createNaturalDock(exo, doc, dockHost, overlay);
+      const dock = createNaturalDock(exo, doc, dockHost, overlay, chrome.execute);
       // Disposing the dock hands the editor back to core.
       disposers.push(() => dock.dispose());
       disposers.push(registerNaturalCommands(exo, doc, overlay, dock));

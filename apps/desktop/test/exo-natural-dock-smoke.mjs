@@ -1,7 +1,7 @@
 // Real Electron smoke for natural's dock (N3), mouse only after opening the Project: panels, split, float, dock,
 // combine, reset, drop rules (a panel cannot enter the documents), bottom pane height, undo button, context bar.
 // Usage: npm run build && node test/exo-natural-dock-smoke.mjs [--shots <dir>]
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -20,6 +20,7 @@ try {
   await mkdir(project, { recursive: true });
   await writeFile(path.join(project, "本稿.md"), "# 本稿\n\n## はじめに\n\n本文の一行目です。\n\n## 方法\n\n二つ目の節。\n", "utf8");
   await writeFile(path.join(project, "メモ.md"), "# メモ\n\n走り書き。\n", "utf8");
+  await writeFile(path.join(project, "付録.md"), "# 付録\n\n付けたりの文。\n", "utf8");
   const profile = path.join(root, "profile");
   await mkdir(profile, { recursive: true });
   await writeFile(path.join(profile, "first-run-setup.json"), `${JSON.stringify({ schemaVersion: 1, stage: "complete" })}\n`, "utf8");
@@ -52,11 +53,16 @@ try {
   check("header, footer and the dock are shown", await page.locator(".exo-natural-topbar").isVisible() && await page.locator(".exo-natural-statusbar").isVisible());
   check("panels of the default layout are open", (await panel("workspace").count()) === 1 && (await panel("library").count()) === 1);
 
+  await page.locator("sp-action-menu.exo-natural-export").click();
+  await page.waitForTimeout(500);
+  check("書き出す entries are disabled while no document is open", await page.getByRole("menuitem", { name: "PDF にする" }).first().getAttribute("disabled") !== null);
+  await page.keyboard.press("Escape");
+
   await panel("workspace").getByRole("button", { name: "Project を開く" }).click();
   await panel("workspace").getByText("本稿.md").click({ timeout: 15_000 });
   await page.waitForTimeout(1500);
   await panel("workspace").getByText("メモ.md").click();
-  await page.waitForTimeout(1000);
+  await page.waitForTimeout(1500);
   await page.locator('.exo-natural [data-tab-panel^="doc:"]').first().click();
   await page.waitForTimeout(1000);
   check("two documents open as tabs with the editor inside", (await page.locator('.exo-natural [data-tab-panel^="doc:"]').count()) === 2 && await page.locator(".exo-natural .cm-content").isVisible());
@@ -179,6 +185,161 @@ try {
   check("… and haichiwoshokini", (await page.locator(".command-palette").innerText()).includes("配置を初期に戻す"));
   await page.keyboard.press("Escape");
 
+  // Regressions. They come before the settings tab is opened: 閉じる on a document tab closes that first.
+  const fresh = async () => { await page.locator(".exo-natural-status-reset").click(); await page.waitForTimeout(1200); };
+  const docTabs = () => page.locator('.exo-natural [data-tab-panel^="doc:"]');
+  const closeTab = async (id) => { await tab(id).click(); await page.waitForTimeout(500); await tab(id).locator(".exo-natural-tab-close").click(); await page.waitForTimeout(1200); };
+  const editorIn = () => page.evaluate(() => document.querySelector(".exo-natural .cm-content")?.closest("[data-document-panel]")?.getAttribute("data-document-panel") ?? null);
+  const editorText = () => page.evaluate(() => document.querySelector(".exo-natural .cm-content")?.textContent ?? "");
+  const tabIds = () => docTabs().evaluateAll((all) => all.map((entry) => entry.getAttribute("data-tab-panel")));
+  const openFile = async (name) => { await panel("workspace").getByText(name).click(); await page.waitForTimeout(1500); };
+  const viewMenu = async (item) => {
+    await page.locator('sp-action-menu.exo-natural-menu[label="表示"]').click();
+    await page.waitForTimeout(500);
+    await page.getByRole("menuitem", { name: item }).first().click();
+    await page.waitForTimeout(800);
+  };
+  const splitMenu = async (item) => {
+    await page.locator(".exo-natural .cm-content").click({ button: "right" });
+    await page.waitForTimeout(500);
+    await popup.getByText(item).click();
+    await page.waitForTimeout(1200);
+  };
+
+  // 3: a hidden pane keeps its own side.
+  await fresh();
+  await viewMenu(/右ペイン/);
+  await viewMenu(/左ペイン/);
+  await viewMenu(/右ペイン/);
+  const width = async (id) => (await groupOf(id))?.[1].w ?? -1;
+  check("a hidden right pane comes back after the left pane was hidden", await width("library") > 50 && await width("workspace") < 1, `library=${await width("library")} workspace=${await width("workspace")}`);
+  await viewMenu(/左ペイン/);
+  check("… and so does the left pane", await width("workspace") > 50 && (await groupOf("workspace"))?.[1].x < 100, `workspace=${await width("workspace")}`);
+
+  // 1: split a single document, close the original, switch.
+  await fresh();
+  let ids = await tabIds();
+  const other = ids.find((id) => id !== null);
+  if (ids.length > 1) await closeTab(ids.at(-1));
+  ids = await tabIds();
+  const first = ids[0];
+  await splitMenu("右に並べて開く");
+  check("splitting a lone document makes a second view", (await tabIds()).includes(`${first}~2`), JSON.stringify(await tabIds()));
+  await closeTab(first);
+  check("closing the original view leaves the editor in the other one", await editorIn() === `${first}~2` && await page.locator(".exo-natural .cm-content").isVisible(), `${await editorIn()} ${other}`);
+  const firstText = await editorText();
+  const [firstFile, otherFile] = firstText.includes("走り書き") ? ["メモ.md", "本稿.md"] : ["本稿.md", "メモ.md"];
+  // The live preview hides marks such as "#" away from the cursor, so compare which document it is, not the raw text.
+  const isFirst = async () => (await editorText()).includes("走り書き") === firstText.includes("走り書き");
+  await openFile(otherFile);
+  const second = (await tabIds()).find((id) => id !== `${first}~2`);
+  await tab(second).click();
+  await page.waitForTimeout(1200);
+  check("another document gets the editor in its own tab", await editorIn() === second && (await isFirst()) === false, `${await editorIn()}`);
+  await tab(`${first}~2`).click();
+  await page.waitForTimeout(1200);
+  check("switching tabs puts the editor back in the remaining view", await editorIn() === `${first}~2` && await isFirst(), `${await editorIn()}`);
+  await tab(second).click();
+  await page.waitForTimeout(1200);
+  await openFile(firstFile);
+  check("opening the first document from the list shows it in its remaining view, not in the other tab", await editorIn() === `${first}~2` && await isFirst(), `${await editorIn()}`);
+
+  // 4 + 5: the bottom pane against split documents.
+  await fresh();
+  const span = async () => {
+    const all = Object.entries(await boxes());
+    const docs = all.filter(([key]) => key.includes("doc:")).map(([, box]) => box);
+    const bottomPane = all.find(([key]) => key.split("+").includes("preflight"))?.[1];
+    return {
+      x: Math.min(...docs.map((box) => box.x)), right: Math.max(...docs.map((box) => box.x + box.w)),
+      h: Math.max(...docs.map((box) => box.y + box.h)) - Math.min(...docs.map((box) => box.y)), count: docs.length, bottom: bottomPane
+    };
+  };
+  const pullSash = async () => {
+    const lowerBox = (await groupOf("preflight"))[1];
+    await page.mouse.move(lowerBox.x + lowerBox.w / 2, lowerBox.y - 1);
+    await page.mouse.down();
+    await page.mouse.move(lowerBox.x + lowerBox.w / 2, 120, { steps: 15 });
+    await page.mouse.up();
+    await page.waitForTimeout(800);
+  };
+  await splitMenu("右に並べて開く");
+  await ops("preflight", "このパネルを閉じる");
+  const widths = async () => Object.entries(await boxes())
+    .filter(([key]) => /(^|\+)(workspace|library)(\+|$)|doc:/.test(key)).map(([key, box]) => [key, Math.round(box.w)]).sort();
+  const widthsBefore = await widths();
+  await viewMenu(/書き出し前のチェック/);
+  const widthsAfter = await widths();
+  check("recreating the bottom pane keeps the side and document widths", widthsBefore.length === 4 && widthsBefore.every(([key, w], index) => widthsAfter[index]?.[0] === key && Math.abs(widthsAfter[index][1] - w) <= 2), `${JSON.stringify(widthsBefore)} -> ${JSON.stringify(widthsAfter)}`);
+  let measured = await span();
+  check("a recreated bottom pane spans all the side-by-side documents, and only them", measured.count === 2 && Math.abs(measured.bottom.x - measured.x) < 4 && Math.abs(measured.bottom.x + measured.bottom.w - measured.right) < 4, JSON.stringify(measured));
+  await pullSash();
+  measured = await span();
+  check("a recreated bottom pane is still at most a third", measured.bottom.h <= measured.h / 3 + 3, JSON.stringify(measured));
+  await fresh();
+  await splitMenu("下に並べて開く");
+  await pullSash();
+  measured = await span();
+  check("with documents above one another the limit is a third of the whole area", measured.count === 2 && measured.bottom.h <= measured.h / 3 + 3 && measured.bottom.h > measured.h / 5, JSON.stringify(measured));
+
+  await ops("outline", "このパネルを閉じる");
+  await ops("workspace", "このパネルを閉じる");
+  await viewMenu(/ファイル$/);
+  const column = await groupOf("workspace");
+  const around = await span();
+  check("a recreated side pane is a full-height column beside all the documents", column?.[1].x < 4 && column?.[1].h > around.h - 4 && around.x >= column?.[1].w - 4, `${JSON.stringify(column)} ${JSON.stringify(around)}`);
+
+  await fresh();
+  await ops("preflight", "このパネルを閉じる");
+  const dockBox = await page.locator(".exo-natural-dock").boundingBox();
+  const source = await tab("outline").boundingBox();
+  await page.mouse.move(source.x + 20, source.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(dockBox.x + dockBox.width / 2, dockBox.y + dockBox.height - 4, { steps: 12 });
+  await page.mouse.move(dockBox.x + dockBox.width / 2 + 4, dockBox.y + dockBox.height - 3, { steps: 4 });
+  await page.mouse.up();
+  await page.waitForTimeout(800);
+  const dropped = await groupOf("outline");
+  check("dropping on the outer bottom edge makes no full-width pane", dropped?.[1].w < dockBox.width - 100, JSON.stringify(dropped));
+
+  // 2: an autosave that fails is shown in the footer. Change the file behind the app's back, then type.
+  await fresh();
+  const shownText = await editorText();
+  const changedFile = path.join(project, shownText.includes("走り書き") ? "メモ.md" : "本稿.md");
+  const beforeChange = await readFile(changedFile);
+  await writeFile(changedFile, "# 外で書き換えた\n", "utf8");
+  await page.locator(".exo-natural .cm-content").click();
+  await page.keyboard.type("保存できない文");
+  await page.waitForTimeout(3500);
+  const footer = await page.locator(".exo-natural-status-save").innerText();
+  const coreStatus = await page.locator("#document-status").textContent();
+  check("the footer shows the autosave failure", footer === coreStatus && !/^(Saved|Modified|Saving.*)$/.test(footer), `footer=${footer} core=${coreStatus}`);
+  // Put the file back and save, or the unsaved document keeps the app from quitting.
+  await writeFile(changedFile, beforeChange);
+  await page.locator(".exo-natural .cm-content").click();
+  await page.keyboard.type("。");
+  await page.waitForTimeout(3000);
+  // Opening a document that is not open yet, from the list alone (no tab click): the editor follows it, and what is
+  // typed goes into that file.
+  await fresh();
+  const filesBefore = await Promise.all(["本稿.md", "メモ.md"].map((name) => readFile(path.join(project, name), "utf8")));
+  await openFile("付録.md");
+  const opened = await page.evaluate(() => {
+    const frame = document.querySelector(".exo-natural .cm-content")?.closest("[data-document-panel]")?.getAttribute("data-document-panel");
+    return {
+      tab: document.querySelector(`.exo-natural [data-tab-panel="${frame}"] .exo-natural-tab-title`)?.textContent ?? "",
+      text: document.querySelector(".exo-natural .cm-content")?.textContent ?? "",
+      typing: document.activeElement?.closest(".cm-content") !== null
+    };
+  });
+  check("a file opened from the list gets the editor in its own frame", opened.tab.startsWith("付録.md") && opened.text.includes("付けたり") && opened.typing, JSON.stringify(opened));
+  await page.keyboard.type("追記甲");
+  await page.waitForTimeout(3000);
+  const added = await readFile(path.join(project, "付録.md"), "utf8");
+  const filesAfter = await Promise.all(["本稿.md", "メモ.md"].map((name) => readFile(path.join(project, name), "utf8")));
+  check("… and typing without a click goes into that file only", added.includes("追記甲") && filesAfter.every((text, index) => text === filesBefore[index]), JSON.stringify(added));
+
+  await fresh();
   await page.locator('sp-action-button[aria-label="組版ビュー"]').first().click();
   await page.waitForTimeout(4000);
   const preview = await page.locator("#export-preview").boundingBox();
@@ -194,7 +355,10 @@ try {
   process.stdout.write(`FAIL smoke stopped: ${error.message}\n`);
   process.stdout.write(`CONSOLE ${(globalThis.__errors ?? []).slice(0, 8).join("\nCONSOLE ")}\n`);
 } finally {
+  // An app that will not quit (unsaved work) must not be left running.
+  const stuck = setTimeout(() => { app?.process().kill(); }, 30_000);
   await app?.close().catch(() => undefined);
+  clearTimeout(stuck);
   await rm(root, { recursive: true, force: true }).catch(() => undefined);
 }
 process.exitCode = failed === 0 ? 0 : 1;

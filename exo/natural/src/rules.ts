@@ -24,6 +24,7 @@ export const MESSAGE_DOCUMENT_STAYS = "文書は中央の原稿の場所から�
 export const MESSAGE_NO_PANEL_CENTER = "パネルは中央の原稿の場所には置けません";
 export const MESSAGE_SIDE_FULL = "ここには並べられません（左右のペインは 3 段まで）。タブとしてまとめてください";
 export const MESSAGE_SIDE_VERTICAL = "左右のペインは上下にだけ分けられます。タブとしてまとめてください";
+export const MESSAGE_BOTTOM_UNDER = "下のペインは原稿の下にだけ置けます。パネルの「操作」から「下ペインへ移す」を使ってください";
 export const MESSAGE_BOTTOM_ONE = "ここには並べられません（下のペインは分けられません）。タブとしてまとめてください";
 
 export function canDrop(question: DropQuestion): Verdict {
@@ -32,10 +33,10 @@ export function canDrop(question: DropQuestion): Verdict {
     return target.type === "group" && target.region === "center" ? OK : no(MESSAGE_DOCUMENT_STAYS);
   }
   if (target.type === "edge") {
-    // The outer edge opens a new pane only where there is none yet.
-    if (position === "left" || position === "right" || position === "bottom") {
-      return occupied.has(position) ? no(position === "bottom" ? MESSAGE_BOTTOM_ONE : MESSAGE_SIDE_VERTICAL) : OK;
-    }
+    // The outer edge opens a new side pane only where there is none yet. Its bottom edge would run under the side
+    // panes too, so the bottom pane is never made by dropping there.
+    if (position === "left" || position === "right") return occupied.has(position) ? no(MESSAGE_SIDE_VERTICAL) : OK;
+    if (position === "bottom") return no(occupied.has("bottom") ? MESSAGE_BOTTOM_ONE : MESSAGE_BOTTOM_UNDER);
     return no(MESSAGE_NO_PANEL_CENTER);
   }
   if (target.region === "float") return OK;
@@ -56,6 +57,28 @@ export function regionOf(box: Box, center: Box): Region {
   if (box.top >= center.bottom - slack) return "bottom";
   return "center";
 }
+
+/** How the document frames are split, rebuilt from where they are: nested rows and columns of leaves. */
+export type SplitTree =
+  | { readonly leaf: string }
+  | { readonly direction: "right" | "below"; readonly children: readonly SplitTree[] };
+
+export function splitTree(items: readonly { readonly id: string; readonly box: Box }[]): SplitTree {
+  if (items.length === 1) return { leaf: items[0]!.id };
+  for (const [start, end, direction] of [["left", "right", "right"], ["top", "bottom", "below"]] as const) {
+    const groups: (typeof items[number])[][] = [];
+    let reached = -Infinity;
+    for (const item of [...items].sort((a, b) => a.box[start] - b.box[start])) {
+      if (item.box[start] >= reached - 4) groups.push([item]);
+      else groups[groups.length - 1]!.push(item);
+      reached = Math.max(reached, item.box[end]);
+    }
+    if (groups.length > 1) return { direction, children: groups.map(splitTree) };
+  }
+  return { direction: "right", children: items.map((item) => ({ leaf: item.id })) };
+}
+
+export const firstLeaf = (tree: SplitTree): string => ("leaf" in tree ? tree.leaf : firstLeaf(tree.children[0]!));
 
 /** The bottom pane may be at most a third of the document area (so a quarter of the two together). */
 export function maxBottomHeight(centerHeight: number, bottomHeight: number): number {

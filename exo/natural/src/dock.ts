@@ -10,19 +10,17 @@ import {
   type IHeaderActionsRenderer
 } from "dockview-core";
 import type { ExoAction, ExoDisposer, ExoProtocol } from "@maginalia/exo-protocol";
+import { EMPTY_DOCUMENT_ID, documentIdOf, isDocumentId, resolveDocumentPanel } from "./documents";
 import { createPanelView, panelDefinitions, type NaturalPanelDefinition, type PanelInstance, type PanelRegion } from "./panels";
-import { MAX_SIDE_SECTIONS, canDrop, maxBottomHeight, regionOf, type Box, type DropPosition, type Region, type Verdict } from "./rules";
+import { MAX_SIDE_SECTIONS, canDrop, firstLeaf, maxBottomHeight, regionOf, splitTree, type Box, type DropPosition, type Region, type SplitTree, type Verdict } from "./rules";
+import { disabledCommands, type Run } from "./run";
 import { NaturalTab, TAB_COMPONENT } from "./tab";
 import { actionMenu, el, popupMenu, type MenuEntry } from "./ui";
 
 const DOCK_THEME = { name: "natural", className: "exo-natural-theme" } as const;
 const DOCUMENT = "natural.document";
 const PANEL = "natural.panel";
-export const EMPTY_DOCUMENT_ID = "doc:none";
 const SIZE: Readonly<Record<PanelRegion, number>> = { left: 280, right: 320, bottom: 150 };
-
-const isDocumentId = (id: string): boolean => id.startsWith("doc:");
-const documentIdOf = (panelId: string): string => panelId.slice(4).replace(/~\d+$/u, "");
 
 export const VIEW_BUTTONS = [
   { mode: "source", glyph: "</>", name: "ソースコード", command: "maginalia.renderer.showSource" },
@@ -56,9 +54,10 @@ export interface NaturalDock {
   readonly onDidChange: (listener: () => void) => ExoDisposer;
 }
 
-export function createNaturalDock(exo: ExoProtocol, doc: Document, host: HTMLElement, overlay: HTMLElement): NaturalDock {
-  const run = (command: string, args?: Record<string, string>): void => { void exo.commands.execute(command, args); };
+export function createNaturalDock(exo: ExoProtocol, doc: Document, host: HTMLElement, overlay: HTMLElement, execute: Run): NaturalDock {
+  const run = (command: string, args?: Record<string, string>): void => { void execute(command, args); };
   const runAction = (action: ExoAction): void => run(action.command, action.args);
+  const drawPanel = (view: PanelInstance, id: string): void => view.update(exo.state.ui.panel(id), disabledCommands(exo));
   const listeners = new Set<() => void>();
   const changed = (): void => { for (const listener of listeners) listener(); };
 
@@ -101,7 +100,7 @@ export function createNaturalDock(exo: ExoProtocol, doc: Document, host: HTMLEle
       this.id = parameters.api.id;
       this.element.setAttribute("data-panel", this.id);
       panelViews.set(this.id, this.view);
-      this.view.update(exo.state.ui.panel(this.id));
+      drawPanel(this.view, this.id);
     }
     public dispose(): void {
       panelViews.delete(this.id);
@@ -148,7 +147,11 @@ export function createNaturalDock(exo: ExoProtocol, doc: Document, host: HTMLEle
           if (!this.element.contains(views)) this.element.replaceChildren(views);
           const mode = exo.state.ui.snapshot().viewMode;
           const selected = mode === "print" ? "preview" : mode;
-          for (const item of buttons) item.toggleAttribute("selected", item.getAttribute("value") === selected);
+          const disabled = disabledCommands(exo);
+          for (const [index, item] of buttons.entries()) {
+            item.toggleAttribute("selected", item.getAttribute("value") === selected);
+            item.toggleAttribute("disabled", disabled.has(VIEW_BUTTONS[index]!.command));
+          }
         } else {
           if (!this.element.contains(menu.element)) this.element.replaceChildren(menu.element);
           menu.set(operations(panel.id));
@@ -195,9 +198,9 @@ export function createNaturalDock(exo: ExoProtocol, doc: Document, host: HTMLEle
       // A second view of the same document just goes away; the last one closes the document (with core's safeguard).
       const same = api.panels.filter((panel) => isDocumentId(panel.id) && documentIdOf(panel.id) === documentIdOf(panelId));
       const panel = api.getPanel(panelId);
-      if (same.length > 1 && panel !== undefined) { api.removePanel(panel); return; }
-      void exo.commands.execute("maginalia.document.activate", { documentId: documentIdOf(panelId) })
-        .then(() => exo.commands.execute("maginalia.document.closeView"));
+      if (same.length > 1 && panel !== undefined) { api.removePanel(panel); reselectDocument(); return; }
+      void execute("maginalia.document.activate", { documentId: documentIdOf(panelId) })
+        .then((activated) => { if (activated) run("maginalia.document.closeView"); });
     }),
     createComponent: ({ name }) => {
       if (name === DOCUMENT) return new DocumentContent();
@@ -219,6 +222,9 @@ export function createNaturalDock(exo: ExoProtocol, doc: Document, host: HTMLEle
   }
   function regionOfGroup(group: DockviewGroupPanel): Region | "float" {
     if (group.api.location.type === "floating") return "float";
+    // A hidden frame sits at offset 0, so its position says nothing: it is where it was when hidden.
+    const stored = group.element.dataset.naturalHidden as PanelRegion | undefined;
+    if (stored !== undefined) return stored;
     return groupHasDocuments(group) ? "center" : regionOf(boxOf(group), centerBox());
   }
   function regionOfPanel(id: string): Region | "float" | null {
@@ -286,6 +292,20 @@ export function createNaturalDock(exo: ExoProtocol, doc: Document, host: HTMLEle
 
   // ------------------------------------------------------------ documents
 
+  function activateDocument(panelId: string): void {
+    if (panelId !== EMPTY_DOCUMENT_ID) run("maginalia.document.activate", { documentId: documentIdOf(panelId) });
+  }
+
+  /** Puts the focus back on an existing document frame after one was removed. */
+  function reselectDocument(): void {
+    focusedDocument = resolveDocumentPanel(api.panels.map((panel) => panel.id), focusedDocument) ?? focusedDocument;
+    api.getPanel(focusedDocument)?.api.setActive();
+    activateDocument(focusedDocument);
+    panelFocused = false;
+    placeEditor();
+    changed();
+  }
+
   const firstDocumentGroup = (): DockviewGroupPanel | undefined => api.getPanel(focusedDocument)?.group ?? api.groups.find(groupHasDocuments);
 
   function addDocument(id: string, title: string): void {
@@ -330,20 +350,20 @@ export function createNaturalDock(exo: ExoProtocol, doc: Document, host: HTMLEle
     }
     if (tabs.length === 0 && api.getPanel(EMPTY_DOCUMENT_ID) === undefined) addDocument(EMPTY_DOCUMENT_ID, "原稿");
     const active = tabs.find((tab) => tab.active);
-    const activeId = active === undefined ? (tabs.length === 0 ? EMPTY_DOCUMENT_ID : focusedDocument) : active.id;
-    if (active !== undefined && documentIdOf(focusedDocument) !== active.id) focusedDocument = `doc:${activeId}`;
-    else if (tabs.length === 0) focusedDocument = EMPTY_DOCUMENT_ID;
     // Remove what was closed only after the new frames exist, so the document area never disappears.
+    let removed = false;
     for (const panel of [...api.panels]) {
       if (!isDocumentId(panel.id)) continue;
       const stale = panel.id === EMPTY_DOCUMENT_ID ? tabs.length > 0 : !wanted.has(documentIdOf(panel.id));
-      if (stale) api.removePanel(panel);
+      if (stale) { api.removePanel(panel); removed = true; }
     }
+    focusedDocument = resolveDocumentPanel(api.panels.map((panel) => panel.id), focusedDocument, active?.id) ?? focusedDocument;
     const focused = api.getPanel(focusedDocument);
-    if (focused !== undefined && focused.group.activePanel !== focused) {
+    if (focused !== undefined && (removed || focused.group.activePanel !== focused)) {
       const previous = api.activePanel;
       focused.api.setActive();
-      if (previous !== undefined && !isDocumentId(previous.id)) previous.api.setActive();
+      // After a removal the focus stays on the document: dockview may have handed it to a side panel by itself.
+      if (!removed && previous !== undefined && !isDocumentId(previous.id)) previous.api.setActive();
     }
   }
 
@@ -353,21 +373,18 @@ export function createNaturalDock(exo: ExoProtocol, doc: Document, host: HTMLEle
     panelFocused = !isDocumentId(panel.id);
     if (panelFocused) lastPanel = panel.id;
     else if (!syncing) {
-      focusedDocument = panel.id;
-      if (panel.id !== EMPTY_DOCUMENT_ID) run("maginalia.document.activate", { documentId: documentIdOf(panel.id) });
+      // The frame that already holds the editor gets the focus when core focuses the editor, also while it is still
+      // opening another document: activating it again would take that document's place.
+      if (panel.id !== focusedDocument) {
+        focusedDocument = panel.id;
+        activateDocument(panel.id);
+      }
       placeEditor();
     }
     changed();
   });
 
   // ------------------------------------------------------------ panel moves
-
-  function referenceFor(region: PanelRegion): Parameters<DockviewApi["addPanel"]>[0]["position"] {
-    const existing = groupsIn(region);
-    if (existing.length > 0) return { referenceGroup: existing[existing.length - 1]! };
-    const center = firstDocumentGroup()!;
-    return { referenceGroup: center, direction: region === "bottom" ? "below" : region };
-  }
 
   function addPanelTo(id: string, position: Parameters<DockviewApi["addPanel"]>[0]["position"], region: PanelRegion): void {
     const entry = definition(id);
@@ -379,14 +396,68 @@ export function createNaturalDock(exo: ExoProtocol, doc: Document, host: HTMLEle
     });
   }
 
+  /** Adds a panel to a pane, making the pane where it was in the initial layout if there is none. */
+  function placeInRegion(id: string, region: PanelRegion): void {
+    const existing = groupsIn(region);
+    if (existing.length > 0) addPanelTo(id, { referenceGroup: existing[existing.length - 1]! }, region);
+    // Side panes are full-height columns at the outer edges, not beside one of several document frames.
+    else if (region !== "bottom") addPanelTo(id, { direction: region }, region);
+    else addBottomPane(id);
+  }
+
+  /** The bottom pane goes under all the document frames: put it under one, then split the others again beside it. */
+  function addBottomPane(id: string): void {
+    const groups = api.groups.filter((group) => group.api.location.type === "grid" && groupHasDocuments(group));
+    const tree = splitTree(groups.map((group) => ({ id: group.id, box: boxOf(group) })));
+    const groupOf = (node: SplitTree): DockviewGroupPanel => groups.find((group) => group.id === firstLeaf(node))!;
+    const rebuild = (node: SplitTree): void => {
+      if ("leaf" in node) return;
+      for (let index = 1; index < node.children.length; index += 1) {
+        groupOf(node.children[index]!).api.moveTo({ group: groupOf(node.children[index - 1]!), position: node.direction === "right" ? "right" : "bottom" });
+      }
+      node.children.forEach(rebuild);
+    };
+    // Splitting again hands the freed space to the outer panes, so remember the sizes and put them back.
+    const sides = (["left", "right"] as const).map((region) => {
+      const group = hidden.has(region) ? undefined : groupsIn(region)[0];
+      return { group, width: group?.api.width ?? 0 };
+    });
+    const frameSizes = [...groups]
+      .sort((a, b) => boxOf(a).left - boxOf(b).left || boxOf(a).top - boxOf(b).top)
+      .map((group) => ({ group, width: group.api.width, height: group.api.height }));
+    const area = centerBox();
+    const areaHeight = area.bottom - area.top;
+    const wasSyncing = syncing;
+    syncing = true;
+    try {
+      addPanelTo(id, { referenceGroup: groupOf(tree), direction: "below" }, "bottom");
+      rebuild(tree);
+      const bottom = api.getPanel(id)?.group;
+      bottom?.api.setSize({ height: SIZE.bottom });
+      for (const { group, width } of sides) group?.api.setSize({ width });
+      // The bottom pane takes its height from the documents: share the rest out as before.
+      const share = Math.max(0, areaHeight - (bottom?.api.height ?? 0)) / areaHeight;
+      for (const { group, width, height } of frameSizes) group.api.setSize({ width, height: Math.round(height * share) });
+    } finally {
+      syncing = wasSyncing;
+    }
+    placeEditor();
+    doc.defaultView?.dispatchEvent(new Event("resize"));
+  }
+
+  /** Shows the pane a panel is in, if that pane is hidden. */
+  function reveal(id: string): void {
+    const region = regionOfPanel(id);
+    if (region !== null && region !== "float" && region !== "center" && hidden.has(region)) togglePane(region);
+  }
+
   function show(id: string): void {
     const entry = definition(id);
     if (entry === undefined) return;
-    if (api.getPanel(id) === undefined) addPanelTo(id, referenceFor(entry.defaultArea), entry.defaultArea);
+    if (api.getPanel(id) === undefined) placeInRegion(id, entry.defaultArea);
     const panel = api.getPanel(id);
     if (panel === undefined) return;
-    const region = regionOfGroup(panel.group);
-    if (region !== "float" && region !== "center" && hidden.has(region)) togglePane(region);
+    reveal(id);
     panel.api.setActive();
     panel.view.content.element.querySelector<HTMLElement>("input, button, sp-button")?.focus();
   }
@@ -404,12 +475,14 @@ export function createNaturalDock(exo: ExoProtocol, doc: Document, host: HTMLEle
     if (entry === undefined || regionOfPanel(id) === region) return;
     const panel = api.getPanel(id);
     if (panel !== undefined) api.removePanel(panel);
-    addPanelTo(id, referenceFor(region), region);
+    placeInRegion(id, region);
+    reveal(id);
     api.getPanel(id)?.api.setActive();
     changed();
   }
 
   function float(id: string): void {
+    reveal(id);
     const panel = api.getPanel(id);
     if (panel === undefined || isDocumentId(id) || panel.group.api.location.type === "floating") return;
     const box = host.getBoundingClientRect();
@@ -450,6 +523,7 @@ export function createNaturalDock(exo: ExoProtocol, doc: Document, host: HTMLEle
       api.removePanel(panel);
       addPanelTo(id, { referenceGroup: other.group }, definition(id)?.defaultArea ?? "right");
     }
+    reveal(id);
     api.getPanel(id)?.api.setActive();
     changed();
   }
@@ -509,12 +583,15 @@ export function createNaturalDock(exo: ExoProtocol, doc: Document, host: HTMLEle
   }
 
   function refresh(): void {
+    // Core focuses the editor when it opens a document; moving the editor to that document's frame drops the focus.
+    const typing = editorHost.contains(doc.activeElement) ? (doc.activeElement as HTMLElement) : null;
     syncing = true;
     try {
       definitions = panelDefinitions(exo);
       syncDocuments();
       placeEditor();
-      for (const [id, view] of panelViews) view.update(exo.state.ui.panel(id));
+      if (typing !== null && typing.isConnected && doc.activeElement !== typing) typing.focus();
+      for (const [id, view] of panelViews) drawPanel(view, id);
       for (const update of headerUpdates) update();
     } finally {
       syncing = false;
@@ -528,7 +605,7 @@ export function createNaturalDock(exo: ExoProtocol, doc: Document, host: HTMLEle
       editorHost.remove();
       hidden.clear();
       api.clear();
-      bottomLimit = 0;
+      limited = null;
       build();
     } finally {
       syncing = false;
@@ -538,6 +615,7 @@ export function createNaturalDock(exo: ExoProtocol, doc: Document, host: HTMLEle
 
   // Keep the bottom pane within a third of the documents, and documents out of floating windows.
   let bottomLimit = 0;
+  let limited: DockviewGroupPanel | null = null;
   const offLayout = api.onDidLayoutChange(() => {
     queueMicrotask(() => {
       for (const group of api.groups) {
@@ -546,12 +624,15 @@ export function createNaturalDock(exo: ExoProtocol, doc: Document, host: HTMLEle
           group.api.moveTo(target === undefined ? { position: "center" } : { group: target });
         }
       }
-      const center = api.getPanel(focusedDocument)?.group;
-      const bottom = groupsIn("bottom")[0];
-      if (center !== undefined && bottom !== undefined) {
-        const limit = maxBottomHeight(center.api.height, bottom.api.height);
-        // Both calls report a layout change themselves: only act when the number moved, or this never settles.
-        if (limit > 0 && Math.abs(limit - bottomLimit) > 2) {
+      const bottom = groupsIn("bottom").find((group) => group.element.dataset.naturalHidden === undefined);
+      if (bottom !== undefined && api.groups.some(groupHasDocuments)) {
+        // The whole document area, however it is split.
+        const area = centerBox();
+        const limit = maxBottomHeight(area.bottom - area.top, bottom.api.height);
+        // Both calls report a layout change themselves: only act when something moved, or this never settles.
+        // A recreated pane has no constraint yet, so it needs one even at the same number.
+        if (limit > 0 && (bottom !== limited || Math.abs(limit - bottomLimit) > 2)) {
+          limited = bottom;
           bottomLimit = limit;
           bottom.api.setConstraints({ maximumHeight: limit });
           if (bottom.api.height > limit + 1) bottom.api.setSize({ height: limit });
@@ -570,7 +651,9 @@ export function createNaturalDock(exo: ExoProtocol, doc: Document, host: HTMLEle
     event.preventDefault();
     event.stopPropagation();
     if (panelId !== focusedDocument) api.getPanel(panelId)?.api.setActive();
+    const disabled = disabledCommands(exo);
     const entries: MenuEntry[] = exo.state.ui.contextMenu().map((action, index, all) => ({
+      disabled: disabled.has(action.command),
       label: action.label, divider: index > 0 && all[index - 1]!.group !== action.group, run: () => runAction(action)
     }));
     entries.push(

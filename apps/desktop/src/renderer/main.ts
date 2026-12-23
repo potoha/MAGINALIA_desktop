@@ -1868,6 +1868,8 @@ exoUi = createExoUiState({
   },
   contextMenu: contextActionsAt
 });
+// An exo shows the status line's text, which many places write (autosave among them): follow the element itself.
+new MutationObserver(() => exoUi?.changed()).observe(documentStatus, { childList: true, characterData: true, subtree: true });
 
 // exo host (N1): the core side of the exo protocol. It wraps the registry, context keys, view manifest, palette and
 // editor below; nothing is reimplemented. Everything created later in this module is reached through closures.
@@ -3309,6 +3311,8 @@ function renderModState(state: ModControllerState): void {
     });
     modCommandHost.append(command);
   }
+  // An exo draws the Mod views from the same state.
+  exoUi?.changed();
 }
 
 const modView: { setModState(state: ModControllerState): void } = {

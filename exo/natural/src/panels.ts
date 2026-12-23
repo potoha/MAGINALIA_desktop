@@ -40,7 +40,7 @@ export function panelDefinitions(exo: ExoProtocol): NaturalPanelDefinition[] {
   }));
 }
 
-export interface PanelInstance { readonly element: HTMLElement; update(content: ExoPanelContent): void; dispose(): void }
+export interface PanelInstance { readonly element: HTMLElement; update(content: ExoPanelContent, disabled: ReadonlySet<string>): void; dispose(): void }
 
 /** Draws one panel's content. Redraws only when the content changed, so focus and typed text survive. */
 export function createPanelView(doc: Document, run: (action: ExoAction) => void): PanelInstance {
@@ -48,8 +48,9 @@ export function createPanelView(doc: Document, run: (action: ExoAction) => void)
   let signature = "";
   return {
     element,
-    update(content) {
-      const next = JSON.stringify(content);
+    update(content, disabled) {
+      const off = [...content.actions, ...content.rows.flatMap((row) => row.action ?? [])].map((action) => disabled.has(action.command));
+      const next = JSON.stringify([content, off]);
       if (next === signature) return;
       signature = next;
       const typed = element.querySelector<HTMLInputElement>("input.exo-natural-search");
@@ -79,6 +80,7 @@ export function createPanelView(doc: Document, run: (action: ExoAction) => void)
           if (action !== undefined) {
             (face as HTMLButtonElement).type = "button";
             face.title = action.label;
+            (face as HTMLButtonElement).disabled = disabled.has(action.command);
             face.addEventListener("click", () => run(action));
           }
           if (row.current === true) face.setAttribute("aria-current", "true");
@@ -92,7 +94,11 @@ export function createPanelView(doc: Document, run: (action: ExoAction) => void)
       }
       if (content.actions.length > 0) {
         const actions = el(doc, "div", "exo-natural-panel-actions");
-        for (const action of content.actions) actions.append(button(doc, action.label, () => run(action), { tag: "sp-button", className: "exo-natural-panel-action" }));
+        for (const action of content.actions) {
+          const item = button(doc, action.label, () => run(action), { tag: "sp-button", className: "exo-natural-panel-action" });
+          item.toggleAttribute("disabled", disabled.has(action.command));
+          actions.append(item);
+        }
         for (const item of actions.children) { item.setAttribute("variant", "secondary"); item.setAttribute("size", "s"); }
         children.push(actions);
       }

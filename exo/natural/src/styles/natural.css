@@ -179,6 +179,11 @@ button.exo-natural-location-step,
   margin-inline-start: auto;
 }
 
+.exo-natural-status-problem {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .exo-natural-contextbar {
   position: fixed;
   z-index: 20;
