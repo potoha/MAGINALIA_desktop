@@ -288,6 +288,15 @@ dockview 同梱のテーマクラス（`dockview-theme-light` など）は使わ
 
 Spectrum の変数名は版で変わることがある。N2 では「実際にどの変数が効くか」を試して、効いたものだけを書く（効かなかったものは `--mod-<部品>-*` で個別に当てる）。
 
+**N2 の実測（Spectrum 1.12.6、実 Electron、同梱 4 テーマ）**: `bridge-spectrum.css` に残したのは、外すと部品の見た目が変わった変数だけ（`node apps/desktop/test/exo-natural-theme-smoke.mjs --knockout` で 1 つずつ・まとめて外して、ふつうの状態・ホバー・押下・キーボードフォーカスを比べた）。
+
+- 効いた: フォント（`--spectrum-sans-font-family-stack`）、アクセント（`accent-background-color-default/hover/key-focus`、チェックマークが読む `--spectrum-accent-color-900`）、塗りの上の文字（`--spectrum-white` を `--color-on-emphasis` に。Spectrum は白固定で、夜の明るいアクセントの上で読めない）、フォーカスの輪（`--spectrum-focus-indicator-color`）、危険（`negative-background-color-hover/key-focus`、`--spectrum-negative-color-800/900`）、灰色の段階（`gray-25/50/100/200/300/500/700/800/900`）。
+- 効かなかった（外した）: `--spectrum-background-base/layer-1/layer-2-color`、`--spectrum-neutral-content-color-*`、`--spectrum-neutral-subdued-content-color-*`（どれも灰色の段階の置き換えで足りる）、`accent-background-color-down`、`accent-content-color-*`、`accent-visual-color`、`accent-color-800/1000`、`negative-background-color-default/down`、`negative-visual-color`、`negative-color-1000`、`gray-75/400/600`。挿入した 15 種の部品では何も変わらなかったもの。別の部品を足して色が残ったら、スモークの色の検査が非テーマ色として出す。
+- `--spectrum-cjk-font-family-stack` は設計どおり残すが、今回の部品では外しても変わらなかった。
+- 一部は「意味の名前」と「その裏の段」が対になっている（Spectrum は同じ役割を明るい・暗いで別の段に結ぶため）。`--mod-<部品>-*` を使う必要は出なかった。
+- 文字とボタンの大きさ: core が `<html data-exo-scale="medium|large">` を書き、natural は読むだけ（`sp-theme scale` と `--exo-target-min` など高さ類）。属性が無い・不明な値は medium。`exo-protocol` は変えない。
+- 書体: Noto Sans JP は同梱していない（システムにある場合だけ使われ、無ければ `system-ui`）。同梱は別の段。
+
 ### 4.6 書式を守るテスト
 
 - 書き出しの経路（`export-renderer.ts`・`features/export-preview`・`features/export-pdf`）のソースと、そこで読み込む CSS に `--exo-`・`--dv-`・`--spectrum-`・`--mod-` が出てこないこと。
@@ -295,7 +304,23 @@ Spectrum の変数名は版で変わることがある。N2 では「実際に�
 
 ### 4.7 ライブプレビュー（エディタ）の変数
 
-core が既定値を持ち、exo が上書きしてよい変数だけを決める。N2 で今の CM6 の CSS から拾って一覧にする（候補: `--preview-paper-bg`、`--preview-ink`、`--preview-quote-bg`、`--preview-quote-rule`、`--preview-note-ink`、`--preview-ruby-ink`、`--preview-max-width`、`--preview-font-body`、`--preview-font-size`、`--preview-line-height`）。書き出しはこれらを読まない。
+core が既定値を持ち、exo が上書きしてよい変数だけを決める。正本は `apps/desktop/src/features/cm6-editor/renderer/cm6-editor.css`（N2 で今の CM6 の CSS から拾った）。**書き出し（PDF・DOCX・組版プレビュー）はこれらを読まない。**
+
+既定値は「`var(--preview-x, 既定値)` の第 2 引数」として持つ（エディタ要素そのものに宣言すると、祖先で上書きしても負けるため）。exo は `.exo-natural` など祖先で `--preview-*` を設定すれば上書きできる。N2 の natural は見た目を変えないため、上書きしない（`tokens.css` にコメントで例だけ示す）。
+
+| 変数 | 既定値（今の見た目と同じ） | 使う所 |
+|---|---|---|
+| `--preview-paper-bg` | `var(--color-surface-input)` | 紙の背景（`.maginalia-cm6`） |
+| `--preview-ink` | `var(--color-ink-document)` | 本文の文字色 |
+| `--preview-quote-bg` | `var(--color-accent-surface)` | 引用（`.cm-mg-quote`）の背景 |
+| `--preview-quote-rule` | `var(--color-accent-border)` | 引用の罫（左の線、インライン表示の下線） |
+| `--preview-quote-ink` | `var(--color-ink-quote)` | 引用の文字色 |
+| `--preview-note-ink` | `var(--color-ink-secondary)` | 注（`.cm-mg-note`）の文字色 |
+| `--preview-ruby-ink` | `inherit`（現状は指定なし） | ルビ（`.cm-mg-ruby rt`）の文字色 |
+| `--preview-max-width` | `none`（現状は指定なし） | 本文の最大幅（`.cm-content`） |
+| `--preview-font-body` | `"Yu Mincho", "YuMincho", "Hiragino Mincho ProN", "Noto Serif CJK JP", serif` | 本文の書体（`.cm-scroller`） |
+| `--preview-font-size` | `16px` | 本文の大きさ（`.maginalia-cm6`） |
+| `--preview-line-height` | `1.8` | 本文の行間（`.cm-scroller`） |
 
 ---
 

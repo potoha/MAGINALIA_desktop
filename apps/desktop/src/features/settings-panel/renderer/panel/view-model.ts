@@ -117,7 +117,8 @@ const VALUE_LABELS: Readonly<Record<string, Readonly<Record<string, string>>>> =
   "maginalia.export.body-font": EXPORT_FONT_FAMILY_LABELS,
   "maginalia.export.heading-font": EXPORT_FONT_FAMILY_LABELS,
   "maginalia.export.writing-mode": { horizontal: "横書き", vertical: "縦書き" },
-  "maginalia.export.citation-notation": CITATION_NOTATION_LABELS
+  "maginalia.export.citation-notation": CITATION_NOTATION_LABELS,
+  "maginalia.exo.scale": { medium: "ふつう", large: "大きめ" }
 };
 
 const MARGIN_CONSTRAINTS: NumberConstraints = { min: EXPORT_MARGIN_RANGE_MM.min, max: EXPORT_MARGIN_RANGE_MM.max, step: 1 };

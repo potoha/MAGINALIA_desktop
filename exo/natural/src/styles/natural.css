@@ -1,28 +1,38 @@
 /*
  * natural, N1 shell styles. Colors come from core's theme tokens (--color-*); nothing here is read by the export
- * path (PDF / DOCX / typeset preview). N2 replaces this with the --exo-* layer and the dockview / Spectrum bridge.
+ * path (PDF / DOCX / typeset preview). Variables come from tokens.css (--exo-*); the dockview bridge is bridge-dockview.css.
  */
 .exo-natural {
   position: fixed;
   inset: 0;
   display: flex;
   flex-direction: column;
-  background: var(--color-canvas);
-  color: var(--color-ink-primary);
-  font-family: "Noto Sans JP", system-ui, sans-serif;
+  background: var(--exo-frame-bg);
+  color: var(--exo-chrome-text);
+  font-family: var(--exo-font-ui);
   font-size: 14px;
   line-height: 1.5;
 }
 
+/*
+ * The whole screen sits in one sp-theme (index.ts). sp-theme wraps its slot in two 100%-sized divs, so it cannot be a
+ * flex container for its children: it fills the root, the top bar has a fixed height and the dock takes the rest.
+ */
+.exo-natural-sp-theme {
+  position: absolute;
+  inset: 0;
+}
+
 .exo-natural-topbar {
+  position: relative;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: 16px;
-  flex: 0 0 auto;
-  min-height: 44px;
+  height: var(--exo-topbar-height);
   padding: 0 12px;
-  background: var(--color-surface-subtle);
-  border-bottom: 1px solid var(--color-border-default);
+  background: var(--exo-dock-bg);
+  border-bottom: 1px solid var(--exo-panel-border);
 }
 
 .exo-natural-brand {
@@ -36,7 +46,7 @@
   justify-content: space-between;
   gap: 12px;
   flex: 0 1 420px;
-  min-height: 32px;
+  min-height: var(--exo-target-min);
   padding: 0 12px;
   border: 1px solid var(--color-border-default);
   border-radius: 8px;
@@ -62,29 +72,9 @@
 }
 
 .exo-natural-dock {
-  position: relative;
-  flex: 1 1 auto;
+  position: absolute;
+  inset: var(--exo-topbar-height) 0 0 0;
   min-height: 0;
-}
-
-/* The dockview theme class: our own variables only (design 4.4). N2 completes this bridge. */
-.exo-natural-theme {
-  --dv-group-view-background-color: var(--color-surface);
-  --dv-tabs-and-actions-container-background-color: var(--color-surface-subtle);
-  --dv-tabs-and-actions-container-height: 32px;
-  --dv-tabs-and-actions-container-font-size: 13px;
-  --dv-activegroup-visiblepanel-tab-background-color: var(--color-surface);
-  --dv-inactivegroup-visiblepanel-tab-background-color: var(--color-surface);
-  --dv-activegroup-visiblepanel-tab-color: var(--color-ink-primary);
-  --dv-inactivegroup-visiblepanel-tab-color: var(--color-ink-primary);
-  --dv-activegroup-hiddenpanel-tab-color: var(--color-ink-secondary);
-  --dv-inactivegroup-hiddenpanel-tab-color: var(--color-ink-secondary);
-  --dv-activegroup-hiddenpanel-tab-background-color: transparent;
-  --dv-inactivegroup-hiddenpanel-tab-background-color: transparent;
-  --dv-tab-divider-color: var(--color-border-default);
-  --dv-separator-border: var(--color-border-default);
-  --dv-paneview-header-border-color: var(--color-border-default);
-  --dv-background-color: var(--color-canvas);
 }
 
 /* The document editor fills its panel. */
@@ -95,4 +85,50 @@
   height: 100%;
   min-height: 0;
   background: var(--color-surface);
+}
+
+/* Tabs (tab.ts). The selected tab is underlined 2px in the accent color; dockview marks it with .dv-active-tab. */
+.exo-natural-tab {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 100%;
+  min-height: var(--exo-target-min);
+  padding: 0 4px 0 12px;
+  border-bottom: 2px solid transparent;
+  font-family: var(--exo-font-ui);
+  white-space: nowrap;
+}
+
+.dv-tab.dv-active-tab .exo-natural-tab {
+  border-bottom-color: var(--exo-accent);
+}
+
+.exo-natural-tab-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.exo-natural-tab-close {
+  box-sizing: border-box;
+  min-height: var(--exo-target-min);
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--exo-radius-control);
+  background: none;
+  color: var(--exo-chrome-text-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.exo-natural-tab-close:hover {
+  background: var(--dv-icon-hover-background-color);
+  color: var(--exo-chrome-text);
+}
+
+.exo-natural-tab-close:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
 }

@@ -64,6 +64,7 @@ export const APPLICATION_MENU_MANIFEST = [
       { kind: "command", id: "maginalia.view.toggleSecondarySidebar", label: "Shelf サイドバーを表示／非表示" },
       { kind: "command", id: "maginalia.view.toggleActivityBar", label: "アクティビティバーを表示／非表示" },
       { kind: "command", id: "maginalia.view.toggleEditorOnly", label: "エディターのみの表示を切り替え" },
+      { kind: "command", id: "natural.scale.toggle", label: "文字とボタンの大きさを切り替える" },
       { kind: "separator" },
       { kind: "command", id: "maginalia.workbench.showCommandPalette", label: "コマンドパレットを表示…" }
     ]
