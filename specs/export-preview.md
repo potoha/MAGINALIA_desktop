@@ -22,8 +22,8 @@
 - テスト：`features/export-preview/shared/build-preview.test.ts`、`test/export-preview-smoke.mjs`
 
 ### PRV-02 印刷ビュー（ページ表示）
-- 受け入れ条件：コマンド `maginalia.renderer.showPrintView` かボタン「印刷ビュー」で、PDF と同じ HTML を Vivliostyle で組んだページ（用紙・余白・柱・ノンブル）が出て、ページ数が表示される。iframe は `sandbox="allow-scripts"`（allow-same-origin なし）で、HTML は postMessage で渡す。
-- テスト：`test/export-preview-smoke.mjs`（実機）
+- 受け入れ条件：コマンド `maginalia.renderer.showPrintView` かボタン「印刷ビュー」で、PDF と同じ HTML を Vivliostyle で組んだページ（用紙・余白・柱・ノンブル）が出て、ページ数が表示される。iframe は `sandbox="allow-scripts"`（allow-same-origin なし）で、HTML は postMessage で渡す。組んだ全ページを 1 ページ目から下へ順に並べ、スクロールで最後のページまで読める（表示しているページの数は状態表示の数と一致）。見開きにはしない。縦書きでも 1 ページ目が上。PDF の出力は変わらない（2026-12-21：Vivliostyle は今のページ以外を `display:none` にするので、画面用の CSS で全ページを出す）。
+- テスト：`test/export-preview-smoke.mjs`（実機。複数ページの文書で、表示中のページ数＝報告のページ数、最後のページまでスクロールできる、見開きでない、縦書きも同じ）
 
 ### PRV-03 書き出しと同じ内容
 - 受け入れ条件：出典の表記（初出・著者年・前掲・同上）、参考文献一覧、ルビ・注、退避段落の除外、MOD の整形（export.quote / export.document）、同期ブロックの合成が、書き出しと同じに出る。

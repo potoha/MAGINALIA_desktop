@@ -1,5 +1,8 @@
 import { parseMarkdownInlines, type MarkdownInline } from "../../../renderer/markdown-inline";
 import { assertExportImagesResolved, type ExportImageAssets } from "../../../export-project-images";
+import { findMediaReferences, type MediaSize } from "../../image-size/shared/media-size";
+import { imageAlignFor, imageOnlyTargets, NO_IMAGE_ALIGNMENT, readImageAlignment, type ImageAlignment } from "../../image-size/shared/image-align";
+import { startsWithNoIndent, stripNoIndent } from "../../paragraph-indent/shared/no-indent";
 import { isMarkdownFenceClosing, openingMarkdownFence, parseMarkdownHeading } from "../../../renderer/markdown-fence";
 import { parseMarkdownListItem } from "../../../renderer/markdown-structure";
 import { parseSpecialSyntax, rewrite } from "../../special-syntax/shared/special-syntax";
@@ -40,6 +43,18 @@ function cssString(value: string): string {
   return `"${value.replace(/\\/gu, "\\\\").replace(/"/gu, '\\"').replace(/[\r\n]/gu, " ").replace(/</gu, "\\3c ")}"`;
 }
 
+/**
+ * EDT-14 image size. A percentage is of the line length: `inline-size` resolves against the paragraph's (or column's)
+ * inline size, which is the text width on horizontal pages and the column height on vertical ones. A px width stays a
+ * width. The stylesheet's max-width / max-height still keep every image inside the printable area.
+ */
+function imageSizeStyle(size: MediaSize | undefined): string {
+  if (size === undefined) return "";
+  return size.kind === "percent"
+    ? ` class="sized" style="inline-size: ${size.value}%; block-size: auto"`
+    : ` class="sized" style="width: ${size.width}px; height: auto"`;
+}
+
 function renderInlines(nodes: readonly MarkdownInline[], images: ExportImageAssets): string {
   return nodes.map((node): string => {
     if (node.kind === "text") {
@@ -57,7 +72,7 @@ function renderInlines(nodes: readonly MarkdownInline[], images: ExportImageAsse
     if (node.kind === "local-media") {
       const image = images.get(node.target);
       if (image === undefined) throw new Error(`Project内の画像「${node.target}」を確認できないため、書き出せませんでした。`);
-      return `<img src="${html(image.dataUrl)}" alt="${html(node.alt)}">`;
+      return `<img src="${html(image.dataUrl)}" alt="${html(node.alt)}"${imageSizeStyle(node.size)}>`;
     }
     throw new Error("PDF export contains an unresolved quotation marker.");
   }).join("");
@@ -114,7 +129,15 @@ function tableHtml(table: ExportDocumentTable | undefined, images: ExportImageAs
   return `<table><thead>${row(table.header, "th")}</thead><tbody>${table.rows.map((cells) => row(cells, "td")).join("")}</tbody></table>`;
 }
 
-function blockHtml(block: ExportDocumentBlock, images: ExportImageAssets): string {
+/** EDT-16: the alignment class of a paragraph that is nothing but images, from the document's `image-align`. */
+function imageAlignClass(text: string, alignment: ImageAlignment): string {
+  const targets = imageOnlyTargets(text, findMediaReferences(text));
+  if (targets === null) return "";
+  const align = imageAlignFor(alignment, targets[0]!);
+  return align === null ? "" : ` image-block align-${align}`;
+}
+
+function blockHtml(block: ExportDocumentBlock, images: ExportImageAssets, alignment: ImageAlignment = NO_IMAGE_ALIGNMENT): string {
   if (block.kind === "metadata" || block.kind === "raw") return "";
   if (block.kind === "heading") {
     const line = block.markdown.replace(/\r?\n$/u, "");
@@ -122,7 +145,10 @@ function blockHtml(block: ExportDocumentBlock, images: ExportImageAssets): strin
     return heading === null ? `<p>${inline(line, images)}</p>` : `<h${heading.level}>${inline(heading.content, images)}</h${heading.level}>`;
   }
   if (block.kind === "paragraph") {
-    return `<p class="body-paragraph">${inline(block.markdown.replace(/\r?\n$/u, "").replace(/\r?\n/gu, "\n"), images)}</p>`;
+    // EDT-15: a paragraph that starts with the no-indent marker keeps its first line flush.
+    const flush = startsWithNoIndent(block.markdown);
+    const text = flush ? stripNoIndent(block.markdown) : block.markdown;
+    return `<p class="body-paragraph${flush ? " no-indent" : ""}${imageAlignClass(text, alignment)}">${inline(text.replace(/\r?\n$/u, "").replace(/\r?\n/gu, "\n"), images)}</p>`;
   }
   if (block.kind === "blockquote") {
     const text = block.markdown.split(/\r?\n/gu).filter((line) => line.length > 0).map((line) => line.replace(/^>\s?/u, "")).join("\n");
@@ -166,11 +192,15 @@ export function renderExportDocumentHtml(
     `@top-right { content: ${cssString(header.right)}; }`,
     settings.pageNumber ? `@bottom-center { content: counter(page); }` : ""
   ].join("\n");
-  const body = model.blocks.map((block) => blockHtml(block, images)).join("\n");
+  const metadata = model.blocks.find((block) => block.kind === "metadata");
+  const alignment = metadata === undefined ? NO_IMAGE_ALIGNMENT : readImageAlignment(metadata.markdown);
+  const body = model.blocks.map((block) => blockHtml(block, images, alignment)).join("\n");
   const [shortHeight, longHeight] = PAGE_DIMENSIONS[settings.paperSize];
   const pageHeight = settings.orientation === "portrait" ? longHeight : shortHeight;
   const { margins } = settings;
   const printableImageHeight = Math.max(50, pageHeight - margins.top - margins.bottom);
+  const pageWidth = settings.orientation === "portrait" ? shortHeight : longHeight;
+  const printableImageWidth = Math.max(50, pageWidth - margins.left - margins.right);
   const bodyFont = EXPORT_FONT_STACKS[settings.bodyFont];
   const headingFont = EXPORT_FONT_STACKS[settings.headingFont];
   const vertical = settings.writingMode === "vertical";
@@ -183,6 +213,11 @@ html { font-family: ${bodyFont}; font-size: ${settings.fontSize}pt;${vertical ? 
 body { color: #111; line-height: ${settings.lineHeight}; margin: 0;${settings.columns > 1 ? ` column-count: ${settings.columns}; column-gap: 2em;` : ""} }
 p { margin: 0 0 0.5em; }
 .body-paragraph { white-space: pre-wrap; ${settings.paragraphIndent ? "text-indent: 1em;" : ""} }
+.body-paragraph.no-indent { text-indent: 0; }
+.image-block { text-indent: 0; }
+.image-block.align-left { text-align: start; }
+.image-block.align-center { text-align: center; }
+.image-block.align-right { text-align: end; }
 h1, h2, h3, h4, h5, h6 { font-family: ${headingFont}; line-height: 1.4; break-after: avoid; }
 h1 { font-size: 1.6em; } h2 { font-size: 1.35em; } h3 { font-size: 1.15em; } h4, h5, h6 { font-size: 1em; }
 blockquote { margin-block: 1em; margin-inline: 2em; border-inline-start: 0.2em solid #888; padding-inline-start: 1em; }
@@ -197,5 +232,6 @@ td img, th img { max-inline-size: 100%; }
 .footnote { float: footnote; font-size: 0.8em; line-height: 1.5; text-indent: 0; }
 ruby rt { font-size: 0.5em; }
 ${vertical ? "pre { writing-mode: horizontal-tb; }\nem { font-style: normal; text-emphasis: filled sesame; }\n" : ""}img { max-width: 100%; max-height: ${printableImageHeight}mm; width: auto; height: auto; object-fit: contain; vertical-align: middle; break-inside: avoid; }
+${vertical ? `img.sized { max-width: ${printableImageWidth}mm; }\n` : ""}
 </style></head><body>${body}</body></html>`;
 }
