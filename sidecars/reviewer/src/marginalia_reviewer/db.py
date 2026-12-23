@@ -473,7 +473,11 @@ class Workspace:
         override = str(result.get("ocr_orientation_override") or "AUTO")
         page_orientation = resolve_ocr_orientation(override, book_orientation, result["ocr_regions"])
         result["page_ocr_orientation"] = page_orientation
-        result["page_ocr_transcription"] = ocr_transcription(result["ocr_regions"], page_orientation)
+        result["page_ocr_transcription"] = ocr_transcription(result["ocr_regions"], page_orientation, breaks=True)
+        # ORQ-09: the same text with one OCR line per row; the browser picks which of the two to show.
+        result["page_ocr_transcription_lines"] = ocr_transcription(
+            result["ocr_regions"], page_orientation, breaks=True, line_breaks=True
+        )
         result["page_ocr_columns"] = ocr_columns(result["ocr_regions"], page_orientation)
         result["authors"] = json.loads(result.pop("authors_json"))
         result["source_provenance"] = _manifest_provenance(result.pop("manifest_json", None))

@@ -271,7 +271,7 @@ class NdlocrLiteAdapter:
             with tempfile.TemporaryDirectory(prefix="marginalia-capture-ocr-") as temporary:
                 crop_path = Path(temporary) / "selected-region.jpg"
                 crop.save(crop_path, format="JPEG", quality=95)
-                regions, provenance = self.recognize(
+                regions, provenance = self._recognize_crop(
                     crop_path,
                     right - left,
                     bottom - top,
@@ -282,6 +282,20 @@ class NdlocrLiteAdapter:
             "provenance": provenance,
             "pixelBounds": {"left": left, "top": top, "right": right, "bottom": bottom},
         }
+
+    def _recognize_crop(
+        self, crop_path: Path, width: int, height: int, recognition_id: str
+    ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        """ORQ-08: read a selected-region crop the way a whole page is read (deskew, 段 split
+        when the probe finds 2+ 段 with enough confidence; D-LAY-05). Regions stay in the
+        crop's coordinates; 段 lines carry ``band``. Without numpy it is one plain read."""
+        try:
+            from .layout_probe import recognize_page
+        except ImportError as exc:
+            regions, provenance = self.recognize(crop_path, width, height, recognition_id)
+            return regions, {**provenance, "layout": {"mode": "whole-page", "reason": f"probe unavailable: {type(exc).__name__}"}}
+        # The rectangle decides the quoted range, so no neighbouring page is cut away (ORQ-04 does not apply).
+        return recognize_page(self.recognize, crop_path, width, height, recognition_id, exclude_neighbor=False)
 
     @staticmethod
     def _normalize_region(

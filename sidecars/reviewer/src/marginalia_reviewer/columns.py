@@ -75,10 +75,11 @@ def _band(region: dict[str, Any]) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) and value >= 1 else None
 
 
-def _order_by_band(regions: list[dict[str, Any]], vertical: bool) -> tuple[list[dict[str, Any]], int] | None:
+def _order_by_band(regions: list[dict[str, Any]], vertical: bool) -> tuple[list[dict[str, Any]], int, list[int]] | None:
     """Pages read one 段 at a time (layout probe) carry ``band`` on each line.
     Lines without it (added by hand) join the 段 whose box holds their centre,
-    else the nearest one. ``None`` when no line carries ``band``."""
+    else the nearest one. Returns the lines in reading order, the 段 count and the
+    段 number of each ordered line. ``None`` when no line carries ``band``."""
     banded = [r for r in regions if _band(r) is not None]
     if not banded:
         return None
@@ -104,9 +105,11 @@ def _order_by_band(regions: list[dict[str, Any]], vertical: bool) -> tuple[list[
     except (KeyError, TypeError, ValueError):
         return None
     ordered: list[dict[str, Any]] = []
+    numbers: list[int] = []
     for number in sorted(groups):
         ordered += sorted(groups[number], key=lambda region: _line_order(region, vertical))
-    return ordered, len(groups)
+        numbers += [number] * len(groups[number])
+    return ordered, len(groups), numbers
 
 
 def order_regions(regions: list[dict[str, Any]], orientation: str) -> tuple[list[dict[str, Any]], int]:
@@ -114,7 +117,7 @@ def order_regions(regions: list[dict[str, Any]], orientation: str) -> tuple[list
     vertical = orientation == "VERTICAL"
     by_band = _order_by_band(regions, vertical)
     if by_band is not None:
-        return by_band
+        return by_band[0], by_band[1]
     plain = sorted(regions, key=lambda region: _line_order(region, vertical))
     if len(regions) < 2 * MIN_REGIONS:
         return plain, 1
@@ -143,6 +146,15 @@ def order_regions(regions: list[dict[str, Any]], orientation: str) -> tuple[list
         ordered += sorted(group, key=lambda region: _line_order(region, vertical))
     ordered += tail
     return ordered, len(groups)
+
+
+def order_regions_with_bands(regions: list[dict[str, Any]], orientation: str) -> tuple[list[dict[str, Any]], list[int] | None]:
+    """Reading order (as ``order_regions``) plus the 段 number of each ordered line, or ``None`` for the
+    numbers when the page was not read one 段 at a time (old format, whole-page reading)."""
+    by_band = _order_by_band(regions, orientation == "VERTICAL")
+    if by_band is None:
+        return order_regions(regions, orientation)[0], None
+    return by_band[0], by_band[2]
 
 
 def detect_columns(regions: list[dict[str, Any]], orientation: str) -> int:

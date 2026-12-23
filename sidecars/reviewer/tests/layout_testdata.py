@@ -163,6 +163,47 @@ def downscale(image: Image.Image, factor: float = 0.4) -> Image.Image:
     return image.resize((int(image.width * factor), int(image.height * factor)), Image.Resampling.LANCZOS)
 
 
+def spread(
+    orientation: str = "VERTICAL",
+    columns: int = 2,
+    seed: int = 0,
+    neighbor_side: str = "right",
+    share: float = 0.25,
+    slant: int = 14,
+    gutter_trim: int = 0,
+    neighbor_brightness: float = 0.88,
+) -> tuple[Image.Image, float]:
+    """A photographed spread (ORQ-04): the page, a thin dark crease running top to bottom (slightly
+    slanted, shaded on both sides like a bound book) and a part of the neighbouring page, which holds
+    other random text. ``share`` is the neighbouring part's share of the picture width. Returns the
+    image and the crease's x at mid height as a share of the image width. ``gutter_trim`` removes that
+    many pixels of the neighbouring page's own margin, so its text lies that much closer to the crease
+    (inside the analysed text range). The neighbouring page is ``neighbor_brightness`` times as bright:
+    the two pages of a bound spread lie at different angles."""
+    page = render_page(orientation, columns, seed)
+    other = render_page(orientation, columns, seed + 101)
+    w, h = page.size
+    nw = int(w * share / (1 - share))
+    # the neighbouring page shows its edge nearest to the crease
+    part = other.crop((gutter_trim, 0, gutter_trim + nw, h)) if neighbor_side == "right" else other.crop((w - nw - gutter_trim, 0, w - gutter_trim, h))
+    part = part.point(lambda v: int(v * neighbor_brightness))
+    canvas = Image.new("RGB", (w + nw, h), (250, 250, 250))
+    crease = w if neighbor_side == "right" else nw
+    canvas.paste(page, (0, 0) if neighbor_side == "right" else (nw, 0))
+    canvas.paste(part, (w, 0) if neighbor_side == "right" else (0, 0))
+    # shade both sides towards the crease
+    shade = Image.new("L", canvas.size, 0)
+    sd = ImageDraw.Draw(shade)
+    for k in range(40):
+        level = int(70 * (1 - k / 40) ** 2)
+        sd.rectangle([crease - k - 1, 0, crease - k, h], fill=level)
+        sd.rectangle([crease + k, 0, crease + k + 1, h], fill=level)
+    canvas = Image.composite(Image.new("RGB", canvas.size, (0, 0, 0)), canvas, shade)
+    draw = ImageDraw.Draw(canvas)
+    draw.polygon([(crease - slant // 2 - 2, 0), (crease - slant // 2 + 2, 0), (crease + slant // 2 + 2, h), (crease + slant // 2 - 2, h)], fill=(95, 95, 95))
+    return canvas, crease / canvas.width
+
+
 VARIANTS = {
     "clean": lambda im, s: im,
     "tilt+3": lambda im, s: tilt(im, 3),
