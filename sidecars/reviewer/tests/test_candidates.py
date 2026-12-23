@@ -139,3 +139,34 @@ def test_quote_candidates_never_contain_a_line_break_even_on_a_banded_page() -> 
     for key in ("quote", "contextBefore", "contextAfter"):
         assert "\n" not in annotation_candidates(stroke, regions, "VERTICAL")[key]
     assert capture_ocr_candidates(regions, "VERTICAL")["quote"] == texts["1r"] + texts["1l"] + texts["2r"] + texts["2l"]
+
+
+# ---------------------------------------------------------------- ORQ-09: the optional one-line-per-row view
+
+
+def test_line_breaks_put_each_line_on_its_own_row_and_keep_the_blank_line_between_dan() -> None:
+    regions, texts = _banded_page(random.Random(90))
+    manual = _random_text(random.Random(91), 4)
+    regions.append({"id": "manual", "left": .45, "top": .60, "right": .55, "bottom": .90, "kind": "LINE", "text": manual})
+    regions.append({"id": "blank", "band": 2, "left": .05, "top": .55, "right": .10, "bottom": .95, "kind": "LINE", "text": "  "})
+    result = ocr_transcription(list(reversed(regions)), "VERTICAL", breaks=True, line_breaks=True)
+    assert result == f"{texts['1r']}\n{texts['1l']}\n\n{texts['2r']}\n{manual}\n{texts['2l']}"
+
+
+def test_line_breaks_work_on_a_page_without_dan_numbers() -> None:
+    regions = [{k: v for k, v in region.items() if k != "band"} for region in _banded_page(random.Random(92))[0]]
+    lines = ocr_transcription(regions, "VERTICAL", breaks=True, line_breaks=True).split("\n")
+    assert len(lines) == len(regions) and "" not in lines
+    # Same text in the same order as the transcription with the option off; only the line feeds differ.
+    assert "".join(lines) == ocr_transcription(regions, "VERTICAL", breaks=True)
+
+
+def test_line_breaks_change_nothing_but_line_feeds_and_are_off_by_default() -> None:
+    regions, texts = _banded_page(random.Random(93))
+    off = ocr_transcription(regions, "VERTICAL", breaks=True)
+    assert off == texts["1r"] + texts["1l"] + "\n\n" + texts["2r"] + texts["2l"]
+    on = ocr_transcription(regions, "VERTICAL", breaks=True, line_breaks=True)
+    assert on.replace("\n", "") == off.replace("\n", "")
+    assert "\n" not in capture_ocr_candidates(regions, "VERTICAL")["quote"]
+    assert ocr_transcription(regions, "UNKNOWN", breaks=True, line_breaks=True) == ""
+    assert ocr_transcription([], "VERTICAL", breaks=True, line_breaks=True) == ""

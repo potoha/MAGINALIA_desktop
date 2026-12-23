@@ -130,24 +130,32 @@ def annotation_candidates(
     }
 
 
-def ocr_transcription(regions: list[dict[str, Any]], orientation: str, breaks: bool = False) -> str:
+def ocr_transcription(
+    regions: list[dict[str, Any]], orientation: str, breaks: bool = False, line_breaks: bool = False
+) -> str:
     """Return every non-blank OCR region in page reading order.
 
     The default joins the lines with nothing in between: that is the text a quote is made of, and a
     line feed there would change what gets copied (D-ORQ-06). ``breaks=True`` is for the full-page
     transcription a person reads (ORQ-07): a blank line separates two 段 of a page that was read one
-    段 at a time. Pages without 段 numbers (old format, whole-page reading) get no breaks. Lines inside
-    a 段 are never separated, so a hand-added line joins the 段 that holds it."""
+    段 at a time. Pages without 段 numbers (old format, whole-page reading) get no 段 breaks. Lines
+    inside a 段 are not separated, so a hand-added line joins the 段 that holds it.
+
+    ``line_breaks=True`` is the optional one-OCR-line-per-row view of the same transcription (ORQ-09):
+    a line feed between lines, on any page. With ``breaks=True`` a 段 boundary stays a blank line."""
     if orientation not in OCR_ORIENTATIONS:
         return ""
     lines = [region for region in regions if str(region.get("text", "")).strip()]
-    if not breaks:
+    if not breaks and not line_breaks:
         return "".join(str(region["text"]).strip() for region in _ordered(lines, orientation))
     ordered, bands = order_regions_with_bands(lines, orientation)
     parts: list[str] = []
     for index, region in enumerate(ordered):
-        if bands is not None and index and bands[index] != bands[index - 1]:
-            parts.append(BAND_BREAK)
+        if index:
+            if breaks and bands is not None and bands[index] != bands[index - 1]:
+                parts.append(BAND_BREAK)
+            elif line_breaks:
+                parts.append("\n")
         parts.append(str(region["text"]).strip())
     return "".join(parts)
 

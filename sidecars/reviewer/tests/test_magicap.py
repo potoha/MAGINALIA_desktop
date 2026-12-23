@@ -434,6 +434,7 @@ def test_page_transcription_breaks_between_dan_but_capture_quote_stays_joined(tm
     page = workspace.get_page(page_id)
     assert page is not None
     assert page["page_ocr_transcription"] == "あいうえお\n\nかきくけこ"
+    assert page["page_ocr_transcription_lines"] == "あいう\nえお\n\nかき\nくけこ"  # ORQ-09, display only
     for annotation in page["annotations"]:
         candidates = annotation["candidates"]
         assert candidates["quote"] == "あいうえおかきくけこ"
