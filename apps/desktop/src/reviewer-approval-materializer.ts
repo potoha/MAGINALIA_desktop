@@ -18,7 +18,8 @@ export async function materializeApprovedReviewerRecords(
   const result = await synchronize(active.canonicalRoot);
   // Reload for unchanged aliases too: a prior retry may have committed the
   // durable files but failed before LibraryService refreshed its snapshot.
-  if (result.kind === "completed" && (result.materialized > 0 || result.unchanged > 0 || (result.supplemented ?? 0) > 0)) {
+  if (result.kind === "completed" && (result.materialized > 0 || result.unchanged > 0 || (result.supplemented ?? 0) > 0
+    || (result.corrected ?? 0) > 0)) {
     await configuredShelf.reload(owner);
   }
   return result;
@@ -81,6 +82,7 @@ export function describeReviewerApprovalMaterialization(
       unchanged: result.unchanged,
       ...((result.supplemented ?? 0) > 0 ? { supplemented: result.supplemented } : {}),
       ...((result.supplementConflicts ?? 0) > 0 ? { supplementConflicts: result.supplementConflicts } : {}),
+      ...((result.corrected ?? 0) > 0 ? { corrected: result.corrected } : {}),
       conflicts: result.conflicts,
       failed: result.failed,
       pending: result.pending,
