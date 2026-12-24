@@ -202,6 +202,14 @@ try {
   await shot("7-small-large");
   const overflow = await page.evaluate(() => [document.documentElement.scrollWidth - innerWidth, Math.round(document.querySelector(".exo-simple-editor").getBoundingClientRect().height)]);
   check("a small window with large text keeps a usable manuscript", overflow[0] <= 0 && overflow[1] >= 200, overflow.join(" / "));
+  await button("すべての機能").click();
+  await simple.locator(".exo-simple-functions > input").fill("夜");
+  await simple.locator("[data-function^='maginalia.theme.use-']").first().click();
+  check("the night theme turns the whole screen dark", await until(() => page.evaluate(() => {
+    const light = (selector) => Math.max(...getComputedStyle(document.querySelector(selector)).backgroundColor.match(/\d+/gu).slice(0, 3).map(Number));
+    return light(".exo-simple") < 90 && light(".exo-simple-header") < 90 && light(".exo-simple-sheet") < 90;
+  })));
+  await shot("8-night");
   check("no error in the page", errors.length === 0, errors.join(" | "));
 } catch (error) {
   await shot("error");
