@@ -3,6 +3,7 @@ import { lstatSync } from "node:fs";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import * as path from "node:path";
+import { it } from "vitest";
 import { createShelfBindingFromConfirmedSelection, persistShelfBinding } from "./shelf-binding.js";
 import { createShelfBindingFileStore, resolveShelfBindingStoragePaths, type ShelfBindingStoragePaths } from "./shelf-binding-store.js";
 import type { PathSecurityFacts } from "./collector-path-security.js";
@@ -47,6 +48,12 @@ export function fakeSafeInspector(target: string): PathSecurityFacts {
     return { exists: false };
   }
 }
+
+/**
+ * The binding location is a Windows known folder (`C:\...`), so the fixture can only be built on Windows.
+ * Tests that call `createCollectorFixture` use this instead of `it` and are reported as skipped elsewhere.
+ */
+export const itOnWindows = it.runIf(process.platform === "win32");
 
 export async function createCollectorFixture(options: {
   readonly createDirectory?: (directory: string) => Promise<void>;
