@@ -212,6 +212,7 @@ import {
 import { createSettingsPanelPreloadApi, type SettingsPanelPreloadApi } from "./features/settings-panel/shared/preload-api";
 import { createThemePreloadApi, type ThemePreloadApi } from "./features/theme/shared/preload-api";
 import { createExportPresetsPreloadApi, type ExportPresetsPreloadApi } from "./features/export-presets/shared/preload-api";
+import { createExoStoragePreloadApi, type ExoStoragePreloadApi } from "./features/exo-storage/shared/preload-api";
 import { createBibliographyPreloadApi, type BibliographyPreloadApi } from "./features/bibliography/shared/preload-api";
 import { createLibraryIndexPreloadApi, type LibraryIndexPreloadApi } from "./features/library-index/shared/preload-api";
 import { createKnowledgePreloadApi, type KnowledgePreloadApi } from "./features/knowledge/shared/preload-api";
@@ -529,6 +530,7 @@ export type CompleteMarkdownPreloadApi = MarkdownPreloadApi & {
   settingsPanel: SettingsPanelPreloadApi;
   theme: ThemePreloadApi;
   exportPresets: ExportPresetsPreloadApi;
+  exoStorage: ExoStoragePreloadApi;
   knowledge: KnowledgePreloadApi;
   modManager: ModManagerPreloadApi;
   shelfCapture: ShelfCapturePreloadApi;
@@ -717,6 +719,7 @@ export function createMarkdownPreloadApi(
     settingsPanel: createSettingsPanelPreloadApi(invoke),
     theme: createThemePreloadApi(invoke),
     exportPresets: createExportPresetsPreloadApi(invoke),
+    exoStorage: createExoStoragePreloadApi(invoke),
     knowledge: createKnowledgePreloadApi(invoke),
     modManager: createModManagerPreloadApi(invoke),
     shelfCapture: createShelfCapturePreloadApi(invoke),

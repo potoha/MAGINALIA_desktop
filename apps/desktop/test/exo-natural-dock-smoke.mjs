@@ -65,7 +65,8 @@ try {
   await page.waitForTimeout(1500);
   await page.locator('.exo-natural [data-tab-panel^="doc:"]').first().click();
   await page.waitForTimeout(1000);
-  check("two documents open as tabs with the editor inside", (await page.locator('.exo-natural [data-tab-panel^="doc:"]').count()) === 2 && await page.locator(".exo-natural .cm-content").isVisible());
+  check("two documents open as tabs with the editor inside", (await page.locator('.exo-natural [data-tab-panel^="doc:"]').count()) === 2 && await page.locator(".exo-natural .cm-content").isVisible(),
+    JSON.stringify([await page.locator('.exo-natural [data-tab-panel^="doc:"]').allInnerTexts(), await page.locator(".exo-natural .cm-content").count(), await page.locator(".exo-natural-status-save").innerText(), await page.locator(".exo-natural-status-problem").textContent()]));
   check("outline lists the headings", (await panel("outline").innerText()).match(/本稿|メモ/) !== null);
   await shot("1-default");
 

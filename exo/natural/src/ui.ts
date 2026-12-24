@@ -5,6 +5,8 @@ export interface MenuEntry {
   readonly disabled?: boolean;
   /** Shown with a check mark (the 表示 menu). */
   readonly checked?: boolean;
+  /** Opens to the side (配置 in the 表示 menu); `run` is not used then. */
+  readonly children?: readonly MenuEntry[];
   /** A line before this entry. */
   readonly divider?: boolean;
 }
@@ -32,12 +34,20 @@ export function menuItems(doc: Document, entries: readonly MenuEntry[], after?: 
   return entries.flatMap((entry) => {
     const item = doc.createElement("sp-menu-item");
     item.textContent = entry.checked === undefined ? entry.label : `${entry.checked ? "✓" : "　"} ${entry.label}`;
-    if (entry.disabled === true || entry.run === undefined) item.setAttribute("disabled", "");
-    item.addEventListener("click", () => {
-      if (entry.disabled === true) return;
-      after?.();
-      entry.run?.();
-    });
+    if (entry.children !== undefined) {
+      const submenu = doc.createElement("sp-menu");
+      submenu.setAttribute("slot", "submenu");
+      submenu.setAttribute("label", entry.label);
+      submenu.append(...menuItems(doc, entry.children, after));
+      item.append(submenu);
+    } else {
+      if (entry.disabled === true || entry.run === undefined) item.setAttribute("disabled", "");
+      item.addEventListener("click", () => {
+        if (entry.disabled === true) return;
+        after?.();
+        entry.run?.();
+      });
+    }
     return entry.divider === true ? [doc.createElement("sp-menu-divider"), item] : [item];
   });
 }
@@ -58,12 +68,21 @@ export function actionMenu(doc: Document, label: string, className?: string): { 
     element,
     set(entries) {
       current = entries;
-      const next = JSON.stringify(entries.map((entry) => [entry.label, entry.disabled === true, entry.checked, entry.divider]));
+      const shape = (list: readonly MenuEntry[]): unknown => list.map((entry) => [entry.label, entry.disabled === true, entry.checked, entry.divider, entry.children === undefined ? null : shape(entry.children)]);
+      const next = JSON.stringify(shape(entries));
       if (next === signature) return;
       signature = next;
       // Run through `current` so a rebuilt handler is never stale.
-      const stable = entries.map((entry, index) => ({ ...entry, ...(entry.run === undefined ? {} : { run: () => current[index]?.run?.() }) }));
-      element.replaceChildren(title, ...menuItems(doc, stable));
+      const stable = (list: readonly MenuEntry[], latest: () => readonly MenuEntry[] | undefined, nested = false): MenuEntry[] => list.map((entry, index) => ({
+        ...entry,
+        ...(entry.run === undefined ? {} : { run: () => {
+          // Spectrum closes the menu itself only for a choice in its first level.
+          if (nested) (element as HTMLElement & { open: boolean }).open = false;
+          latest()?.[index]?.run?.();
+        } }),
+        ...(entry.children === undefined ? {} : { children: stable(entry.children, () => latest()?.[index]?.children, true) })
+      }));
+      element.replaceChildren(title, ...menuItems(doc, stable(entries, () => current)));
     }
   };
 }

@@ -1,6 +1,7 @@
 /** natural's own commands (natural.*), so the palette reaches everything the mouse reaches. Readings live in core. */
 import type { ExoCommandArgs, ExoDisposer, ExoProtocol } from "@maginalia/exo-protocol";
 import type { NaturalDock } from "./dock";
+import type { LayoutController } from "./layout/controller";
 import type { PanelRegion } from "./panels";
 import { popupMenu, type MenuEntry } from "./ui";
 
@@ -16,6 +17,13 @@ export const NATURAL_COMMANDS = [
   { id: "natural.panel.close", title: "パネルを閉じる" },
   { id: "natural.panel.show", title: "パネルを表示する" },
   { id: "natural.layout.reset", title: "配置を初期に戻す" },
+  { id: "natural.layout.undo", title: "配置を元に戻す" },
+  { id: "natural.layout.switch", title: "配置を切り替える…" },
+  { id: "natural.layout.save", title: "今の配置を保存…" },
+  { id: "natural.layout.manage", title: "配置を管理…" },
+  { id: "natural.layout.makeDefault", title: "今の配置を既定にする" },
+  { id: "natural.layout.export", title: "配置を JSON で書き出す…" },
+  { id: "natural.layout.import", title: "配置を JSON から読み込む…" },
   { id: "natural.focusPanel", title: "パネルへ移動する" },
   { id: "natural.pane.toggleLeft", title: "左ペインを表示・非表示" },
   { id: "natural.pane.toggleRight", title: "右ペインを表示・非表示" },
@@ -24,7 +32,7 @@ export const NATURAL_COMMANDS = [
   { id: "natural.editor.splitDown", title: "原稿を下に並べて開く" }
 ] as const;
 
-export function registerNaturalCommands(exo: ExoProtocol, doc: Document, overlay: HTMLElement, dock: NaturalDock): ExoDisposer {
+export function registerNaturalCommands(exo: ExoProtocol, doc: Document, overlay: HTMLElement, dock: NaturalDock, layouts: LayoutController, screens: { save(): void; manage(): void }): ExoDisposer {
   const pick = (label: string, entries: MenuEntry[]): void => {
     const view = doc.defaultView!;
     // After the palette has closed and given the focus back.
@@ -41,7 +49,7 @@ export function registerNaturalCommands(exo: ExoProtocol, doc: Document, overlay
   };
   const move = (region: PanelRegion) => (args?: ExoCommandArgs) => withPanel(args, "移すパネル", (id) => dock.moveTo(id, region));
 
-  const handlers: Record<typeof NATURAL_COMMANDS[number]["id"], (args?: ExoCommandArgs) => void> = {
+  const handlers: Record<typeof NATURAL_COMMANDS[number]["id"], (args?: ExoCommandArgs) => void | Promise<void>> = {
     "natural.panel.float": (args) => withPanel(args, "浮かせるパネル", dock.float),
     "natural.panel.dock": (args) => withPanel(args, "ペインに戻すパネル", dock.dock),
     "natural.panel.moveLeft": move("left"),
@@ -53,7 +61,19 @@ export function registerNaturalCommands(exo: ExoProtocol, doc: Document, overlay
     }),
     "natural.panel.close": (args) => withPanel(args, "閉じるパネル", dock.close),
     "natural.panel.show": (args) => { if (args?.panel === undefined) choosePanel("表示するパネル", null, dock.show); else dock.show(args.panel); },
-    "natural.layout.reset": () => dock.reset(),
+    "natural.layout.reset": () => layouts.reset(),
+    "natural.layout.undo": () => layouts.undo(),
+    "natural.layout.switch": (args) => {
+      if (args?.layout !== undefined) return layouts.switchTo(args.layout);
+      pick("切り替える配置", layouts.list().map((entry, index, all) => ({
+        label: entry.name, checked: entry.current, divider: index > 0 && all[index - 1]!.bundled && !entry.bundled, run: () => { void layouts.switchTo(entry.name); }
+      })));
+    },
+    "natural.layout.save": async (args) => { if (args?.layout === undefined) screens.save(); else await layouts.save(args.layout); },
+    "natural.layout.manage": () => screens.manage(),
+    "natural.layout.makeDefault": () => layouts.makeDefault(),
+    "natural.layout.export": (args) => layouts.exportLayout(args?.layout),
+    "natural.layout.import": (args) => layouts.importLayout(args?.to === "list" ? "list" : "screen"),
     "natural.focusPanel": (args) => { if (args?.panel === undefined) choosePanel("移動するパネル", true, dock.show); else dock.show(args.panel); },
     "natural.pane.toggleLeft": () => dock.togglePane("left"),
     "natural.pane.toggleRight": () => dock.togglePane("right"),

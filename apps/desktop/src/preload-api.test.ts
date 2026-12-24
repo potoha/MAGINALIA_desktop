@@ -145,6 +145,7 @@ describe("preload boundary", () => {
       "settingsPanel",
       "theme",
       "exportPresets",
+      "exoStorage",
       "knowledge",
       "modManager",
       "shelfCapture",
