@@ -163,6 +163,13 @@ try {
   await page.waitForTimeout(300);
   const rowsAfter = await page.evaluate(() => document.querySelector(".maginalia-cm6 .cm-md-table")?.querySelectorAll("tbody tr").length ?? 0);
   check("table: the row command still works on the opened table, and leaving draws it again with the new row", rowsAfter === 3, `${rowsAfter} body rows`);
+  await page.locator(".maginalia-cm6 .cm-md-table td", { hasText: "大正改元" }).click({ button: "right" });
+  await page.waitForTimeout(400);
+  const tableMenu = await page.locator(".workbench-context-menu").first().innerText().catch(() => "");
+  check("table: right-clicking a drawn table offers the row and column commands", tableMenu.includes("下に行を足す") && tableMenu.includes("右に列を足す"), JSON.stringify(tableMenu.slice(0, 80)));
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Control+End");
+  await page.waitForTimeout(300);
   await page.keyboard.press("Control+S");
   await page.waitForTimeout(800);
   const savedTable = await readFile(fixture, "utf8");

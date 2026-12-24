@@ -6,7 +6,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { electronExecutable, mainPath, desktopRoot, firstAppWindow } from "./electron-smoke-launcher.mjs";
+import { acceptQuestions, electronExecutable, mainPath, desktopRoot, firstAppWindow } from "./electron-smoke-launcher.mjs";
 
 const require = createRequire(import.meta.url);
 const { _electron } = require("playwright-core");
@@ -26,7 +26,7 @@ const isRunning = (pid) => { try { process.kill(pid, 0); return true; } catch { 
 const watch = (target) => {
   target.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
   target.on("pageerror", (error) => errors.push(error.message));
-  target.on("dialog", (dialog) => { void dialog.accept().catch(() => undefined); });
+  void acceptQuestions(target);
 };
 
 async function launch() {

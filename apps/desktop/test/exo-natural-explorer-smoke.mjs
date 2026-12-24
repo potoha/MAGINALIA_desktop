@@ -5,7 +5,7 @@ import { access, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:f
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { electronExecutable, mainPath, desktopRoot, firstAppWindow } from "./electron-smoke-launcher.mjs";
+import { acceptQuestions, electronExecutable, mainPath, desktopRoot, firstAppWindow } from "./electron-smoke-launcher.mjs";
 
 const { _electron } = createRequire(import.meta.url)("playwright-core");
 let failed = 0;
@@ -42,7 +42,11 @@ const errors = [];
 const confirms = [];
 app.on("window", (window) => window.on("pageerror", (error) => errors.push(error.message)));
 page.on("pageerror", (error) => errors.push(error.message));
-page.on("dialog", (dialog) => { confirms.push(dialog.message()); void dialog.accept().catch(() => undefined); });
+const answerOn = async (target, label = "") => {
+  target.on("console", (message) => { if (message.text().startsWith("QUESTION ")) confirms.push(label + message.text().slice(9)); });
+  await acceptQuestions(target, { log: true });
+};
+await answerOn(page);
 
 const exists = (...parts) => access(path.join(project, ...parts)).then(() => true, () => false);
 async function until(probe, ms = 8000) {
@@ -233,7 +237,7 @@ try {
     })()
   ]);
   child.setDefaultTimeout(8000);
-  child.on("dialog", (dialog) => { confirms.push(`child: ${dialog.message()}`); void dialog.accept().catch(() => undefined); });
+  await answerOn(child, "child: ");
   const childFiles = child.locator('[data-panel="workspace"]');
   const childRow = (name) => childFiles.locator('[role="treeitem"]').filter({ has: child.locator(".exo-natural-row-label").getByText(name, { exact: true }) });
   await childRow("離れて決まる").waitFor();
