@@ -66,6 +66,7 @@ const PLACES: readonly (readonly [string, MenuName, string])[] = [
   ["natural.layout", "表示", "配置"],
   ["natural.functions", "ヘルプ", "使い方"],
   ["natural", "表示", "パネルとウィンドウ"],
+  ["simple", "表示", "パネルとウィンドウ"],
   ["maginalia.workbench.showCommandPalette", "ヘルプ", "使い方"],
   ["maginalia.help", "ヘルプ", "使い方"]
 ];

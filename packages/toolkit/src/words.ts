@@ -1,6 +1,6 @@
 /**
- * Japanese words for the commands core still names in English, and for the save state. natural's menus, its list of
- * functions and the context bar use them; the palette keeps core's names. A line can go when core's title is Japanese.
+ * Japanese words for the commands core still names in English, and for the save state. The exos' menus,
+ * lists of functions and buttons use them; the palette keeps core's names. A line can go when core's title is Japanese.
  */
 const TITLES: Readonly<Record<string, string>> = {
   "maginalia.document.save": "保存",

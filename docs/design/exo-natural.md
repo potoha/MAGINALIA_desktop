@@ -461,7 +461,7 @@ N6 を終えた時点（2026-12-24）の状態。「済み」は `dev-natural` �
 ### 8.1 全機能に届くこと（N6）
 
 - **到達マップ**: [`exo-natural-access-map.md`](exo-natural-access-map.md)。`node exo/natural/scripts/build-access-map.mjs` で作り直す。`--check` と vitest が、最新であることと「届かない機能 0 件」を確かめる。
-- **メニューと「機能の一覧」パネル**（ヘルプ → 機能の一覧を開く）は、どちらも `exo/natural/src/functions.ts` の表 1 つから作る。新しいコマンドは登録するだけで並ぶ。知らない id（MOD）はヘルプに入る。
+- **メニューと「機能の一覧」パネル**（ヘルプ → 機能の一覧を開く）は、どちらも `packages/toolkit/src/functions.ts` の表 1 つから作る。新しいコマンドは登録するだけで並ぶ。知らない id（MOD）はヘルプに入る。
 - **押せるのに見えない機能をなくす**: 作成・名前の変更などの入力欄が、隠れた classic の画面に出ていた。classic が出ていないときは、core が小さな入力の窓（`name-dialog.ts`）で聞く。classic の部品を動かすだけのコマンドは `when` に `screen.classic` を持ち、natural では出さない。
 - **exo protocol 1.4**: パネルの行に右クリックの操作（`menu`）と選ぶだけの操作（`select`）、画面の状態に知らせ（`notice`）を足した。どれも無くてよい項目なので、1.3 までの exo はそのまま動く。
 - **日本語の名前**: core がまだ英語で名付けているコマンドは、natural の `words.ts` で言い換える。コマンドパレットには core の名前が出る。

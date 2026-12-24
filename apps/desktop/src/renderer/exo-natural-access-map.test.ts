@@ -1,7 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { NAMED_COMMANDS } from "../../../../exo/natural/src/words";
+import { NAMED_COMMANDS } from "../../../../packages/toolkit/src/words";
 import { buildAccessMap, checkAccessMap } from "../../../../exo/natural/scripts/build-access-map.mjs";
 
 // Here and not beside the script: natural's own tests may not reach outside exo/natural, and the map reads core.
@@ -19,7 +19,7 @@ describe("natural access map", () => {
     expect(buildAccessMap(REPO_ROOT).undeclared).toEqual([]);
   });
 
-  it("names every function in Japanese (add the missing ones to exo/natural/src/words.ts)", () => {
+  it("names every function in Japanese (add the missing ones to packages/toolkit/src/words.ts)", () => {
     // "—": a title made in a loop, which the scan cannot read (新しいメモ and its like).
     const rows = buildAccessMap(REPO_ROOT).rows.filter((row) => row.title !== "—");
     expect(rows.filter((row) => !/[ぁ-んァ-ヶ一-龠]/u.test(row.title)).map((row) => `${row.id}: ${row.title}`)).toEqual([]);

@@ -36,7 +36,7 @@ describe("exo protocol version", () => {
 
 describe("exo protocol shape", () => {
   it("names the shipped exo and the slot vocabulary", () => {
-    expect([...EXO_IDS]).toEqual(["classic", "natural", "rescue"]);
+    expect([...EXO_IDS]).toEqual(["classic", "natural", "simple", "rescue"]);
     expect(EXO_SLOT_IDS).toContain("context-bar");
     expect(isSelectableExoId("natural")).toBe(true);
     expect(isSelectableExoId("classic")).toBe(true);

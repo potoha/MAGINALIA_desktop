@@ -5,7 +5,7 @@
 import { createDockview, type IContentRenderer, type IHeaderActionsRenderer, type GroupPanelPartInitParameters } from "dockview-core";
 import type { ExoAction } from "@maginalia/exo-protocol";
 import { createPanelView, panelContent, panelDefinitions, type PanelInstance } from "../panels";
-import { createRunner, disabledCommands } from "../run";
+import { createRunner, disabledCommands } from "@maginalia/toolkit";
 import { NaturalTab, TAB_COMPONENT } from "../tab";
 import { actionMenu, button, el, type MenuEntry } from "../ui";
 import type { PanelWindowSession } from "./manager";

@@ -1,4 +1,4 @@
-// Measures classic and natural side by side (N6): the time from launch to a usable screen and to an open document, and
+// Measures the screens (classic, natural, simple) side by side (N6): the time from launch to a usable screen and to an open document, and
 // the memory with a long document open (`app.getAppMetrics()`). Same steps in both, alternating, medians of RUNS (3).
 // Working sets count shared pages once per process, so the sum is higher than what the machine really gives up.
 // Usage: npm run build && node test/exo-measure-smoke.mjs   (RUNS=5 for more).
@@ -11,7 +11,7 @@ import { electronExecutable, mainPath, desktopRoot, firstAppWindow } from "./ele
 const { _electron } = createRequire(import.meta.url)("playwright-core");
 const RUNS = Number(process.env.RUNS ?? 3);
 const LIMIT_MB = 500;
-const EXOS = ["classic", "natural"];
+const EXOS = ["classic", "natural", "simple"];
 const root = await mkdtemp(path.join(tmpdir(), "maginalia-exo-measure-"));
 const project = path.join(root, "研究");
 await mkdir(project);
@@ -25,7 +25,7 @@ async function start(exo) {
   const began = performance.now();
   const app = await _electron.launch({ executablePath: electronExecutable, cwd: desktopRoot, env, args: [`--user-data-dir=${path.join(root, exo)}`, mainPath] });
   const page = await firstAppWindow(app);
-  const usable = exo === "natural" ? '.exo-natural [data-panel="workspace"] .exo-natural-row, .exo-natural [data-panel="workspace"] sp-button, .exo-natural [data-panel="workspace"] button' : "#workbench";
+  const usable = exo === "natural" ? '.exo-natural [data-panel="workspace"] .exo-natural-row, .exo-natural [data-panel="workspace"] sp-button, .exo-natural [data-panel="workspace"] button' : exo === "simple" ? '.exo-simple [data-step="choose"]' : "#workbench";
   await page.waitForSelector(usable, { timeout: 60_000 });
   return { app, page, began, usable: performance.now() - began };
 }
@@ -45,7 +45,7 @@ async function prepare(exo) {
   await page.waitForTimeout(3000);
   await page.reload();
   await page.waitForTimeout(3000);
-  const shown = await page.evaluate(() => (document.querySelector(".exo-natural") === null ? "classic" : "natural"));
+  const shown = await page.evaluate(() => ["natural", "simple"].find((id) => document.querySelector(`.exo-${id}`) !== null) ?? "classic");
   await stop(app);
   if (shown !== exo) throw new Error(`the profile did not take ${exo}: ${shown}`);
 }
@@ -86,7 +86,7 @@ const median = (values) => (values.some((value) => value === null) ? null : [...
 let failed = 0;
 try {
   for (const exo of EXOS) await prepare(exo);
-  const results = { classic: [], natural: [] };
+  const results = Object.fromEntries(EXOS.map((exo) => [exo, []]));
   for (let run = 0; run < RUNS; run += 1) for (const exo of EXOS) results[exo].push(await measure(exo));
   process.stdout.write(`${process.platform}, ${RUNS} runs each, medians\n| | 画面が使えるまで | Project を開いて本文が出るまで | 合計 | ワーキングセット合計 | うち画面のプロセス | 実際に使う分（Windows は専有、Linux は PSS） | プロセス |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n`);
   for (const exo of EXOS) {
@@ -95,11 +95,11 @@ try {
     process.stdout.write(`  ${exo} runs: ${JSON.stringify(results[exo])}\n`);
   }
   // What a person's machine really gives up: private bytes on Windows, Pss on Linux.
-  const own = median(results.natural.map((entry) => entry.privateMb));
-  if (own === null) process.stdout.write(`NOT VERIFIED natural stays within ${LIMIT_MB} MB — this system does not report private memory\n`);
-  else {
+  for (const exo of ["natural", "simple"]) {
+    const own = median(results[exo].map((entry) => entry.privateMb));
+    if (own === null) { process.stdout.write(`NOT VERIFIED ${exo} stays within ${LIMIT_MB} MB — this system does not report private memory\n`); continue; }
     if (own > LIMIT_MB) failed += 1;
-    process.stdout.write(`${own > LIMIT_MB ? "FAIL" : "PASS"} natural stays within ${LIMIT_MB} MB — ${own} MB\n`);
+    process.stdout.write(`${own > LIMIT_MB ? "FAIL" : "PASS"} ${exo} stays within ${LIMIT_MB} MB — ${own} MB\n`);
   }
 } catch (error) {
   failed += 1;

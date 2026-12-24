@@ -3,11 +3,19 @@ import type { ExoCommandArgs, ExoProtocol } from "@maginalia/exo-protocol";
 import type { NaturalDock } from "./dock";
 import type { LayoutController } from "./layout/controller";
 import { INPUT_BAR_ARIA_LABEL, INPUT_BAR_LABEL, PALETTE_COMMAND_ID, paletteShortcutText } from "./input-bar";
-import { MENU_NAMES, functionGroups, type FunctionGroup } from "./functions";
-import { wordsForCommand, wordsForSaveState } from "./words";
+import {
+  MENU_NAMES,
+  createRunner,
+  disabledCommands,
+  functionGroups,
+  plainMessage,
+  wordsForCommand,
+  wordsForSaveState,
+  type FunctionGroup,
+  type Run
+} from "@maginalia/toolkit";
 import { iconElement, iconForCommand, iconForGroup, iconForView } from "./icons";
 import type { PanelRegion } from "./panels";
-import { createRunner, disabledCommands, type Run } from "./run";
 import { actionMenu, button, el, type MenuEntry } from "./ui";
 
 const BAR_LIMIT = 6;
@@ -219,8 +227,8 @@ export function createChrome(exo: ExoProtocol, doc: Document): Chrome {
     count.textContent = snapshot.manuscriptCount ?? "";
     count.hidden = snapshot.manuscriptCount === undefined;
     shelf.textContent = `本棚: ${snapshot.shelfName}`;
-    report.textContent = snapshot.notice ?? "";
-    report.title = snapshot.notice ?? "";
+    report.textContent = plainMessage(snapshot.notice ?? "");
+    report.title = report.textContent;
     report.hidden = (snapshot.notice ?? "") === "";
     attention.textContent = `確認が要る: ${snapshot.attentionCount} 件`;
     updateMenus();

@@ -4,16 +4,17 @@ import { startExo, type ExoLoaderDeps } from "./exo-loader";
 
 interface FakeRoot { dataset: Record<string, string>; removed: boolean; remove(): void }
 
-function harness(overrides: Partial<ExoLoaderDeps> = {}, modules?: { natural?: ExoModule; rescue?: ExoModule }) {
+function harness(overrides: Partial<ExoLoaderDeps> = {}, modules?: { natural?: ExoModule; simple?: ExoModule; rescue?: ExoModule }) {
   const log: string[] = [];
   const roots: FakeRoot[] = [];
   const reports: string[] = [];
   const natural: ExoModule = modules?.natural ?? { activate: () => { log.push("natural.activate"); return () => { log.push("natural.deactivate"); }; } };
+  const simple: ExoModule = modules?.simple ?? { activate: () => { log.push("simple.activate"); return () => { log.push("simple.deactivate"); }; } };
   const rescue: ExoModule = modules?.rescue ?? { activate: () => { log.push("rescue.activate"); return () => { log.push("rescue.deactivate"); }; } };
   const deps: ExoLoaderDeps = {
     selected: "natural",
     rescueKeyPressed: false,
-    modules: { natural, rescue },
+    modules: { natural, simple, rescue },
     createExo: (id: ExoId) => { log.push(`createExo:${id}`); return { exoId: id } as ExoProtocol; },
     createRoot: () => {
       const root: FakeRoot = { dataset: {}, removed: false, remove() { root.removed = true; } };
@@ -48,10 +49,24 @@ describe("startExo", () => {
     expect(h.roots[0]!.removed).toBe(true);
   });
 
+  it("simple: starts the module of the chosen exo, with a host of its own", async () => {
+    const h = harness({ selected: "simple" });
+    const started = await startExo(h.deps);
+    expect(started.running).toBe("simple");
+    expect(h.log).toEqual(["hide", "createExo:simple", "simple.activate"]);
+  });
+
+  it("simple failing falls back to rescue, not to natural", async () => {
+    const h = harness({ selected: "simple" }, { simple: { activate: () => Promise.reject(new Error("chunk")) } });
+    expect((await startExo(h.deps)).running).toBe("rescue");
+    expect(h.log).not.toContain("natural.activate");
+    expect(h.roots.at(-1)!.dataset.exoRescueReason).toBe("failed");
+  });
+
   it("version mismatch: rescue with reason version, natural never activated", async () => {
     const h = harness({ protocolVersion: "2.0" });
     // rescue's range also rejects 2.0, so allow it to be satisfied separately.
-    const h2 = harness({ protocolVersion: "1.5", ranges: { natural: "^1.9", rescue: "^1.0" } });
+    const h2 = harness({ protocolVersion: "1.5", ranges: { natural: "^1.9", simple: "^1.0", rescue: "^1.0" } });
     const started = await startExo(h2.deps);
     expect(started.running).toBe("rescue");
     expect(h2.log).toContain("rescue.activate");

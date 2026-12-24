@@ -32,6 +32,11 @@ export const EXO_CHOICES: readonly { readonly id: SelectableExoId; readonly labe
     summary: "原稿を中心に置き、必要な道具だけを近くに出す新しい画面です。"
   },
   {
+    id: "simple",
+    label: "シンプル",
+    summary: "文書を選ぶ、書く、仕上がりを見る、提出する。順に進むだけの、道具の少ない画面です。"
+  },
+  {
     id: "classic",
     label: "クラシック",
     summary: "左右にサイドバーとメニューが並ぶ、これまでの画面です。"

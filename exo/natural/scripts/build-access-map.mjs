@@ -7,7 +7,7 @@
 //   node exo/natural/scripts/build-access-map.mjs --check   exit 1 when the file differs, or something is unreachable
 //
 // Method: the commands are collected from the sources as text (the same scan as the classic map). Their place in the menus is
-// not guessed: it comes from src/functions.ts, the table the menus and the 機能の一覧 panel are drawn from. Shorter ways
+// not guessed: it comes from packages/toolkit/src/functions.ts, the table the menus and the 機能の一覧 panel are drawn from. Shorter ways
 // are read from the panel contents core declares (exo-ui-state.ts) and from the buttons of natural's own frame.
 // Whether each one also has a visible effect is a matter for the running app: apps/desktop/test/exo-natural-reach-smoke.mjs.
 
@@ -15,8 +15,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { collectCommands, readSources } from "../../classic/scripts/build-access-map.mjs";
-import { functionGroups, isClassicOnly, placeOf } from "../src/functions.ts";
-import { wordsForCommand } from "../src/words.ts";
+import { functionGroups, isClassicOnly, placeOf } from "../../../packages/toolkit/src/functions.ts";
+import { wordsForCommand } from "../../../packages/toolkit/src/words.ts";
 
 export const DEFAULT_REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 export const OUTPUT_RELATIVE_PATH = "docs/design/exo-natural-access-map.md";
@@ -138,7 +138,7 @@ export function renderAccessMap(map) {
     "",
     `natural の画面から、マウスだけで各機能に何回押せば届くか。**届かない機能: ${unreachable.length} 件**（対象 ${rows.length + classicRows.length} 件）。`,
     "",
-    "- 「メニュー」の置き場所は、画面のメニューと「機能の一覧」パネルを作っている表（`exo/natural/src/functions.ts`）そのもの。推定ではない。",
+    "- 「メニュー」の置き場所は、画面のメニューと「機能の一覧」パネルを作っている表（`packages/toolkit/src/functions.ts`）そのもの。推定ではない。",
     "- 回数は、メニュー名を押すところから数える。横に開く組は、組を押すのを 1 回と数える。",
     "- どの機能も「機能の一覧」パネル（ヘルプ → 機能の一覧を開く）からも届く。パネルを出してからは、組を開く、機能を押す、の 2 回。",
     "- 「近道」は、パネルのボタンや行、上と下の帯。そのパネルが出ているときの回数。",

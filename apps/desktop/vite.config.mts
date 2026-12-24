@@ -99,7 +99,8 @@ export default defineConfig(({ mode }) => {
     resolve: {
       alias: {
         "@maginalia/writing-core": path.join(desktopRoot, "../../packages/writing-core/src/index.ts"),
-      "@maginalia/exo-protocol": path.join(desktopRoot, "../../packages/exo-protocol/src/index.ts")
+      "@maginalia/exo-protocol": path.join(desktopRoot, "../../packages/exo-protocol/src/index.ts"),
+      "@maginalia/toolkit": path.join(desktopRoot, "../../packages/toolkit/src/index.ts")
       }
     },
     build: {
