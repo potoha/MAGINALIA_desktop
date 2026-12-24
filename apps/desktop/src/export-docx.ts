@@ -125,6 +125,12 @@ function setParagraphIndent(stylesXml: string, enabled: boolean): string {
   return result;
 }
 
+/** #174: 傍点 as a Word character style, so Word shows and edits it as its own 傍点. Pandoc finds it by name. */
+function withBoutenStyle(stylesXml: string): string {
+  const style = '<w:style w:type="character" w:customStyle="1" w:styleId="Bouten"><w:name w:val="Bouten"/><w:rPr><w:em w:val="dot"/></w:rPr></w:style>';
+  return stylesXml.includes('w:styleId="Bouten"') ? stylesXml : stylesXml.replace("</w:styles>", `${style}</w:styles>`);
+}
+
 function headerParagraph(settings: ExportPresentationSettings): string | null {
   const { left, center, right } = settings.header;
   if (left.length === 0 && center.length === 0 && right.length === 0) return null;
@@ -191,7 +197,7 @@ function withPresentationSettings(referenceDocx: Uint8Array, settings: ExportPre
     return strFromU8(entry);
   };
 
-  files["word/styles.xml"] = strToU8(setParagraphIndent(getXml("word/styles.xml"), settings.paragraphIndent));
+  files["word/styles.xml"] = strToU8(withBoutenStyle(setParagraphIndent(getXml("word/styles.xml"), settings.paragraphIndent)));
   files["word/document.xml"] = strToU8(setSectionProperties(getXml("word/document.xml"), settings));
 
   let contentTypes = getXml("[Content_Types].xml");
@@ -552,7 +558,7 @@ export async function writeDocxWithPandoc(
   executable = process.env.MAGINALIA_PANDOC_BIN ?? "pandoc",
   images: ExportImageAssets = new Map()
 ): Promise<void> {
-  const markdown = validateModel(model, images);
+  validateModel(model, images);
   const resolvedExecutable = await resolvePandocExecutable(executable);
   const workspace = await mkdtemp(path.join(tmpdir(), "maginalia-pandoc-docx-"));
   const sourcePath = path.join(workspace, "resolved.md");
@@ -562,7 +568,7 @@ export async function writeDocxWithPandoc(
   try {
     const resources = await materializeDocxImages(workspace, model, settings, images);
     // Notes lose their placement prefix and ruby becomes 親（るび） (#120); retreat is already stripped.
-    const pandocMarkdown = prepareSpecialSyntaxForPandoc(resources.size === 0 ? markdown : markdownWithDocxImages(model, images, resources));
+    const pandocMarkdown = prepareSpecialSyntaxForPandoc(markdownWithDocxImages(model, images, resources));
     await writeFile(sourcePath, pandocMarkdown, "utf8");
     // Pandoc's documented reference-doc workflow supplies the styles and
     // section defaults; it remains the only Markdown-to-DOCX content writer.

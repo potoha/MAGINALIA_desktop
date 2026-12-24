@@ -23,10 +23,12 @@
 | `maginalia.authoring.insertFootNote` | 脚注を入れる | 右クリックメニュー（editor.caret）（2）<br>右クリックメニュー（editor.selection）（2） | Menu →「執筆」→ ボタン（3） | 届く（既存） |
 | `maginalia.authoring.insertHeadNote` | 頭注を入れる | 右クリックメニュー（editor.caret）（2）<br>右クリックメニュー（editor.selection）（2） | Menu →「執筆」→ ボタン（3） | 届く（既存） |
 | `maginalia.authoring.insertNote` | 注を入れる | ユーティリティバー「注」（1）<br>右クリックメニュー（editor.caret）（2）<br>右クリックメニュー（editor.selection）（2） | Menu →「執筆」→ ボタン（3） | 届く（既存） |
+| `maginalia.authoring.insertNumberedNote` | 注番号を入れて本文を書く | 右クリックメニュー（editor.caret）（2）<br>右クリックメニュー（editor.selection）（2） | Menu →「執筆」→ ボタン（3） | 届く（既存） |
 | `maginalia.authoring.insertRuby` | ルビを付ける… | ユーティリティバー「ルビ」（1）<br>右クリックメニュー（editor.caret）（2）<br>右クリックメニュー（editor.selection）（2） | Menu →「執筆」→ ボタン（3） | 届く（既存） |
 | `maginalia.authoring.insertSic` | （ママ）を付ける | 右クリックメニュー（editor.selection）（2） | Menu →「執筆」→ ボタン（3） | 届く（既存） |
 | `maginalia.authoring.insertSupplement` | 〔 〕で補う | 右クリックメニュー（editor.selection）（2） | Menu →「執筆」→ ボタン（3） | 届く（既存） |
 | `maginalia.authoring.toHalfWidth` | 選択範囲を半角にする | ユーティリティバー「半角」（1）<br>右クリックメニュー（editor.selection）（2） | Menu →「執筆」→ ボタン（3） | 届く（既存） |
+| `maginalia.authoring.toggleBouten` | 傍点を付ける・外す | 右クリックメニュー（editor.selection）（2） | Menu →「執筆」→ ボタン（3） | 届く（既存） |
 | `maginalia.authoring.toggleNoIndent` | この段落は字下げしない（切り替え） | なし | Menu →「執筆」→ ボタン（3） | 届く（機能一覧のみ） |
 | `maginalia.authoring.toggleRetreat` | 退避・メモを切り替え（%%） | ユーティリティバー「%%」（1）<br>右クリックメニュー（editor.caret）（2）<br>右クリックメニュー（editor.selection）（2） | Menu →「執筆」→ ボタン（3） | 届く（既存） |
 | `maginalia.bibliography.addManual` | 参考文献を手で追加… | なし | Menu →「参考文献」→ ボタン（3） | 届く（機能一覧のみ） |
@@ -193,8 +195,8 @@
 
 | 項目 | 件数 |
 | --- | --- |
-| 総数（public コマンド、静的 id） | 169 |
-| 既存のマウス入口で届く | 96 |
+| 総数（public コマンド、静的 id） | 171 |
+| 既存のマウス入口で届く | 98 |
 | 機能一覧で初めて届く | 73 |
 | 届かない | 0 |
 | （参考）登録宣言を検出できず入口のみで拾った id | 0 |

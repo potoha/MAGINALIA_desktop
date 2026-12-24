@@ -62,6 +62,8 @@ export const COMMAND_READINGS: Readonly<Record<string, readonly string[]>> = Obj
   "maginalia.view.toggleEditorOnly": ["げんこうだけにする", "げんこうだけ"],
   // Notes, quotation, notation
   "maginalia.authoring.insertNote": ["ちゅうをいれる", "ちゅう"],
+  "maginalia.authoring.insertNumberedNote": ["ちゅうばんごうをいれてほんぶんをかく", "ちゅうばんごう"],
+  "maginalia.authoring.toggleBouten": ["ぼうてんをつける", "ぼうてんをはずす", "ぼうてん"],
   "maginalia.authoring.insertFootNote": ["きゃくちゅうをいれる", "きゃくちゅう"],
   "maginalia.authoring.insertHeadNote": ["とうちゅうをいれる", "とうちゅう"],
   "maginalia.authoring.insertRuby": ["るびをつける", "るび"],

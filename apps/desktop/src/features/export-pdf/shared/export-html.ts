@@ -90,7 +90,7 @@ const PLACEHOLDER_BASE = 0xe000;
  * ordinary inline parse, so emphasis around it still pairs, and is rendered back into the escaped output.
  */
 function inline(value: string, images: ExportImageAssets): string {
-  const spans = parseSpecialSyntax(value).filter((span) => span.kind === "ruby" || span.kind === "note");
+  const spans = parseSpecialSyntax(value).filter((span) => span.kind === "ruby" || span.kind === "note" || span.kind === "bouten");
   if (spans.length === 0 || /[\uE000-\uF8FF]/u.test(value)) return plainInline(value, images);
   const rendered: string[] = [];
   const source = rewrite(value, spans, (span) => {
@@ -100,6 +100,8 @@ function inline(value: string, images: ExportImageAssets): string {
         ? base.map((char, index) => `${plainInline(char, images)}<rt>${htmlText(span.ruby[index] ?? "")}</rt>`).join("")
         : `${plainInline(span.base, images)}<rt>${htmlText(span.ruby.join(""))}</rt>`;
       rendered.push(`<ruby>${html}</ruby>`);
+    } else if (span.kind === "bouten") {
+      rendered.push(`<em class="bouten">${inline(value.slice(span.bodyFrom, span.bodyTo), images)}</em>`);
     } else if (span.kind === "note") {
       const body = inline(value.slice(span.bodyFrom, span.bodyTo), images);
       rendered.push(`<span class="footnote note-${span.placement}">${body}</span>`);
@@ -231,6 +233,7 @@ th { background: #eee; }
 td img, th img { max-inline-size: 100%; }
 .footnote { float: footnote; font-size: 0.8em; line-height: 1.5; text-indent: 0; }
 ruby rt { font-size: 0.5em; }
+.bouten { font-style: normal; text-emphasis: filled ${vertical ? "sesame" : "dot"}; }
 ${vertical ? "pre { writing-mode: horizontal-tb; }\nem { font-style: normal; text-emphasis: filled sesame; }\n" : ""}img { max-width: 100%; max-height: ${printableImageHeight}mm; width: auto; height: auto; object-fit: contain; vertical-align: middle; break-inside: avoid; }
 ${vertical ? `img.sized { max-width: ${printableImageWidth}mm; }\n` : ""}
 </style></head><body>${body}</body></html>`;

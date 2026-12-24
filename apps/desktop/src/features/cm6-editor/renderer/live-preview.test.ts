@@ -71,3 +71,22 @@ describe("live preview: 字下げなし `<<` (EDT-15)", () => {
     expect(widgets(doc, doc.length)).toHaveLength(0);
   });
 });
+
+describe("live preview: note numbers and 傍点 (#174)", () => {
+  const chips = (doc: string, cursor?: number): string[] => list(livePreviewDecorationsForTest(stateOf(doc, cursor)))
+    .map((item) => (item.decoration.spec.widget as { label?: string } | undefined)?.label).filter((label): label is string => label !== undefined);
+
+  it("numbers inline and numbered notes together, and marks an unwritten body", () => {
+    const doc = "あ^[一]い[^x]う^[_三][^y]\n\n[^x]: 二\n[^y]: \n\n末尾";
+    expect(chips(doc)).toEqual(["注1", "注2", "脚注3", "注2", "[^y] の本文がまだありません"]);
+  });
+  it("shows the label itself where the cursor is", () => {
+    expect(chips("い[^x]\n\n[^x]: 二\n\n末尾", 3)).toEqual(["注1"]);
+  });
+  it("hides 《《 》》 away from the cursor only", () => {
+    const doc = "《《傍点》》です\n\n末尾";
+    const hidden = (cursor?: number): number => list(livePreviewDecorationsForTest(stateOf(doc, cursor))).filter((item) => item.from !== item.to && item.decoration.spec.class === undefined).length;
+    expect(hidden()).toBe(2);
+    expect(hidden(3)).toBe(0);
+  });
+});

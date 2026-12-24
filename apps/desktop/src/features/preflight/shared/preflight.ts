@@ -6,6 +6,7 @@
  * Fenced code, code spans and HTML comments (other than QuoteRef markers, which the resolver reports) are
  * not Markdown prose and are ignored.
  */
+import { parseNumberedNotes } from "../../special-syntax/shared/numbered-notes";
 import { parseSpecialSyntax } from "../../special-syntax/shared/special-syntax";
 
 export type PreflightSeverity = "error" | "warning";
@@ -130,6 +131,9 @@ export function collectPreflightIssues(
     if (!definitions.has(id)) {
       push("warning", "footnote-undefined", `注番号 [^${id}] に対応する注の本文がありません。`, { start: match.index, end: match.index + match[0].length });
     }
+  }
+  for (const definition of parseNumberedNotes(text).definitions.values()) {
+    if (definition.body.length === 0) push("warning", "note-empty", `注 [^${definition.id}] の本文がまだありません。`, { start: definition.from, end: definition.labelTo });
   }
   for (const [id, range] of definitions) {
     if (!referenced.has(id)) push("warning", "footnote-unused", `注の本文 [^${id}] が本文のどこからも参照されていません。`, range);

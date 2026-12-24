@@ -30,6 +30,10 @@ describe("pre-export check (0.2.9, #123)", () => {
     expect(issues.map((issue) => issue.kind)).toEqual(["note-empty", "note-unclosed"]);
   });
 
+  it("warns about a prepared note body nobody has written", () => {
+    const issues = collectPreflightIssues("本文[^1]。\n\n[^1]: \n", []);
+    expect(issues.map((issue) => [issue.kind, issue.line])).toEqual([["note-empty", 3]]);
+  });
   it("finds footnote numbers without a body and bodies nobody cites", () => {
     const text = "本文[^1]と[^2]。\n\n[^1]: 一つ目。\n[^3]: 使われない。\n";
     const issues = collectPreflightIssues(text, []);
