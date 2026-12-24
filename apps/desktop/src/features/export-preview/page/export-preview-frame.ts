@@ -5,7 +5,7 @@
  * and version as the PDF writer, and reports the status back. The frame has no allow-same-origin, so it
  * cannot reach the app's data or API. Read only: nothing here writes or navigates.
  */
-import { CoreViewer, ReadyState } from "@vivliostyle/core";
+import { CoreViewer, PageViewMode, ReadyState } from "@vivliostyle/core";
 
 interface RenderMessage {
   readonly type: "maginalia-preview-render";
@@ -45,6 +45,8 @@ function render(message: RenderMessage): void {
   viewport.replaceChildren();
   viewer = new CoreViewer({ viewportElement: viewport, window }, {
     renderAllPages: true,
+    // One page per row: the frame stacks every page (see export-preview-frame.html), never a two-page spread.
+    pageViewMode: PageViewMode.SINGLE_PAGE,
     autoResize: false,
     allowScripts: false,
     pageBorderWidth: 0

@@ -16,6 +16,7 @@ import type { ExportModHooks } from "../../../renderer/export-controller";
 import type { ComposedMarkdownProjection } from "../../../renderer/synced-block";
 import { collectExportImageReferences, type ExportImageAsset, type ExportImageAssets } from "../../../export-project-images";
 import type { ExportPresentationSettings } from "../../../export-presentation-settings";
+import { inlineNumberedNotes } from "../../special-syntax/shared/numbered-notes";
 import { stripRetreatForExport } from "../../special-syntax/shared/special-syntax";
 import { PAGE_DIMENSIONS, renderExportDocumentHtml } from "../../export-pdf/shared/export-html";
 
@@ -117,7 +118,7 @@ export async function buildExportPreview(input: PreviewBuildInput, deps: Preview
       issues.push("同期ブロックを組み込めません");
     }
   }
-  composedText = stripRetreatForExport(composedText);
+  composedText = inlineNumberedNotes(stripRetreatForExport(composedText));
   const snapshot = Object.freeze({ documentId: input.documentId, revision: input.revision, currentText: composedText });
 
   let resolution: ReviewerResolutionResult;

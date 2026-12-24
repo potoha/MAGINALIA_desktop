@@ -31,7 +31,7 @@ function settingIdWithin(root: HTMLElement, node: Node | null): string | null {
   return null;
 }
 
-function isInside(root: HTMLElement, node: Node | null): boolean {
+export function isInside(root: HTMLElement, node: Node | null): boolean {
   for (let current = node as (HTMLElement | null); current !== null && current !== undefined; current = current.parentElement) {
     if (current === root) return true;
   }

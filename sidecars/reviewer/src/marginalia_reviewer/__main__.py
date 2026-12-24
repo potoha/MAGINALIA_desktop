@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import getpass
+import sys
 import threading
 import webbrowser
 from dataclasses import replace
@@ -22,11 +23,19 @@ def parser() -> argparse.ArgumentParser:
     result.add_argument("--no-browser", action="store_true")
     result.add_argument("--log-level", default="info", choices=("critical", "error", "warning", "info", "debug"))
     result.add_argument("--set-github-token", metavar="ACCOUNT", help="store a token in Windows Credential Manager and exit")
+    result.add_argument("--ocr-page", type=Path, metavar="IMAGE", help="read one page image with NDLOCR-Lite, write --ocr-output and exit")
+    result.add_argument("--ocr-output", type=Path, metavar="JSON")
     return result
 
 
 def main() -> None:
     args = parser().parse_args()
+    if args.ocr_page is not None:
+        if args.ocr_output is None or args.ndlocr_config is None:
+            parser().error("--ocr-page needs --ocr-output and --ndlocr-config")
+        from .page_ocr import run as run_page_ocr
+
+        sys.exit(run_page_ocr(args.ocr_page, args.ocr_output, args.ndlocr_config))
     settings = Settings.from_env()
     if args.set_github_token:
         if not settings.enable_legacy_github:

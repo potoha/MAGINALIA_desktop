@@ -1,5 +1,6 @@
 import { internalLinkDisplayName, parseInternalLinkAt } from "../project-links";
 import { describeEmbed, parseSafeExternalUrl, type EmbedDescriptor } from "./embed-providers";
+import { splitAltSize, splitWikiMedia, type MediaSize } from "../features/image-size/shared/media-size";
 
 /** Safe, typed inline nodes. Raw HTML is always plain text. */
 export type MarkdownInline =
@@ -9,7 +10,7 @@ export type MarkdownInline =
   | { readonly kind: "emphasis"; readonly children: readonly MarkdownInline[] }
   | { readonly kind: "link"; readonly label: readonly MarkdownInline[]; readonly href: string; readonly embed?: EmbedDescriptor }
   | { readonly kind: "internal-link"; readonly target: string; readonly label: readonly MarkdownInline[]; readonly state: "resolved" | "unresolved"; readonly fileId?: string }
-  | { readonly kind: "local-media"; readonly target: string; readonly alt: string; readonly media: PreviewMedia }
+  | { readonly kind: "local-media"; readonly target: string; readonly alt: string; readonly media: PreviewMedia; readonly size?: MediaSize }
   | { readonly kind: "quote-ref"; readonly marker: string; readonly quote: PreviewQuote };
 
 export interface PreviewQuote {
@@ -47,12 +48,13 @@ function localMediaTarget(value: string): string | null {
   return segments.join("/");
 }
 
-function localMedia(target: string, alt: string, media: PreviewMediaMap): MarkdownInline {
+function localMedia(target: string, alt: string, media: PreviewMediaMap, size: MediaSize | null = null): MarkdownInline {
   return {
     kind: "local-media",
     target,
     alt,
-    media: media.get(target) ?? { state: "unresolved", reason: "Project media unavailable." }
+    media: media.get(target) ?? { state: "unresolved", reason: "Project media unavailable." },
+    ...(size === null ? {} : { size })
   };
 }
 
@@ -104,9 +106,11 @@ export function parseMarkdownInlines(
     if (text.startsWith("![[", cursor)) {
       const close = text.indexOf("]]", cursor + 3);
       if (close >= 0) {
-        const target = localMediaTarget(text.slice(cursor + 3, close));
+        // EDT-14: `![[path|50%]]` — the size after the last "|" is never part of the path.
+        const wiki = splitWikiMedia(text.slice(cursor + 3, close));
+        const target = localMediaTarget(wiki.target);
         if (target === null) pushText(text.slice(cursor, close + 2));
-        else nodes.push(localMedia(target, target.split("/").at(-1) ?? "media", media));
+        else nodes.push(localMedia(target, target.split("/").at(-1) ?? "media", media, wiki.size));
         cursor = close + 2;
         continue;
       }
@@ -116,7 +120,8 @@ export function parseMarkdownInlines(
     if (image !== null) {
       const target = localMediaTarget(image[2]);
       if (target !== null) {
-        nodes.push(localMedia(target, image[1], media));
+        const described = splitAltSize(image[1] ?? "");
+        nodes.push(localMedia(target, described.alt, media, described.size));
         cursor += image[0].length;
         continue;
       }

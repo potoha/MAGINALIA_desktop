@@ -1,0 +1,260 @@
+/*
+ * simple: every colour is one of core's theme tokens (--color-*), so all themes work. Nothing here is read by the
+ * export path (PDF / DOCX / the finished look).
+ */
+.exo-simple {
+  --exo-simple-target: 40px;
+  --exo-simple-text: 15px;
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-canvas);
+  color: var(--color-ink-primary);
+  font: var(--exo-simple-text) / 1.6 "Noto Sans JP", system-ui, sans-serif;
+}
+
+[data-exo-scale="large"] .exo-simple {
+  --exo-simple-target: 48px;
+  --exo-simple-text: 18px;
+}
+
+.exo-simple [hidden] { display: none !important; }
+
+.exo-simple :is(button, summary, input):focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.exo-simple-button,
+.exo-simple-row-more {
+  min-height: var(--exo-simple-target);
+  padding: 0 14px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 8px;
+  background: var(--color-surface-input);
+  color: var(--color-ink-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.exo-simple-button:hover:not(:disabled),
+.exo-simple-row-more:hover { background: var(--color-accent-surface); color: var(--color-accent-ink); }
+.exo-simple button:disabled { border-color: var(--color-border-default); color: var(--color-ink-disabled); cursor: default; }
+.exo-simple-primary:not(:disabled) { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-on-emphasis); }
+.exo-simple-primary:hover:not(:disabled) { background: var(--color-accent-hover); color: var(--color-on-emphasis); }
+
+/* ---------------------------------------------------------------- header */
+.exo-simple-header {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--color-border-default);
+  background: var(--color-surface);
+}
+
+.exo-simple-steps,
+.exo-simple-header-side { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.exo-simple-steps { align-items: center; }
+
+/* The app's mark, before the steps. The name stands in the window's own title bar. Core picks the image that fits the theme. */
+.exo-simple-steps::before {
+  content: "";
+  flex: none;
+  width: 28px;
+  height: 28px;
+  background: var(--brand-mark-image) center / contain no-repeat;
+}
+
+.exo-simple-step {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: var(--exo-simple-target);
+  padding: 0 16px 0 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.exo-simple-step:hover:not(:disabled) { border-color: var(--color-border-strong); }
+
+.exo-simple-step-number {
+  display: grid;
+  width: 1.8em;
+  height: 1.8em;
+  place-items: center;
+  border: 1px solid currentcolor;
+  border-radius: 50%;
+  line-height: 1;
+}
+
+.exo-simple-step[aria-current="step"] {
+  border-color: var(--color-accent);
+  background: var(--color-accent-selected);
+  color: var(--color-accent-ink-strong);
+  font-weight: 700;
+}
+
+/* ---------------------------------------------------------------- pages */
+.exo-simple-main { position: relative; display: flex; flex: 1 1 auto; min-height: 0; }
+
+.exo-simple-page {
+  flex: 1;
+  box-sizing: border-box;
+  overflow: auto;
+  padding: 32px max(24px, calc(50% - 400px));
+}
+
+.exo-simple h1 { margin: 0 0 8px; font-size: 1.6em; line-height: 1.4; }
+.exo-simple h2 { margin: 0; font-size: 1.1em; }
+.exo-simple-where { margin: 0 0 16px; color: var(--color-ink-secondary); }
+.exo-simple-where:empty { display: none; }
+.exo-simple-message { margin: 0 0 12px; color: var(--color-ink-secondary); overflow-wrap: anywhere; }
+.exo-simple-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+
+.exo-simple-search { display: flex; gap: 8px; margin: 0 0 12px; }
+
+.exo-simple-search-input {
+  flex: 1;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--exo-simple-target);
+  padding: 0 12px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 8px;
+  background: var(--color-surface-input);
+  color: var(--color-ink-primary);
+  font: inherit;
+}
+
+.exo-simple-rows { display: grid; gap: 6px; margin: 0 0 16px; padding: 0; list-style: none; }
+
+.exo-simple-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  padding-inline-start: calc(var(--exo-simple-depth) * 24px);
+}
+
+.exo-simple-row-face {
+  display: grid;
+  gap: 2px;
+  align-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--exo-simple-target);
+  padding: 8px 14px;
+  border: 1px solid var(--color-border-default);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+
+button.exo-simple-row-face { cursor: pointer; }
+button.exo-simple-row-face:hover:not(:disabled) { border-color: var(--color-accent-border); background: var(--color-accent-surface); color: var(--color-accent-ink); }
+.exo-simple-row-face[aria-current="true"] { border-color: var(--color-accent); background: var(--color-accent-selected); color: var(--color-accent-ink-strong); }
+.exo-simple-row-label { overflow-wrap: anywhere; }
+.exo-simple-row-detail { font-size: 0.9em; opacity: 0.85; overflow-wrap: anywhere; }
+.exo-simple-row-menu,
+.exo-simple-row-use { grid-column: 1 / -1; }
+.exo-simple-row-menu { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0 10px; }
+
+.exo-simple-others summary { min-height: var(--exo-simple-target); line-height: var(--exo-simple-target); cursor: pointer; }
+
+/* ---------------------------------------------------------------- write, check */
+.exo-simple-desk {
+  display: grid;
+  flex: 1;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.exo-simple-tools,
+.exo-simple-reading {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--color-border-default);
+  background: var(--color-surface-subtle);
+}
+
+.exo-simple-tools { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.exo-simple-tool-group { display: flex; flex-wrap: wrap; gap: 6px; }
+.exo-simple-editor { grid-row: 2; background: var(--color-surface); }
+/* While writing, a line stays short enough to read; the finished look takes the whole width. */
+.exo-simple-desk[data-view="write"] .exo-simple-editor { padding-inline: max(0px, calc((100% - 860px) / 2)); }
+
+.exo-simple-sheet {
+  display: flex;
+  grid-row: 2;
+  grid-column: 2;
+  flex-direction: column;
+  width: min(380px, 42vw);
+  min-height: 0;
+  border-inline-start: 1px solid var(--color-border-default);
+  background: var(--color-canvas);
+}
+
+.exo-simple-sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; }
+.exo-simple-sheet-body { flex: 1; overflow: auto; min-height: 0; padding: 4px 14px 14px; }
+
+/* ---------------------------------------------------------------- submit */
+.exo-simple-attention { padding: 10px 14px; border: 1px solid var(--color-danger); border-radius: 8px; background: var(--color-danger-surface-soft); color: var(--color-danger-ink); }
+.exo-simple-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin: 8px 0 16px; }
+
+.exo-simple-card {
+  display: grid;
+  gap: 6px;
+  padding: 22px;
+  border: 2px solid var(--color-accent);
+  border-radius: 12px;
+  background: var(--color-surface);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.exo-simple-card strong { font-size: 1.25em; }
+.exo-simple-card:hover:not(:disabled) { background: var(--color-accent-surface); color: var(--color-accent-ink); }
+
+/* ---------------------------------------------------------------- pages over the steps */
+.exo-simple-over { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; background: var(--color-surface); }
+.exo-simple-over-head { display: flex; gap: 16px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--color-border-default); }
+.exo-simple-over-head h1 { margin: 0; font-size: 1.2em; }
+.exo-simple-over-body { flex: 1; overflow: auto; min-height: 0; }
+.exo-simple-service { height: 100%; }
+.exo-simple-functions { padding: 16px max(16px, calc(50% - 480px)); }
+.exo-simple-function-group { margin-top: 20px; }
+.exo-simple-function-group .exo-simple-actions { margin-top: 8px; }
+
+/* ---------------------------------------------------------------- footer */
+.exo-simple-footer {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+  align-items: center;
+  min-height: 34px;
+  padding: 2px 16px;
+  border-top: 1px solid var(--color-border-default);
+  background: var(--color-surface);
+}
+
+.exo-simple-footer > :empty { display: none; }
+.exo-simple-notice { overflow-wrap: anywhere; }
+.exo-simple-problem { color: var(--color-danger); overflow-wrap: anywhere; }
+.exo-simple-outcome { font-size: 1.15em; font-weight: 700; overflow-wrap: anywhere; }

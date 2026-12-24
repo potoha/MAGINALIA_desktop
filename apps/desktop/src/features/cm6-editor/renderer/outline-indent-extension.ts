@@ -9,7 +9,9 @@ const cache = new Map<number, Decoration>();
 function depthDecoration(depth: number): Decoration {
   let decoration = cache.get(depth);
   if (decoration === undefined) {
-    decoration = Decoration.line({ attributes: { style: `padding-inline-start: ${depth * OUTLINE_INDENT_STEP_EM}em`, "data-outline-depth": String(depth) } });
+    decoration = // A custom property, not padding itself: the line's padding is the sum of this and the quotation indent
+    // (cm6-editor.css), so a quotation under a heading is indented by both.
+    decoration = Decoration.line({ attributes: { style: `--mg-outline-indent: ${depth * OUTLINE_INDENT_STEP_EM}em`, "data-outline-depth": String(depth) } });
     cache.set(depth, decoration);
   }
   return decoration;

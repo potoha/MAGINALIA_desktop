@@ -4,6 +4,7 @@
  * - Retreat `%%`: a paragraph whose first line starts with `%%` (and has no closing `%%`) is retreated; inside
  *   a line `%%memo%%` retreats a range (no closing `%%` = to the end of the paragraph).
  * - Note `^[body]`: `^["body]` is a head note, `^[_body]` a foot note, a doubled prefix is a literal character.
+ * - Emphasis dots `《《body》》` (#174): 傍点 in every writing mode; the body has no 《 》 and no line break.
  * - Ruby `(base)[ruby]`: the reverse of a link. `|` separates mono ruby (`(漢字)[かん|じ]`).
  *
  * Front matter, fenced code, code spans, HTML comments (MAGINALIA markers), Markdown links and bare URLs are
@@ -22,6 +23,7 @@ export type SpecialSyntaxSpan =
     readonly placement: "default" | "head" | "foot";
     readonly literalPrefix: boolean;
   }
+  | { readonly kind: "bouten"; readonly from: number; readonly to: number; readonly bodyFrom: number; readonly bodyTo: number }
   | {
     readonly kind: "ruby";
     readonly from: number;
@@ -307,6 +309,17 @@ function parseInline(
         continue;
       }
     }
+    if (char === "《" && text[index + 1] === "《") {
+      const body = /^[^《》\r\n]+(?=》》)/u.exec(text.slice(index + 2, to))?.[0];
+      if (body !== undefined) {
+        const bodyFrom = index + 2;
+        const bodyTo = bodyFrom + body.length;
+        spans.push({ kind: "bouten", from: index, to: bodyTo + 2, bodyFrom, bodyTo });
+        parseInline(text, bodyFrom, bodyTo, exclusions, spans, false);
+        index = bodyTo + 2;
+        continue;
+      }
+    }
     if (char === "(") {
       const ruby = parseRuby(text, index, to, exclusions);
       if (ruby !== null) {
@@ -401,19 +414,20 @@ export function stripRetreatForExport(text: string): string {
 
 /**
  * Plain-text projection for Pandoc (DOCX): notes become Pandoc inline notes without the placement prefix,
- * ruby becomes `親（るび）`. Retreat must already be stripped.
+ * ruby becomes `親（るび）`, 傍点 a span with the character style "Bouten". Retreat must already be stripped.
  */
 export function prepareSpecialSyntaxForPandoc(text: string): string {
-  const spans = parseSpecialSyntax(text).filter((span) => span.kind === "note" || span.kind === "ruby");
+  const spans = parseSpecialSyntax(text).filter((span) => span.kind === "note" || span.kind === "ruby" || span.kind === "bouten");
   return rewrite(text, spans, (span, inner) => {
     if (span.kind === "ruby") return `${span.base}（${span.ruby.join("")}）`;
     if (span.kind === "note") return `^[${inner}]`;
+    if (span.kind === "bouten") return `[${inner}]{custom-style="Bouten"}`;
     return text.slice(span.from, span.to);
   });
 }
 
 /**
- * Rewrite nested note/ruby spans from the inside out. `inner` is the already rewritten note body.
+ * Rewrite nested note/ruby/bouten spans from the inside out. `inner` is the already rewritten note or bouten body.
  */
 export function rewrite(
   text: string,
@@ -429,13 +443,29 @@ export function rewrite(
   for (const span of top.sort((left, right) => left.from - right.from)) {
     if (span.from < cursor) continue;
     output += text.slice(cursor, span.from);
-    const inner = span.kind === "note"
+    const inner = span.kind === "note" || span.kind === "bouten"
       ? rewrite(text, spans.filter((other) => other !== span), render, span.bodyFrom, span.bodyTo)
       : "";
     output += render(span, inner);
     cursor = span.to;
   }
   return output + text.slice(cursor, to);
+}
+
+/** Put 傍点 on the selection, or take them off when it is (or lies inside) a `《《…》》`. */
+export function toggleBouten(text: string, selection: { readonly start: number; readonly end: number }): TextEditProposal | null {
+  const { start, end } = selection;
+  if (start >= end) return null;
+  for (const span of parseSpecialSyntax(text)) {
+    if (span.kind !== "bouten" || span.from > start || span.to < end) continue;
+    const inner = text.slice(span.bodyFrom, span.bodyTo);
+    return { range: { start: span.from, end: span.to }, replacement: inner, selection: { start: span.from, end: span.from + inner.length } };
+  }
+  const replacement = `《《${text.slice(start, end)}》》`;
+  const next = text.slice(0, start) + replacement + text.slice(end);
+  // Only when it reads back as 傍点: not across lines, in code or around another one.
+  if (!parseSpecialSyntax(next).some((span) => span.kind === "bouten" && span.from === start && span.to === start + replacement.length)) return null;
+  return { range: { start, end }, replacement, selection: { start: start + 2, end: end + 2 } };
 }
 
 const FULL_WIDTH_START = 0xff01;

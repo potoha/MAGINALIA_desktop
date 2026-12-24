@@ -142,19 +142,20 @@ export interface ModManagerDialog {
   install(source: "folder" | "zip"): Promise<void>;
   toggle(): Promise<void>;
   remove(): Promise<void>;
+  /** The manager without a dialog, made in `host.ownerDocument` (a window of its own). */
+  mount(host: HTMLElement): () => void;
+  /** Reads the list again for the mounted managers. */
+  refreshViews(): Promise<void>;
   readonly element: HTMLDialogElement;
 }
 
-export function createModManagerDialog(deps: ModManagerDialogDeps): ModManagerDialog {
-  const doc = deps.document;
-  const dialog = el(doc, "dialog", "mod-manager-dialog");
-  dialog.id = "mod-manager-dialog";
-  dialog.setAttribute("aria-labelledby", "mod-manager-title");
+/** The manager's content in one document. `list` is read by `load`; `show` draws a list another action returned. */
+function createModManagerView(deps: ModManagerDialogDeps, doc: Document) {
+  const root = el(doc, "div", "mod-manager-view");
   const header = el(doc, "div", "mod-manager-header");
   const title = el(doc, "h2", "mod-manager-title", "MOD");
   title.id = "mod-manager-title";
-  const close = button(doc, "閉じる");
-  header.append(title, close);
+  header.append(title);
   const intro = el(doc, "p", "mod-manager-intro", "MOD は MAGINALIA にコマンドや書き出しの整形を足すプログラムです。信頼できる MOD だけを導入してください。無効にした MOD は動きません。削除するとフォルダをごみ箱へ移します。");
   const actions = el(doc, "div", "mod-manager-actions");
   const installFolder = button(doc, "フォルダから導入…");
@@ -167,9 +168,7 @@ export function createModManagerDialog(deps: ModManagerDialogDeps): ModManagerDi
   status.setAttribute("aria-live", "polite");
   const list = el(doc, "ul", "mod-manager-list");
   list.setAttribute("aria-label", "導入した MOD");
-  dialog.append(header, intro, actions, status, list);
-  doc.body.append(dialog);
-  close.addEventListener("click", () => dialog.close());
+  root.append(header, intro, actions, status, list);
 
   let mods: readonly ModStatus[] = [];
 
@@ -218,7 +217,7 @@ export function createModManagerDialog(deps: ModManagerDialogDeps): ModManagerDi
   };
 
   const setBusy = (busy: boolean): void => {
-    for (const control of dialog.querySelectorAll<HTMLButtonElement>("button")) control.disabled = busy;
+    for (const control of root.querySelectorAll<HTMLButtonElement>("button")) control.disabled = busy;
   };
 
   const act = async (pending: Promise<ModManagerActionResult>): Promise<void> => {
@@ -248,6 +247,31 @@ export function createModManagerDialog(deps: ModManagerDialogDeps): ModManagerDi
   openFolder.addEventListener("click", () => void deps.openFolder());
   reload.addEventListener("click", () => void (async () => { await deps.reload(); await load(); })());
 
+  return {
+    root,
+    header,
+    load,
+    clearStatus(): void { status.textContent = ""; },
+    show(next: readonly ModStatus[]): void {
+      mods = next;
+      render();
+    }
+  };
+}
+
+export function createModManagerDialog(deps: ModManagerDialogDeps): ModManagerDialog {
+  const doc = deps.document;
+  const dialog = el(doc, "dialog", "mod-manager-dialog");
+  dialog.id = "mod-manager-dialog";
+  dialog.setAttribute("aria-labelledby", "mod-manager-title");
+  const own = createModManagerView(deps, doc);
+  const close = button(doc, "閉じる");
+  own.header.append(close);
+  dialog.append(own.root);
+  doc.body.append(dialog);
+  close.addEventListener("click", () => dialog.close());
+  const mounted = new Set<ReturnType<typeof createModManagerView>>();
+
   const pickMod = async (titleText: string, filter: (mod: ModStatus) => boolean): Promise<string | null> => {
     const result = await deps.api.list();
     if (result.kind === "error") {
@@ -270,8 +294,7 @@ export function createModManagerDialog(deps: ModManagerDialogDeps): ModManagerDi
     if (result.kind === "cancelled") return;
     deps.reportStatus(result.kind === "error" ? { level: "error", message: result.message } : { level: "info", message: result.message });
     if (result.kind === "done") {
-      mods = result.mods;
-      render();
+      for (const view of [own, ...mounted]) view.show(result.mods);
       await deps.refresh();
     }
   };
@@ -279,9 +302,22 @@ export function createModManagerDialog(deps: ModManagerDialogDeps): ModManagerDi
   return {
     element: dialog,
     async open() {
-      status.textContent = "";
+      own.clearStatus();
       if (!dialog.open) dialog.showModal();
-      await load();
+      await own.load();
+    },
+    mount(host) {
+      const view = createModManagerView(deps, host.ownerDocument);
+      mounted.add(view);
+      host.append(view.root);
+      void view.load().catch(() => undefined);
+      return () => {
+        mounted.delete(view);
+        view.root.remove();
+      };
+    },
+    async refreshViews() {
+      for (const view of mounted) await view.load();
     },
     install: (source) => runStandalone(deps.api.install(source)),
     async toggle() {

@@ -192,6 +192,17 @@
             "required": [
               "url"
             ]
+          },
+          {
+            "properties": {
+              "source": {
+                "properties": {
+                  "kind": {
+                    "const": "bookwithoutisbn"
+                  }
+                }
+              }
+            }
           }
         ]
       }

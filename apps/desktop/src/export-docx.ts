@@ -1,4 +1,7 @@
 import { access, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { startsWithNoIndent, stripNoIndent } from "./features/paragraph-indent/shared/no-indent";
+import { findMediaReferences, splitAltSize, splitWikiMedia, type MediaSize } from "./features/image-size/shared/media-size";
+import { imageAlignFor, imageOnlyTargets, NO_IMAGE_ALIGNMENT, readImageAlignment, type ImageAlign, type ImageAlignment } from "./features/image-size/shared/image-align";
 import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
@@ -96,13 +99,36 @@ function styleWithIndent(styleXml: string, styleId: string, firstLineChars: stri
   return styleXml.replace(match[0], updatedStyle);
 }
 
+function styleWithJustification(styleXml: string, styleId: string, jc: string): string {
+  const stylePattern = new RegExp(`<w:style\\b(?=[^>]*\\bw:styleId="${styleId}")[^>]*>[\\s\\S]*?<\\/w:style>`, "u");
+  const match = stylePattern.exec(styleXml);
+  if (match === null) return styleXml;
+  const updated = match[0].replace(/<w:pPr\b[^>]*>[\s\S]*?<\/w:pPr>/u, (pPr) => {
+    const withoutJc = pPr.replace(/<w:jc\b[^>]*\/>/gu, "");
+    return withoutJc.replace("</w:pPr>", `<w:jc w:val="${jc}"/></w:pPr>`);
+  });
+  return styleXml.replace(match[0], updated);
+}
+
 function setParagraphIndent(stylesXml: string, enabled: boolean): string {
   // Pandoc emits ordinary Markdown prose as BodyText/FirstParagraph. Compact
   // is used for list and table content and must not inherit body indentation.
   let result = styleWithIndent(stylesXml, "BodyText", enabled ? "100" : null);
   result = styleWithIndent(result, "FirstParagraph", enabled ? "100" : null);
   result = styleWithIndent(result, "Compact", "0");
+  // EDT-15: Pandoc adds the custom style "No Indent" only when a paragraph uses it.
+  if (/w:styleId="NoIndent"/u.test(result)) result = styleWithIndent(result, "NoIndent", "0");
+  // EDT-16: likewise the image alignment styles: no first-line indent, and the paragraph aligned.
+  for (const style of Object.values(DOCX_IMAGE_ALIGN_STYLES)) {
+    if (new RegExp(`w:styleId="${style.id}"`, "u").test(result)) result = styleWithJustification(styleWithIndent(result, style.id, "0"), style.id, style.jc);
+  }
   return result;
+}
+
+/** #174: 傍点 as a Word character style, so Word shows and edits it as its own 傍点. Pandoc finds it by name. */
+function withBoutenStyle(stylesXml: string): string {
+  const style = '<w:style w:type="character" w:customStyle="1" w:styleId="Bouten"><w:name w:val="Bouten"/><w:rPr><w:em w:val="dot"/></w:rPr></w:style>';
+  return stylesXml.includes('w:styleId="Bouten"') ? stylesXml : stylesXml.replace("</w:styles>", `${style}</w:styles>`);
 }
 
 function headerParagraph(settings: ExportPresentationSettings): string | null {
@@ -139,13 +165,15 @@ function addRelationship(rels: string, id: string, type: string, target: string)
 }
 
 function setSectionProperties(documentXml: string, settings: ExportPresentationSettings): string {
-  const section = /<w:sectPr\b[^>]*>[\s\S]*?<\/w:sectPr>/u.exec(documentXml);
+  // Older Pandoc reference templates (3.1.x) carry an empty `<w:sectPr />`.
+  const section = /<w:sectPr\b[^>]*\/>|<w:sectPr\b[^>]*>[\s\S]*?<\/w:sectPr>/u.exec(documentXml);
   if (section === null) throw new Error("Pandoc reference template has no document section properties.");
   const { width, height } = sectionPageSettings(settings);
   const margins = {
     top: twips(18), right: twips(16), bottom: twips(20), left: twips(16), header: twips(10), footer: twips(10), gutter: 0
   };
   let sectionXml = section[0]
+    .replace(/^<w:sectPr\b([^>]*?)\s*\/>$/u, "<w:sectPr$1></w:sectPr>")
     .replace(/<w:headerReference\b[^>]*\/>/gu, "")
     .replace(/<w:footerReference\b[^>]*\/>/gu, "")
     .replace(/<w:pgSz\b[^>]*\/>/gu, "")
@@ -171,7 +199,7 @@ function withPresentationSettings(referenceDocx: Uint8Array, settings: ExportPre
     return strFromU8(entry);
   };
 
-  files["word/styles.xml"] = strToU8(setParagraphIndent(getXml("word/styles.xml"), settings.paragraphIndent));
+  files["word/styles.xml"] = strToU8(withBoutenStyle(setParagraphIndent(getXml("word/styles.xml"), settings.paragraphIndent)));
   files["word/document.xml"] = strToU8(setSectionProperties(getXml("word/document.xml"), settings));
 
   let contentTypes = getXml("[Content_Types].xml");
@@ -267,9 +295,19 @@ function validateModel(model: ExportDocumentModel, images: ExportImageAssets): s
   return serializeExportDocumentModel(model);
 }
 
-interface DocxImageResource {
+export interface DocxImageResource {
   readonly relativePath: string;
   readonly widthInches: number;
+  /** Line length (the text width) and the largest width that still fits the page height, for sized images (EDT-14). */
+  readonly lineWidthInches: number;
+  readonly fitWidthInches: number;
+}
+
+/** Width of one occurrence: a percentage is of the line length, px are 96 per inch; never wider than the page allows. */
+export function docxImageWidth(resource: DocxImageResource, size: MediaSize | null): number {
+  if (size === null) return resource.widthInches;
+  const wanted = size.kind === "percent" ? resource.lineWidthInches * size.value / 100 : size.width / 96;
+  return Math.max(0.05, Math.min(wanted, resource.fitWidthInches));
 }
 
 function dataUrlBytes(image: ExportImageAsset): Buffer {
@@ -326,7 +364,12 @@ async function materializeDocxImages(
     }
     const fileName = `image-${index + 1}.${extension}`;
     await writeFile(path.join(assetsDirectory, fileName), outputBytes, { flag: "wx" });
-    resources.set(target, { relativePath: `assets/${fileName}`, widthInches });
+    resources.set(target, {
+      relativePath: `assets/${fileName}`,
+      widthInches,
+      lineWidthInches: maximumWidthInches,
+      fitWidthInches: Math.max(0.05, Math.min(maximumWidthInches, maximumHeightInches * dimensions.width / dimensions.height))
+    });
   }
   return resources;
 }
@@ -354,12 +397,12 @@ function rewriteInlineImages(
     if (source.startsWith("![[", cursor)) {
       const close = source.indexOf("]]", cursor + 3);
       if (close >= 0) {
-        const target = source.slice(cursor + 3, close);
+        const { target, size } = splitWikiMedia(source.slice(cursor + 3, close));
         const resource = resources.get(target);
         const resolved = images.get(target);
         if (resource !== undefined && resolved !== undefined) {
           const alt = target.split("/").at(-1) ?? "image";
-          output += `![${escapeMarkdownImageAlt(alt)}](${resource.relativePath}){width=${resource.widthInches.toFixed(2)}in}`;
+          output += `![${escapeMarkdownImageAlt(alt)}](${resource.relativePath}){width=${docxImageWidth(resource, size).toFixed(2)}in}`;
           cursor = close + 2;
           continue;
         }
@@ -370,7 +413,8 @@ function rewriteInlineImages(
       const target = imageMarkdown[2]!;
       const resource = resources.get(target);
       if (resource !== undefined && images.has(target)) {
-        output += `![${imageMarkdown[1]}](${resource.relativePath}){width=${resource.widthInches.toFixed(2)}in}`;
+        const described = splitAltSize(imageMarkdown[1] ?? "");
+        output += `![${described.alt}](${resource.relativePath}){width=${docxImageWidth(resource, described.size).toFixed(2)}in}`;
         cursor += imageMarkdown[0].length;
         continue;
       }
@@ -381,14 +425,49 @@ function rewriteInlineImages(
   return output;
 }
 
+/** EDT-15: a Pandoc fenced div with the "No Indent" paragraph style (made flush in styles.xml after Pandoc). */
+export function noIndentDocxParagraph(markdown: string): string {
+  return styledDocxParagraph(markdown, "No Indent");
+}
+
+function styledDocxParagraph(markdown: string, style: string): string {
+  const eol = /\r\n/u.test(markdown) ? "\r\n" : "\n";
+  const body = markdown.replace(/(?:\r?\n)+$/u, "");
+  const trailing = markdown.slice(body.length);
+  return `::: {custom-style="${style}"}${eol}${body}${eol}:::${trailing.length > 0 ? trailing : eol}`;
+}
+
+/** EDT-16: the Pandoc paragraph styles of aligned image paragraphs, aligned in styles.xml after Pandoc. */
+export const DOCX_IMAGE_ALIGN_STYLES: Readonly<Record<ImageAlign, { readonly name: string; readonly id: string; readonly jc: string }>> = Object.freeze({
+  left: { name: "Image Left", id: "ImageLeft", jc: "left" },
+  center: { name: "Image Center", id: "ImageCenter", jc: "center" },
+  right: { name: "Image Right", id: "ImageRight", jc: "right" }
+});
+
+/** EDT-16: an image-only paragraph with the document's (or its own) alignment gets the matching paragraph style. */
+export function imageAlignDocxParagraph(markdown: string, alignment: ImageAlignment): string | null {
+  const targets = imageOnlyTargets(markdown, findMediaReferences(markdown));
+  if (targets === null) return null;
+  const align = imageAlignFor(alignment, targets[0]!);
+  return align === null ? null : styledDocxParagraph(markdown, DOCX_IMAGE_ALIGN_STYLES[align].name);
+}
+
 function markdownWithDocxImages(
   model: ExportDocumentModel,
   images: ExportImageAssets,
   resources: ReadonlyMap<string, DocxImageResource>
 ): string {
-  return model.blocks.map((block) => block.kind === "metadata" || block.kind === "raw" || block.kind === "code"
-    ? block.markdown
-    : rewriteInlineImages(block.markdown, images, resources)).join("");
+  const metadata = model.blocks.find((block) => block.kind === "metadata");
+  const alignment = metadata === undefined ? NO_IMAGE_ALIGNMENT : readImageAlignment(metadata.markdown);
+  return model.blocks.map((block) => {
+    if (block.kind === "metadata" || block.kind === "raw" || block.kind === "code") return block.markdown;
+    if (block.kind === "paragraph" && !startsWithNoIndent(block.markdown)) {
+      const aligned = imageAlignDocxParagraph(block.markdown, alignment);
+      if (aligned !== null) return rewriteInlineImages(aligned, images, resources);
+    }
+    if (block.kind === "paragraph" && startsWithNoIndent(block.markdown)) return noIndentDocxParagraph(rewriteInlineImages(stripNoIndent(block.markdown), images, resources));
+    return rewriteInlineImages(block.markdown, images, resources);
+  }).join("");
 }
 
 function validateDocxBytes(bytes: Uint8Array): void {
@@ -481,7 +560,7 @@ export async function writeDocxWithPandoc(
   executable = process.env.MAGINALIA_PANDOC_BIN ?? "pandoc",
   images: ExportImageAssets = new Map()
 ): Promise<void> {
-  const markdown = validateModel(model, images);
+  validateModel(model, images);
   const resolvedExecutable = await resolvePandocExecutable(executable);
   const workspace = await mkdtemp(path.join(tmpdir(), "maginalia-pandoc-docx-"));
   const sourcePath = path.join(workspace, "resolved.md");
@@ -491,7 +570,7 @@ export async function writeDocxWithPandoc(
   try {
     const resources = await materializeDocxImages(workspace, model, settings, images);
     // Notes lose their placement prefix and ruby becomes 親（るび） (#120); retreat is already stripped.
-    const pandocMarkdown = prepareSpecialSyntaxForPandoc(resources.size === 0 ? markdown : markdownWithDocxImages(model, images, resources));
+    const pandocMarkdown = prepareSpecialSyntaxForPandoc(markdownWithDocxImages(model, images, resources));
     await writeFile(sourcePath, pandocMarkdown, "utf8");
     // Pandoc's documented reference-doc workflow supplies the styles and
     // section defaults; it remains the only Markdown-to-DOCX content writer.

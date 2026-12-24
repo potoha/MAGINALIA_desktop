@@ -53,7 +53,7 @@ function cloneSnapshot(
 
 /**
  * Renderer-local source of truth for open Markdown sessions and placements.
- * It deliberately has no filesystem path or Electron/Monaco dependency.
+ * It deliberately has no filesystem path or Electron/editor dependency.
  */
 export class DocumentSessionStore {
   private readonly sessions = new Map<DocumentId, DocumentSession>();

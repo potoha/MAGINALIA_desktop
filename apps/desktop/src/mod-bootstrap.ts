@@ -4,7 +4,7 @@
  * This file is the only code that dynamically imports a user supplied Mod.
  * The main process sends an already validated manifest and contained entry
  * path after this process announces readiness.  The Mod receives capability
- * functions and can submit only declarative contributions; Electron, Monaco,
+ * functions and can submit only declarative contributions; Electron, editor,
  * DOM, and Workbench objects never cross this boundary.
  */
 

@@ -1,11 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 import { PRODUCT_DISPLAY_NAME } from "./branding";
-import { establishApplicationIdentity, MAGINALIA_APPLICATION_NAME } from "./application-identity";
+import { establishApplicationIdentity, MAGINALIA_APPLICATION_NAME, MAGINALIA_APP_USER_MODEL_ID } from "./application-identity";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 describe("Electron application identity", () => {
+  it("uses the packaged appId as the Windows AppUserModelID", () => {
+    const builder = JSON.parse(readFileSync(resolve(__dirname, "../packaging/electron-builder.json"), "utf8"));
+    expect(MAGINALIA_APP_USER_MODEL_ID).toBe(builder.appId);
+  });
+
   it("uses the branded Alpha2 Wild Berry name", () => {
     expect(MAGINALIA_APPLICATION_NAME).toBe("MAGINALIA Alpha2 Wild Berry");
     expect(MAGINALIA_APPLICATION_NAME).toBe(PRODUCT_DISPLAY_NAME);

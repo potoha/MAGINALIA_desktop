@@ -72,21 +72,20 @@ describe("offset mapping", () => {
 });
 
 describe("editor preferences", () => {
-  it("defaults to CodeMirror (0.2.6, EDT-09), keeps an explicit Monaco choice and survives corrupt data", () => {
+  it("drops the engine choice of older versions (Monaco was removed, #72), keeps the rest and survives corrupt data", () => {
     expect(restoreEditorPreferences(null)).toEqual(DEFAULT_EDITOR_PREFERENCES);
-    expect(DEFAULT_EDITOR_PREFERENCES.engine).toBe("codemirror");
-    expect(restoreEditorPreferences({ version: 1, engine: "monaco", livePreview: true, outlineIndent: true }).engine).toBe("monaco");
-    expect(restoreEditorPreferences({ version: 1, engine: "vim" }).engine).toBe("codemirror");
-    expect(restoreEditorPreferences({ version: 2, engine: "codemirror" })).toEqual(DEFAULT_EDITOR_PREFERENCES);
-    expect(restoreEditorPreferences({ version: 1, engine: "codemirror", livePreview: false, outlineIndent: "x" }))
-      .toEqual({ version: 1, engine: "codemirror", livePreview: false, outlineIndent: true });
+    expect(restoreEditorPreferences({ version: 1, engine: "monaco", livePreview: false, outlineIndent: true }))
+      .toEqual({ version: 1, livePreview: false, outlineIndent: true });
+    expect(restoreEditorPreferences({ version: 2, livePreview: false })).toEqual(DEFAULT_EDITOR_PREFERENCES);
+    expect(restoreEditorPreferences({ version: 1, livePreview: false, outlineIndent: "x" }))
+      .toEqual({ version: 1, livePreview: false, outlineIndent: true });
   });
 
   it("stores and loads through the storage", () => {
     const values = new Map<string, string>();
     const store = createEditorPreferenceStore({ getItem: (key) => values.get(key) ?? null, setItem: (key, value) => { values.set(key, value); } });
-    expect(store.save({ ...DEFAULT_EDITOR_PREFERENCES, engine: "monaco" })).toBe(true);
-    expect(store.load().engine).toBe("monaco");
+    expect(store.save({ ...DEFAULT_EDITOR_PREFERENCES, livePreview: false })).toBe(true);
+    expect(store.load().livePreview).toBe(false);
     expect(createEditorPreferenceStore(undefined).save(DEFAULT_EDITOR_PREFERENCES)).toBe(false);
   });
 });

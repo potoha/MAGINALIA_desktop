@@ -234,7 +234,7 @@ describe("KeybindingService", () => {
     expect(changed).toHaveBeenCalledTimes(4);
   });
 
-  it("identifies remapped defaults that should suppress Monaco's built-in chord", () => {
+  it("identifies remapped defaults that should suppress the editor's built-in chord", () => {
     const registry = new CommandRegistry();
     register(registry, "maginalia.document.save");
     const service = new KeybindingService(registry, { platform: "windows", storage: null });
@@ -302,7 +302,7 @@ describe("keybinding parsing and platform formatting", () => {
     }
   });
 
-  it("keeps alternate Windows Monaco redo out of app routing, including after remap or unbind", () => {
+  it("keeps the alternate Windows redo out of app routing, including after remap or unbind", () => {
     const registry = new CommandRegistry();
     register(registry, "maginalia.editor.redo");
     const service = new KeybindingService(registry, { platform: "windows", storage: null });

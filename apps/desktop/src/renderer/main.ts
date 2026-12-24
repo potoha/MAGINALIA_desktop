@@ -4,6 +4,7 @@ import "./style.css";
 // either piece of artwork only touches these two imports.
 import brandWordmarkUrl from "../../../../assets/splash.png?url";
 import brandLogoMarkUrl from "../../dist/branding/logo-mark.png?url";
+import brandLogoMarkDarkUrl from "../../dist/branding/logo-mark-dark.png?url";
 import { PRODUCT_DISPLAY_NAME } from "../branding";
 const brandMarkerUrl = new URL("../../dist/branding/marker-stroke.png", import.meta.url).href;
 import { WritingController, type CapturedInsertionTarget, type WritingStatus, type WritingView } from "./controller";
@@ -22,7 +23,6 @@ import {
   type ShelfViewState
 } from "./shelf-controller";
 import { runShelfRefresh, type ShelfRefreshFeedback } from "./shelf-refresh-feedback";
-import { MonacoMarkdownSurface } from "./monaco-surface";
 import {
   createPreviewQuoteMap,
   scanQuoteMarkersFromText,
@@ -49,6 +49,7 @@ import { createLocalStorageRendererPreferenceStore, type WritingDirection } from
 import { createExportPresentationSettings, EXPORT_PAPER_SIZES } from "../export-presentation-settings";
 import { bindExportSettingControls, EXPORT_SETTING_IDS, registerExportPresentationSettings, type ExportPresentationPatch } from "./export-settings-registration";
 import { resolvePreviewMedia } from "./project-media";
+import { imageAlignEdit, isImageAlign, readImageAlignment, singleSourceEdit, type ImageAlign } from "../features/image-size/shared/image-align";
 import { buildExportPreview } from "../features/export-preview/shared/build-preview";
 import { ExportPreviewController } from "../features/export-preview/renderer/controller";
 import { ExportPreviewView } from "../features/export-preview/renderer/view";
@@ -59,6 +60,39 @@ import { ContextKeyService } from "./command-context";
 import { COMMAND_READINGS } from "./command-readings";
 import { CommandRegistry, type CommandArgs } from "./command-registry";
 import { mountFunctionIndexView } from "../../../../exo/classic/src/index";
+import "./exo-host.css";
+import { SELECTABLE_EXO_IDS, isSelectableExoId, type SelectableExoId } from "@maginalia/exo-protocol";
+import { createRendererExoWindows, exoChildIdOf, focusedExoChild } from "./exo-windows";
+import { createServiceViews } from "./service-views";
+import { createReviewerWindowView } from "./reviewer-window-view";
+import { createDocumentThemeSource, createExoFlushRegistry, createExoHost, moveEditorInto, panelsFromViews } from "./exo-host";
+import { createExoUiState, type ExoUiController } from "./exo-ui-state";
+import { askYesNo, openNameDialog, type NameDialogRequest } from "./name-dialog";
+import type { PanelCategoryProvider } from "../features/settings-panel/renderer/panel/category-provider";
+import { recordPanelRows } from "../features/writing-stats/shared/achievements";
+import { localDay } from "../features/writing-stats/shared/stats";
+import type { ExoId, ExoModule } from "@maginalia/exo-protocol";
+import {
+  ACTIVE_EXO_SETTING_CATEGORY,
+  ACTIVE_EXO_SETTING_ID,
+  ACTIVE_EXO_SETTING_OWNER,
+  EXO_SWITCH_COMMAND_ID,
+  readActiveExo,
+  requestExoSwitch,
+  writeActiveExo
+} from "./exo-selection";
+import { openExoSwitchDialog } from "./exo-switch-dialog";
+import {
+  EXO_SCALE_CHOICES,
+  EXO_SCALE_SETTING_CATEGORY,
+  EXO_SCALE_SETTING_ID,
+  EXO_SCALE_SETTING_OWNER,
+  applyExoScale,
+  normalizeExoScale,
+  readExoScale,
+  toggleExoScale,
+  writeExoScale
+} from "./exo-scale";
 import { registerDocumentTabCommands, ACTIVATE_DOCUMENT_COMMAND_ID } from "./document-tab-commands";
 import {
   FIRST_RUN_COLLECTOR_BODY,
@@ -90,9 +124,12 @@ import { createEditorSurface, registerCm6Editor } from "../features/cm6-editor/r
 import { createSyncedPreviewMap } from "../features/cm6-editor/renderer/synced-card";
 import { registerQuoteInsertion } from "../features/quote-insertion/renderer/register";
 import { registerInsertionUi } from "../features/insertion-ui/renderer/register";
+import { registerImageSize } from "../features/image-size/renderer/register";
+import { registerParagraphIndent } from "../features/paragraph-indent/renderer/register";
 import { registerPreflight } from "../features/preflight/renderer/register";
 import { registerNumberNotation } from "../features/number-notation/renderer/register";
 import { registerShelfCapture } from "../features/shelf-capture/renderer/register";
+import { registerQuoteCorrection } from "../features/quote-correction/renderer/register";
 import { registerProjectExcerpt } from "../features/project-excerpt/renderer/register";
 import { registerCitationUses } from "../features/citation-uses/renderer/register";
 import { registerBibliography } from "../features/bibliography/renderer/register";
@@ -191,6 +228,23 @@ import {
 import { projectIdentityRecoveryNotice, workdeskIdentityRecoveryNotice, type FolderIdentityRecoveryNotice } from "./folder-identity-recovery-copy";
 import type { FirstRunChoices, FirstRunResult } from "../first-run-coordinator";
 import type { FirstRunStatus } from "../first-run-ipc";
+import { natural as naturalExo } from "../../../../exo/natural/src/index";
+import { rescue as rescueExo } from "../../../../exo/rescue/src/index";
+/** Loaded only when it is the chosen screen, so the others never pay for it. */
+const simpleExo: ExoModule = {
+  activate: async (exo, root) => (await import("../../../../exo/simple/src/index")).activate(exo, root)
+};
+import { startExo } from "./exo-loader";
+import { createTitleBarStrip, type WindowControlsOverlayLike } from "./title-bar-strip";
+
+// Rescue key (Ctrl+Shift+Alt+R): armed before any heavy initialisation so it can be pressed while the app starts.
+// It only matters during startup; the listener is removed once the startup exo has been chosen.
+let rescueKeyPressed = false;
+const onRescueKey = (event: KeyboardEvent): void => {
+  // Auto-repeat is accepted on purpose: the keys may already be held when this listener is installed.
+  if (event.ctrlKey && event.shiftKey && event.altKey && event.key.toLowerCase() === "r") rescueKeyPressed = true;
+};
+window.addEventListener("keydown", onRescueKey, { capture: true });
 
 const app = document.querySelector<HTMLDivElement>("#app");
 const firstRunMode = new URLSearchParams(window.location.search).get("setup") === "first-run";
@@ -199,11 +253,16 @@ if (!app) {
   throw new Error("Renderer root element was not found");
 }
 
+// Every screen draws the header mark from --brand-mark-image, which style.css picks by the theme's scheme.
+for (const [name, url] of [["light", brandLogoMarkUrl], ["dark", brandLogoMarkDarkUrl]] as const) {
+  document.documentElement.style.setProperty(`--brand-mark-${name}`, `url("${new URL(url, document.baseURI).href}")`);
+}
+
 app.innerHTML = `
   <main id="workbench" class="workspace workbench" aria-labelledby="title" data-editor-only="false">
     <header class="toolbar" id="workbench-toolbar">
       <div class="brand">
-        <img class="brand-mark" src="${brandLogoMarkUrl}" alt="" aria-hidden="true" width="26" height="26" decoding="async">
+        <span class="brand-mark" aria-hidden="true"></span>
         <h1 id="title" class="visually-hidden">${PRODUCT_DISPLAY_NAME}</h1>
       </div>
     </header>
@@ -493,6 +552,14 @@ app.innerHTML = `
                 </select>
               </label>
               <label>Created<input id="properties-created" type="date"></label>
+              <label>画像の揃え（文書全体）
+                <select id="properties-image-align">
+                  <option value="">指定なし</option>
+                  <option value="left">左揃え</option>
+                  <option value="center">中央揃え</option>
+                  <option value="right">右揃え</option>
+                </select>
+              </label>
               <button id="properties-apply" data-command-id="maginalia.document.applyProperties" type="submit" disabled>Apply</button>
               <button id="properties-reload" data-command-id="maginalia.document.reloadProperties" type="button" disabled>Reload Properties</button>
             </form>
@@ -719,7 +786,6 @@ const primarySidebar = requiredElement<HTMLElement>("#primary-sidebar");
 const secondarySidebar = requiredElement<HTMLElement>("#secondary-sidebar");
 const primarySidebarResizer = requiredElement<HTMLElement>("#primary-sidebar-resizer");
 const secondarySidebarResizer = requiredElement<HTMLElement>("#secondary-sidebar-resizer");
-const editorArea = requiredElement<HTMLElement>(".editor-area");
 const documentTabs = requiredElement<HTMLElement>("#document-tabs");
 const activityViewButtons = [...document.querySelectorAll<HTMLButtonElement>("[data-workbench-view]")];
 const viewPanels = [...document.querySelectorAll<HTMLElement>("[data-workbench-view-panel]")];
@@ -798,6 +864,8 @@ const propertiesAuthor = requiredElement<HTMLInputElement>("#properties-author")
 const propertiesTags = requiredElement<HTMLTextAreaElement>("#properties-tags");
 const propertiesType = requiredElement<HTMLSelectElement>("#properties-type");
 const propertiesCreated = requiredElement<HTMLInputElement>("#properties-created");
+// EDT-16: the document's image alignment lives in the front matter like the other properties (one image: right-click).
+const propertiesImageAlign = requiredElement<HTMLSelectElement>("#properties-image-align");
 const propertiesApply = requiredElement<HTMLButtonElement>("#properties-apply");
 const propertiesReload = requiredElement<HTMLButtonElement>("#properties-reload");
 const propertiesStatus = requiredElement<HTMLElement>("#properties-status");
@@ -816,6 +884,7 @@ const projectSearchError = requiredElement<HTMLElement>("#project-search-error")
 const modViewHost = requiredElement<HTMLElement>("#mod-view-host");
 const modCommandHost = requiredElement<HTMLElement>("#mod-command-host");
 const editorContainer = requiredElement<HTMLElement>("#editor");
+const editorArea = requiredElement<HTMLElement>(".editor-area");
 const centralServiceView = requiredElement<HTMLElement>("#central-service-view");
 const reviewerServiceSlot = requiredElement<HTMLElement>("#reviewer-service-slot");
 const closeReviewerViewButton = requiredElement<HTMLButtonElement>("#close-reviewer-view");
@@ -858,6 +927,7 @@ const repositoryHistoryError = requiredElement<HTMLElement>("#repository-history
 let unifiedSearchMode: UnifiedSearchMode = "all";
 let shelfSearchFields = new Set<CanonicalShelfSearchField>(DEFAULT_CANONICAL_SHELF_SEARCH_FIELDS);
 let selectedProjectSearchText: string | null = null;
+let projectSearchQuery = "";
 let projectSearchInsertionTarget: CapturedInsertionTarget | null = null;
 
 const workbench = new WorkbenchCore(createLocalStorageLayoutStore());
@@ -980,7 +1050,7 @@ function showWorkbenchView(viewId: string): void {
   const registered = workbench.getViews("primary-sidebar").some((view) => view.id === viewId)
     || workbench.getViews("secondary-sidebar").some((view) => view.id === viewId);
   if (!registered) return;
-  void executeCommand(`maginalia.view.show.${viewId}`);
+  void showView(viewId);
 }
 
 for (const button of activityViewButtons) {
@@ -1079,13 +1149,13 @@ const view: WritingView = {
   }
 };
 
-const editorSurface = createEditorSurface({ host: editorContainer, createMonaco: (container) => new MonacoMarkdownSurface(container) });
+const editorSurface = createEditorSurface({ host: editorContainer });
 const surface = editorSurface.surface;
 const controller = new WritingController({
   api: window.maginalia,
   surface,
   view,
-  confirmReplace: (displayName) => window.confirm(`Open another Markdown file? Unsaved changes to ${displayName} will be replaced.`)
+  confirmReplace: (displayName) => confirmInPage(`別の文書を開きますか？\n「${displayName}」の保存していない変更は失われます。`, "開く")
 });
 
 const autosaveCoordinator = new AutosaveCoordinator({ writing: controller });
@@ -1095,6 +1165,7 @@ type PropertiesFormTarget = PropertiesTarget & {
   readonly fileName: string;
   readonly state: DocumentPropertiesState;
   readonly initial: DocumentProperties;
+  readonly initialImageAlign: ImageAlign | null;
   readonly stale: boolean;
 };
 
@@ -1111,11 +1182,16 @@ function activeProperties(): DocumentProperties {
   };
 }
 
+function activeImageAlign(): ImageAlign | null {
+  return isImageAlign(propertiesImageAlign.value) ? propertiesImageAlign.value : null;
+}
+
 function propertiesFormIsDirty(): boolean {
   const target = propertiesFormTarget;
   if (target === null || target.state.kind !== "ready") return false;
   const current = activeProperties();
-  return current.title !== target.initial.title
+  return activeImageAlign() !== target.initialImageAlign
+    || current.title !== target.initial.title
     || current.author !== target.initial.author
     || current.type !== target.initial.type
     || current.created !== target.initial.created
@@ -1137,7 +1213,7 @@ function propertiesFormIsValid(): boolean {
 function updatePropertiesFormAvailability(): void {
   const target = propertiesFormTarget;
   const editable = target?.state.kind === "ready" && !target.stale;
-  for (const element of [propertiesTitle, propertiesAuthor, propertiesTags, propertiesType, propertiesCreated]) element.disabled = !editable;
+  for (const element of [propertiesTitle, propertiesAuthor, propertiesTags, propertiesType, propertiesCreated, propertiesImageAlign]) element.disabled = !editable;
   const bodyOption = propertiesType.querySelector<HTMLOptionElement>('option[value="body"]');
   if (bodyOption) bodyOption.disabled = !editable || isLooseWorkdeskDocument();
   propertiesApply.disabled = !editable || !propertiesFormIsValid() || !propertiesFormIsDirty();
@@ -1163,6 +1239,7 @@ function refreshPropertiesPanel(): void {
     propertiesTags.value = "";
     propertiesType.value = "other";
     propertiesCreated.value = "";
+    propertiesImageAlign.value = "";
     propertiesStatus.textContent = "Open a document to edit its properties.";
     propertiesError.hidden = true;
     updatePropertiesFormAvailability();
@@ -1175,6 +1252,7 @@ function refreshPropertiesPanel(): void {
     fileName: current.displayName,
     state,
     initial: state.kind === "ready" ? state.properties : { title: "", author: "", tags: [], type: "other", created: "" },
+    initialImageAlign: state.kind === "ready" ? readImageAlignment(current.currentText).fallback : null,
     stale: false
   };
   propertiesDocumentName.textContent = current.displayName;
@@ -1184,6 +1262,7 @@ function refreshPropertiesPanel(): void {
     propertiesTags.value = state.properties.tags.join("\n");
     propertiesType.value = state.properties.type;
     propertiesCreated.value = state.properties.created;
+    propertiesImageAlign.value = readImageAlignment(current.currentText).fallback ?? "";
     propertiesStatus.textContent = "Edit supported document properties, then apply them to this Markdown file.";
     propertiesError.hidden = true;
   } else {
@@ -1192,6 +1271,7 @@ function refreshPropertiesPanel(): void {
     propertiesTags.value = "";
     propertiesType.value = "other";
     propertiesCreated.value = "";
+    propertiesImageAlign.value = "";
     propertiesStatus.textContent = "Structured properties are unavailable for this document.";
     propertiesError.textContent = state.message;
     propertiesError.hidden = false;
@@ -1494,8 +1574,10 @@ horizontalDirectionButton.addEventListener("click", () => void executeCommand("m
 verticalDirectionButton.addEventListener("click", () => void executeCommand("maginalia.renderer.setVertical"));
 
 // Command surfaces are deliberately mounted beside the Workbench rather than
-// into Monaco.  Later toolbar/menu contributions use this same registry.
+// into the editor.  Later toolbar/menu contributions use this same registry.
 const commandContext = new ContextKeyService();
+// Assigned further down; the context updaters above that point run before an exo can be listening.
+let exoUi: ExoUiController | undefined;
 const commandRegistry = new CommandRegistry();
 // Romaji / kana reach (UI policy 4): "hozon" and "ほぞん" both find 「保存」.
 for (const [id, readings] of Object.entries(COMMAND_READINGS)) commandRegistry.addReadings(id, readings);
@@ -1556,6 +1638,8 @@ commandRegistry.register({
   if (navigation === undefined || !state?.project || !state.files.some((file) => file.fileId === fileId)) {
     throw new Error("The Project document is no longer available.");
   }
+  // The commands for one file (rename, trash) act on the selection.
+  selectExplorerEntry(fileId);
   await navigation.openFile(fileId);
 });
 commandRegistry.register({
@@ -1585,7 +1669,7 @@ for (const action of [
   commandRegistry.register({
     id: action.id,
     title: action.title,
-    description: "Use Monaco's native find widget for the active source document.",
+    description: "Use the editor's find panel for the active source document.",
     category: "Editor",
     keywords: action.keywords,
     when: "editor.hasDocument && view.id != preview && view.id != print"
@@ -1695,7 +1779,8 @@ const updateCommandContext = (): void => {
     "shelf.available": commandAvailability.shelf,
     "shelf.resultSelected": shelfResultSelected,
     "projectSearch.available": commandAvailability.projectSearch,
-    "projectSearch.hasSource": selectedProjectSearchText !== null
+    "projectSearch.hasSource": selectedProjectSearchText !== null,
+    "screen.classic": classicShowing()
   });
   openProjectMenuItem.hidden = activeWorkdesk !== null;
   workdeskRegisterProjectButton.hidden = !workdeskHomeActive;
@@ -1707,6 +1792,7 @@ const updateCommandContext = (): void => {
   projectOverflowButton.title = actionLabel;
   projectOverflowMenu.setAttribute("aria-label", workdeskHomeActive ? "Research Table actions" : "Project actions");
   workdeskNewProjectButton.disabled = !workdeskHomeActive || selectedProjectDocumentType !== null;
+  exoUi?.changed();
 };
 commandContextReady = true;
 controller.onDocumentChange(() => {
@@ -1722,6 +1808,18 @@ controller.onDocumentChange(() => {
 // the single source of truth and no filesystem polling is introduced.
 controller.onSelectionChange(() => updateCommandContext());
 registerWorkbenchCommands(commandRegistry, workbench, WORKBENCH_VIEW_MANIFEST);
+commandRegistry.register({
+  id: "maginalia.editor.revealLine",
+  title: "指定した行へ移動",
+  category: "Editor",
+  visibility: "internal"
+}, (args?: CommandArgs) => {
+  const current = controller.getDocumentState();
+  const line = Number(args?.line);
+  if (current === null || !Number.isSafeInteger(line) || line < 1) return;
+  const offset = current.currentText.split("\n").slice(0, line - 1).reduce((sum, text) => sum + text.length + 1, 0);
+  controller.revealRange({ start: offset, end: offset });
+});
 function requireExportController(): ExportController {
   if (exportController === undefined) throw new Error("書き出しはこの環境では利用できません。");
   return exportController;
@@ -1737,15 +1835,372 @@ registerCoreCommands(commandRegistry, {
   contextKeys: commandContext
 });
 
+// exo ui state (protocol 1.1): read-only lists for an exo's screen. Everything is read through closures, because
+// the controllers are created later in this module.
+const modViews = (): { viewId: string; title: string; commands: { label: string; command: string }[] }[] => {
+  const contributions = modController?.getState().snapshot.contributions ?? [];
+  return contributions.flatMap((entry) => entry.contribution.kind !== "view" ? [] : [{
+    viewId: `mod.${entry.modId}.${entry.contribution.id}`,
+    title: entry.contribution.title,
+    commands: contributions.flatMap((other) => other.modId === entry.modId && other.contribution.kind === "command"
+      ? [{ label: other.contribution.title, command: other.contribution.id }] : [])
+  }]);
+};
+const contextActionsAt = (): { label: string; command: string; group?: string }[] =>
+  contextMenuRegistry.list(contextMenuLocation(), commandRegistry, commandContext.snapshot())
+    .map((item) => ({ label: item.title, command: item.command, group: item.group }));
+exoUi = createExoUiState({
+  documents: () => mainTabDocumentIds().flatMap((id) => {
+    const session = controller.getDocumentState(id);
+    return session === null ? [] : [{
+      id, title: session.displayName, dirty: session.currentText !== session.savedText,
+      text: session.currentText, active: controller.getDocumentState()?.documentId === id
+    }];
+  }),
+  workdeskName: () => activeWorkdesk?.workdesk.title ?? null,
+  projectName: () => projectController?.getState().project?.displayName ?? null,
+  files: () => {
+    const state = projectController?.getState();
+    if (state?.project == null) return [];
+    if (explorerDocumentId !== state.project.projectId || explorerEntries.length === 0) {
+      return state.files.map((file) => ({ id: file.fileId, name: file.displayName, active: file.fileId === state.activeFileId, kind: "markdown" as const, depth: 0, expanded: false }));
+    }
+    return buildExplorerRows(explorerEntries, { expanded: expandedFoldersFor(state.project.projectId), showAll: explorerShowAll }).map(({ entry, level, expanded }) => ({
+      id: entry.entryId, name: entry.displayName, active: entry.entryId === state.activeFileId, kind: entry.kind, depth: level - 1, expanded
+    }));
+  },
+  selectedFileId: () => selectedExplorerEntryId,
+  registeredProjects: () => {
+    const projectId = projectController?.getState().project?.projectId;
+    return activeWorkdesk === null || projectId !== activeWorkdesk.workdesk.documentId ? null
+      : workdeskProjectShortcutsForRoot(activeWorkdesk, projectId).map((project) => ({ id: project.projectIdentityId, title: project.title, available: project.available }));
+  },
+  projectSearch: () => {
+    const state = projectSearchController?.getState() ?? { kind: "idle" as const };
+    return {
+      query: projectSearchQuery,
+      message: state.kind === "idle" ? "言葉を入れて、Project の文書の中を探します。"
+        : state.kind === "searching" ? "探しています…"
+          : state.kind === "error" ? state.message
+            : state.results.length === 0 ? "見つかりませんでした。" : `${state.total} 件の文書で見つかりました。`,
+      results: state.kind !== "results" ? [] : state.results.flatMap((result) => {
+        const file = projectController?.getState().files.find((candidate) => candidate.displayName === result.displayName);
+        return file === undefined ? [] : [{ fileId: file.fileId, name: result.displayName, excerpt: result.excerpt }];
+      })
+    };
+  },
+  repository: () => {
+    const history = repositoryController?.getHistoryState();
+    return history === undefined ? null : {
+      name: repositoryName.textContent ?? "",
+      error: repositoryError.hidden ? history.error : repositoryError.textContent,
+      ready: repositoryReadyForHistory,
+      versions: history.entries.map((entry) => ({ id: entry.historyId, label: formatHistoryTimestamp(entry.timestampMs), selected: entry.historyId === history.selectedHistoryId }))
+    };
+  },
+  // A problem first; else how the last export went ("empty" and "ready" say only that nothing has been exported).
+  notice: () => (!workspaceError.hidden && workspaceError.textContent)
+    || (["empty", "ready"].includes(exportStatus.dataset.state ?? "") ? "" : exportStatus.textContent ?? ""),
+  shelf: () => {
+    const state = shelfController?.getState();
+    return state === undefined ? null : {
+      query: state.query,
+      error: state.error,
+      results: state.results.map((result) => ({
+        id: result.annotationId, quote: result.quote, title: result.title,
+        ...(result.page === undefined ? {} : { page: result.page }), selected: result.annotationId === state.selectedAnnotationId
+      }))
+    };
+  },
+  references: () => {
+    const state = referencesController?.getState();
+    return state === undefined ? { message: "文書を開くと、引用の状態が出ます。", unresolvedCount: 0 } : { message: state.message, unresolvedCount: state.unresolvedCount };
+  },
+  properties: () => {
+    const current = controller.getDocumentState();
+    if (current === null || propertiesFormTarget === null || !ownsCurrentPropertiesTarget(propertiesFormTarget, current)) return null;
+    return [
+      { label: "題名", value: propertiesTitle.value },
+      { label: "著者", value: propertiesAuthor.value },
+      { label: "タグ", value: propertiesTags.value.split("\n").filter(Boolean).join("、") },
+      { label: "種類", value: propertiesType.value },
+      { label: "作成日", value: propertiesCreated.value }
+    ];
+  },
+  writingRecord: () => {
+    const store = createWritingStatsStore(window.localStorage);
+    return recordPanelRows(store.get(), store.prefs(), localDay(new Date()));
+  },
+  mods: modViews,
+  history: () => controller.editHistory(),
+  viewMode: () => viewMode,
+  saveStatus: () => documentStatus.textContent ?? "",
+  shelfName: () => libraryName.textContent ?? "",
+  contextBar: () => {
+    // Nothing to edit while the settings tab or a read-only view covers the manuscript.
+    if (editorArea.hasAttribute("data-settings-open") || isReadingMode()) return [];
+    const bar = utilityBar.visibleEntries().map((entry) => ({ label: entry.label, command: entry.command, group: entry.group }));
+    const menu = contextActionsAt().filter((item) => !bar.some((other) => other.command === item.command));
+    return [...menu, ...bar];
+  },
+  contextMenu: contextActionsAt
+});
+// An exo shows the status line's text, which many places write (autosave among them): follow the element itself.
+const exoTextObserver = new MutationObserver(() => exoUi?.changed());
+for (const element of [documentStatus, workspaceError, exportStatus]) {
+  exoTextObserver.observe(element, { attributes: element !== documentStatus, childList: true, characterData: true, subtree: true });
+}
+
+// exo host (N1): the core side of the exo protocol. It wraps the registry, context keys, view manifest, palette and
+// editor below; nothing is reimplemented. Everything created later in this module is reached through closures.
+// `startExo` (end of this module) builds one host per exo; the classic function index below uses the classic host.
+function safeLocalStorage(): Storage | null {
+  try { return window.localStorage; } catch { return null; }
+}
+const startupExo: SelectableExoId = readActiveExo(safeLocalStorage());
+// Size setting for natural: hand it over on <html> as early as possible (classic has no rule for it, so it looks the same).
+applyExoScale(document, readExoScale(safeLocalStorage()));
+/** The exo actually showing. The stored choice until `startExo` (end of this module) says what really started; used by `exo.switch`. */
+let runningExo: ExoId = startupExo;
+/** Hoisted: the command context asks before the line above has run, when no other screen can show yet. */
+function classicShowing(): boolean {
+  try { return runningExo === "classic"; } catch { return true; }
+}
+/** Brings a view forward: the classic sidebar, or the running exo's panel (`panel` when its id differs). */
+async function showView(viewId: string, panel = viewId): Promise<void> {
+  if (classicShowing()) await executeCommand(`maginalia.view.show.${viewId}`);
+  else if (runningExo !== "rescue") await executeCommand(`${runningExo}.panel.show`, { panel });
+}
+/** Asks in the window the person is working in. */
+async function confirmInPage(message: string, confirmLabel?: string): Promise<boolean> {
+  const child = focusedExoChild();
+  if (child !== null) return askYesNo(child.document, message, confirmLabel);
+  // The Reviewer's native view would cover the question; it may be out of the way already for a question of its own.
+  const parks = !reviewerServiceViewSuspended;
+  if (parks) await suspendReviewerServiceView();
+  try {
+    return await askYesNo(document, message, confirmLabel);
+  } finally {
+    if (parks) resumeReviewerServiceView();
+  }
+}
+const askNames = (request: NameDialogRequest) => openNameDialog(focusedExoChild()?.document ?? document, request);
+/** Delayed saves of the running exo (natural's layout), finished before the window closes. */
+const exoFlushes = createExoFlushRegistry();
+/** Sections the running exo adds to the settings panel (natural's 配置). Read when the panel is made. */
+const exoSettingsSections: PanelCategoryProvider[] = [];
+/** The views an exo can show in windows of their own (natural). Without its presenter they stay classic. */
+const mountReviewerWindow = createReviewerWindowView({
+  api: window.maginalia,
+  windowIdOf: exoChildIdOf,
+  onState: (state) => {
+    libraryStatus.dataset.state = state === "unavailable" ? "error" : "ready";
+    libraryStatus.textContent = state === "opened" ? "Reviewer opened. Approve quotations there, then refresh Shelf."
+      : state === "closed" ? "Reviewer closed. Shelf can be refreshed." : "Reviewer unavailable.";
+  }
+});
+const serviceViews = createServiceViews(() => ({
+  settings: (host) => settingsPanel.mountPanel(host),
+  export: (host) => settingsPanel.mountExportPanel(host),
+  mods: (host) => modManager.dialog?.mount(host) ?? (() => undefined),
+  reviewer: mountReviewerWindow
+}));
+/** One host per exo, so each exo's storage is namespaced by its own id. */
+function buildExoHost(exoId: ExoId) {
+  return createExoHost({
+    exoId,
+    commandRegistry,
+    contextKeys: commandContext,
+    getShortcut: (id) => {
+      try {
+        const binding = keybindingService.getBinding(id);
+        return binding === null ? null : formatKeybinding(binding);
+      } catch {
+        return null; // the keybinding service is created later in this module
+      }
+    },
+    openPalette: () => commandPalette?.open(),
+    mountEditor: (host) => {
+      host.setAttribute("data-exo-editor-host", "");
+      // The whole editor area moves (editor, read-only preview, settings and Reviewer views live inside it); its
+      // classic tab strip and buttons are hidden by exo-host.css because the exo draws its own.
+      // The editor must re-measure after it changes parent (the resize event covers it).
+      return moveEditorInto(editorArea, host, () => window.dispatchEvent(new Event("resize")));
+    },
+    ...(exoId !== "classic" && exoId !== "rescue" && exoUi !== undefined ? { ui: exoUi } : {}),
+    listPanels: () => panelsFromViews(WORKBENCH_VIEW_MANIFEST),
+    mountServiceView: (id, host) => serviceViews.mount(id, host),
+    setServiceViewPresenter: (presenter) => serviceViews.setPresenter(presenter),
+    storage: safeLocalStorage(),
+    files: window.maginalia.exoStorage,
+    flushes: exoFlushes,
+    addSettingsSection: (section) => {
+      const provider: PanelCategoryProvider = {
+        id: `exo-${exoId}-${section.id}`,
+        label: section.label,
+        mount: ({ container }) => ({ dispose: section.mount(container) })
+      };
+      exoSettingsSections.push(provider);
+      return () => {
+        const index = exoSettingsSections.indexOf(provider);
+        if (index >= 0) exoSettingsSections.splice(index, 1);
+      };
+    },
+    project: {
+      // The Workdesk home is not a Project: its screen is kept with the application.
+      current: () => {
+        const projectId = projectController?.getState().project?.projectId ?? null;
+        return projectId === activeWorkdeskRootDocumentId() ? null : projectId;
+      },
+      // The ui state fires after every context update, which is where the open Project changes.
+      onDidChange: (listener) => exoUi?.onDidChange(listener) ?? (() => undefined)
+    },
+    ...createDocumentThemeSource(document),
+    ...(window.maginalia.exoWindows === undefined ? {} : {
+      windows: createRendererExoWindows({
+        exoId,
+        api: window.maginalia.exoWindows,
+        view: window,
+        document,
+        // The settings panel, the shortcuts and the palette are created later in this module.
+        onKeydown: (event) => handleGlobalKeydown(event),
+        attachKeyClaims: (target) => settingsPanel.attachWindow(target),
+        isCloseChord: (event) => {
+          const chord = parseKeyboardEvent(event);
+          return chord !== null && chord === keybindingService.getBinding("maginalia.document.closeView");
+        },
+        isPaletteOpen: () => commandPalette?.isOpen() === true
+      })
+    }),
+    confirm: (message) => confirmInPage(message)
+  });
+}
+const exoHost = buildExoHost("classic");
+
+// Screen form (exo) choice. Effective value: localStorage, read synchronously at startup (the settings file is not
+// readable yet then). The user settings file mirrors it through this registry entry, like the CM6 editor settings.
+settingsRegistry.register({
+  id: ACTIVE_EXO_SETTING_ID,
+  title: "画面の形",
+  description: "natural（ナチュラル）は、原稿を中心に置き、必要な道具だけを近くに出す新しい画面です。simple（シンプル）は、文書を選ぶ・書く・仕上がりを見る・提出する、の順に進む、道具の少ない画面です。classic（クラシック）は、これまでの画面です。変えると画面を読み直します。文書の中身や、PDF・Word の仕上がりは変わりません。",
+  category: ACTIVE_EXO_SETTING_CATEGORY,
+  type: "enum",
+  options: SELECTABLE_EXO_IDS,
+  defaultValue: "classic",
+  scope: "user",
+  owner: ACTIVE_EXO_SETTING_OWNER
+}, {
+  getValue: () => readActiveExo(safeLocalStorage()),
+  setValue: (value: string) => {
+    if (!writeActiveExo(safeLocalStorage(), isSelectableExoId(value) ? value : "classic")) {
+      throw new Error("画面の形を保存できませんでした。保存先の空き容量とアクセス権を確認してください。");
+    }
+  }
+});
+
+// Size of text and buttons (natural only). Effective value: localStorage, mirrored to the user settings file like the
+// screen form above. Applying on every set means a change (panel, command, or the settings file loading) shows at once.
+settingsRegistry.register({
+  id: EXO_SCALE_SETTING_ID,
+  title: "文字とボタンの大きさ",
+  description: "ナチュラルとシンプルで変わります。原稿の書式や書き出しは変わりません。",
+  category: EXO_SCALE_SETTING_CATEGORY,
+  type: "enum",
+  options: EXO_SCALE_CHOICES.map((choice) => choice.id),
+  defaultValue: "medium",
+  scope: "user",
+  owner: EXO_SCALE_SETTING_OWNER
+}, {
+  getValue: () => readExoScale(safeLocalStorage()),
+  setValue: (value: string) => {
+    const scale = normalizeExoScale(value);
+    if (!writeExoScale(safeLocalStorage(), scale)) {
+      throw new Error("文字とボタンの大きさを保存できませんでした。保存先の空き容量とアクセス権を確認してください。");
+    }
+    applyExoScale(document, scale);
+  }
+});
+commandRegistry.register({
+  id: "natural.scale.toggle",
+  title: "文字とボタンの大きさを切り替える",
+  description: "文字とボタンの大きさを「ふつう」と「大きめ」で切り替えます。ナチュラルとシンプルで変わります。原稿の書式や書き出しは変わりません。",
+  category: "画面",
+  keywords: ["scale", "size", "large", "ふつう", "大きめ", "文字", "ボタン", "大きさ"]
+}, async () => {
+  const next = toggleExoScale(readExoScale(safeLocalStorage()));
+  if (settingsRegistry.setValue(EXO_SCALE_SETTING_ID, next).kind !== "updated") {
+    documentStatus.dataset.state = "error";
+    documentStatus.textContent = "文字とボタンの大きさを保存できませんでした。";
+    return;
+  }
+  await settingsPanel.flushUserSettings();
+  documentStatus.textContent = `文字とボタンの大きさを「${next === "large" ? "大きめ" : "ふつう"}」にしました。`;
+});
+
+/** One routine for the `exo.switch` command and the settings panel: confirm, save the text, store, reload. */
+let exoSwitchBusy = false;
+async function runExoSwitch(target: SelectableExoId, alreadyStored: boolean): Promise<unknown> {
+  if (exoSwitchBusy) return "busy";
+  exoSwitchBusy = true;
+  try {
+    return await requestExoSwitch(target, {
+      running: runningExo,
+      alreadyStored,
+      // Asked in the window the person changed it in (the settings window, when it has the focus).
+      confirm: (message) => confirmInPage(message),
+      flush: async () => { await exoFlushes.run(); return flushAllAutosave(); },
+      persist: async (id) => {
+        // Through the registry so the user settings file mirrors it (a bare localStorage write would be reset by the next hydrate).
+        if (settingsRegistry.setValue(ACTIVE_EXO_SETTING_ID, id).kind !== "updated") return false;
+        return await settingsPanel.flushUserSettings();
+      },
+      // Main decides: a screen form with another window frame gets a new window, else the page reloads.
+      reload: () => {
+        const reload = (): void => window.location.reload();
+        const api = window.maginalia.exoWindows;
+        if (api === undefined) reload();
+        else void api.restartScreen().then((result) => { if (result !== "recreating") reload(); }, reload);
+      },
+      notify: ({ level, message }) => {
+        if (level === "error") documentStatus.dataset.state = "error";
+        documentStatus.textContent = message;
+      }
+    });
+  } finally {
+    exoSwitchBusy = false;
+  }
+}
+commandRegistry.register({
+  id: EXO_SWITCH_COMMAND_ID,
+  title: "画面の形を切り替える…",
+  description: "画面の形（ナチュラル／シンプル／クラシック）を選んで切り替えます。画面を読み直しますが、文書の中身や PDF・Word の仕上がりは変わりません。",
+  category: "画面",
+  keywords: ["exo", "screen", "layout", "natural", "simple", "classic", "画面", "切り替え", "ナチュラル", "シンプル", "クラシック"]
+}, async () => {
+  const chosen = await openExoSwitchDialog({
+    document,
+    running: runningExo,
+    beforeOpen: () => suspendReviewerServiceView(),
+    afterClose: () => resumeReviewerServiceView()
+  });
+  if (chosen === null) return;
+  if (chosen === runningExo) {
+    documentStatus.textContent = "すでにその画面の形を使っています。";
+    return;
+  }
+  await runExoSwitch(chosen, false);
+});
+
 // exo/classic function index: a registry-driven list of every public command, mounted at the end of the Menu view.
 {
   const exoFunctionIndexHost = document.querySelector<HTMLElement>("#exo-function-index");
   if (exoFunctionIndexHost !== null) {
     mountFunctionIndexView({
       host: exoFunctionIndexHost,
+      // The function index reads commands through the exo protocol, like any other exo.
       source: {
-        listAll: () => commandRegistry.list(commandContext.snapshot(), true),
-        listEnabled: () => commandRegistry.list(commandContext.snapshot(), false)
+        listAll: () => exoHost.commands.list({ includeDisabled: true }),
+        listEnabled: () => exoHost.commands.list()
       },
       execute: (id) => { void executeCommand(id); },
       // Command registration (Mods) and context changes (enabled state) both redraw; bursts are coalesced to one call per microtask.
@@ -1767,7 +2222,8 @@ registerCoreCommands(commandRegistry, {
       title: "機能一覧を開く",
       description: "Show the Menu view and focus the function index.",
       category: "View",
-      keywords: ["function", "index", "機能一覧", "コマンド一覧"]
+      keywords: ["function", "index", "機能一覧", "コマンド一覧"],
+      when: "screen.classic"
     }, async () => {
       await executeCommand("maginalia.view.show.menu");
       exoFunctionIndexHost.querySelector<HTMLElement>("summary, button")?.focus();
@@ -1801,7 +2257,7 @@ commandRegistry.register({
   description: "Apply supported document properties to Markdown front matter.",
   category: "Document",
   keywords: ["properties", "title", "author", "tags", "metadata"],
-  when: "properties.available && properties.valid && properties.dirty"
+  when: "screen.classic && properties.available && properties.valid && properties.dirty"
 }, () => {
   const target = propertiesFormTarget;
   const current = controller.getDocumentState();
@@ -1809,23 +2265,30 @@ commandRegistry.register({
     refreshPropertiesPanel();
     return;
   }
-  const result = applyDocumentProperties(current.currentText, target.fileName, activeProperties(), { allowBody: !isLooseWorkdeskDocument() });
-  if (result.kind === "invalid") {
-    propertiesError.textContent = result.message;
+  const propertiesResult = applyDocumentProperties(current.currentText, target.fileName, activeProperties(), { allowBody: !isLooseWorkdeskDocument() });
+  if (propertiesResult.kind === "invalid") {
+    propertiesError.textContent = propertiesResult.message;
     propertiesError.hidden = false;
     updatePropertiesFormAvailability();
     updateCommandContext();
     return;
   }
-  if (result.kind === "unchanged") return;
+  // EDT-16: the image alignment goes into the same front matter, in the same single edit (one undo).
+  const afterProperties = propertiesResult.kind === "applied"
+    ? `${current.currentText.slice(0, propertiesResult.edit.start)}${propertiesResult.edit.replacement}${current.currentText.slice(propertiesResult.edit.end)}`
+    : current.currentText;
+  const alignEdit = activeImageAlign() === readImageAlignment(afterProperties).fallback ? null : imageAlignEdit(afterProperties, null, activeImageAlign());
+  const finalText = alignEdit === null ? afterProperties : `${afterProperties.slice(0, alignEdit.start)}${alignEdit.replacement}${afterProperties.slice(alignEdit.end)}`;
+  const result = singleSourceEdit(current.currentText, finalText);
+  if (result === null) return;
   const applied = (() => {
     applyingProperties = true;
     try {
       return controller.applySourceEdit({
         documentId: target.documentId,
         revision: target.revision,
-        range: { start: result.edit.start, end: result.edit.end },
-        replacement: result.edit.replacement
+        range: { start: result.start, end: result.end },
+        replacement: result.replacement
       });
     } finally {
       applyingProperties = false;
@@ -1837,7 +2300,7 @@ commandRegistry.register({
     propertiesError.hidden = false;
     return;
   }
-  projectController?.updateActiveFileMetadata(target.documentId, { title: result.properties.title, documentType: result.properties.type });
+  projectController?.updateActiveFileMetadata(target.documentId, { title: propertiesResult.properties.title, documentType: propertiesResult.properties.type });
 });
 commandRegistry.register({
   id: "maginalia.document.reloadProperties",
@@ -1845,7 +2308,7 @@ commandRegistry.register({
   description: "Discard unapplied Properties changes and reload the active document metadata.",
   category: "Document",
   keywords: ["properties", "reload", "discard", "metadata"],
-  when: "properties.stale"
+  when: "screen.classic && properties.stale"
 }, () => {
   if (propertiesFormTarget?.stale !== true) return;
   reloadPropertiesPanel();
@@ -1870,18 +2333,18 @@ const runTableOperation = (operation: TableOperation): void => {
   activeTableTarget = null;
   updateCommandContext();
 };
-for (const [id, operation, title] of [
-  ["maginalia.table.addRowAbove", "addRowAbove", "Add Table Row Above"],
-  ["maginalia.table.addRowBelow", "addRowBelow", "Add Table Row Below"],
-  ["maginalia.table.deleteRow", "deleteRow", "Delete Table Row"],
-  ["maginalia.table.addColumnBefore", "addColumnBefore", "Add Table Column Before"],
-  ["maginalia.table.addColumnAfter", "addColumnAfter", "Add Table Column After"],
-  ["maginalia.table.deleteColumn", "deleteColumn", "Delete Table Column"]
+for (const [id, operation, title, english] of [
+  ["maginalia.table.addRowAbove", "addRowAbove", "表: 上に行を足す", "Add Table Row Above"],
+  ["maginalia.table.addRowBelow", "addRowBelow", "表: 下に行を足す", "Add Table Row Below"],
+  ["maginalia.table.deleteRow", "deleteRow", "表: この行を消す", "Delete Table Row"],
+  ["maginalia.table.addColumnBefore", "addColumnBefore", "表: 左に列を足す", "Add Table Column Before"],
+  ["maginalia.table.addColumnAfter", "addColumnAfter", "表: 右に列を足す", "Add Table Column After"],
+  ["maginalia.table.deleteColumn", "deleteColumn", "表: この列を消す", "Delete Table Column"]
 ] as const) commandRegistry.register({
   id,
   title,
   category: "Table",
-  keywords: ["table", "row", "column"],
+  keywords: ["table", "row", "column", english],
   when: operation === "addRowAbove" ? "table.bodyCell"
     : operation === "deleteRow" ? "table.canDeleteRow"
       : operation === "deleteColumn" ? "table.canDeleteColumn"
@@ -1907,7 +2370,7 @@ commandRegistry.register({
   const parentFileId = projectController?.getFileIdForSession(parent.documentId) ?? null;
   const parentFile = parentFileId === null ? undefined : projectController?.getState().files.find((file) => file.fileId === parentFileId);
   // Preview insertion is legal only for a currently mapped Preview selection;
-  // never fall back to a hidden Monaco selection.
+  // never fall back to a hidden editor selection.
   if (parentFile === undefined || isReadingMode()) return;
   const target = controller.captureInsertionTarget();
   const resolve = projectSyncedSourceResolver(project.projectId);
@@ -1959,7 +2422,7 @@ propertiesForm.addEventListener("submit", (event) => {
   void executeCommand("maginalia.document.applyProperties");
 });
 propertiesReload.addEventListener("click", () => void executeCommand("maginalia.document.reloadProperties"));
-for (const field of [propertiesTitle, propertiesAuthor, propertiesTags, propertiesType, propertiesCreated]) {
+for (const field of [propertiesTitle, propertiesAuthor, propertiesTags, propertiesType, propertiesCreated, propertiesImageAlign]) {
   field.addEventListener("input", () => {
     propertiesError.hidden = true;
     updatePropertiesFormAvailability();
@@ -1976,7 +2439,14 @@ commandRegistry.register({
   title: "取り込む・確認する",
   category: "Shelf",
   keywords: ["reviewer", "import", "OCR", "quotation", "取り込む", "確認する"]
-}, async () => {
+}, () => openReviewerAt());
+/** Open the Reviewer, at one quotation when its Reviewer ID is given. */
+async function openReviewerAt(annotationId?: string): Promise<void> {
+  // natural shows the Reviewer in a window of its own.
+  if (await serviceViews.open("reviewer")) {
+    if (annotationId !== undefined) mountReviewerWindow.showAnnotation(annotationId);
+    return;
+  }
   // A confirmation dialog is waiting with the view parked: do not touch the view until it is answered.
   if (reviewerServiceViewSuspended) return;
   const openReviewerView = window.maginalia.openReviewerView;
@@ -1987,7 +2457,7 @@ commandRegistry.register({
     libraryError.hidden = false;
     return;
   }
-  const result = await openReviewerView();
+  const result = await openReviewerView(undefined, annotationId);
   if (result.kind === "unavailable") {
     setReviewerServiceViewOpen(false);
     libraryStatus.dataset.state = "error";
@@ -2002,13 +2472,14 @@ commandRegistry.register({
     ? "Reviewer is already open."
     : "Reviewer opened. Approve quotations there, then refresh Shelf.";
   libraryError.hidden = true;
-});
+}
 commandRegistry.register({
   id: "maginalia.shelf.closeReviewer",
   title: "エディターに戻る",
   category: "Shelf",
   keywords: ["reviewer", "close", "return", "editor", "戻る"]
 }, async () => {
+  await serviceViews.close("reviewer");
   const closeReviewerView = window.maginalia.closeReviewerView;
   if (typeof closeReviewerView === "function") await closeReviewerView();
   setReviewerServiceViewOpen(false);
@@ -2033,6 +2504,12 @@ commandRegistry.register({
   if (feedback.kind !== "error") requestQuoteResolve();
 });
 function showShelfRefreshFeedback(feedback: ShelfRefreshFeedback): void {
+  if (!classicShowing()) {
+    // The banner and its dismiss button are part of the classic Shelf; another screen shows the status line.
+    documentStatus.dataset.state = feedback.kind === "error" ? "error" : "saved";
+    documentStatus.textContent = feedback.message;
+    return;
+  }
   shelfRefreshFeedback.dataset.state = feedback.kind;
   shelfRefreshMessage.textContent = feedback.message;
   shelfRefreshDismissButton.hidden = false;
@@ -2190,9 +2667,9 @@ commandRegistry.register({
 }, async () => {
   const api = getWorkdeskApi();
   if (!api) throw new Error("Research Table is unavailable.");
-  const title = window.prompt("New Research Table name");
-  if (title === null || title.trim().length === 0) return;
-  await openWorkdesk(api, title);
+  const answers = await askNames({ title: `新しい ${WORKDESK_DISPLAY_NAME}`, fields: [{ id: "title", label: "名前" }], confirmLabel: "作る" });
+  if (answers === null) return;
+  await openWorkdesk(api, answers.title!);
 });
 commandRegistry.register({
   id: "maginalia.workdesk.createProject",
@@ -2203,6 +2680,14 @@ commandRegistry.register({
 }, async () => {
   const desk = activeWorkdesk;
   if (!desk || !getWorkdeskApi()) throw new Error("Open a Research Table before creating a Project.");
+  if (!classicShowing()) {
+    const answers = await askNames({ title: "新しい Project", fields: [{ id: "title", label: "Project の名前" }], confirmLabel: "作る" });
+    if (answers === null) return;
+    beginProjectCreation(true);
+    createProjectTitle.value = answers.title!;
+    try { await submitProjectCreation(); } finally { cancelProjectCreation(false); }
+    return;
+  }
   beginProjectCreation(true);
 });
 commandRegistry.register({
@@ -2211,7 +2696,7 @@ commandRegistry.register({
   description: "Create the Project currently described by the open Project form.",
   category: "Project",
   keywords: ["create", "new", "project"],
-  when: "project.creationActive"
+  when: "screen.classic && project.creationActive"
 }, () => submitProjectCreation());
 commandRegistry.register({
   id: "maginalia.workdesk.registerProject",
@@ -2241,7 +2726,7 @@ commandRegistry.register({
   const api = getWorkdeskApi();
   if (!desk || !api || projectIdentityId === null) throw new Error("The Research Table Project is no longer available.");
   const project = desk.projects.find((candidate) => candidate.projectIdentityId === projectIdentityId);
-  if (!project || !window.confirm(`Remove ${project.title} from this Research Table? The Project files will remain where they are.`)) return;
+  if (!project || !await confirmInPage(`「${project.title}」をこの Research Table から外しますか？\nProject のファイルは、今の場所に残ります。`, "外す")) return;
   await openWorkdeskProjectResult(await api.removeWorkdeskProject({
     workdeskIdentityId: desk.workdesk.workdeskIdentityId,
     projectIdentityId
@@ -2259,6 +2744,7 @@ commandRegistry.register({
   const api = getWorkdeskApi();
   if (!desk || !api) throw new Error("Open a Research Table to choose a registered Project.");
   if (projectIdentityId === null) {
+    if (!classicShowing()) { await showView("workspace"); return; }
     const target = explorerTree.querySelector<HTMLButtonElement>("[data-workdesk-project-shortcut]")
       ?? workdeskNewProjectButton;
     target.focus();
@@ -2304,22 +2790,25 @@ commandRegistry.register({
   if (!sourceFileId) throw new Error("The active Research Table document is no longer available.");
   const available = desk.projects.filter((project) => project.available);
   if (available.length === 0) throw new Error("Register or create an available Project before copying this document.");
-  const choices = available.map((project, index) => `${index + 1}. ${project.title}`).join("\n");
-  const selected = window.prompt(`Copy to Project:\n${choices}`, "1");
-  if (selected === null) return;
-  const destination = available[Number.parseInt(selected, 10) - 1];
-  if (!destination || !/^\d+$/u.test(selected.trim())) throw new Error("Choose one available Project by number.");
   const sourceType = state.files.find((file) => file.fileId === sourceFileId)?.documentType ?? "other";
-  // A legacy loose document may itself be `body`, but creating a body copy
-  // must remain an affirmative choice rather than the implicit default.
-  const selectedType = window.prompt(
-    "Destination document type (memo, draft, other, or body)",
-    sourceType === "body" ? "other" : sourceType
-  );
-  if (selectedType === null) return;
-  if (selectedType !== "memo" && selectedType !== "draft" && selectedType !== "other" && selectedType !== "body") {
-    throw new Error("Choose memo, draft, other, or body as the destination type.");
-  }
+  const answers = await askNames({
+    title: "Project へコピー",
+    fields: [
+      { id: "project", label: "コピー先の Project", choices: available.map((project) => ({ id: project.projectIdentityId, label: project.title })) },
+      {
+        id: "type", label: "文書の種類",
+        // A legacy loose document may itself be `body`, but creating a body copy
+        // must remain an affirmative choice rather than the implicit default.
+        value: sourceType === "body" ? "other" : sourceType,
+        choices: [{ id: "memo", label: "メモ" }, { id: "draft", label: "下書き" }, { id: "other", label: "その他の文書" }, { id: "body", label: "本文" }]
+      }
+    ],
+    confirmLabel: "コピーする"
+  });
+  if (answers === null) return;
+  const destination = available.find((project) => project.projectIdentityId === answers.project);
+  if (!destination) throw new Error("Choose one available Project.");
+  const selectedType = answers.type as ProjectDocumentType;
   // Copy takes a disk snapshot. Flush first so the user's visible source is
   // the copied source, while keeping the source document itself untouched.
   const flushed = await autosaveCoordinator.flushDocument(current.documentId);
@@ -2335,9 +2824,18 @@ commandRegistry.register({
   documentStatus.textContent = `Copied to ${destination.title}: ${result.file.displayName}`;
 });
 /** Shared by the Explorer and Workdesk "new document" commands. */
-function beginDocumentCreationCommand(documentType: ProjectDocumentType): void {
+async function beginDocumentCreationCommand(documentType: ProjectDocumentType): Promise<void> {
   if (isLooseWorkdeskDocument() && documentType === "body") {
     projectView.setProjectError("Research Table documents must be memo, draft, or other.");
+    return;
+  }
+  if (!classicShowing()) {
+    const label = { body: "本文", memo: "メモ", draft: "下書き", other: "その他の文書" }[documentType];
+    const answers = await askNames({ title: `新しい${label}`, fields: [{ id: "title", label: "題名" }], confirmLabel: "作る" });
+    if (answers === null) return;
+    beginProjectFileCreation(documentType);
+    newFileTitle.value = answers.title!;
+    try { await createSelectedProjectFile(); } finally { cancelProjectFileCreation(false); }
     return;
   }
   beginProjectFileCreation(documentType);
@@ -2359,11 +2857,23 @@ commandRegistry.register({
   category: "Explorer",
   keywords: ["new", "folder", "directory", "フォルダー", "フォルダ", "新規"],
   when: "project.active"
-}, () => {
+}, async () => {
   const project = projectController?.getState().project;
   if (!project || !getExplorerApi()) throw new Error("Open a Project before creating a folder.");
   const parentId = explorerCreationParentId();
   const parent = explorerEntryById(parentId);
+  if (!classicShowing()) {
+    const answers = await askNames({
+      title: "新しいフォルダー",
+      ...(parent === undefined ? {} : { note: `「${parent.displayName}」の中に作ります。` }),
+      fields: [{ id: "name", label: "フォルダーの名前" }],
+      confirmLabel: "作る"
+    });
+    if (answers === null) return;
+    if (parent) setFolderExpanded(parent.relativeName, true);
+    await createExplorerFolderNamed(parentId, answers.name!);
+    return;
+  }
   if (parent) setFolderExpanded(parent.relativeName, true);
   collapsedExplorerSections.delete("files");
   explorerEditing = { mode: "new-folder", parentId };
@@ -2377,11 +2887,31 @@ commandRegistry.register({
   category: "Explorer",
   keywords: ["rename", "name", "名前", "変更", "F2"],
   when: "project.active && explorer.selectionKind != none"
-}, () => {
+}, async () => {
   const entry = explorerEntryById(selectedExplorerEntryId);
   if (!entry) throw new Error("名前を変えるファイルかフォルダーを選んでください。");
+  if (!classicShowing()) {
+    const answers = await askNames({ title: `「${entry.displayName}」の名前を変える`, fields: [{ id: "name", label: "新しい名前", value: entry.displayName }], confirmLabel: "変える" });
+    if (answers !== null && answers.name !== entry.displayName) await moveExplorerEntry(entry.entryId, entry.parentId, answers.name!);
+    return;
+  }
   revealExplorerPath(entry.relativeName);
   explorerEditing = { mode: "rename", entryId: entry.entryId };
+  rerenderExplorer();
+});
+commandRegistry.register({
+  id: "maginalia.explorer.select",
+  title: "ファイルやフォルダーを選ぶ",
+  category: "Explorer",
+  when: "project.active",
+  // Requires the entry, which a row of a file list passes.
+  visibility: "internal"
+}, (args?: CommandArgs) => {
+  const entry = explorerEntryById(args?.entryId ?? null);
+  if (!entry) throw new Error("選んだファイルが見つかりません。表示を更新してください。");
+  selectExplorerEntry(entry.entryId);
+  if (entry.kind !== "folder" || args?.toggle !== "true") return;
+  setFolderExpanded(entry.relativeName, !(explorerDocumentId !== null && expandedFoldersFor(explorerDocumentId).has(entry.relativeName)));
   rerenderExplorer();
 });
 commandRegistry.register({
@@ -2413,7 +2943,7 @@ commandRegistry.register({
   category: "Explorer",
   keywords: ["create", "file", "markdown"],
   // Only while the inline "New Markdown" form is open; it supplies the name.
-  when: "project.active && explorer.creationActive"
+  when: "screen.classic && project.active && explorer.creationActive"
 }, async () => {
   await createSelectedProjectFile();
 });
@@ -2457,14 +2987,18 @@ for (const action of [
     const mods = modController;
     if (!mods) throw new Error("Mod host is unavailable.");
     if (action.id === "maginalia.mods.openFolder") await mods.openFolder();
-    else await mods.reload();
+    else {
+      await mods.reload();
+      documentStatus.dataset.state = "saved";
+      documentStatus.textContent = "MOD を読み込み直しました。";
+    }
   });
 }
 // Settings panel module (SET-12): one registration replaces the 0.2.0 settings dialog block. It registers the
 // settings commands, builds the KeybindingService (storage: null; the user settings file is the store) and starts
 // the startup hydrate. The buttons below dispatch the same command ids as the palette.
 const themeFeature = registerTheme({ document, commandRegistry, api: window.maginalia.theme, openSettingsCategory: (category) => settingsPanel.openCategory(category), reportStatus: ({ level, message }) => { if (level !== "info") documentStatus.dataset.state = "error"; documentStatus.textContent = message; } });
-const exportPresetsFeature = registerExportPresets({ commandRegistry, settingsRegistry, api: window.maginalia.exportPresets, getProjectId: () => projectController?.getState().project?.projectId ?? null, subscribeContext: (listener) => commandContext.onDidChange(listener), openSettingsCategory: (category) => settingsPanel.openCategory(category), reportStatus: ({ level, message }) => { if (level !== "info") documentStatus.dataset.state = "error"; documentStatus.textContent = message; } });
+const exportPresetsFeature = registerExportPresets({ commandRegistry, settingsRegistry, api: window.maginalia.exportPresets, getProjectId: () => projectController?.getState().project?.projectId ?? null, subscribeContext: (listener) => commandContext.onDidChange(listener), openSettingsCategory: (category) => settingsPanel.openCategory(category), openExportCategory: (category) => settingsPanel.openExportCategory(category), reportStatus: ({ level, message }) => { if (level !== "info") documentStatus.dataset.state = "error"; documentStatus.textContent = message; } });
 registerKnowledge({ document, commandRegistry, api: window.maginalia.knowledge, getProjectId: () => projectController?.getState().project?.projectId ?? null, reportStatus: ({ level, message }) => { if (level !== "info") documentStatus.dataset.state = "error"; documentStatus.textContent = message; } });
 // MOD manager (0.2.17): palette commands, MOD dialogs and export hooks. ModController is created later, so
 // every dependency on it is read when called.
@@ -2474,12 +3008,15 @@ const modManager = registerModManager({
   api: window.maginalia.modManager,
   refresh: async () => { await modController?.load(); },
   openFolder: async () => { await modController?.openFolder(); },
+  openWindow: () => serviceViews.open("mods"),
   reload: async () => { await modController?.reload(); },
   hasTransforms: (stage) => modController?.getState().snapshot.contributions.some((entry) => entry.contribution.kind === "transform" && entry.contribution.stage === stage) ?? false,
   reportStatus: ({ level, message }) => { if (level === "error") documentStatus.dataset.state = "error"; documentStatus.textContent = message; }
 });
 const settingsPanel = registerSettingsPanel({
-  extraCategories: [themeFeature.category, exportPresetsFeature.category],
+  get extraCategories() { return [themeFeature.category, ...exoSettingsSections, exportPresetsFeature.category]; },
+  windows: serviceViews,
+  exportCategory: (openExportSettings) => exportPresetsFeature.createCategory(openExportSettings),
   document,
   commandRegistry,
   settingsRegistry,
@@ -2498,6 +3035,21 @@ const settingsPanel = registerSettingsPanel({
   onModalStateChange: () => refreshNativeApplicationMenu()
 });
 const keybindingService = settingsPanel.keybindingService;
+// A change of 「画面の形」 made in the settings panel: the value is stored already; ask whether to reload now.
+// Armed only after the startup hydrate, so values read from the settings file never trigger the question.
+void settingsPanel.ready.then(() => {
+  const read = (): SelectableExoId => readActiveExo(safeLocalStorage());
+  let lastSeen = read();
+  settingsRegistry.onDidChange(() => {
+    const current = read();
+    if (current === lastSeen) return;
+    lastSeen = current;
+    // The switch routine itself stores the value; its own change must not ask a second time.
+    if (exoSwitchBusy) return;
+    // Deferred so the panel finishes redrawing before the question blocks the window.
+    queueMicrotask(() => { void runExoSwitch(current, true); });
+  });
+});
 for (const [selector, commandId] of [
   ["#open-settings", "maginalia.settings.open"],
   ["#open-shortcut-settings", "maginalia.settings.shortcuts"],
@@ -2623,9 +3175,17 @@ for (const contribution of [
   { id: "core.menu.link.external.redo", location: "editor.link.external", command: "maginalia.editor.redo", group: "history", order: 20 },
   { id: "core.menu.media.image", location: "editor.media", command: "maginalia.editor.importImage", group: "media", order: 10 }
 ] as const) contextMenuRegistry.register(contribution);
+// Shown only while the caret is in a table: each command's own `when` decides.
+for (const [index, operation] of ["addRowAbove", "addRowBelow", "addColumnBefore", "addColumnAfter", "deleteRow", "deleteColumn"].entries()) {
+  for (const location of ["editor.caret", "editor.selection"]) {
+    contextMenuRegistry.register({ id: `core.menu.table.${location}.${operation}`, location, command: `maginalia.table.${operation}`, group: "a-table", order: (index + 1) * 10 });
+  }
+}
 registerSpecialSyntax({ commandRegistry, contextMenuRegistry, writing: controller });
 // 0.2.8 (#160): the toolbar entries (core ids kept, Japanese labels, grouped) live in the insertion UI.
 registerInsertionUi({ document, commandRegistry, contextMenuRegistry, utilityBar, writing: controller });
+registerImageSize({ document, commandRegistry, contextMenuRegistry, writing: controller });
+registerParagraphIndent({ commandRegistry, contextMenuRegistry, writing: controller });
 registerNumberNotation({ document, commandRegistry, contextMenuRegistry, writing: controller });
 registerQuoteInsertion({
   document,
@@ -2667,6 +3227,16 @@ registerShelfCapture({
   contextMenuRegistry,
   writing: controller,
   api: () => window.maginalia.shelfCapture ?? null,
+  refreshShelf: () => { void executeCommand("maginalia.shelf.refresh"); }
+});
+registerQuoteCorrection({
+  document,
+  commandRegistry,
+  contextMenuRegistry,
+  writing: controller,
+  selectedShelfQuote: () => shelfController?.getSelectedResult()?.annotationId ?? null,
+  api: () => window.maginalia.quoteCorrection ?? null,
+  openReviewer: openReviewerAt,
   refreshShelf: () => { void executeCommand("maginalia.shelf.refresh"); }
 });
 registerProjectExcerpt({
@@ -2845,6 +3415,16 @@ cm6Registration = registerCm6Editor({
     }
     : null,
   subscribeSyncedTrigger: (listener) => controller.onSessionChange(listener),
+  // EDT-16: the editor draws images from the open Project (same asset check as the Preview pane).
+  resolveMedia: typeof window.maginalia.resolveProjectAsset === "function"
+    ? async (target) => {
+      const projectId = projectController?.getState().project?.projectId;
+      if (projectId === undefined) return null;
+      const asset = await window.maginalia.resolveProjectAsset({ projectId, relativePath: target });
+      return asset.kind === "resolved" && asset.assetKind === "image" ? asset.dataUrl : null;
+    }
+    : null,
+  subscribeMediaTrigger: (listener) => controller.onSessionChange(listener),
   subscribeResolveTrigger: (listener) => { quoteResolveListeners.add(listener); return () => { quoteResolveListeners.delete(listener); }; },
   reportStatus: ({ level, message }) => { if (level !== "info") documentStatus.dataset.state = "error"; documentStatus.textContent = message; }
 });
@@ -2952,11 +3532,13 @@ editorContainer.addEventListener("drop", (event) => {
     requestSyncedBlockInsertion(projectDocument);
     return;
   }
-  const dropped = event.dataTransfer?.files.item(0);
+  // Not a file: a panel tab of natural's dock, or text the editor moves itself.
+  if (event.dataTransfer?.types.includes("Files") !== true) return;
+  const dropped = event.dataTransfer.files.item(0);
   // Prevent Chromium from navigating the Workbench to a dropped local file.
   // The actual source path crosses only the bounded import IPC below.
-  if (event.dataTransfer?.files.length) event.preventDefault();
-  if (dropped === null || dropped === undefined) {
+  if (event.dataTransfer.files.length) event.preventDefault();
+  if (dropped === null) {
     documentStatus.dataset.state = "error";
     documentStatus.textContent = "Open a Project document before dropping an image.";
     return;
@@ -2972,7 +3554,10 @@ async function flushAllAutosave(): Promise<boolean> {
 // Main process shutdown uses this subscription as an explicit awaitable
 // handshake. No beforeunload/unload save is attempted.
 const removeAutosaveFlushRequest = window.maginalia.onAutosaveFlushRequest?.(
-  () => flushAllAutosave()
+  async () => {
+    await exoFlushes.run();
+    return flushAllAutosave();
+  }
 );
 
 let modController: ModController | undefined;
@@ -3012,6 +3597,8 @@ function renderModState(state: ModControllerState): void {
     });
     modCommandHost.append(command);
   }
+  // An exo draws the Mod views from the same state.
+  exoUi?.changed();
 }
 
 const modView: { setModState(state: ModControllerState): void } = {
@@ -3023,7 +3610,7 @@ let draggedDocumentViewId: string | null = null;
 async function closeDocumentTabView(instanceId: string): Promise<boolean> {
   return controller.closeDocumentView(instanceId, async (displayName) => decideDirtySwitch(
     { currentDisplayName: displayName, target: { kind: "manuscript", displayName: "another document tab" } },
-    (message) => window.confirm(message)
+    confirmInPage
   ));
 }
 
@@ -3105,6 +3692,7 @@ function renderDocumentTabs(change: DocumentSessionChange): void {
   }
   documentTabs.hidden = mainViews.length === 0;
   if (commandContextReady) updateCommandContext();
+  exoUi?.changed();
 }
 
 /** Opaque document IDs of the central tab strip, in visual order. */
@@ -3898,6 +4486,7 @@ const workspaceView: WorkspaceNavigationView = {
 
 const projectView: ProjectNavigationView = {
   setProjectState(state: ProjectNavigationState): void {
+    queueMicrotask(() => exoUi?.changed());
     renderProjectState(state);
     refreshPropertiesPanel();
     updateCommandContext();
@@ -4169,6 +4758,7 @@ function renderShelfState(state: ShelfViewState): void {
 }
 
 function renderProjectSearchState(state: ProjectSearchState): void {
+  queueMicrotask(() => exoUi?.changed());
   projectSearchResults.replaceChildren();
   projectSearchPanel.hidden = unifiedSearchMode === "shelf" || state.kind === "idle";
   projectSearchPreview.hidden = selectedProjectSearchText === null;
@@ -4242,6 +4832,7 @@ function renderReferencesState(state: ReferencesViewState): void {
 
 const shelfView: ShelfControllerView = {
   setShelfState(state: ShelfViewState): void {
+    queueMicrotask(() => exoUi?.changed());
     shelfResultSelected = state.selectedAnnotationId !== null
       && state.results.some((result) => result.annotationId === state.selectedAnnotationId);
     renderShelfState(state);
@@ -4488,7 +5079,7 @@ async function deleteSelectedExplorerEntry(): Promise<void> {
     "ごみ箱から元に戻せます。"
   ];
   if (affected.some((session) => session.dirty)) lines.push("", "保存していない変更があります。ごみ箱へ移すと、その変更は失われます。");
-  if (!window.confirm(lines.join("\n"))) return;
+  if (!await confirmInPage(lines.join("\n"), "ごみ箱へ移す")) return;
   const result = await api.deleteExplorerFile({ documentId: project.projectId, entryId });
   if (result.kind !== "deleted") {
     projectView.setProjectError(result.message);
@@ -4935,7 +5526,7 @@ if (legacyWorkspaceMode) {
       flushAllDocuments: flushAllAutosave,
       decideDirtySwitch: workspaceSmokeMode
         ? () => smokeDecisionQueue.shift() ?? "cancel"
-        : (context) => decideDirtySwitch(context, (message) => window.confirm(message))
+        : (context) => decideDirtySwitch(context, confirmInPage)
     });
   }
 } else if (!writingSmokeMode) {
@@ -4961,7 +5552,7 @@ if (legacyWorkspaceMode) {
       flushAllDocuments: flushAllAutosave,
       decideDirtySwitch: projectLikeSmokeMode
         ? () => smokeDecisionQueue.shift() ?? "cancel"
-        : (context) => decideDirtySwitch(context, (message) => window.confirm(message))
+        : (context) => decideDirtySwitch(context, confirmInPage)
     });
     if (!workbenchSmokeMode && window.maginalia.loadWorkspaceState) {
       persistedWorkspaceStateLoad = window.maginalia.loadWorkspaceState().then((result) => {
@@ -5105,10 +5696,10 @@ const SHELF_FIELD_REQUIRED_MESSAGE = "Choose at least one Private Shelf field to
 async function runShelfSearchCommand(query: string | undefined): Promise<void> {
   const shelf = shelfController;
   if (shelf === undefined) throw new Error("Shelf is unavailable.");
-  if (query === undefined && libraryQuery.value.length === 0) {
+  if (query === undefined && (libraryQuery.value.length === 0 || !classicShowing())) {
     // From the Palette with nothing typed yet: bring the search field forward.
     if (unifiedSearchMode === "project") updateUnifiedSearchMode("shelf");
-    await executeCommand("maginalia.view.show.library");
+    await showView("library");
     libraryQuery.focus();
     return;
   }
@@ -5126,9 +5717,9 @@ async function runShelfSearchCommand(query: string | undefined): Promise<void> {
 async function runProjectMarkdownSearchCommand(query: string | undefined): Promise<void> {
   const search = projectSearchController;
   if (search === undefined) throw new Error("Project search is unavailable.");
-  if (query === undefined && libraryQuery.value.length === 0) {
+  if (query === undefined && (libraryQuery.value.length === 0 || !classicShowing())) {
     if (unifiedSearchMode === "shelf") updateUnifiedSearchMode("project");
-    await executeCommand("maginalia.view.show.library");
+    await showView("library", "search");
     libraryQuery.focus();
     return;
   }
@@ -5137,7 +5728,8 @@ async function runProjectMarkdownSearchCommand(query: string | undefined): Promi
   projectSearchPreview.hidden = true;
   updateCommandContext();
   const projectId = projectController?.getState().project?.projectId ?? null;
-  await search.search(projectId, query ?? libraryQuery.value);
+  projectSearchQuery = query ?? libraryQuery.value;
+  await search.search(projectId, projectSearchQuery);
 }
 
 /** The unified search form dispatches the same commands as the Palette. */
@@ -5271,6 +5863,7 @@ closeReviewerViewButton.addEventListener("click", () => executeShelfCommand("mag
 
 const referencesView: ReferencesControllerView = {
   setReferencesState(state: ReferencesViewState): void {
+    queueMicrotask(() => exoUi?.changed());
     renderReferencesState(state);
   }
 };
@@ -5369,10 +5962,32 @@ if (!writingSmokeMode) {
       category: "Repository",
       keywords: ["repository", "new", "create", "project", "workdesk", "ワークデスク", "research table", "リサーチテーブル", "shelf"],
       when: "repository.available && repository.idle"
-    }, () => repositoryController?.create(
-      repositoryKind.value as RepositoryKindOption,
-      repositoryTitle.value
-    ));
+    }, async () => {
+      if (classicShowing()) {
+        await repositoryController?.create(repositoryKind.value as RepositoryKindOption, repositoryTitle.value);
+        return;
+      }
+      const answers = await askNames({
+        title: "新しい保管場所",
+        fields: [
+          { id: "title", label: "名前" },
+          { id: "kind", label: "種類", value: repositoryKind.value, choices: [...repositoryKind.options].map((option) => ({ id: option.value, label: option.text })) }
+        ],
+        confirmLabel: "作る"
+      });
+      if (answers !== null) await repositoryController?.create(answers.kind as RepositoryKindOption, answers.title!);
+    });
+    commandRegistry.register({
+      id: "maginalia.repository.history.select",
+      title: "保存した版を選ぶ",
+      category: "Repository History",
+      when: "repository.historyAvailable",
+      // Requires the version, which a row of the history list passes.
+      visibility: "internal"
+    }, (args?: CommandArgs) => {
+      repositoryController?.selectHistory(args?.historyId ?? null);
+      updateCommandContext();
+    });
     commandRegistry.register({
       id: "maginalia.repository.open",
       title: "Open Repository",
@@ -5570,12 +6185,13 @@ newFileForm.addEventListener("submit", (event) => {
 
 saveButton.addEventListener("click", () => void executeCommand("maginalia.document.save"));
 
-window.addEventListener("keydown", (event) => {
+/** The application's shortcuts. Also handles key presses of exo child windows, so no `instanceof` on the target. */
+function handleGlobalKeydown(event: KeyboardEvent): void {
   if (event.defaultPrevented || event.isComposing) return;
-  const target = event.target instanceof Element ? event.target : null;
+  const node = event.target as Partial<Element> | null;
+  const target = typeof node?.closest === "function" ? node as Element : null;
   if (target !== null && target.closest("dialog, .command-palette") !== null) return;
-  const inMonaco = target !== null && target.closest(".monaco-editor, .maginalia-cm6") !== null;
-  const inEditorSurface = inMonaco;
+  const inEditorSurface = target !== null && target.closest(".maginalia-cm6") !== null;
   const inNativeInput = !inEditorSurface && target !== null
     && target.closest("input, textarea, select, [contenteditable='true']") !== null;
 
@@ -5640,4 +6256,40 @@ window.addEventListener("keydown", (event) => {
     event.preventDefault();
     event.stopImmediatePropagation();
   }
-}, { capture: true });
+}
+window.addEventListener("keydown", handleGlobalKeydown, { capture: true });
+
+// A hidden title bar (natural's frame) with anything else on screen gets core's strip, so the window can be moved.
+const showTitleStrip = createTitleBarStrip(document, (navigator as Navigator & { windowControlsOverlay?: WindowControlsOverlayLike }).windowControlsOverlay);
+showTitleStrip(!firstRunMode && startupExo === "natural" && !rescueKeyPressed);
+
+// Startup exo (N1): natural / rescue replace the classic shell; classic (the default) does nothing here.
+// Placed last so the palette, host, settings and shortcuts above are all wired before an exo can use them.
+if (!firstRunMode) {
+  const classicShell = requiredElement<HTMLElement>("#workbench");
+  void (async () => {
+    // Key events pressed while this module ran synchronously are delivered now; give them one macrotask to arrive.
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    window.removeEventListener("keydown", onRescueKey, { capture: true });
+    const started = await startExo({
+      selected: startupExo,
+      rescueKeyPressed,
+      modules: { natural: naturalExo, simple: simpleExo, rescue: rescueExo },
+      createExo: (exoId) => buildExoHost(exoId),
+      createRoot: () => {
+        const root = document.createElement("div");
+        document.body.append(root);
+        return root;
+      },
+      // Only #workbench is hidden (not #app): dialogs, the palette and overlays live outside it.
+      hideClassicShell: () => { classicShell.hidden = true; },
+      showClassicShell: () => { classicShell.hidden = false; },
+      report: (message) => { documentStatus.dataset.state = "error"; documentStatus.textContent = message; }
+    });
+    runningExo = started.running;
+    updateCommandContext();
+    showTitleStrip(started.running === "natural");
+  })();
+} else {
+  window.removeEventListener("keydown", onRescueKey, { capture: true });
+}

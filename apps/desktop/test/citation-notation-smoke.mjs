@@ -141,7 +141,7 @@ try {
   await palette("Open Project");
   check("the Project opens", await page.waitForFunction(() => document.body.innerText.includes("本稿.md"), undefined, { timeout: 15_000 }).then(() => true, () => false));
   await page.getByText("本稿.md", { exact: true }).first().click();
-  check("the manuscript opens", await page.waitForFunction(() => (document.querySelector(".maginalia-cm6 .cm-content, .monaco-editor")?.textContent ?? "").includes("第一章"), undefined, { timeout: 15_000 }).then(() => true, () => false));
+  check("the manuscript opens", await page.waitForFunction(() => (document.querySelector(".maginalia-cm6 .cm-content")?.textContent ?? "").includes("第一章"), undefined, { timeout: 15_000 }).then(() => true, () => false));
 
   // Default (D-CNT-01): author-date.
   const a = await exportMarkdown("1-著者年.md");

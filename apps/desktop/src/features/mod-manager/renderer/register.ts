@@ -23,6 +23,8 @@ export interface RegisterModManagerDeps {
   /** Whether any active MOD registered a hook for the stage (skips the round trip when none did). */
   readonly hasTransforms: (stage: ModTransformStage) => boolean;
   readonly reportStatus: (notice: { level: "info" | "error"; message: string }) => void;
+  /** Opens the manager in a window of its own; false (or omitted) keeps the dialog. */
+  readonly openWindow?: () => Promise<boolean>;
 }
 
 export interface ModManagerRegistration {
@@ -76,7 +78,10 @@ export function registerModManager(deps: RegisterModManagerDeps): ModManagerRegi
     reportStatus: deps.reportStatus
   });
   const handlers: Record<string, () => Promise<void>> = {
-    "maginalia.mods.manage": () => dialog.open(),
+    "maginalia.mods.manage": async () => {
+      if (deps.openWindow !== undefined && await deps.openWindow()) await dialog.refreshViews();
+      else await dialog.open();
+    },
     "maginalia.mods.installFolder": () => dialog.install("folder"),
     "maginalia.mods.installZip": () => dialog.install("zip"),
     "maginalia.mods.toggle": () => dialog.toggle(),

@@ -28,6 +28,8 @@ const FIXTURE = [
   "",
   "%%退避した段落",
   "",
+  // Enough body text for several printed pages (the print view must show every page, not only the first).
+  ...Array.from({ length: 40 }, (_, index) => [`複数ページの確認用の段落 ${index + 1}。${"人文学のレポートを書くための長い本文がここに続きます。".repeat(6)}`, ""]).flat(),
   "末尾の段落"
 ].join("\n") + "\n";
 
@@ -89,6 +91,25 @@ try {
   await page.waitForFunction(() => /ページ/u.test(document.querySelector("#export-preview .export-preview-status")?.textContent ?? ""), undefined, { timeout: 30_000 }).catch(() => undefined);
   const status = await page.locator("#export-preview .export-preview-status").innerText();
   check("印刷ビュー: the page count is reported", /\d+ ページ/u.test(status), status);
+  const pageCount = Number(/(\d+) ページ/u.exec(status)?.[1] ?? 0);
+  const visiblePages = () => pagesFrame.locator("body").evaluate(() => Array.from(document.querySelectorAll("[data-vivliostyle-page-container]"))
+    .filter((element) => getComputedStyle(element).display !== "none" && element.getBoundingClientRect().height > 0).length);
+  const shown = await visiblePages();
+  check("印刷ビュー: every page is shown, not only the first", pageCount >= 3 && shown === pageCount, `${shown} shown / ${pageCount} reported`);
+  const lastInView = await pagesFrame.locator("body").evaluate(() => {
+    const pages = Array.from(document.querySelectorAll("[data-vivliostyle-page-container]"));
+    const last = pages.at(-1);
+    if (last === undefined) return false;
+    last.scrollIntoView({ block: "start" });
+    const rect = last.getBoundingClientRect();
+    return rect.top < window.innerHeight && rect.bottom > 0;
+  });
+  check("印刷ビュー: scrolling reaches the last page", lastInView);
+  const sideBySide = await pagesFrame.locator("body").evaluate(() => {
+    const pages = Array.from(document.querySelectorAll("[data-vivliostyle-page-container]")).slice(0, 2).map((element) => element.getBoundingClientRect());
+    return pages.length === 2 && Math.abs(pages[0].top - pages[1].top) < 1;
+  });
+  check("印刷ビュー: pages are stacked, not shown as a spread", !sideBySide);
   if (shotsDir) await page.screenshot({ path: path.join(shotsDir, "preview-pages.png") });
 
   // Vertical writing from the command (the export direction is the one source of truth)
@@ -100,6 +121,13 @@ try {
   await page.waitForFunction(() => document.querySelector("#document-vertical")?.getAttribute("aria-pressed") === "true");
   const writingMode = await flowFrame.locator("html").evaluate((element) => getComputedStyle(element).writingMode);
   check("縦書き: the preview follows the export direction", writingMode === "vertical-rl", writingMode);
+  await palette("印刷ビュー（読み取り専用）");
+  await page.waitForFunction(() => /\d+ ページ/u.test(document.querySelector("#export-preview .export-preview-status")?.textContent ?? ""), undefined, { timeout: 60_000 }).catch(() => undefined);
+  const verticalStatus = await page.locator("#export-preview .export-preview-status").innerText();
+  const verticalCount = Number(/(\d+) ページ/u.exec(verticalStatus)?.[1] ?? 0);
+  const verticalShown = await visiblePages();
+  check("縦書き: the print view shows every page", verticalCount >= 2 && verticalShown === verticalCount, `${verticalShown} shown / ${verticalCount} reported`);
+  if (shotsDir) await page.screenshot({ path: path.join(shotsDir, "preview-pages-vertical.png") });
   check("プレビュー and 印刷ビュー buttons exist and 横書き/縦書き reflect the setting", await page.locator("#document-print-mode").count() === 1 && await page.locator("#document-vertical").getAttribute("aria-pressed") === "true");
   await palette("書き出しを横書きに");
   await page.waitForTimeout(300);
@@ -114,7 +142,8 @@ try {
   check("ソースコードモード: marker and marks are plain characters", raw.includes("maginalia:quote-ref") && raw.includes("# 第一章") && raw.includes("**") === false && await page.locator(".cm-mg-quote").count() === 0, JSON.stringify(raw.slice(0, 80)));
   check("ソースコードモード: line numbers are shown", await page.locator(".maginalia-cm6 .cm-lineNumbers").count() === 1);
   await page.locator(".maginalia-cm6 .cm-content").click();
-  await page.keyboard.press("Control+End");
+  // At the top: the fixture is several pages long and CodeMirror only draws the lines in view.
+  await page.keyboard.press("Control+Home");
   await page.keyboard.type("追記");
   check("ソースコードモード: it can be edited", (await page.locator(".maginalia-cm6 .cm-content").innerText()).includes("追記"));
   await palette("書く（エディタ）");

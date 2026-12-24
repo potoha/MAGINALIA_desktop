@@ -145,9 +145,12 @@ describe("preload boundary", () => {
       "settingsPanel",
       "theme",
       "exportPresets",
+      "exoStorage",
+      "exoWindows",
       "knowledge",
       "modManager",
       "shelfCapture",
+      "quoteCorrection",
       "bibliography",
       "libraryIndex"
     ]);

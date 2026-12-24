@@ -1,4 +1,4 @@
-# CodeMirror エディタ（opt-in）とライブプレビュー
+# CodeMirror エディタとライブプレビュー
 
 - 機能の略称：EDT（要件 ID の接頭辞）
 - 追加バージョン：v0.2.5
@@ -16,25 +16,25 @@
 | D-EDT-03 アウトライン字下げの規則と既定 | 見出し（レベル n）は n−1 段、その下の本文は n 段。1 段 = 1.5em。表示だけでファイルは変えない。CodeMirror では既定でオン | 2026-12-07（エージェント案、要確認） |
 | D-EDT-04 ライブプレビューの既定 | CodeMirror ではオン。オフにすると Markdown をそのまま見せる（Raw） | 2026-12-07 |
 | D-EDT-06 0.2.6 の既定のエディタ | CodeMirror（ライブプレビュー・字下げオン）を既定にする。Monaco は「従来のエディタ」として設定とパレットからいつでも戻せる。0.2.5 で Monaco を明示的に選んだ人（設定に engine: monaco が保存済み）はそのまま | 2026-12-07（エージェント案、仮置き。PO の判断待ち：0.2.6 の実機ノート d1） |
+| D-EDT-07 Monaco の撤去 | Monaco を外し、エディタは CodeMirror だけにする。切り替えの設定・コマンドもなくす。`engine: monaco` を保存していた人も CodeMirror で開く（ライブプレビューと字下げの選択は残る）。D-EDT-01・02・06 の Monaco の部分はこの決定で終わり | 2026-12-09（PO 決定、2026-12-24 着手許可、#72） |
 | D-EDT-05 縦書き | CodeMirror の縦書き編集は 0.2.5 では扱わない（横書きのみ）。縦書きの見た目は従来の Preview と書き出しで確かめる | 2026-12-07（既知の制限） |
 
 ## 設計
 - `features/cm6-editor/`（独立モジュール。`renderer/main.ts` には `createEditorSurface(...)` と `registerCm6Editor(...)` の 2 か所だけ）。
-- `SwitchableWritingSurface`：WritingController が持つ唯一の WritingSurface。中身を Monaco と CodeMirror で入れ替える。
-- `CodeMirrorMarkdownSurface`：WritingSurface の実装。位置はファイルの文字列（実際の改行コード、BOM は Monaco と同じくメタデータ扱い）の UTF-16。CodeMirror の内部（改行 1 文字）との対応は `shared/offsets.ts`。`applyEdit` 1 回 = 元に戻す 1 回。
+- `CodeMirrorMarkdownSurface`：WritingController が持つ唯一の WritingSurface の実装。位置はファイルの文字列（実際の改行コード、BOM はメタデータ扱い）の UTF-16。CodeMirror の内部（改行 1 文字）との対応は `shared/offsets.ts`。`applyEdit` 1 回 = 元に戻す 1 回。
 - 依存：`@codemirror/state` `view` `commands` `language` `lang-markdown` `autocomplete` `search`、`@lezer/markdown`（いずれも MIT、版は固定）。レンダラーに同梱され、外部通信なし。
-- 設定の保存：`localStorage` の `maginalia.editor.preferences.v1`（起動時に同期的に読み、最初の文書の前にエディタを作るため）。設定パネルの「エディタ」カテゴリに 3 項目（Settings Registry 経由でユーザー設定ファイルとも同期）。
+- 設定の保存：`localStorage` の `maginalia.editor.preferences.v1`（起動時に同期的に読み、最初の文書の前にエディタを作るため）。設定パネルの「エディタ」カテゴリに 2 項目（Settings Registry 経由でユーザー設定ファイルとも同期）。
 
 ## 要件
 
 ### EDT-01 WritingSurface 契約
-- 受け入れ条件：開く→無編集→保存でバイト一致（BOM・CRLF・マーカーを保つ）。1 文字の編集の差分はその箇所だけ。引用挿入・同期ブロック挿入・特殊記法のコマンドは、Monaco と同じ WritingController の経路（stale protection つき）で動く。
+- 受け入れ条件：開く→無編集→保存でバイト一致（BOM・CRLF・マーカーを保つ）。1 文字の編集の差分はその箇所だけ。引用挿入・同期ブロック挿入・特殊記法のコマンドは、WritingController の経路（stale protection つき）で動く。
 - テスト：`shared/shared.test.ts`（位置の対応）、Electron スモーク `test/editor-cm6-smoke.mjs`（バイト一致）。
 
-### EDT-02 エンジンの切り替え
-- 設定 `maginalia.editor.engine`（`monaco` / `codemirror`）とコマンド `maginalia.editor.toggleEngine`。
-- 受け入れ条件：切り替えても文書と選択範囲が残り、未保存の変更も失わない。戻しても同じ。
-- テスト：`renderer/switchable-surface.test.ts`、Electron スモーク。
+### EDT-02 エンジンの切り替え（廃止、#72）
+- Monaco の撤去で、設定 `maginalia.editor.engine` とコマンド `maginalia.editor.toggleEngine` はなくなった。
+- 受け入れ条件：以前の版が保存した `engine` は無視する。ほかのエディタ設定は失わない。
+- テスト：`shared/shared.test.ts`。
 
 ### EDT-03 ライブプレビュー
 - 設定 `maginalia.editor.live-preview`、コマンド `maginalia.editor.toggleLivePreview`。
@@ -60,13 +60,17 @@
 - 受け入れ条件：Ctrl+F・Ctrl+H（既存のコマンド）で CodeMirror の検索パネルが開く。元に戻す・やり直しは既存のコマンド（Ctrl+Z・Ctrl+Y／Ctrl+Shift+Z）で動く。キーの割り当て変更は従来どおり。
 - テスト：Electron スモーク（元に戻す）。検索パネルは 0.2.6 の EDT-11 で確認。
 
+### EDT-12 Tab での字下げ（#72）
+- 受け入れ条件：リストの行では Tab で 1 段深く、Shift+Tab で 1 段浅くする（幅は行頭の記号に合わせ、`- ` は 2、`1. ` は 3）。複数行を選ぶとまとめて字下げする。ほかの行では、カーソル位置に半角空白 2 つを入れる。IME の変換中の Tab には反応しない。Esc のあと 2 秒以内の Tab で字下げせずにフォーカスを移す（原稿に同期ブロックのカードがあれば、先にそこで止まる）。
+- テスト：`renderer/tab-indent.test.ts`、Electron スモーク `test/editor-cm6-smoke.mjs`。
+
 ### EDT-08 独立モジュール
 - 受け入れ条件：Electron・Node を読み込まない。shared は DOM・エディタに依存しない。`renderer/main.ts` の追加は登録の呼び出しだけ（＋キー処理でエディタ内と判定するセレクタに `.maginalia-cm6` を追加）。
 - テスト：`features/cm6-editor/boundary.test.ts`
 
-### EDT-09 既定のエディタ（0.2.6）
-- 受け入れ条件：保存された設定がない人は CodeMirror で起動する。`engine: monaco` が保存されている人は Monaco のまま。設定の既定値の表示も CodeMirror。表示から「試験版」を外し、Monaco を「従来のエディタ」と呼ぶ。既存のスモーク（writing・quotation・h・shelf・settings）が CodeMirror の既定で通る（h の検索の確認は Monaco と CodeMirror のどちらの検索パネルでもよい）。
-- テスト：`shared/shared.test.ts`、Electron スモーク `test/editor-cm6-smoke.mjs`（既定、切り替えの往復）。
+### EDT-09 エディタは CodeMirror だけ（0.2.6 で既定、#72 で一本化）
+- 受け入れ条件：保存された設定にかかわらず CodeMirror で起動する。既存のスモーク（writing・quotation・h・shelf・settings）が通る。
+- テスト：`shared/shared.test.ts`、Electron スモーク `test/editor-cm6-smoke.mjs`。
 
 ### EDT-10 ライブプレビューの箇条書き・区切り線・画像（0.2.6）
 - 受け入れ条件：箇条書きの `-` `*` `+` を「•」（入れ子で ◦ ▪）に、区切り線 `---` を線に、画像 `![説明](パス)` を「🖼 説明」の札にする。カーソル・選択が触れると記号に戻る。番号付きの `1.` は数字のまま色だけ付ける。ファイルは変えない。画像そのものの表示はプレビューと書き出しのまま（外部通信なし）。
@@ -76,9 +80,43 @@
 - 受け入れ条件：(a) Private Shelf で解決した引用が「引用文」（著者、『書名』、p.）で出る。(b) Ctrl+F で検索パネルが開き、Enter で次の一致を選び、Escape で閉じる。Ctrl+H で置換欄が出て、すべて置換は一致だけを変え、1 回の元に戻すで戻る。(c) 20 万字の原稿の末尾で 1 文字ずつ入力したとき、入力から描画までの中央値が 50ms 未満、p95 が 100ms 未満。
 - テスト：Electron スモーク `test/editor-cm6-default-smoke.mjs`（`npm run smoke:editor-default`）。このコンテナ（Linux）で 13/13 PASS、中央値 約 19ms・p95 約 32ms。Windows 実機の体感は 0.2.6 の実機ノートで確認。
 
+### EDT-12 引用の字下げ（2026-12-21）
+- 受け入れ条件：書く画面のライブプレビューで、`> ` の引用と、行を占めるブロック表示の引用（QuoteRef）は、本文より 2 字（2em）下げて表示する（書き出しの blockquote と同じ量）。見出しに合わせた字下げ（EDT-06）と重なるときは足し算になる（見出し字下げは CSS 変数 `--mg-outline-indent`、引用は `--mg-quote-indent`、行の左余白はその和）。縦線は字下げの内側に出す。`> ` 記号は、カーソル・選択が引用に触れていないときは隠す。行内の引用・文の途中の引用は字下げしない。ソースコードモードでは字下げしない。ファイルは変えない。
+- テスト：`renderer/live-preview.test.ts`、Electron スモーク `test/editor-cm6-render-smoke.mjs`（見出し字下げのオン・オフとも本文との差が 2em）。
+
+### EDT-13 ライブプレビューの表（2026-12-21）
+- 受け入れ条件：書く画面のライブプレビューで、Markdown の表（書き出しで表になるもの。境界は書き出しと同じ `collectMarkdownTables`）は、カーソル・選択が触れていない間は罫線のある表として表示する（見出し行・揃え・セルの中の強調・コード・リンク）。セルをクリックするとそのセルの文字にカーソルが入り、表は Markdown の文字に戻る（行に薄い背景）。文字での編集と表の行・列のコマンドは今までどおり使え、カーソルが表の外に出ると表の表示に戻る。表のセルを右クリックしてもカーソルがそのセルに入り、メニューの先頭に行・列の操作（上・下に行を足す、左・右に列を足す、行・列を消す）が出る（2026-12-25）。ファイルは変えない。ソースコードモードとライブプレビューのオフでは原文のまま。20 万字での入力遅延の約束（EDT-11）を守る（表の無い所の入力では全文を走査しない）。
+- 実装：`renderer/table-preview.ts`（StateField。複数行のブロック置き換えは ViewPlugin から出せないため）。
+- テスト：`renderer/table-preview.test.ts`、Electron スモーク `test/editor-cm6-render-smoke.mjs`（表示・クリックで原文・行の追加・保存内容）、`test/editor-cm6-default-smoke.mjs`（表を含む 20 万字で入力遅延）。
+
+### EDT-14 画像の大きさ（2026-12-21）
+- 記法：`![[画像|50%]]`（行の長さ＝本文の幅に対する割合、1〜100。縦書きでは行の長さ＝段の高さ）。Obsidian 互換の `![[画像|300]]`・`![[画像|300x200]]`（幅 px、96dpi。高さは読むが縦横比を保つ）。互換形式 `![説明|50%](パス)`。読めない値（`|abc`・`|0%`・`|150%`）は指定なし。`![[…]]` の `|` 以降はファイル名に含めない。解析は `features/image-size/shared/media-size.ts` 一か所（`markdown-inline` の `local-media.size`、DOCX の書き換えも同じ関数）。
+- 受け入れ条件：プレビュー・印刷ビュー・PDF で、% は `inline-size: N%`（段落の行の長さに対する割合）、px は `width`。どの指定でも版面を超えない（横書きは max-width 100%・max-height 版面、縦書きは max-width 版面の幅も足す。縦横比が合わない分は object-fit: contain の余白）。DOCX は行の長さ×割合（px は /96 インチ）で、版面の幅と高さに収まる大きさを上限にする。指定の無い画像は今までどおり。
+- 操作：コマンド「画像の大きさを変える…」（`maginalia.editor.setImageSize`、パレット・画像の右クリック `editor.media`、読み「がぞうのおおきさ」）。25%・50%・75%・100%・元の大きさ（指定を外す）・数値（1〜100%）。カーソル行の画像（複数あればカーソルに一番近いもの）の記法だけを書き換え、1 回の元に戻すで戻る。
+- 書く画面：画像の札に大きさを出す（「🖼 図版.png（50%）」）。`![[…]]` も札にする。札をクリック（右クリックも）すると、カーソルが画像に移って記法が見え、右クリックのメニューが画像のものになる。
+- テスト：`features/image-size/image-size.test.ts`、Electron スモーク `test/editor-cm6-render-smoke.mjs`（札・右クリック・ダイアログ・75%・元に戻す・元の大きさ）。Vivliostyle での実寸（横書き 50% = 行の 50%、縦書き 50% = 段の高さの 50%）は 2026-12-21 にコンテナの Chromium で確認。
+- 既知の制限：縦書きで横長の画像を大きくすると、版面の幅で止まり、上下に余白が出る。
+
+### EDT-15 この段落は字下げしない（2026-12-21、PO 依頼）
+- 記法（PO 決定 2026-12-21：手で打つ記号）：段落の 1 行目の先頭に `<<`（直後の半角空白 1 つまで印に含む）。段落の頭（空行の直後の行）だけが印で、文中や続きの行の `<<`、`<<<` はふつうの文字。
+- 受け入れ条件：書き出し設定「段落の字下げ」がオンでも、印のある段落だけは 1 行目を字下げしない（プレビュー・印刷ビュー・PDF は `p.body-paragraph.no-indent { text-indent: 0 }`、DOCX は Pandoc の段落スタイル「No Indent」を字下げ 0 にする）。印は印刷されない。コマンド「この段落は字下げしない（切り替え）」（`maginalia.authoring.toggleNoIndent`、パレット・右クリックのカーソル／選択メニュー、読み「じさげしない」）で、カーソルのある段落の `<<` を付け外しし、1 回の元に戻すで戻る。見出し・箇条書き・引用・表・コード・印だけの行では実行しない。書く画面では、カーソルが触れていない `<<` を「字下げなし」の小さな札にする（触れると記号が見える。ソースコードモードでは文字のまま）。
+- 実装：`features/paragraph-indent/`。
+- テスト：`features/paragraph-indent/paragraph-indent.test.ts`、`renderer/live-preview.test.ts`、Electron スモーク `test/editor-cm6-render-smoke.mjs`（コマンド・札・プレビューで 0px）。DOCX の実変換はこのコンテナの Pandoc が古く NOT VERIFIED。
+- 既知の制限：他の Markdown アプリでは `<<` が文字として見える（PO 了承の上で手で打てる記号を選んだ）。
+
+### EDT-16 画像のドラッグと揃え（2026-12-21、PO 依頼）
+- 書く画面（Project を開いているとき）：画像の札ではなく画像そのものを、記法の大きさ（% は行の長さに対する割合、px は幅）で描く。右下の角（右揃えでは左下）をドラッグすると大きさが変わり、ドラッグ中は「N%」を出す。離すと記法の大きさを `|N%`（行の長さに対する整数 %、5〜100）に書き換える。1 回の元に戻すで戻る。中央揃えの画像は両側に広がるのでポインタの 2 倍で動く。画像をクリック（右クリックも）するとカーソルは画像の直後に移り、画像は見えたまま。記法はカーソルを記法の中に入れたときだけ見える。Project の外・ファイルが無い画像は従来の札（EDT-14）。
+- 揃え（PO 決定 2026-12-21：本文に書かず、ヘッダーと同じく文書のプロパティとして持ち、組版のときに見る）：先頭のプロパティ（front matter）のキー `image-align`。文字列（`left`・`center`・`right`）は文書全体の既定。画像ごとの指定は mapping（`default:` と画像のパス）。指定が無ければ今までどおり（揃えない）。
+- 操作：画像の右クリック `editor.media`（パレットからも）に「この画像を左に揃える」「この画像を中央に揃える」「この画像を右に揃える」「この画像の揃えを文書の設定に戻す」（`maginalia.editor.alignImage{Left,Center,Right,Default}`、読み「がぞうのそろえ」）。文書全体の既定はプロパティ欄の「画像の揃え（文書全体）」。どれも front matter だけを書き換え（ほかのキーとコメントは残す。無ければ作る）、1 回の元に戻すで戻る。既定と同じ値の画像ごとの指定は残さない。
+- 受け入れ条件：画像だけの段落（画像と空白だけ）を揃える。プレビュー・印刷ビュー・PDF は `p.image-block.align-*`（`text-align: start / center / end`、字下げなし。縦書きでは左＝上、右＝下）。DOCX は Pandoc の段落スタイル「Image Left / Center / Right」を字下げ 0・`w:jc` にする。書く画面も同じ揃えで画像の行を描く。文中の画像は揃えない。
+- 実装：`features/image-size/shared/image-align.ts`（読み書き）、`features/cm6-editor/renderer/image-preview.ts`（画像の描画とドラッグ）、`media-preview.ts`（Project の画像の取得、`resolveProjectAsset`。画像ごとに 1 回）。
+- テスト：`features/image-size/image-align.test.ts`、Electron スモーク `test/image-drag-align-smoke.mjs`（Project を開き、画像の描画 50%・ドラッグで 60%・元に戻す・右クリックで右揃え・プロパティ欄の既定・プレビューの揃え・戻す、12/12）。DOCX の実変換は NOT VERIFIED（コンテナの Pandoc が古い）。
+- 既知の制限：書く画面では front matter が原文のまま見える（以前から）。同じ画像を 2 回置くと、画像ごとの揃えは両方に効く（パスで持つため）。
+
 ## 既知の制限
+- Monaco にはあって CodeMirror の画面にまだ無い操作（#72 の撤去時に両方を動かして確認）：Alt+クリックの複数カーソル、Shift+Alt+ドラッグの矩形選択、検索の「選択範囲だけ」「大文字小文字を保って置換」と一致件数の表示。
 - 縦書き編集（D-EDT-05）。
-- 表はライブプレビューでも Markdown のまま（表の見た目の編集は従来の Preview）。画像は 0.2.6 から札（🖼 説明）で、画像そのものは出さない。
+- 表は 2026-12-21 からライブプレビューで表として見える（EDT-13）。表の見た目のままの直接編集（セルに直接入力）はしない（クリックで Markdown に戻して編集）。画像は Project を開いていれば画像そのものを描く（EDT-16）。Project の外では札（🖼 説明）。
 - 旧来の Preview（Edit／Preview の切り替え）は残る。CodeMirror でも Preview に切り替えられる。
 - macOS・Linux の実機：NOT VERIFIED（Linux のコンテナでの Electron スモークのみ）。
 - 長文（20 万字）の入力遅延：Linux のコンテナで中央値 約 19ms・p95 約 32ms（EDT-11）。Windows 実機は NOT VERIFIED。

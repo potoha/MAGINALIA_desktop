@@ -1,0 +1,648 @@
+/*
+ * natural, N1 shell styles. Colors come from core's theme tokens (--color-*); nothing here is read by the export
+ * path (PDF / DOCX / typeset preview). Variables come from tokens.css (--exo-*); the dockview bridge is bridge-dockview.css.
+ */
+.exo-natural {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--exo-frame-bg);
+  color: var(--exo-chrome-text);
+  font-family: var(--exo-font-ui);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/*
+ * The whole screen sits in one sp-theme (index.ts). sp-theme wraps its slot in two 100%-sized divs, so it cannot be a
+ * flex container for its children: it fills the root, the top bar has a fixed height and the dock takes the rest.
+ */
+.exo-natural-sp-theme {
+  position: absolute;
+  inset: 0;
+}
+
+.exo-natural-topbar {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: var(--exo-topbar-height);
+  /* The window's title bar when the window has none: room for its buttons (none in an ordinary frame). */
+  padding-left: calc(12px + env(titlebar-area-x, 0px));
+  padding-right: calc(12px + 100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
+  background: var(--exo-dock-bg);
+  border-bottom: 1px solid var(--exo-panel-border);
+  user-select: none;
+  -webkit-app-region: drag;
+}
+
+/* Only the empty space of the band moves the window. */
+.exo-natural-topbar :is(button, sp-action-button, sp-action-menu) {
+  -webkit-app-region: no-drag;
+}
+
+/* The location takes its own width (up to a limit), the input bar the rest. */
+.exo-natural-topbar > :not(.exo-natural-location, .exo-natural-inputbar) {
+  flex: none;
+}
+
+.exo-natural-inputbar-label {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.exo-natural-inputbar-shortcut {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* Narrower: less air first, and the input bar keeps only its shortcut (its name stays for screen readers). */
+@media (max-width: 1150px) {
+  .exo-natural-topbar {
+    gap: 6px;
+  }
+
+  .exo-natural-topbar :is(sp-action-button, sp-action-menu) {
+    --mod-actionbutton-edge-to-text: 6px;
+  }
+
+  .exo-natural-inputbar-label {
+    display: none;
+  }
+
+  .exo-natural-topbar .exo-natural-inputbar {
+    flex: 0 0 auto;
+    min-width: 0;
+    justify-content: center;
+    padding: 0 8px;
+  }
+}
+
+@media (max-width: 1000px) {
+  .exo-natural-topbar {
+    gap: 4px;
+    padding-left: calc(8px + env(titlebar-area-x, 0px));
+    padding-right: calc(4px + 100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
+  }
+
+  .exo-natural-topbar :is(sp-action-button, sp-action-menu) {
+    --mod-actionbutton-edge-to-text: 4px;
+  }
+
+  .exo-natural-menubar .exo-natural-menu-caret,
+  .exo-natural-location > * {
+    display: none;
+  }
+}
+
+.exo-natural-brand {
+  display: inline-flex;
+  flex: none;
+  gap: 8px;
+  align-items: center;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+/* The mark is decoration: the button is named by its text. Core picks the image that fits the theme. */
+.exo-natural-brand::before {
+  content: "";
+  flex: none;
+  width: 24px;
+  height: 24px;
+  background: var(--brand-mark-image) center / contain no-repeat;
+}
+
+/* With no Research Table to return to it is still the app's name, so it does not fade. */
+button.exo-natural-brand:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+.exo-natural-inputbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex: 1 1 0;
+  max-width: 420px;
+  min-width: 5.5em;
+  overflow: hidden;
+  min-height: var(--exo-target-min);
+  padding: 0 12px;
+  border: 1px solid var(--color-border-default);
+  border-radius: 8px;
+  background: var(--color-surface-input);
+  color: var(--color-ink-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.exo-natural-inputbar:hover {
+  border-color: var(--color-border-strong);
+}
+
+.exo-natural-inputbar:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.exo-natural-inputbar-shortcut {
+  font: inherit;
+  font-size: 12px;
+  color: var(--color-ink-secondary);
+}
+
+.exo-natural-dock {
+  position: absolute;
+  inset: var(--exo-topbar-height) 0 var(--exo-statusbar-height) 0;
+  min-height: 0;
+}
+
+/* Room for the floating context bar above the manuscript. */
+.exo-natural-editor-host {
+  box-sizing: border-box;
+  padding-top: 36px;
+}
+
+/*
+ * Tab titles must stay readable (and draggable) in a narrow pane: panel tabs have no 閉じる of their own (it is in
+ * 操作 and the 表示 menu), and of the document tabs only the selected one offers it.
+ * With no document open there is nothing to close.
+ */
+.exo-natural-tab[data-tab-panel]:not([data-tab-panel^="doc:"]) .exo-natural-tab-close,
+.exo-natural-tab[data-tab-panel="doc:none"] .exo-natural-tab-close,
+.dv-tab.dv-inactive-tab .exo-natural-tab-close {
+  display: none;
+}
+
+/* Documents: the focused frame holds the editor, the others a read-only copy of their text. */
+.exo-natural-document,
+.exo-natural-editor-host {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: var(--exo-paper-bg);
+}
+
+.exo-natural-document-copy {
+  flex: 1;
+  margin: 0;
+  padding: 48px 24px 16px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font: inherit;
+  color: var(--exo-chrome-text-muted);
+  cursor: text;
+}
+
+.exo-natural-menubar,
+.exo-natural-location,
+.exo-natural-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.exo-natural-location {
+  flex: 0 1 auto;
+  max-width: 28ch;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.exo-natural-location-step {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The end of the path is cut first. */
+.exo-natural-location > :last-child {
+  flex-shrink: 1000;
+}
+
+/* What the location and the input bar leave over goes before the buttons on the right. */
+.exo-natural-export {
+  margin-inline-start: auto;
+}
+
+.exo-natural-location-step + .exo-natural-location-step::before {
+  content: "›";
+  padding-inline: 6px;
+  color: var(--exo-chrome-text-muted);
+}
+
+button.exo-natural-brand,
+button.exo-natural-location-step,
+.exo-natural-statusbar button {
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.exo-natural-header-actions {
+  height: 100%;
+  padding-inline: 4px;
+}
+
+/* 書き出す is the one primary button of the header. */
+.exo-natural-export {
+  border-radius: var(--exo-radius-button);
+  background: var(--exo-accent);
+  --spectrum-actionbutton-content-color-default: var(--color-on-emphasis);
+  color: var(--color-on-emphasis);
+}
+
+.exo-natural-statusbar {
+  position: absolute;
+  inset: auto 0 0 0;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: var(--exo-statusbar-height);
+  padding: 0 12px;
+  overflow: hidden;
+  white-space: nowrap;
+  background: var(--exo-dock-bg);
+  border-top: 1px solid var(--exo-panel-border);
+  font-size: 12px;
+}
+
+.exo-natural-status-reset {
+  margin-inline-start: auto;
+}
+
+.exo-natural-status-problem,
+.exo-natural-status-report {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.exo-natural-statusbar .exo-natural-status-notice:not([hidden]) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.exo-natural-contextbar {
+  position: fixed;
+  z-index: 20;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  white-space: nowrap;
+  background: var(--exo-panel-bg);
+  border: 1px solid var(--exo-panel-border);
+  border-radius: var(--exo-radius-field);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.18);
+}
+
+.exo-natural-contextbar[hidden],
+.exo-natural-drop-hint[hidden] {
+  display: none;
+}
+
+.exo-natural-popup,
+.exo-natural-drop-hint {
+  position: fixed;
+  z-index: 1200;
+  background: var(--exo-panel-bg);
+  color: var(--exo-chrome-text);
+  border: 1px solid var(--exo-panel-border);
+  border-radius: var(--exo-radius-field);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.22);
+}
+
+.exo-natural-popup {
+  max-height: 80vh;
+  overflow: auto;
+}
+
+.exo-natural-drop-hint {
+  max-width: 320px;
+  padding: 6px 10px;
+  border-color: var(--exo-drop-target);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+/* Panels */
+.exo-natural-panel {
+  box-sizing: border-box;
+  height: 100%;
+  overflow: auto;
+  padding: 8px;
+  background: var(--exo-panel-bg);
+}
+
+.exo-natural-panel-message {
+  margin: 4px 0 8px;
+  overflow-wrap: anywhere;
+  color: var(--exo-chrome-text-muted);
+}
+
+.exo-natural-search {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--exo-target-min);
+  padding: 0 8px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--exo-radius-field);
+  background: var(--color-surface-input);
+  color: inherit;
+  font: inherit;
+}
+
+.exo-natural-rows {
+  margin: 4px 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.exo-natural-row {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  width: 100%;
+  min-height: var(--exo-target-min);
+  padding-block: 2px;
+  border: 0;
+  border-radius: var(--exo-radius-control);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+
+button.exo-natural-row {
+  cursor: pointer;
+}
+
+button.exo-natural-row:hover,
+.exo-natural-row[aria-current="true"] {
+  background: var(--color-selection);
+}
+
+/* 機能の一覧: a group opens to its functions. */
+.exo-natural-functions-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--exo-target-min);
+  cursor: pointer;
+}
+
+.exo-natural-functions-group::before {
+  content: "▸";
+}
+
+.exo-natural-functions[open] > .exo-natural-functions-group::before {
+  content: "▾";
+}
+
+.exo-natural-functions .exo-natural-function {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  padding-inline-start: 22px;
+}
+
+.exo-natural-row:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.exo-natural-icon {
+  flex: none;
+}
+
+.exo-natural-row-detail {
+  font-size: 12px;
+  color: var(--exo-chrome-text-muted);
+}
+
+.exo-natural-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.exo-natural-tab-grip {
+  color: var(--exo-grip);
+}
+
+.exo-natural-brand:focus-visible,
+.exo-natural-statusbar button:focus-visible,
+.exo-natural-row:focus-visible,
+.exo-natural-search:focus-visible,
+.exo-natural-functions-group:focus-visible,
+button.exo-natural-location-step:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+/*
+ * Tabs (tab.ts). The selected tab is underlined 2px in the accent color; dockview marks it with .dv-active-tab.
+ * dockview pads its wrapper (4px 8px). natural's tab fills the strip instead: with the padding it hung 4px below the
+ * strip, which cut the underline off.
+ */
+.exo-natural-theme .dv-tabs-container > .dv-tab {
+  padding: 0;
+}
+
+.exo-natural-tab {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 100%;
+  min-height: var(--exo-target-min);
+  padding: 0 16px;
+  border-bottom: 2px solid transparent;
+  font-family: var(--exo-font-ui);
+  white-space: nowrap;
+}
+
+.dv-tab.dv-active-tab .exo-natural-tab {
+  border-bottom-color: var(--exo-accent);
+}
+
+.exo-natural-tab-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.exo-natural-tab-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  min-width: var(--exo-target-min);
+  min-height: var(--exo-target-min);
+  margin-inline-end: -8px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--exo-radius-control);
+  background: none;
+  color: var(--exo-chrome-text-muted);
+  cursor: pointer;
+}
+
+.exo-natural-tab-close svg {
+  width: 10px;
+  height: 10px;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.exo-natural-tab-close:hover {
+  background: var(--dv-icon-hover-background-color);
+  color: var(--exo-chrome-text);
+}
+
+.exo-natural-tab-close:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.exo-natural-export > [slot="label-only"] {
+  color: var(--color-on-emphasis);
+}
+
+/* 配置: the list in the settings and the dialogs. Inherits the colours of where it is shown. */
+.exo-natural-layouts-actions,
+.exo-natural-layouts-row,
+.exo-natural-layouts-status,
+.exo-natural-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.exo-natural-layouts-actions {
+  margin: 8px 0;
+}
+
+.exo-natural-layouts-status[hidden] {
+  display: none;
+}
+
+.exo-natural-layouts-list {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.exo-natural-layouts-row {
+  padding: 6px 0;
+  border-top: 1px solid var(--exo-panel-border);
+}
+
+.exo-natural-layouts-name {
+  flex: 1 1 160px;
+  overflow-wrap: anywhere;
+}
+
+.exo-natural-layout-button {
+  min-height: var(--exo-target-min);
+  padding: 0 12px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--exo-radius-button);
+  background: var(--color-surface-input);
+  color: inherit;
+  font: inherit;
+}
+
+.exo-natural-dialog {
+  box-sizing: border-box;
+  width: min(640px, 90vw);
+  max-height: 85vh;
+  overflow: auto;
+  padding: 20px;
+  border: 1px solid var(--exo-panel-border);
+  border-radius: var(--exo-radius-field);
+  background: var(--exo-panel-bg);
+  color: var(--exo-chrome-text);
+}
+
+.exo-natural-dialog-title {
+  margin: 0 0 12px;
+  font-size: 1.1em;
+}
+
+.exo-natural-dialog-field {
+  display: grid;
+  gap: 4px;
+}
+
+.exo-natural-dialog-actions {
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+/* Child windows (N5): one content element that fills the window and scrolls. */
+.exo-natural-child-content {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  background: var(--exo-panel-bg);
+  color: var(--exo-chrome-text);
+}
+
+/* A child page is exactly its window: core's page styles must not make it scroll. */
+html:has(> body > .exo-natural-child),
+body:has(> .exo-natural-child) {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* A panel window: a worded way back, one frame of tabs, and what went wrong with the last command. */
+.exo-natural-child-content.exo-natural-panelwin {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.exo-natural-panelwin-header {
+  display: flex;
+  justify-content: flex-end;
+  padding: 4px 8px;
+  background: var(--exo-dock-bg);
+  border-bottom: 1px solid var(--exo-panel-border);
+}
+
+.exo-natural-panelwin-dock {
+  flex: 1;
+  min-height: 0;
+}
+
+/* The tab list is as wide as its tabs; without room a fraction of a pixel counts the last tab as hidden. */
+.exo-natural-panelwin .dv-tabs-container {
+  padding-inline-end: 2px;
+}
+
+.exo-natural-panelwin-problem {
+  padding: 4px 8px;
+  background: var(--exo-dock-bg);
+  border-top: 1px solid var(--exo-panel-border);
+  font-size: 12px;
+}
