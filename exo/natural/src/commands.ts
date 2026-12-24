@@ -3,6 +3,7 @@ import type { ExoCommandArgs, ExoDisposer, ExoProtocol } from "@maginalia/exo-pr
 import type { NaturalDock } from "./dock";
 import type { LayoutController } from "./layout/controller";
 import type { PanelRegion } from "./panels";
+import type { PanelWindowsController } from "./windows/panel-windows";
 import { popupMenu, type MenuEntry } from "./ui";
 
 export const NATURAL_CATEGORY = "画面";
@@ -16,6 +17,9 @@ export const NATURAL_COMMANDS = [
   { id: "natural.panel.combineWith", title: "パネルをほかの枠とまとめる" },
   { id: "natural.panel.close", title: "パネルを閉じる" },
   { id: "natural.panel.show", title: "パネルを表示する" },
+  { id: "natural.panel.openInWindow", title: "パネルを別のウィンドウで開く" },
+  { id: "natural.window.returnAll", title: "別ウィンドウを全部メインに戻す" },
+  { id: "natural.window.return", title: "別ウィンドウをメインに戻す…" },
   { id: "natural.layout.reset", title: "配置を初期に戻す" },
   { id: "natural.layout.undo", title: "配置を元に戻す" },
   { id: "natural.layout.switch", title: "配置を切り替える…" },
@@ -32,7 +36,7 @@ export const NATURAL_COMMANDS = [
   { id: "natural.editor.splitDown", title: "原稿を下に並べて開く" }
 ] as const;
 
-export function registerNaturalCommands(exo: ExoProtocol, doc: Document, overlay: HTMLElement, dock: NaturalDock, layouts: LayoutController, screens: { save(): void; manage(): void }): ExoDisposer {
+export function registerNaturalCommands(exo: ExoProtocol, doc: Document, overlay: HTMLElement, dock: NaturalDock, layouts: LayoutController, screens: { save(): void; manage(): void }, windows: PanelWindowsController | null): ExoDisposer {
   const pick = (label: string, entries: MenuEntry[]): void => {
     const view = doc.defaultView!;
     // After the palette has closed and given the focus back.
@@ -46,6 +50,14 @@ export function registerNaturalCommands(exo: ExoProtocol, doc: Document, overlay
     const id = args?.panel ?? dock.targetPanel();
     if (id === null || id === undefined) choosePanel(label, true, then);
     else then(id);
+  };
+  /** natural.window.*: without child windows there is nothing to do. */
+  const returnOne = (id: string | undefined): void => {
+    if (windows === null) return;
+    const list = windows.list();
+    const only = id ?? (list.length === 1 ? list[0]!.id : undefined);
+    if (only !== undefined) windows.returnWindow(only);
+    else if (list.length > 1) pick("戻すウィンドウ", list.map((entry) => ({ label: entry.label, run: () => windows.returnWindow(entry.id) })));
   };
   const move = (region: PanelRegion) => (args?: ExoCommandArgs) => withPanel(args, "移すパネル", (id) => dock.moveTo(id, region));
 
@@ -61,6 +73,9 @@ export function registerNaturalCommands(exo: ExoProtocol, doc: Document, overlay
     }),
     "natural.panel.close": (args) => withPanel(args, "閉じるパネル", dock.close),
     "natural.panel.show": (args) => { if (args?.panel === undefined) choosePanel("表示するパネル", null, dock.show); else dock.show(args.panel); },
+    "natural.panel.openInWindow": (args) => withPanel(args, "別のウィンドウで開くパネル", (id) => windows?.openInWindow(id, args?.whole === "frame")),
+    "natural.window.returnAll": () => windows?.returnAll(),
+    "natural.window.return": (args) => returnOne(args?.window),
     "natural.layout.reset": () => layouts.reset(),
     "natural.layout.undo": () => layouts.undo(),
     "natural.layout.switch": (args) => {

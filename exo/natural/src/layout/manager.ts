@@ -53,6 +53,10 @@ export function mountLayoutManager(doc: Document, host: HTMLElement, layouts: La
     row.append(...items);
     return row;
   };
+  // The footer is in the main window: what happens here is said here too.
+  const status = el(doc, "div", "exo-natural-layouts-status");
+  status.setAttribute("role", "status");
+  status.hidden = true;
   root.append(
     el(doc, "p", "exo-natural-panel-message", "パネルの並べ方です。変えると Project ごとに自動で保存されます。原稿や書き出しは変わりません。"),
     now,
@@ -66,8 +70,14 @@ export function mountLayoutManager(doc: Document, host: HTMLElement, layouts: La
       plain(doc, "JSON から読み込む…", () => { void layouts.importLayout("screen"); }),
       plain(doc, "JSON を一覧に追加…", () => { void layouts.importLayout("list"); })
     ),
+    status,
     list
   );
+  const offNotice = layouts.onDidNotify((message, action) => {
+    status.replaceChildren(el(doc, "span", "exo-natural-layouts-status-text", message),
+      ...(action === undefined ? [] : [plain(doc, action.label, () => { status.hidden = true; action.run(); })]));
+    status.hidden = false;
+  });
   let signature = "";
   function update(): void {
     const entries = layouts.list();
@@ -95,7 +105,7 @@ export function mountLayoutManager(doc: Document, host: HTMLElement, layouts: La
   update();
   host.append(root);
   const off = layouts.onDidChange(update);
-  return () => { off(); root.remove(); };
+  return () => { off(); offNotice(); root.remove(); };
 }
 
 export function openLayoutManager(doc: Document, host: HTMLElement, layouts: LayoutController, actions: LayoutManagerActions): void {

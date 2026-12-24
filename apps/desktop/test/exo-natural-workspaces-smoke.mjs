@@ -29,6 +29,12 @@ async function launch() {
   page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("dialog", (dialog) => { void dialog.accept().catch(() => undefined); });
+  // The settings are a window of their own in natural: watch it like the main one.
+  app.on("window", (child) => {
+    child.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
+    child.on("pageerror", (error) => errors.push(error.message));
+    child.on("dialog", (dialog) => { void dialog.accept().catch(() => undefined); });
+  });
   let stderr = "";
   const child = app.process();
   child.stderr?.on("data", (data) => { stderr = `${stderr}${data}`.slice(-2000); });
@@ -164,17 +170,18 @@ try {
 
   // The settings section.
   await command("maginalia.settings.open");
-  await page.locator('.settings-panel-nav-item', { hasText: "配置" }).click();
+  const settings = app.windows().find((target) => target.url().endsWith("window.html?w=work-settings"));
+  await settings.locator('.settings-panel-nav-item', { hasText: "配置" }).click();
   await page.waitForTimeout(400);
-  const section = page.locator(".settings-panel .exo-natural-layouts");
+  const section = settings.locator(".settings-panel .exo-natural-layouts");
   check("the settings have 配置", await section.isVisible() && (await section.innerText()).includes("今の配置: 執筆"), (await section.innerText()).slice(0, 120));
-  if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, "settings.png") });
+  if (process.env.SHOTS) await settings.screenshot({ path: path.join(process.env.SHOTS, "settings.png") });
   await pick(exported);
   await section.getByRole("button", { name: "JSON から読み込む…" }).click();
   await page.waitForTimeout(1500);
   check("import puts the file on screen", (await tabs()) === proof && (await notice()).includes("読み込みました"), `${await tabs()} ${await notice()}`);
   // The panel, not the section: in a narrow split frame the settings' right column has no width.
-  check("… the settings stay open and follow", await page.locator(".settings-panel").isVisible() && (await section.innerText()).includes("今の配置: 校正"));
+  check("… the settings stay open and follow", await settings.locator(".settings-panel").isVisible() && (await section.innerText()).includes("今の配置: 校正"));
   await page.locator(".exo-natural-status-notice-action").click();
   await page.waitForTimeout(1200);
   check("… and can be undone", (await tabs()) === writing, await tabs());
@@ -207,6 +214,8 @@ try {
   check("delete", await manager.locator('li[data-layout="朝の配置"]').count() === 0 && !(await readText(listFile)).includes("朝の配置"));
   check("bundled layouts have no rename or delete", await manager.getByRole("button", { name: "「執筆」を削除する" }).count() === 0);
   await manager.getByRole("button", { name: "閉じる" }).click();
+  // The dialog removes itself on its "close" event, which comes a task later.
+  await manager.waitFor({ state: "detached", timeout: 5000 }).catch(() => undefined);
   check("the dialog closes", await manager.count() === 0);
 
   check("no console errors", errors.length === 0, errors.slice(0, 4).join(" | "));

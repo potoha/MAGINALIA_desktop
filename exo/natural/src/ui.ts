@@ -58,7 +58,9 @@ export function actionMenu(doc: Document, label: string, className?: string): { 
   element.setAttribute("label", label);
   element.setAttribute("quiet", "");
   if (className !== undefined) element.className = className;
-  const title = el(doc, "span", undefined, `${label} ▾`);
+  const title = el(doc, "span", undefined, label);
+  // Its own element: a narrow header leaves the mark out.
+  title.append(el(doc, "span", "exo-natural-menu-caret", " ▾"));
   // "label-only" drops Spectrum's ••• icon: the menu is named in words.
   title.setAttribute("slot", "label-only");
   let signature = "";

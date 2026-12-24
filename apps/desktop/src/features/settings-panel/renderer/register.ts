@@ -34,10 +34,10 @@ import type { SettingsRegistry } from "../../../renderer/settings-registry";
 import { SETTINGS_PANEL_COMMAND_CATEGORY, SETTINGS_PANEL_COMMANDS } from "../manifest";
 import type { SettingsPanelPreloadApi } from "../shared/preload-api";
 import { createConfirmDialog, type ConfirmDialog } from "./commands/confirm-dialog";
-import { createFocusedSettingTracker } from "./commands/focused-setting";
+import { createFocusedSettingTracker, isInside } from "./commands/focused-setting";
 import { createSettingsCommands, type SettingsCommands, type SettingsNotice } from "./commands/settings-commands";
 import { createDomCentralTabHost, type CentralTabHost } from "./host/central-tab-host";
-import { createSettingsTabHost, type SettingsTabHost } from "./host/settings-tab-host";
+import { createSettingsTabHost, type OpenSettingsTabOptions, type SettingsTabHost } from "./host/settings-tab-host";
 import { LEGACY_KEYBINDINGS_STORAGE_KEY, detectLegacyKeybindings, runLegacyKeybindingPrompt } from "./keybind-io/legacy-keybindings";
 import { createKeybindIo, type KeybindFilePort, type KeybindPersistConfirmation } from "./keybind-io/keybind-io";
 import { createKeybindReviewDialog, type KeybindReviewDialog } from "./keybind-io/keybind-review-dialog";
@@ -91,6 +91,17 @@ export interface RegisterSettingsPanelDeps {
    * before the shortcuts categories. A provider with id "theme" replaces the disabled theme placeholder (SET-13).
    */
   readonly extraCategories?: readonly PanelCategoryProvider[];
+  /**
+   * Windows of their own for the settings and the export settings (exo protocol 1.3 presenter). `open` resolves
+   * false when there is none, and the settings open as a tab as before. The content arrives through
+   * `mountPanel` / `mountExportPanel`.
+   */
+  readonly windows?: {
+    open(view: "settings" | "export"): Promise<boolean>;
+    close(view: "settings" | "export"): Promise<void>;
+  };
+  /** Category provider of the export window (its 「書き出し設定を開く」 stays in that window). */
+  readonly exportCategory?: (openExportSettings: () => void) => PanelCategoryProvider;
 }
 
 export interface SettingsPanelRegistration {
@@ -98,6 +109,8 @@ export interface SettingsPanelRegistration {
   readonly keybindingService: KeybindingService;
   /** A shortcut is being recorded or a settings dialog is open: native menu commands must wait. */
   isModalOpen(): boolean;
+  /** Gives the shortcut recorder first claim on another window's keys (an exo child window). */
+  attachWindow(target: Pick<Window, "addEventListener" | "removeEventListener">): () => void;
   /** Commands the native menu may still run while `isModalOpen()`. */
   readonly commandsAllowedWhileModal: ReadonlySet<string>;
   /**
@@ -111,11 +124,19 @@ export interface SettingsPanelRegistration {
   flushUserSettings(): Promise<boolean>;
   /** Opens the settings tab at a category (a registered category name or a provider id), like `maginalia.settings.open`. */
   openCategory(category: string): Promise<void>;
+  /** Shows a category of the export settings: in the export window when there is one, else like `openCategory`. */
+  openExportCategory(category: string): Promise<void>;
+  /** Puts the settings panel into a window's element (made in its document). Returns the disposer. */
+  mountPanel(host: HTMLElement): () => void;
+  /** The 「書き出し」 rows and the export presets only. */
+  mountExportPanel(host: HTMLElement): () => void;
   dispose(): void;
 }
 
 /** The command whose Ctrl+W hook lives in the entry (`closeIfSelected`); its current chord (default Mod+W) is read here. */
 const CLOSE_VIEW_COMMAND_ID = "maginalia.document.closeView";
+/** The registered category of the export setting rows (features/export-presets). */
+const EXPORT_SETTINGS_CATEGORY = "書き出し";
 
 type CommandDetails = { readonly description: string; readonly keywords: readonly string[] };
 
@@ -285,13 +306,16 @@ export function registerSettingsPanel(deps: RegisterSettingsPanelDeps): Settings
       emitModal();
     }
   }
-  const innerConfirm: ConfirmDialog = createConfirmDialog({ document: doc });
+  // Panels mounted in other windows, and the document a dialog belongs to: the one of those that has the focus.
+  const windowDocuments = new Set<Document>();
+  const actingDocument = (): Document => [...windowDocuments].find((candidate) => candidate.hasFocus()) ?? doc;
+  const innerConfirm = createConfirmDialog({ document: actingDocument });
   const confirmDialog: ConfirmDialog = {
     confirm: (request) => tracked(() => innerConfirm.confirm(request)),
     isOpen: () => innerConfirm.isOpen(),
     dispose: () => innerConfirm.dispose()
   };
-  const innerReview: KeybindReviewDialog = createKeybindReviewDialog({ document: doc, platform });
+  const innerReview = createKeybindReviewDialog({ document: actingDocument, platform });
   const reviewDialog: KeybindReviewDialog = {
     review: (request) => tracked(() => innerReview.review(request)),
     isOpen: () => innerReview.isOpen(),
@@ -328,9 +352,9 @@ export function registerSettingsPanel(deps: RegisterSettingsPanelDeps): Settings
     for (const bar of activeBars) bar.refresh();
   };
 
-  function createPanel(): SettingsPanelView {
+  function createPanel(panelDocument: Document = doc): SettingsPanelView {
     const bar = createActionsBar({
-      document: doc,
+      document: panelDocument,
       executeCommand: (commandId) => deps.executeCommand(commandId),
       getAvailability: () => {
         void syncProject();
@@ -343,7 +367,7 @@ export function registerSettingsPanel(deps: RegisterSettingsPanelDeps): Settings
     let view: SettingsPanelView;
     try {
       view = createSettingsPanelView({
-        document: doc,
+        document: panelDocument,
         registry: deps.settingsRegistry,
         onResetSetting: (settingId) => { void commands.resetSetting(settingId); },
         onResetCategory: (category) => { void commands.resetCategory(category); },
@@ -367,7 +391,7 @@ export function registerSettingsPanel(deps: RegisterSettingsPanelDeps): Settings
 
   const host: SettingsTabHost = createSettingsTabHost({
     centralTabHost: createLazyCentralTabHost(doc),
-    createPanel
+    createPanel: () => createPanel()
     // No `dismissServiceView` here: the Reviewer is closed by createSettingsCommands, after the confirmation.
   });
   disposers.push(() => host.dispose());
@@ -379,16 +403,116 @@ export function registerSettingsPanel(deps: RegisterSettingsPanelDeps): Settings
   });
   disposers.push(() => focusTracker.dispose());
 
+  /** The settings panel in its own window (never together with the tab), and the export window's panel. */
+  type LivePanel = { readonly view: SettingsPanelView; readonly focused: () => string | null };
+  let windowPanel: LivePanel | null = null;
+  let exportPanel: LivePanel | null = null;
+  /** The panel the person was last in: the reset commands act on it (the palette takes the focus before they run). */
+  let lastUsed: SettingsPanelView | null = null;
+  const activePanel = (): LivePanel | null => {
+    const tab = host.getPanel();
+    const live = [windowPanel, tab === null ? null : { view: tab, focused: () => focusTracker.getFocusedSettingId() }, exportPanel]
+      .filter((entry): entry is LivePanel => entry !== null);
+    return live.find((entry) => entry.view === lastUsed) ?? live[0] ?? null;
+  };
+  const USE_EVENTS = ["focusin", "pointerdown"] as const;
+  const onTabUse = (event: Event): void => {
+    const tab = host.getPanel();
+    if (tab !== null && isInside(tab.element, event.target as Node | null)) lastUsed = tab;
+  };
+  for (const type of USE_EVENTS) doc.addEventListener(type, onTabUse);
+  disposers.push(() => { for (const type of USE_EVENTS) doc.removeEventListener(type, onTabUse); });
+
+  function mountIn(target: HTMLElement, view: SettingsPanelView): { readonly focused: () => string | null; readonly dispose: () => void } {
+    const targetDocument = target.ownerDocument;
+    windowDocuments.add(targetDocument);
+    const tracker = createFocusedSettingTracker({
+      document: targetDocument,
+      getPanelElement: () => view.element,
+      isKnownSetting: (settingId) => deps.settingsRegistry.get(settingId) !== null
+    });
+    target.append(view.element);
+    const onUse = (): void => { lastUsed = view; };
+    for (const type of USE_EVENTS) targetDocument.addEventListener(type, onUse);
+    onUse();
+    let done = false;
+    return {
+      focused: () => tracker.getFocusedSettingId(),
+      dispose(): void {
+        if (done) return;
+        done = true;
+        windowDocuments.delete(targetDocument);
+        // A question asked in that window can no longer be answered.
+        innerConfirm.dismissIn(targetDocument);
+        innerReview.dismissIn(targetDocument);
+        for (const type of USE_EVENTS) targetDocument.removeEventListener(type, onUse);
+        tracker.dispose();
+        view.dispose();
+        view.element.remove();
+      }
+    };
+  }
+
+  function mountPanel(target: HTMLElement): () => void {
+    host.closeSettingsTab();
+    const view = createPanel(target.ownerDocument);
+    const mounted = mountIn(target, view);
+    const entry = { view, focused: mounted.focused };
+    windowPanel = entry;
+    return () => {
+      if (windowPanel === entry) windowPanel = null;
+      mounted.dispose();
+    };
+  }
+
+  function mountExportPanel(target: HTMLElement): () => void {
+    const registry = deps.settingsRegistry;
+    const view: SettingsPanelView = createSettingsPanelView({
+      document: target.ownerDocument,
+      registry: {
+        list: () => registry.list().filter((setting) => setting.category === EXPORT_SETTINGS_CATEGORY),
+        getValue: (id) => registry.getValue(id),
+        setValue: (id, value) => registry.setValue(id, value),
+        onDidChange: (listener) => registry.onDidChange(listener)
+      },
+      onResetSetting: (settingId) => { void commands.resetSetting(settingId); },
+      onResetCategory: (category) => { void commands.resetCategory(category); },
+      categoryProviders: deps.exportCategory === undefined ? [] : [deps.exportCategory(() => view.selectCategory(EXPORT_SETTINGS_CATEGORY))],
+      title: "書き出し",
+      themePlaceholder: false
+    });
+    const mounted = mountIn(target, view);
+    const entry = { view, focused: mounted.focused };
+    exportPanel = entry;
+    return () => {
+      if (exportPanel === entry) exportPanel = null;
+      mounted.dispose();
+    };
+  }
+
+  async function openSurface(options?: OpenSettingsTabOptions): Promise<void> {
+    if (deps.windows !== undefined && await deps.windows.open("settings") && windowPanel !== null) {
+      const view = windowPanel.view;
+      lastUsed = view;
+      if (options?.query !== undefined) view.setQuery(options.query);
+      if (options?.category !== undefined) view.selectCategory(options.category);
+      if (options?.focus === "search") view.focusSearch();
+      return;
+    }
+    host.openSettingsTab(options);
+    lastUsed = host.getPanel();
+  }
+
   commands = createSettingsCommands({
     registry: deps.settingsRegistry,
     userSync,
     project: projectSync,
-    getPanel: () => host.getPanel(),
-    getFocusedSettingId: () => focusTracker.getFocusedSettingId(),
+    getPanel: () => activePanel()?.view ?? null,
+    getFocusedSettingId: () => activePanel()?.focused() ?? null,
     confirmDialog,
     keybindIo,
     notify,
-    openSettingsTab: (options) => host.openSettingsTab(options),
+    openSettingsTab: openSurface,
     isServiceViewOpen: deps.isServiceViewOpen,
     suspendServiceView: deps.suspendServiceView,
     resumeServiceView: deps.resumeServiceView,
@@ -402,10 +526,13 @@ export function registerSettingsPanel(deps: RegisterSettingsPanelDeps): Settings
     "maginalia.settings.open": () => commands.openSettings(),
     "maginalia.settings.shortcuts": () => commands.openSettings({ category: SHORTCUTS_CATEGORY_ID }),
     "maginalia.help.cheatSheet": () => commands.openSettings({ category: CHEATSHEET_CATEGORY_ID }),
-    "maginalia.settings.close": async () => host.closeSettingsTab(),
+    "maginalia.settings.close": async () => {
+      if (windowPanel === null) host.closeSettingsTab();
+      else await deps.windows?.close("settings");
+    },
     "maginalia.settings.focusSearch": async () => {
       // In front: just move focus. Otherwise open (with the Reviewer warning when needed) and focus the search box.
-      if (host.isSelected()) host.getPanel()?.focusSearch();
+      if (windowPanel === null && host.isSelected()) host.getPanel()?.focusSearch();
       else await commands.openSettings({ focus: "search" });
     },
     "maginalia.settings.resetCurrentSetting": commands.handlers["maginalia.settings.resetCurrentSetting"],
@@ -444,11 +571,11 @@ export function registerSettingsPanel(deps: RegisterSettingsPanelDeps): Settings
   );
 
   // 9. A recorded chord is the recorder's, not a command's: mark the event handled before the entry's global handler sees it.
+  const claimRecorderKey = (event: KeyboardEvent): void => {
+    if (isRecorderPassThroughKey(event)) return;
+    if (shortcuts.isRecordingTarget(event.target)) event.preventDefault();
+  };
   if (targetWindow !== null) {
-    const claimRecorderKey = (event: KeyboardEvent): void => {
-      if (isRecorderPassThroughKey(event)) return;
-      if (shortcuts.isRecordingTarget(event.target)) event.preventDefault();
-    };
     targetWindow.addEventListener("keydown", claimRecorderKey, { capture: true });
     disposers.push(() => targetWindow.removeEventListener("keydown", claimRecorderKey, { capture: true }));
 
@@ -515,6 +642,10 @@ export function registerSettingsPanel(deps: RegisterSettingsPanelDeps): Settings
     keybindingService,
     isModalOpen,
     commandsAllowedWhileModal: new Set<string>(),
+    attachWindow(target) {
+      target.addEventListener("keydown", claimRecorderKey, { capture: true });
+      return () => target.removeEventListener("keydown", claimRecorderKey, { capture: true });
+    },
     closeIfSelected(): boolean {
       if (!host.isOpen() || !host.isSelected()) return false;
       host.closeSettingsTab();
@@ -528,6 +659,16 @@ export function registerSettingsPanel(deps: RegisterSettingsPanelDeps): Settings
     async openCategory(category: string): Promise<void> {
       await commands.openSettings({ category });
     },
+    async openExportCategory(category: string): Promise<void> {
+      if (deps.windows !== undefined && await deps.windows.open("export") && exportPanel !== null) {
+        lastUsed = exportPanel.view;
+        exportPanel.view.selectCategory(category);
+        return;
+      }
+      await commands.openSettings({ category });
+    },
+    mountPanel,
+    mountExportPanel,
     dispose(): void {
       for (const dispose of disposers.splice(0).reverse()) {
         try { dispose(); } catch { /* disposal is best effort */ }

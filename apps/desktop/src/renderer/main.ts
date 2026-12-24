@@ -61,6 +61,9 @@ import { CommandRegistry, type CommandArgs } from "./command-registry";
 import { mountFunctionIndexView } from "../../../../exo/classic/src/index";
 import "./exo-host.css";
 import type { SelectableExoId } from "@maginalia/exo-protocol";
+import { createRendererExoWindows, exoChildIdOf, focusedExoChild } from "./exo-windows";
+import { createServiceViews } from "./service-views";
+import { createReviewerWindowView } from "./reviewer-window-view";
 import { createDocumentThemeSource, createExoFlushRegistry, createExoHost, moveEditorInto, panelsFromViews } from "./exo-host";
 import { createExoUiState, type ExoUiController } from "./exo-ui-state";
 import type { PanelCategoryProvider } from "../features/settings-panel/renderer/panel/category-provider";
@@ -222,6 +225,7 @@ import type { FirstRunStatus } from "../first-run-ipc";
 import { natural as naturalExo } from "../../../../exo/natural/src/index";
 import { rescue as rescueExo } from "../../../../exo/rescue/src/index";
 import { startExo } from "./exo-loader";
+import { createTitleBarStrip, type WindowControlsOverlayLike } from "./title-bar-strip";
 
 // Rescue key (Ctrl+Shift+Alt+R): armed before any heavy initialisation so it can be pressed while the app starts.
 // It only matters during startup; the listener is removed once the startup exo has been chosen.
@@ -1887,6 +1891,22 @@ let runningExo: ExoId = startupExo;
 const exoFlushes = createExoFlushRegistry();
 /** Sections the running exo adds to the settings panel (natural's 配置). Read when the panel is made. */
 const exoSettingsSections: PanelCategoryProvider[] = [];
+/** The views an exo can show in windows of their own (natural). Without its presenter they stay classic. */
+const mountReviewerWindow = createReviewerWindowView({
+  api: window.maginalia,
+  windowIdOf: exoChildIdOf,
+  onState: (state) => {
+    libraryStatus.dataset.state = state === "unavailable" ? "error" : "ready";
+    libraryStatus.textContent = state === "opened" ? "Reviewer opened. Approve quotations there, then refresh Shelf."
+      : state === "closed" ? "Reviewer closed. Shelf can be refreshed." : "Reviewer unavailable.";
+  }
+});
+const serviceViews = createServiceViews(() => ({
+  settings: (host) => settingsPanel.mountPanel(host),
+  export: (host) => settingsPanel.mountExportPanel(host),
+  mods: (host) => modManager.dialog?.mount(host) ?? (() => undefined),
+  reviewer: mountReviewerWindow
+}));
 /** One host per exo, so each exo's storage is namespaced by its own id. */
 function buildExoHost(exoId: ExoId) {
   return createExoHost({
@@ -1911,6 +1931,8 @@ function buildExoHost(exoId: ExoId) {
     },
     ...(exoId === "natural" && exoUi !== undefined ? { ui: exoUi } : {}),
     listPanels: () => panelsFromViews(WORKBENCH_VIEW_MANIFEST),
+    mountServiceView: (id, host) => serviceViews.mount(id, host),
+    setServiceViewPresenter: (presenter) => serviceViews.setPresenter(presenter),
     storage: safeLocalStorage(),
     files: window.maginalia.exoStorage,
     flushes: exoFlushes,
@@ -1936,7 +1958,23 @@ function buildExoHost(exoId: ExoId) {
       onDidChange: (listener) => exoUi?.onDidChange(listener) ?? (() => undefined)
     },
     ...createDocumentThemeSource(document),
-    confirm: (message) => window.confirm(message)
+    ...(window.maginalia.exoWindows === undefined ? {} : {
+      windows: createRendererExoWindows({
+        exoId,
+        api: window.maginalia.exoWindows,
+        view: window,
+        document,
+        // The settings panel, the shortcuts and the palette are created later in this module.
+        onKeydown: (event) => handleGlobalKeydown(event),
+        attachKeyClaims: (target) => settingsPanel.attachWindow(target),
+        isCloseChord: (event) => {
+          const chord = parseKeyboardEvent(event);
+          return chord !== null && chord === keybindingService.getBinding("maginalia.document.closeView");
+        },
+        isPaletteOpen: () => commandPalette?.isOpen() === true
+      })
+    }),
+    confirm: (message) => (focusedExoChild() ?? window).confirm(message)
   });
 }
 const exoHost = buildExoHost("classic");
@@ -2010,14 +2048,21 @@ async function runExoSwitch(target: SelectableExoId, alreadyStored: boolean): Pr
     return await requestExoSwitch(target, {
       running: runningExo,
       alreadyStored,
-      confirm: (message) => window.confirm(message),
+      // Asked in the window the person changed it in (the settings window, when it has the focus).
+      confirm: (message) => (focusedExoChild() ?? window).confirm(message),
       flush: async () => { await exoFlushes.run(); return flushAllAutosave(); },
       persist: async (id) => {
         // Through the registry so the user settings file mirrors it (a bare localStorage write would be reset by the next hydrate).
         if (settingsRegistry.setValue(ACTIVE_EXO_SETTING_ID, id).kind !== "updated") return false;
         return await settingsPanel.flushUserSettings();
       },
-      reload: () => window.location.reload(),
+      // Main decides: a screen form with another window frame gets a new window, else the page reloads.
+      reload: () => {
+        const reload = (): void => window.location.reload();
+        const api = window.maginalia.exoWindows;
+        if (api === undefined) reload();
+        else void api.restartScreen().then((result) => { if (result !== "recreating") reload(); }, reload);
+      },
       notify: ({ level, message }) => {
         if (level === "error") documentStatus.dataset.state = "error";
         documentStatus.textContent = message;
@@ -2289,6 +2334,8 @@ commandRegistry.register({
   category: "Shelf",
   keywords: ["reviewer", "import", "OCR", "quotation", "取り込む", "確認する"]
 }, async () => {
+  // natural shows the Reviewer in a window of its own.
+  if (await serviceViews.open("reviewer")) return;
   // A confirmation dialog is waiting with the view parked: do not touch the view until it is answered.
   if (reviewerServiceViewSuspended) return;
   const openReviewerView = window.maginalia.openReviewerView;
@@ -2321,6 +2368,7 @@ commandRegistry.register({
   category: "Shelf",
   keywords: ["reviewer", "close", "return", "editor", "戻る"]
 }, async () => {
+  await serviceViews.close("reviewer");
   const closeReviewerView = window.maginalia.closeReviewerView;
   if (typeof closeReviewerView === "function") await closeReviewerView();
   setReviewerServiceViewOpen(false);
@@ -2776,7 +2824,7 @@ for (const action of [
 // settings commands, builds the KeybindingService (storage: null; the user settings file is the store) and starts
 // the startup hydrate. The buttons below dispatch the same command ids as the palette.
 const themeFeature = registerTheme({ document, commandRegistry, api: window.maginalia.theme, openSettingsCategory: (category) => settingsPanel.openCategory(category), reportStatus: ({ level, message }) => { if (level !== "info") documentStatus.dataset.state = "error"; documentStatus.textContent = message; } });
-const exportPresetsFeature = registerExportPresets({ commandRegistry, settingsRegistry, api: window.maginalia.exportPresets, getProjectId: () => projectController?.getState().project?.projectId ?? null, subscribeContext: (listener) => commandContext.onDidChange(listener), openSettingsCategory: (category) => settingsPanel.openCategory(category), reportStatus: ({ level, message }) => { if (level !== "info") documentStatus.dataset.state = "error"; documentStatus.textContent = message; } });
+const exportPresetsFeature = registerExportPresets({ commandRegistry, settingsRegistry, api: window.maginalia.exportPresets, getProjectId: () => projectController?.getState().project?.projectId ?? null, subscribeContext: (listener) => commandContext.onDidChange(listener), openSettingsCategory: (category) => settingsPanel.openCategory(category), openExportCategory: (category) => settingsPanel.openExportCategory(category), reportStatus: ({ level, message }) => { if (level !== "info") documentStatus.dataset.state = "error"; documentStatus.textContent = message; } });
 registerKnowledge({ document, commandRegistry, api: window.maginalia.knowledge, getProjectId: () => projectController?.getState().project?.projectId ?? null, reportStatus: ({ level, message }) => { if (level !== "info") documentStatus.dataset.state = "error"; documentStatus.textContent = message; } });
 // MOD manager (0.2.17): palette commands, MOD dialogs and export hooks. ModController is created later, so
 // every dependency on it is read when called.
@@ -2786,12 +2834,15 @@ const modManager = registerModManager({
   api: window.maginalia.modManager,
   refresh: async () => { await modController?.load(); },
   openFolder: async () => { await modController?.openFolder(); },
+  openWindow: () => serviceViews.open("mods"),
   reload: async () => { await modController?.reload(); },
   hasTransforms: (stage) => modController?.getState().snapshot.contributions.some((entry) => entry.contribution.kind === "transform" && entry.contribution.stage === stage) ?? false,
   reportStatus: ({ level, message }) => { if (level === "error") documentStatus.dataset.state = "error"; documentStatus.textContent = message; }
 });
 const settingsPanel = registerSettingsPanel({
   get extraCategories() { return [themeFeature.category, ...exoSettingsSections, exportPresetsFeature.category]; },
+  windows: serviceViews,
+  exportCategory: (openExportSettings) => exportPresetsFeature.createCategory(openExportSettings),
   document,
   commandRegistry,
   settingsRegistry,
@@ -5906,9 +5957,11 @@ newFileForm.addEventListener("submit", (event) => {
 
 saveButton.addEventListener("click", () => void executeCommand("maginalia.document.save"));
 
-window.addEventListener("keydown", (event) => {
+/** The application's shortcuts. Also handles key presses of exo child windows, so no `instanceof` on the target. */
+function handleGlobalKeydown(event: KeyboardEvent): void {
   if (event.defaultPrevented || event.isComposing) return;
-  const target = event.target instanceof Element ? event.target : null;
+  const node = event.target as Partial<Element> | null;
+  const target = typeof node?.closest === "function" ? node as Element : null;
   if (target !== null && target.closest("dialog, .command-palette") !== null) return;
   const inMonaco = target !== null && target.closest(".monaco-editor, .maginalia-cm6") !== null;
   const inEditorSurface = inMonaco;
@@ -5976,7 +6029,12 @@ window.addEventListener("keydown", (event) => {
     event.preventDefault();
     event.stopImmediatePropagation();
   }
-}, { capture: true });
+}
+window.addEventListener("keydown", handleGlobalKeydown, { capture: true });
+
+// A hidden title bar (natural's frame) with anything else on screen gets core's strip, so the window can be moved.
+const showTitleStrip = createTitleBarStrip(document, (navigator as Navigator & { windowControlsOverlay?: WindowControlsOverlayLike }).windowControlsOverlay);
+showTitleStrip(!firstRunMode && startupExo === "natural" && !rescueKeyPressed);
 
 // Startup exo (N1): natural / rescue replace the classic shell; classic (the default) does nothing here.
 // Placed last so the palette, host, settings and shortcuts above are all wired before an exo can use them.
@@ -6002,6 +6060,7 @@ if (!firstRunMode) {
       report: (message) => { documentStatus.dataset.state = "error"; documentStatus.textContent = message; }
     });
     runningExo = started.running;
+    showTitleStrip(started.running === "natural");
   })();
 } else {
   window.removeEventListener("keydown", onRescueKey, { capture: true });

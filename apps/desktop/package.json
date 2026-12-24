@@ -78,6 +78,7 @@
     "smoke:exo-natural-theme": "npm run build && node test/exo-natural-theme-smoke.mjs",
     "smoke:exo-natural-export": "npm run build && node test/exo-natural-export-smoke.mjs",
     "smoke:exo-natural-dock": "npm run build && node test/exo-natural-dock-smoke.mjs",
+    "smoke:exo-natural-window": "npm run build && node test/exo-natural-window-smoke.mjs",
     "smoke:workspace": "npm run build && node test/workspace-smoke.mjs",
     "smoke:project": "npm run build && node test/project-smoke.mjs",
     "smoke:explorer": "npm run build && node test/explorer-smoke.mjs",

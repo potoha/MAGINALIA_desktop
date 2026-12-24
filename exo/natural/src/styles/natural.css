@@ -30,9 +30,73 @@
   align-items: center;
   gap: 16px;
   height: var(--exo-topbar-height);
-  padding: 0 12px;
+  /* The window's title bar when the window has none: room for its buttons (none in an ordinary frame). */
+  padding-left: calc(12px + env(titlebar-area-x, 0px));
+  padding-right: calc(12px + 100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
   background: var(--exo-dock-bg);
   border-bottom: 1px solid var(--exo-panel-border);
+  user-select: none;
+  -webkit-app-region: drag;
+}
+
+/* Only the empty space of the band moves the window. */
+.exo-natural-topbar :is(button, sp-action-button, sp-action-menu) {
+  -webkit-app-region: no-drag;
+}
+
+/* The location takes its own width (up to a limit), the input bar the rest. */
+.exo-natural-topbar > :not(.exo-natural-location, .exo-natural-inputbar) {
+  flex: none;
+}
+
+.exo-natural-inputbar-label {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.exo-natural-inputbar-shortcut {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* Narrower: less air first, and the input bar keeps only its shortcut (its name stays for screen readers). */
+@media (max-width: 1150px) {
+  .exo-natural-topbar {
+    gap: 6px;
+  }
+
+  .exo-natural-topbar :is(sp-action-button, sp-action-menu) {
+    --mod-actionbutton-edge-to-text: 6px;
+  }
+
+  .exo-natural-inputbar-label {
+    display: none;
+  }
+
+  .exo-natural-topbar .exo-natural-inputbar {
+    flex: 0 0 auto;
+    min-width: 0;
+    justify-content: center;
+    padding: 0 8px;
+  }
+}
+
+@media (max-width: 1000px) {
+  .exo-natural-topbar {
+    gap: 4px;
+    padding-left: calc(8px + env(titlebar-area-x, 0px));
+    padding-right: calc(4px + 100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
+  }
+
+  .exo-natural-topbar :is(sp-action-button, sp-action-menu) {
+    --mod-actionbutton-edge-to-text: 4px;
+  }
+
+  .exo-natural-menubar .exo-natural-menu-caret,
+  .exo-natural-location > * {
+    display: none;
+  }
 }
 
 .exo-natural-brand {
@@ -45,7 +109,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  flex: 0 1 420px;
+  flex: 1 1 0;
+  max-width: 420px;
+  min-width: 5.5em;
+  overflow: hidden;
   min-height: var(--exo-target-min);
   padding: 0 12px;
   border: 1px solid var(--color-border-default);
@@ -124,9 +191,26 @@
 }
 
 .exo-natural-location {
-  flex: 1 1 0;
+  flex: 0 1 auto;
+  max-width: 28ch;
   overflow: hidden;
   white-space: nowrap;
+}
+
+.exo-natural-location-step {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The end of the path is cut first. */
+.exo-natural-location > :last-child {
+  flex-shrink: 1000;
+}
+
+/* What the location and the input bar leave over goes before the buttons on the right. */
+.exo-natural-export {
+  margin-inline-start: auto;
 }
 
 .exo-natural-location-step + .exo-natural-location-step::before {
@@ -244,6 +328,7 @@ button.exo-natural-location-step,
 
 .exo-natural-panel-message {
   margin: 4px 0 8px;
+  overflow-wrap: anywhere;
   color: var(--exo-chrome-text-muted);
 }
 
@@ -368,6 +453,7 @@ button.exo-natural-location-step:focus-visible {
 /* 配置: the list in the settings and the dialogs. Inherits the colours of where it is shown. */
 .exo-natural-layouts-actions,
 .exo-natural-layouts-row,
+.exo-natural-layouts-status,
 .exo-natural-dialog-actions {
   display: flex;
   flex-wrap: wrap;
@@ -377,6 +463,10 @@ button.exo-natural-location-step:focus-visible {
 
 .exo-natural-layouts-actions {
   margin: 8px 0;
+}
+
+.exo-natural-layouts-status[hidden] {
+  display: none;
 }
 
 .exo-natural-layouts-list {
@@ -430,4 +520,53 @@ button.exo-natural-location-step:focus-visible {
 .exo-natural-dialog-actions {
   justify-content: flex-end;
   margin-top: 16px;
+}
+
+/* Child windows (N5): one content element that fills the window and scrolls. */
+.exo-natural-child-content {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  background: var(--exo-panel-bg);
+  color: var(--exo-chrome-text);
+}
+
+/* A child page is exactly its window: core's page styles must not make it scroll. */
+html:has(> body > .exo-natural-child),
+body:has(> .exo-natural-child) {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* A panel window: a worded way back, one frame of tabs, and what went wrong with the last command. */
+.exo-natural-child-content.exo-natural-panelwin {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.exo-natural-panelwin-header {
+  display: flex;
+  justify-content: flex-end;
+  padding: 4px 8px;
+  background: var(--exo-dock-bg);
+  border-bottom: 1px solid var(--exo-panel-border);
+}
+
+.exo-natural-panelwin-dock {
+  flex: 1;
+  min-height: 0;
+}
+
+/* The tab list is as wide as its tabs; without room a fraction of a pixel counts the last tab as hidden. */
+.exo-natural-panelwin .dv-tabs-container {
+  padding-inline-end: 2px;
+}
+
+.exo-natural-panelwin-problem {
+  padding: 4px 8px;
+  background: var(--exo-dock-bg);
+  border-top: 1px solid var(--exo-panel-border);
+  font-size: 12px;
 }

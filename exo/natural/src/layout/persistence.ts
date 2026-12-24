@@ -6,7 +6,7 @@
  * screen is the one whose layout was applied, so a late write never lands in another Project.
  */
 import type { ExoDisposer, ExoStorage, ExoStorageLocation } from "@maginalia/exo-protocol";
-import { createLayoutFile, layoutSignature, parseLayout, serializeLayout, type ParsedLayout } from "./format";
+import { createLayoutFile, layoutSignature, parseLayout, serializeLayout, windowsSignature, type ParsedLayout } from "./format";
 import type { MissingPanel } from "./adjust";
 import { BUNDLED_LAYOUTS } from "./bundled";
 import { DEFAULT_LAYOUT_FILE, LAYOUT_FILE, type DockLayout, type LayoutFile, type WindowEntry } from "./types";
@@ -36,7 +36,21 @@ export interface LayoutDock {
   onDidChange(listener: () => void): ExoDisposer;
 }
 
+/** The panel windows that go with the arrangement. Their changes are reported through the dock's `onDidChange`. */
+export interface LayoutWindows {
+  capture(): readonly WindowEntry[];
+  /** Replaces the windows. A panel already in the dock stays there only. */
+  apply(entries: readonly WindowEntry[]): { readonly missing: readonly MissingPanel[] };
+}
+
+/** Without child windows the entries are only carried from file to file. */
+function carriedWindows(): LayoutWindows {
+  let held: readonly WindowEntry[] = [];
+  return { capture: () => held, apply(entries) { held = entries; return { missing: [] }; } };
+}
+
 export interface LayoutPersistenceDeps {
+  readonly windows?: LayoutWindows;
   readonly storage: Pick<ExoStorage, "currentProject" | "onDidChangeProject" | "readFile" | "writeFile" | "quarantineFile">;
   readonly dock: LayoutDock;
   readonly notify: (message: string) => void;
@@ -77,6 +91,7 @@ const locationOf = (projectId: string | null): ExoStorageLocation => (projectId 
 
 export function createLayoutPersistence(deps: LayoutPersistenceDeps): LayoutPersistence {
   const { storage, dock, notify } = deps;
+  const windows = deps.windows ?? carriedWindows();
   const setTimer = deps.setTimer ?? ((run, ms) => setTimeout(run, ms));
   const clearTimer = deps.clearTimer ?? ((timer) => clearTimeout(timer as ReturnType<typeof setTimeout>));
 
@@ -93,17 +108,26 @@ export function createLayoutPersistence(deps: LayoutPersistenceDeps): LayoutPers
   /** A layout applied without some panels: applied again if they turn up before anything was changed. */
   let waiting: { readonly layout: LayoutFile; readonly ids: readonly string[] } | null = null;
   let name = "";
-  /** Carried from file to file until natural draws windows (N5). */
-  let windows: readonly WindowEntry[] = [];
   /** For `undo`. Forgotten when another Project opens. */
   let previous: NamedDock | null = null;
   let loading: Promise<void> = Promise.resolve();
 
+  const signatureOf = (current: DockLayout, proportions = true): string => `${layoutSignature(current, proportions)}\n${windowsSignature(windows.capture())}`;
   const signature = (): string => {
     const current = dock.capture();
-    return current === null ? "" : layoutSignature(current);
+    return current === null ? "" : signatureOf(current);
   };
-  const measure = (current: DockLayout): typeof measured => ({ size: `${current.grid.width}x${current.grid.height}`, shape: layoutSignature(current, false) });
+  const measure = (current: DockLayout): typeof measured => ({ size: `${current.grid.width}x${current.grid.height}`, shape: signatureOf(current, false) });
+  /** The dock first: what it holds stays out of the windows. */
+  const applyBoth = (layout: DockLayout, entries: readonly WindowEntry[]): readonly MissingPanel[] => {
+    const first = dock.apply(layout).missing;
+    const seen = new Set(first.map((panel) => panel.id));
+    return [...first, ...windows.apply(entries).missing.filter((panel) => !seen.has(panel.id))];
+  };
+  const resetBoth = (): void => {
+    dock.reset();
+    windows.apply([]);
+  };
   /** What is on screen now is what the file says (or what the default gave). */
   const settle = (): void => {
     baseline = signature();
@@ -111,7 +135,7 @@ export function createLayoutPersistence(deps: LayoutPersistenceDeps): LayoutPers
     if (current !== null) measured = measure(current);
   };
   const fileText = (current: DockLayout, scope: "project" | "app"): string =>
-    serializeLayout(createLayoutFile(current, { name, scope, windows, scale: deps.scale?.() ?? "medium", panelIds: dock.panelIds() }));
+    serializeLayout(createLayoutFile(current, { name, scope, windows: windows.capture(), scale: deps.scale?.() ?? "medium", panelIds: dock.panelIds() }));
 
   function flush(): Promise<void> {
     if (timer !== undefined) clearTimer(timer);
@@ -133,11 +157,11 @@ export function createLayoutPersistence(deps: LayoutPersistenceDeps): LayoutPers
       // Restoring is not a change to save.
       active = undefined;
       try {
-        dock.apply(layout.dock);
+        applyBoth(layout.dock, layout.windows);
         settle();
       } catch (error: unknown) {
         console.warn("natural: the layout could not be restored", error);
-        dock.reset();
+        resetBoth();
         settle();
       }
       active = project;
@@ -145,7 +169,7 @@ export function createLayoutPersistence(deps: LayoutPersistenceDeps): LayoutPers
     }
     const current = dock.capture();
     if (current === null) return;
-    const next = layoutSignature(current);
+    const next = signatureOf(current);
     if (next === baseline) return;
     const now = measure(current);
     // A resized window shifts the proportions a little; that is not something the person arranged.
@@ -173,7 +197,7 @@ export function createLayoutPersistence(deps: LayoutPersistenceDeps): LayoutPers
   /** Applies a layout; a dockview failure sets the file aside like a broken one. */
   async function tryApply(layout: LayoutFile, location: ExoStorageLocation, name: string, current: () => boolean): Promise<{ applied: boolean; keep?: boolean; message?: string }> {
     try {
-      const { missing } = dock.apply(layout.dock);
+      const missing = applyBoth(layout.dock, layout.windows);
       if (missing.length === 0) return { applied: true };
       waiting = { layout, ids: missing.map((panel) => panel.id) };
       setTimer(() => {
@@ -185,7 +209,7 @@ export function createLayoutPersistence(deps: LayoutPersistenceDeps): LayoutPers
       return { applied: true };
     } catch (error: unknown) {
       console.warn("natural: the layout could not be restored", error);
-      dock.reset();
+      resetBoth();
       const kept = await storage.quarantineFile(location, name);
       if (!current()) return { applied: false };
       return kept ? { applied: false, message: brokenMessage(name) } : { applied: false, keep: true, message: MESSAGE_KEPT };
@@ -198,14 +222,13 @@ export function createLayoutPersistence(deps: LayoutPersistenceDeps): LayoutPers
     const fallback = await read(app, DEFAULT_LAYOUT_FILE);
     if (!current()) return undefined;
     if (fallback.layout !== undefined) {
-      ({ name, windows } = fallback.layout);
+      ({ name } = fallback.layout);
       const result = await tryApply(fallback.layout, app, DEFAULT_LAYOUT_FILE, current);
-      if (!result.applied && current()) { name = BUNDLED_LAYOUTS.writing.name; windows = []; }
+      if (!result.applied && current()) name = BUNDLED_LAYOUTS.writing.name;
       return result.message;
     }
     name = BUNDLED_LAYOUTS.writing.name;
-    windows = [];
-    dock.reset();
+    resetBoth();
     return fallback.message;
   }
 
@@ -223,7 +246,7 @@ export function createLayoutPersistence(deps: LayoutPersistenceDeps): LayoutPers
     let message = own.message;
     let applied = false;
     if (own.layout !== undefined) {
-      ({ name, windows } = own.layout);
+      ({ name } = own.layout);
       const result = await tryApply(own.layout, location, LAYOUT_FILE, current);
       if (!current()) return;
       applied = result.applied;
@@ -258,14 +281,14 @@ export function createLayoutPersistence(deps: LayoutPersistenceDeps): LayoutPers
   function replacing(): (done: boolean) => void {
     const before = dock.capture();
     const beforeName = name;
-    const beforeWindows = windows;
+    const beforeWindows = windows.capture();
     const project = active;
     // The steps in between are not changes to save.
     active = undefined;
     waiting = null;
     return (done) => {
       active = project;
-      if (!done) { name = beforeName; windows = beforeWindows; return; }
+      if (!done) { name = beforeName; return; }
       previous = before === null ? null : { dock: before, name: beforeName, windows: beforeWindows };
       baseline = "";
       changed();
@@ -283,19 +306,19 @@ export function createLayoutPersistence(deps: LayoutPersistenceDeps): LayoutPers
     await settled();
     if (disposed) return { applied: false };
     const before = dock.capture();
+    const beforeWindows = windows.capture();
     const finish = replacing();
     try {
-      const { missing } = dock.apply(next.dock);
+      const missing = applyBoth(next.dock, next.windows ?? []);
       name = next.name;
-      windows = next.windows ?? [];
       finish(true);
       return { applied: true, ...(missing.length > 0 ? { message: missingMessage(missing) } : {}) };
     } catch (error: unknown) {
       console.warn("natural: the layout could not be restored", error);
       try {
-        if (before === null) dock.reset(); else dock.apply(before);
+        if (before === null) resetBoth(); else applyBoth(before, beforeWindows);
       } catch {
-        dock.reset();
+        resetBoth();
       }
       finish(false);
       return { applied: false };
@@ -314,7 +337,7 @@ export function createLayoutPersistence(deps: LayoutPersistenceDeps): LayoutPers
     name: () => name,
     current(as) {
       const current = dock.capture();
-      return current === null ? null : createLayoutFile(current, { name: as ?? name, scope: "app", windows, scale: deps.scale?.() ?? "medium", panelIds: dock.panelIds() });
+      return current === null ? null : createLayoutFile(current, { name: as ?? name, scope: "app", windows: windows.capture(), scale: deps.scale?.() ?? "medium", panelIds: dock.panelIds() });
     },
     replace: (next) => inTurn(() => replaceNow(next)),
     rename(next) {

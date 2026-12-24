@@ -9,7 +9,7 @@
  * Design: docs/design/ui-exo-layers.md §4 and docs/design/exo-natural.md §3.
  */
 
-export const EXO_PROTOCOL_VERSION = "1.2";
+export const EXO_PROTOCOL_VERSION = "1.3";
 
 /** The exo that ship with the app. Installed exo (userData/exo/<id>) are out of scope for 1.0. */
 export const EXO_IDS = ["classic", "natural", "rescue"] as const;
@@ -195,7 +195,15 @@ export interface ExoSlots {
 
 // ----------------------------------------------------------------- toolkit
 
-export type ExoServiceViewId = "reviewer";
+/** 1.3: "export" (export settings), "settings" and "mods" were added. */
+export type ExoServiceViewId = "reviewer" | "export" | "settings" | "mods";
+
+/** 1.3: an exo that shows core's service views its own way (natural: in their own windows). */
+export interface ExoServiceViewPresenter {
+  /** False: core shows the view as it does without a presenter. */
+  open(view: ExoServiceViewId): Promise<boolean>;
+  close(view: ExoServiceViewId): Promise<void>;
+}
 
 export type ExoDialogDeclaration =
   | {
@@ -232,7 +240,10 @@ export interface ExoToolkit {
   mountEditor(host: HTMLElement): ExoDisposer;
   /** Document preview / typeset view. Unsupported entries throw `ExoUnsupportedError`. */
   mountPreview(host: HTMLElement): ExoDisposer;
+  /** 1.3: served. The content is made in `host.ownerDocument`, so `host` may be in a child window. */
   mountServiceView(id: ExoServiceViewId, host: HTMLElement): ExoDisposer;
+  /** 1.3: the commands that open a service view go to the presenter until the disposer is called. */
+  setServiceViewPresenter(presenter: ExoServiceViewPresenter): ExoDisposer;
   /** The one command palette every exo can reach. */
   openPalette(): void;
   showDialog(declaration: ExoDialogDeclaration): Promise<ExoDialogResult>;
@@ -315,14 +326,26 @@ export interface ExoWindowBounds {
   readonly height: number;
 }
 
-/** Native windows land in N5. Until then `supported` is false and every method rejects with `ExoUnsupportedError`. */
+/**
+ * Child windows of the exo (served since 1.3). When `supported` is false every asynchronous method rejects with
+ * `ExoUnsupportedError` and the others do nothing.
+ */
 export interface ExoWindows {
   readonly supported: boolean;
+  /** `url` is the exo's own "exo/<exoId>/window.html", optionally with a query. An open id is focused. */
   open(request: { readonly id: string; readonly url: string; readonly bounds?: ExoWindowBounds }): Promise<void>;
   close(id: string): Promise<void>;
+  /** "main" is the main window. */
   focus(id: string): Promise<void>;
   clampBounds(bounds: ExoWindowBounds): Promise<ExoWindowBounds>;
+  /** Not called when core takes the children down with the main window (close, reload). */
   onDidClose(listener: (id: string) => void): ExoDisposer;
+  /** 1.3: a child was moved or resized. */
+  onDidChangeBounds(listener: (id: string, bounds: ExoWindowBounds) => void): ExoDisposer;
+  /** 1.3: gives a child document core's styles, theme attributes and shortcuts. `close` closes that child. */
+  adopt(doc: Document, options: { close(): void }): ExoDisposer;
+  /** 1.3: colors of the window controls when the main window has no OS title bar (`#rrggbb`). */
+  setTitleBar(colors: { readonly color: string; readonly symbolColor: string; readonly height?: number }): void;
 }
 
 // ---------------------------------------------------------------- protocol

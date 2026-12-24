@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ExoFileReadResult } from "@maginalia/exo-protocol";
 import { BUNDLED_LAYOUTS, bundledDock } from "./bundled";
 import { createLayoutController } from "./controller";
@@ -165,5 +165,28 @@ describe("natural layouts", () => {
     await t.layouts.makeDefault();
     const parsed = parseLayout(t.store.get("default-layout.json")!);
     expect(parsed.kind === "ok" && layoutSignature(parsed.layout.dock)).toBe(layoutSignature(dockOf("manuscript")));
+  });
+});
+
+describe("natural layouts: exporting a saved layout", () => {
+  it("keeps its panel windows and closed panels", async () => {
+    const windows = [{ id: "w1", panels: ["library"], active: "library" }];
+    const saved = { ...createLayoutFile(dockOf("manuscript"), { name: "別窓", scope: "app", windows }), closed: ["record"] };
+    const t = setup({ "workspaces.json": serializeWorkspaces([saved]) });
+    await t.layouts.start();
+    await t.layouts.exportLayout("別窓");
+    const parsed = parseLayout(t.exported[0]!.text);
+    expect(parsed.kind === "ok" && [parsed.layout.windows, parsed.layout.closed, parsed.layout.scope]).toEqual([windows, ["record"], "app"]);
+  });
+
+  it("tells a screen of its own what it says, with the action", async () => {
+    const t = setup();
+    const heard = vi.fn();
+    const off = t.layouts.onDidNotify(heard);
+    await t.layouts.reset();
+    expect(heard).toHaveBeenCalledWith("配置を初期に戻しました", expect.objectContaining({ label: "元に戻す" }));
+    off();
+    await t.layouts.save("校正");
+    expect(heard).toHaveBeenCalledOnce();
   });
 });

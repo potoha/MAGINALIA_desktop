@@ -48,7 +48,7 @@ export interface DockLayout {
   readonly floatingGroups?: readonly FloatingGroup[];
 }
 
-/** A native window (N5 draws these; N4 only carries them). */
+/** A panel window. */
 export interface WindowEntry {
   readonly id: string;
   readonly panels: readonly string[];

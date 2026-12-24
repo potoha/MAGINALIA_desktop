@@ -36,7 +36,8 @@ export interface KeybindReviewDialog {
 }
 
 export interface KeybindReviewDialogOptions {
-  readonly document: Document;
+  /** A function is asked for each dialog: the window the person is acting in. */
+  readonly document: Document | (() => Document);
   /** Where the dialog is appended. Defaults to `document.body`. */
   readonly mount?: HTMLElement;
   /** Only for tests; defaults to the platform detected by the keybinding service. */
@@ -55,13 +56,14 @@ interface KeyLike {
 
 let dialogSequence = 0;
 
-export function createKeybindReviewDialog(options: KeybindReviewDialogOptions): KeybindReviewDialog {
-  const doc = options.document;
-  let active: { readonly close: (result: readonly string[] | null) => void } | null = null;
+/** `dismissIn`: the window of `doc` is going away, so a dialog open in it has to settle. */
+export function createKeybindReviewDialog(options: KeybindReviewDialogOptions): KeybindReviewDialog & { dismissIn(doc: Document): void } {
+  let active: { readonly doc: Document; readonly close: (result: readonly string[] | null) => void } | null = null;
   const chord = (binding: string | null): string => (binding === null ? UNASSIGNED_TEXT : formatKeybinding(binding, options.platform));
 
   function review(request: KeybindReviewRequest): Promise<readonly string[] | null> {
     if (active !== null) return Promise.resolve(null);
+    const doc = typeof options.document === "function" ? options.document() : options.document;
     const mount = options.mount ?? doc.body;
     const previousFocus = doc.activeElement as HTMLElement | null;
     dialogSequence += 1;
@@ -179,7 +181,7 @@ export function createKeybindReviewDialog(options: KeybindReviewDialogOptions): 
         if (previousFocus !== null && previousFocus !== undefined && previousFocus.isConnected !== false) previousFocus.focus();
         resolve(result);
       }
-      active = { close };
+      active = { doc, close };
 
       for (const box of checkboxes) box.addEventListener("change", refreshApply);
       selectAll.addEventListener("click", () => {
@@ -232,6 +234,9 @@ export function createKeybindReviewDialog(options: KeybindReviewDialogOptions): 
   return {
     review,
     isOpen: () => active !== null,
+    dismissIn(doc): void {
+      if (active?.doc === doc) active.close(null);
+    },
     dispose(): void {
       active?.close(null);
     }

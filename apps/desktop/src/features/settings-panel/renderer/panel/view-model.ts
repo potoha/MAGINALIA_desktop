@@ -40,6 +40,8 @@ export interface NumberConstraints {
 }
 
 export interface PanelViewInput {
+  /** False leaves out the theme placeholder (a panel that only shows some categories). */
+  readonly themePlaceholder?: boolean;
   readonly settings: SettingsReader;
   readonly query: string;
   /** Currently selected category (a registered category name); null selects the first one. */
@@ -276,7 +278,7 @@ export function buildPanelView(input: PanelViewInput): PanelView {
 
   // SET-13: always last, never selectable, never focusable (the DOM adapter renders it as a disabled button).
   // THM-05 (0.2.3): a provider with id THEME_CATEGORY_PROVIDER_ID is the real theme category and replaces it.
-  if (!providers.some((provider) => provider.id === THEME_CATEGORY_PROVIDER_ID)) nav.push({
+  if (input.themePlaceholder !== false && !providers.some((provider) => provider.id === THEME_CATEGORY_PROVIDER_ID)) nav.push({
     id: THEME_PLACEHOLDER_ID,
     label: THEME_PLACEHOLDER_LABEL,
     anchorId: null,
