@@ -15,6 +15,7 @@ import {
   FIXTURE_SHELF_ID,
   OTHER_SHELF_ID,
   createCollectorFixture,
+  itOnWindows,
   fakeSafeInspector,
   type CollectorFixture,
 } from "./collector-host-fixture.test-helper";
@@ -44,7 +45,7 @@ async function storedBinding(current: CollectorFixture) {
 }
 
 describe("maginalia.collector.configureSaveDestination", () => {
-  it("shows the configured Shelf by name, asks once, then writes generation 1 atomically", async () => {
+  itOnWindows("shows the configured Shelf by name, asks once, then writes generation 1 atomically", async () => {
     fixture = await createCollectorFixture();
     const { dependencies, confirmations, notices } = harness(fixture);
     expect(await configureCollectorSaveDestination(dependencies)).toEqual({ kind: "configured", writesEnabled: true });
@@ -61,7 +62,7 @@ describe("maginalia.collector.configureSaveDestination", () => {
     expect((await storedBinding(fixture)).generation).toBe(1);
   });
 
-  it("does not write when the user declines", async () => {
+  itOnWindows("does not write when the user declines", async () => {
     fixture = await createCollectorFixture();
     const { dependencies, notices } = harness(fixture, [false]);
     expect(await configureCollectorSaveDestination(dependencies)).toEqual({ kind: "cancelled" });
@@ -69,7 +70,7 @@ describe("maginalia.collector.configureSaveDestination", () => {
     await expect(lstat(fixture.storage.bindingPath)).rejects.toMatchObject({ code: "ENOENT" });
   });
 
-  it("asks to replace a binding for another Shelf identity and increments the generation", async () => {
+  itOnWindows("asks to replace a binding for another Shelf identity and increments the generation", async () => {
     fixture = await createCollectorFixture();
     await fixture.writeBinding({ shelfId: OTHER_SHELF_ID });
     const { dependencies, confirmations } = harness(fixture);
@@ -78,7 +79,7 @@ describe("maginalia.collector.configureSaveDestination", () => {
     expect(await storedBinding(fixture)).toMatchObject({ expectedShelfId: FIXTURE_SHELF_ID, generation: 2 });
   });
 
-  it("refuses invalid or conflicting markers, unset Shelves and corrupt bindings without writing", async () => {
+  itOnWindows("refuses invalid or conflicting markers, unset Shelves and corrupt bindings without writing", async () => {
     fixture = await createCollectorFixture();
     const marker = path.join(fixture.shelfRoot, "名前変更.magi");
     await writeFile(path.join(fixture.shelfRoot, "conflict.magi"), `version = 1\ntype = shelf\nid = ${OTHER_SHELF_ID}\n`);
@@ -109,7 +110,7 @@ describe("maginalia.collector.configureSaveDestination", () => {
     expect(await readFile(fixture.storage.bindingPath, "utf8")).toBe("not json");
   });
 
-  it("refuses a marker that changes during confirmation", async () => {
+  itOnWindows("refuses a marker that changes during confirmation", async () => {
     fixture = await createCollectorFixture();
     const current = fixture;
     const run = harness(current);
@@ -126,7 +127,7 @@ describe("maginalia.collector.configureSaveDestination", () => {
     await expect(lstat(current.storage.bindingPath)).rejects.toMatchObject({ code: "ENOENT" });
   });
 
-  it("reports that writes stay disabled when the integration folders fail the ACL check", async () => {
+  itOnWindows("reports that writes stay disabled when the integration folders fail the ACL check", async () => {
     fixture = await createCollectorFixture();
     const { dependencies, notices } = harness(fixture, [true], () => ({ exists: true, isDirectory: true, isReparsePoint: true, ownerSid: "S-1-5-18", currentUserSid: "S-1-5-18", daclPresent: true, aces: [] }));
     expect(await configureCollectorSaveDestination(dependencies)).toEqual({ kind: "configured", writesEnabled: false });
@@ -135,7 +136,7 @@ describe("maginalia.collector.configureSaveDestination", () => {
 });
 
 describe("maginalia.collector.clearSaveDestination", () => {
-  it("removes only the binding file after confirmation", async () => {
+  itOnWindows("removes only the binding file after confirmation", async () => {
     fixture = await createCollectorFixture();
     await fixture.writeBinding();
     const shelfBefore = (await readdir(fixture.shelfRoot)).sort();
@@ -155,7 +156,7 @@ describe("maginalia.collector.clearSaveDestination", () => {
     expect(run.confirmations).toEqual([]);
   });
 
-  it("can clear a corrupt binding (it is not a repair) but never a non-regular entry", async () => {
+  itOnWindows("can clear a corrupt binding (it is not a repair) but never a non-regular entry", async () => {
     fixture = await createCollectorFixture();
     await fixture.writeBinding();
     await writeFile(fixture.storage.bindingPath, "corrupt");

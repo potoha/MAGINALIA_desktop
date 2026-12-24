@@ -139,13 +139,15 @@ function addRelationship(rels: string, id: string, type: string, target: string)
 }
 
 function setSectionProperties(documentXml: string, settings: ExportPresentationSettings): string {
-  const section = /<w:sectPr\b[^>]*>[\s\S]*?<\/w:sectPr>/u.exec(documentXml);
+  // Older Pandoc reference templates (3.1.x) carry an empty `<w:sectPr />`.
+  const section = /<w:sectPr\b[^>]*\/>|<w:sectPr\b[^>]*>[\s\S]*?<\/w:sectPr>/u.exec(documentXml);
   if (section === null) throw new Error("Pandoc reference template has no document section properties.");
   const { width, height } = sectionPageSettings(settings);
   const margins = {
     top: twips(18), right: twips(16), bottom: twips(20), left: twips(16), header: twips(10), footer: twips(10), gutter: 0
   };
   let sectionXml = section[0]
+    .replace(/^<w:sectPr\b([^>]*?)\s*\/>$/u, "<w:sectPr$1></w:sectPr>")
     .replace(/<w:headerReference\b[^>]*\/>/gu, "")
     .replace(/<w:footerReference\b[^>]*\/>/gu, "")
     .replace(/<w:pgSz\b[^>]*\/>/gu, "")
