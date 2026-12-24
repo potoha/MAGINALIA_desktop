@@ -136,6 +136,41 @@ try {
   for (let press = 0; press < 8 && await source() !== original; press += 1) { await page.keyboard.press("Control+z"); await page.waitForTimeout(200); }
   check("undo returns to the start", await source() === original, await source());
 
+  // The toolbox (NTB-04).
+  const toolbox = async (name) => { await tool("道具箱").click(); await page.waitForTimeout(400); await popup.locator("sp-menu-item", { hasText: name }).click({ force: true }); await page.waitForTimeout(400); };
+  await line("途中の文").click();
+  await tool("道具箱").click();
+  await page.waitForTimeout(400);
+  const dim = await popup.locator("sp-menu-item").evaluateAll((items) => items.map((item) => [item.textContent.trim(), item.disabled]));
+  check("without a selection the toolbox items are dim, but for the era conversion", dim.length === 7 && dim.every(([name, off]) => off === !name.includes("和暦")), JSON.stringify(dim));
+  await shot("toolbox");
+  await page.keyboard.press("Escape");
+  for (const [name, typed, made] of [["全角にする", "ABC 123", "ＡＢＣ １２３"], ["余分な空白をまとめる", "ａ   ｂ", "ａ ｂ"], ["空白をすべて削除", "日 本 Big Cat", "日本Big Cat"]]) {
+    await select("途中の文");
+    await page.keyboard.insertText(typed);
+    await page.waitForTimeout(200);
+    await select(typed.slice(0, 3));
+    await toolbox(name);
+    const after = await source();
+    await page.keyboard.press("Control+z");
+    await page.waitForTimeout(200);
+    const undone = await source();
+    await page.keyboard.press("Control+z");
+    await page.waitForTimeout(200);
+    check(`${name}: ${typed} becomes ${made}, one undo`, after === original.replace("途中の文", made) && undone === original.replace("途中の文", typed) && await source() === original, JSON.stringify([after, undone, await source()]));
+  }
+  await line("一つ目の段落").click();
+  await page.keyboard.press("Home");
+  for (let step = 0; step < 2; step += 1) await page.keyboard.press("Shift+ArrowDown");
+  await page.keyboard.press("Shift+End");
+  await page.waitForTimeout(300);
+  await toolbox("空行を削除");
+  check("空行を削除 takes the empty line", (await source()).includes("一つ目の段落。\n途中の文"), await source());
+  await toolbox("行を結合");
+  check("行を結合 makes one line of the two", (await source()).includes("一つ目の段落。途中の文"), await source());
+  for (let press = 0; press < 2; press += 1) { await page.keyboard.press("Control+z"); await page.waitForTimeout(200); }
+  check("two undos bring both lines back", await source() === original, await source());
+
   // The table window.
   const table = page.locator(".exo-natural-table-window");
   const fields = () => table.locator("input").evaluateAll((items) => items.map((item) => item.value));

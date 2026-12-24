@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseSpecialSyntax, type TextEditProposal } from "../special-syntax/shared/special-syntax";
+import { collapseSpaces, joinLines, removeBlankLines, removeSpaces, toFullWidth } from "./shared/toolbox";
 import { clearFormatting, insertHorizontalRule, toggleChecklist, toggleTextMark } from "./shared/format";
 
 /** `«` and `»` stand for the ends of the selection, `|` alone for a caret. */
@@ -68,5 +69,39 @@ describe("checklist and rule", () => {
     expect(run("文«»", insertHorizontalRule)).toBe("文\n\n---\n\n«»");
     expect(run("文«»\n", insertHorizontalRule)).toBe("文\n\n---\n\n«»");
     expect(run("---\ntitle: «»題\n---\n", insertHorizontalRule)).toBeNull();
+  });
+});
+
+describe("the toolbox", () => {
+  const REF = '<!-- maginalia:quote-ref v1 {"quoteId":"q 1"} -->';
+
+  it("makes letters and digits full width, only where they are text", () => {
+    expect(run("前「«ABC123 と。»」1", toFullWidth)).toBe("前「«ＡＢＣ１２３ と。»」1");
+    expect(run(`«# A1\n\n1. b \`c1\` [d](https://e.f/2) [^3] ${REF} [[文書1]]\n- [x] g»`, toFullWidth)!.replace(/[«»]/gu, ""))
+      .toBe(`# Ａ１\n\n1. ｂ \`c1\` [ｄ](https://e.f/2) [^3] ${REF} [[文書1]]\n- [x] ｇ`);
+  });
+  it("removes empty lines, not those in code or above a rule", () => {
+    expect(run("«一\n\n \u3000\n二\n\n---\n\n三»\n", removeBlankLines)).toBe("«一\n二\n\n---\n三»\n");
+    expect(run("«一\r\n\r\n二»", removeBlankLines)).toBe("«一\r\n二»");
+    expect(run("«```\na\n\nb\n```»", removeBlankLines)).toBeNull();
+  });
+  it("makes one space of many and keeps the start of a line", () => {
+    expect(run("«\u3000段落  の\u3000\u3000文 \u3000で  \n  - a   b  »", collapseSpaces)).toBe("«\u3000段落 の\u3000文 で\n  - a b»");
+    expect(run("«`a  b` と```\n»x", collapseSpaces)).toBeNull();
+    expect(run(`«${REF.replace("q 1", "q  1")}»`, collapseSpaces)).toBeNull();
+  });
+  it("joins lines, with a space between English words only", () => {
+    expect(run("«吾輩は\n猫で\u3000\n\n\u3000ある。The big\n  cat\nは»", joinLines)).toBe("«吾輩は猫である。The big catは»");
+    expect(run("«> 一\n> 二»", joinLines)).toBe("«> 一二»");
+    expect(run("一«\r\n二»\n三", joinLines)).toBe("一«二»\n三");
+  });
+  it("leaves headings, lists, tables, comments, code and quotation markers on lines of their own", () => {
+    for (const text of ["# 題\n文", "文\n- 一\n- 二", "| 甲 |\n| --- |\n| 一 |", "%%覚え\n\n文", "```\na\nb\n```\n文", `文\n${REF}\n文`, "文\n\n---\n\n文"]) {
+      expect(run(`«${text}»`, joinLines), text).toBeNull();
+    }
+  });
+  it("removes every space but those between English words and those of the notation", () => {
+    expect(run("«\u3000第 2\u3000章 の Big Cat と 犬。»", removeSpaces)).toBe("«第2章のBig Catと犬。»");
+    expect(run("«## 一 二\n- [ ] 三 四\n> 五 六»", removeSpaces)!.replace(/[«»]/gu, "")).toBe("## 一二\n- [ ] 三四\n> 五六");
   });
 });

@@ -2,7 +2,7 @@
 
 <!-- このファイルは生成物です。直接編集しないでください。再生成: node exo/natural/scripts/build-access-map.mjs -->
 
-natural の画面から、マウスだけで各機能に何回押せば届くか。**届かない機能: 0 件**（対象 211 件）。
+natural の画面から、マウスだけで各機能に何回押せば届くか。**届かない機能: 0 件**（対象 216 件）。
 
 - 「メニュー」の置き場所は、画面のメニューと「機能の一覧」パネルを作っている表（`packages/toolkit/src/functions.ts`）そのもの。推定ではない。
 - 回数は、メニュー名を押すところから数える。横に開く組は、組を押すのを 1 回と数える。
@@ -12,8 +12,8 @@ natural の画面から、マウスだけで各機能に何回押せば届くか
 
 | 数えたもの | 件数 |
 | --- | --- |
-| メニューと「機能の一覧」から届く | 197 |
-| うち近道もある | 90 |
+| メニューと「機能の一覧」から届く | 202 |
+| うち近道もある | 95 |
 | classic の画面だけのもの（natural では出さず、代わりがある） | 14 |
 | 引数が要る内部用（対象外） | 8 |
 | 届かない | 0 |
@@ -128,6 +128,11 @@ natural の画面から、マウスだけで各機能に何回押せば届くか
 | 下に行を足す | `maginalia.table.addRowBelow` | 編集 → 表（3） |  |
 | 列を消す | `maginalia.table.deleteColumn` | 編集 → 表（3） |  |
 | 行を消す | `maginalia.table.deleteRow` | 編集 → 表（3） |  |
+| 選択範囲の余分な空白をまとめる | `maginalia.authoring.collapseSpaces` | 編集 → 表記（3） | 原稿のツールバーの一覧（2） |
+| 選択範囲の行を結合 | `maginalia.authoring.joinLines` | 編集 → 表記（3） | 原稿のツールバーの一覧（2） |
+| 選択範囲の空行を削除 | `maginalia.authoring.removeBlankLines` | 編集 → 表記（3） | 原稿のツールバーの一覧（2） |
+| 選択範囲の空白をすべて削除 | `maginalia.authoring.removeSpaces` | 編集 → 表記（3） | 原稿のツールバーの一覧（2） |
+| 選択範囲を全角にする | `maginalia.authoring.toFullWidth` | 編集 → 表記（3） | 原稿のツールバーの一覧（2） |
 | 選択範囲を半角にする | `maginalia.authoring.toHalfWidth` | 編集 → 表記（3） | 原稿のツールバーの一覧（2） |
 | 算用数字を漢数字にする（1 件ずつ確認） | `maginalia.notation.arabicToKanji` | 編集 → 表記（3） |  |
 | 和暦・西暦を換算（この箇所） | `maginalia.notation.convertEra` | 編集 → 表記（3） | 原稿のツールバーの一覧（2） |

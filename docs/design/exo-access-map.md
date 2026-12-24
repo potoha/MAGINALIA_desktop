@@ -19,6 +19,7 @@
 
 | id | タイトル | 既存のマウス入口（クリック数） | 機能一覧での経路 | 状態 |
 | --- | --- | --- | --- | --- |
+| `maginalia.authoring.collapseSpaces` | 選択範囲の余分な空白をまとめる | なし | Menu →「書式」→ ボタン（3） | 届く（機能一覧のみ） |
 | `maginalia.authoring.insertEmphasisNote` | （傍点引用者）を付ける | 右クリックメニュー（editor.selection）（2） | Menu →「執筆」→ ボタン（3） | 届く（既存） |
 | `maginalia.authoring.insertFootNote` | 脚注を入れる | 右クリックメニュー（editor.caret）（2）<br>右クリックメニュー（editor.selection）（2） | Menu →「執筆」→ ボタン（3） | 届く（既存） |
 | `maginalia.authoring.insertHeadNote` | 頭注を入れる | 右クリックメニュー（editor.caret）（2）<br>右クリックメニュー（editor.selection）（2） | Menu →「執筆」→ ボタン（3） | 届く（既存） |
@@ -27,6 +28,10 @@
 | `maginalia.authoring.insertRuby` | ルビを付ける… | ユーティリティバー「ルビ」（1）<br>右クリックメニュー（editor.caret）（2）<br>右クリックメニュー（editor.selection）（2） | Menu →「執筆」→ ボタン（3） | 届く（既存） |
 | `maginalia.authoring.insertSic` | （ママ）を付ける | 右クリックメニュー（editor.selection）（2） | Menu →「執筆」→ ボタン（3） | 届く（既存） |
 | `maginalia.authoring.insertSupplement` | 〔 〕で補う | 右クリックメニュー（editor.selection）（2） | Menu →「執筆」→ ボタン（3） | 届く（既存） |
+| `maginalia.authoring.joinLines` | 選択範囲の行を結合 | なし | Menu →「書式」→ ボタン（3） | 届く（機能一覧のみ） |
+| `maginalia.authoring.removeBlankLines` | 選択範囲の空行を削除 | なし | Menu →「書式」→ ボタン（3） | 届く（機能一覧のみ） |
+| `maginalia.authoring.removeSpaces` | 選択範囲の空白をすべて削除 | なし | Menu →「書式」→ ボタン（3） | 届く（機能一覧のみ） |
+| `maginalia.authoring.toFullWidth` | 選択範囲を全角にする | なし | Menu →「書式」→ ボタン（3） | 届く（機能一覧のみ） |
 | `maginalia.authoring.toHalfWidth` | 選択範囲を半角にする | ユーティリティバー「半角」（1）<br>右クリックメニュー（editor.selection）（2） | Menu →「執筆」→ ボタン（3） | 届く（既存） |
 | `maginalia.authoring.toggleBouten` | 傍点を付ける・外す | 右クリックメニュー（editor.selection）（2） | Menu →「執筆」→ ボタン（3） | 届く（既存） |
 | `maginalia.authoring.toggleNoIndent` | この段落は字下げしない（切り替え） | なし | Menu →「執筆」→ ボタン（3） | 届く（機能一覧のみ） |
@@ -210,9 +215,9 @@
 
 | 項目 | 件数 |
 | --- | --- |
-| 総数（public コマンド、静的 id） | 186 |
+| 総数（public コマンド、静的 id） | 191 |
 | 既存のマウス入口で届く | 101 |
-| 機能一覧で初めて届く | 85 |
+| 機能一覧で初めて届く | 90 |
 | 届かない | 0 |
 | （参考）登録宣言を検出できず入口のみで拾った id | 0 |
 | （参考）internal で対象外 | 8 |

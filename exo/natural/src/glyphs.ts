@@ -18,6 +18,11 @@ const GLYPHS: Readonly<Record<string, Glyph>> = {
   "mg-outdent": { path: "M3 4h14M9.5 8h7.5M9.5 12h7.5M3 16h14M5.8 7.5 3 10l2.8 2.5" },
   "mg-rule": { path: "M2.5 10h15", fill: "M4 4h12v1.5H4zM4 14.5h12V16H4z" },
   "mg-half-width": { path: "M3 3.5v13M17 3.5v13M6 10h8M8 7.5 6 10l2 2.5M12 7.5l2 2.5-2 2.5" },
+  "mg-full-width": { path: "M2.5 3.5v13M17.5 3.5v13M5.5 10h9M7.5 7.5 5.5 10l2 2.5M12.5 7.5l2 2.5-2 2.5M8 4.5h4M8 15.5h4" },
+  "mg-blank-lines": { path: "M3 3.5h14M3 16.5h14M7.5 7.5l5 5M12.5 7.5l-5 5" },
+  "mg-collapse-spaces": { path: "M2.5 10h5M5.5 7.5 8 10l-2.5 2.5M17.5 10h-5M14.5 7.5 12 10l2.5 2.5M10 4v12" },
+  "mg-join-lines": { path: "M3 5h14M3 15h8M17 9v6h-3.5M15 12.8 13 15l2 2.2" },
+  "mg-remove-spaces": { path: "M3 11v4.5h14V11M7.5 4l5 5M12.5 4l-5 5" },
   "mg-link-page": { path: "M11 2.5H4v15h12V7.5zM11 2.5v5h5M7 12.5h5.5M10.5 10.5l2 2-2 2" },
   "mg-memo": { path: "M10.5 16.5h-8v-13h15v6M6 7.5h8M6 11h4.5M15 12v6M12 15h6" },
   "mg-inbox": { path: "M2.5 11.5 5 4h10l2.5 7.5v5h-15zM2.5 11.5H7c0 1.8 1.2 2.8 3 2.8s3-1 3-2.8h4.5" }

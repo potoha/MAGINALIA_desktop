@@ -5,6 +5,8 @@ import type { TextEditProposal } from "../../special-syntax/shared/special-synta
 import { TEXT_FORMAT_COMMAND_CATEGORY, TEXT_FORMAT_COMMANDS } from "../manifest";
 import { clearFormatting, insertHorizontalRule, toggleChecklist, toggleTextMark, type TextRange } from "../shared/format";
 
+import { collapseSpaces, joinLines, removeBlankLines, removeSpaces, toFullWidth } from "../shared/toolbox";
+
 type Plan = (text: string, selection: TextRange) => TextEditProposal | null;
 const MARK_REFUSED = "ここには付けられません。表は 1 つのマスの中だけを、コードやリンクは外して選んでください。";
 
@@ -15,7 +17,12 @@ export const TEXT_FORMAT_PLANS: Readonly<Record<(typeof TEXT_FORMAT_COMMANDS)[nu
   "maginalia.editor.toggleUnderline": { plan: (text, selection) => toggleTextMark(text, selection, "underline"), refused: MARK_REFUSED },
   "maginalia.editor.toggleHighlight": { plan: (text, selection) => toggleTextMark(text, selection, "highlight"), refused: MARK_REFUSED },
   "maginalia.editor.toggleChecklist": { plan: toggleChecklist, refused: "ここはチェックリストにできません。本文の行を選んでください。" },
-  "maginalia.editor.insertHorizontalRule": { plan: insertHorizontalRule, refused: "ここには区切り線を入れられません。表やコードの外にカーソルを置いてください。" }
+  "maginalia.editor.insertHorizontalRule": { plan: insertHorizontalRule, refused: "ここには区切り線を入れられません。表やコードの外にカーソルを置いてください。" },
+  "maginalia.authoring.toFullWidth": { plan: toFullWidth },
+  "maginalia.authoring.removeBlankLines": { plan: removeBlankLines },
+  "maginalia.authoring.collapseSpaces": { plan: collapseSpaces },
+  "maginalia.authoring.joinLines": { plan: joinLines },
+  "maginalia.authoring.removeSpaces": { plan: removeSpaces }
 };
 
 export function registerTextFormat(deps: { readonly commandRegistry: CommandRegistry; readonly writing: SpecialSyntaxWritingPort }): void {

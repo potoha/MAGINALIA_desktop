@@ -421,6 +421,11 @@ export function parseSpecialSyntax(text: string): SpecialSyntaxSpan[] {
   return spans.sort((left, right) => left.from - right.from || right.to - left.to);
 }
 
+/** Front matter and fenced code, blank lines in them included. */
+export function literalBlocks(text: string): readonly { readonly from: number; readonly to: number }[] {
+  return blocks(text).excluded;
+}
+
 /** The paragraphs outside front matter and fenced code, with what stays literal inside each. For the text commands. */
 export function syntaxParagraphs(text: string): readonly { readonly from: number; readonly to: number; readonly literal: readonly Range[] }[] {
   return blocks(text).paragraphs.map((paragraph) => ({ ...paragraph, literal: inlineExclusions(text, paragraph.from, paragraph.to) }));

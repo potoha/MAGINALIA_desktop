@@ -83,6 +83,11 @@ export const TOOL_GROUPS: readonly (readonly ToolItem[])[] = [
   [
     list("道具箱", "tools", [
       entry("半角にする", "maginalia.authoring.toHalfWidth", "mg-half-width"),
+      entry("全角にする", "maginalia.authoring.toFullWidth", "mg-full-width"),
+      entry("空行を削除", "maginalia.authoring.removeBlankLines", "mg-blank-lines"),
+      entry("余分な空白をまとめる", "maginalia.authoring.collapseSpaces", "mg-collapse-spaces"),
+      entry("行を結合", "maginalia.authoring.joinLines", "mg-join-lines"),
+      entry("空白をすべて削除", "maginalia.authoring.removeSpaces", "mg-remove-spaces"),
       entry("和暦・西暦の換算…", "maginalia.notation.convertEra", "calendar")
     ])
   ]
