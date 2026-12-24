@@ -25,7 +25,7 @@ async function start(exo) {
   const began = performance.now();
   const app = await _electron.launch({ executablePath: electronExecutable, cwd: desktopRoot, env, args: [`--user-data-dir=${path.join(root, exo)}`, mainPath] });
   const page = await firstAppWindow(app);
-  const usable = exo === "natural" ? '.exo-natural [data-panel="workspace"] .exo-natural-row, .exo-natural [data-panel="workspace"] sp-button, .exo-natural [data-panel="workspace"] button' : exo === "simple" ? ".exo-simple [data-step="choose"]" : "#workbench";
+  const usable = exo === "natural" ? '.exo-natural [data-panel="workspace"] .exo-natural-row, .exo-natural [data-panel="workspace"] sp-button, .exo-natural [data-panel="workspace"] button' : exo === "simple" ? '.exo-simple [data-step="choose"]' : "#workbench";
   await page.waitForSelector(usable, { timeout: 60_000 });
   return { app, page, began, usable: performance.now() - began };
 }
