@@ -29,6 +29,7 @@ import "@spectrum-web-components/radio/sp-radio.js";
 import "@spectrum-web-components/radio/sp-radio-group.js";
 import "@spectrum-web-components/switch/sp-switch.js";
 import "@spectrum-web-components/dialog/sp-dialog.js";
+import "./icon-elements";
 import type { NaturalScale, NaturalScheme } from "./scale";
 
 /** Custom elements this file defines, in the order they are registered. The smoke checks they are all defined. */

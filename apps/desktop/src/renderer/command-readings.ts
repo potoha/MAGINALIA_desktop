@@ -39,6 +39,7 @@ export const COMMAND_READINGS: Readonly<Record<string, readonly string[]>> = Obj
   "natural.layout.makeDefault": ["いまのはいちをきていにする", "きてい"],
   "natural.layout.export": ["はいちをかきだす", "はいちをじぇいそんでかきだす"],
   "natural.layout.import": ["はいちをよみこむ", "はいちをじぇいそんからよみこむ"],
+  "natural.functions.show": ["きのうのいちらん", "きのういちらん"],
   "natural.focusPanel": ["ぱねるへいどうする"],
   "natural.pane.toggleLeft": ["ひだりぺいん"],
   "natural.pane.toggleRight": ["みぎぺいん"],

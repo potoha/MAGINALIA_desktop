@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
-import { electronExecutable, mainPath, desktopRoot } from "./electron-smoke-launcher.mjs";
+import { electronExecutable, mainPath, desktopRoot, firstAppWindow } from "./electron-smoke-launcher.mjs";
 
 const require = createRequire(import.meta.url);
 function loadPlaywright() {
@@ -57,7 +57,7 @@ async function previewUnder(exo, root) {
   let app;
   try {
     app = await _electron.launch({ executablePath: electronExecutable, cwd: desktopRoot, env, args: [`--user-data-dir=${profile}`, mainPath, "--smoke-editor", fixture] });
-    const page = await app.firstWindow();
+    const page = await firstAppWindow(app);
     await page.waitForSelector("#open-markdown", { state: "attached", timeout: 60_000 });
     await page.waitForTimeout(1500);
     await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(1500, 950); w.center(); });

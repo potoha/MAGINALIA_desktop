@@ -4,7 +4,7 @@
  */
 import { createDockview, type IContentRenderer, type IHeaderActionsRenderer, type GroupPanelPartInitParameters } from "dockview-core";
 import type { ExoAction } from "@maginalia/exo-protocol";
-import { createPanelView, panelDefinitions, type PanelInstance } from "../panels";
+import { createPanelView, panelContent, panelDefinitions, type PanelInstance } from "../panels";
 import { createRunner, disabledCommands } from "../run";
 import { NaturalTab, TAB_COMPONENT } from "../tab";
 import { actionMenu, button, el, type MenuEntry } from "../ui";
@@ -37,12 +37,12 @@ export function mountPanels(doc: Document, content: HTMLElement, session: PanelW
   const menus = new Set<() => void>();
   let definitions = panelDefinitions(exo);
   const titleOf = (id: string): string => definitions.find((entry) => entry.id === id)?.title ?? id;
-  const draw = (view: PanelInstance, id: string): void => view.update(exo.state.ui.panel(id), disabledCommands(exo));
+  const draw = (view: PanelInstance, id: string): void => view.update(panelContent(exo, id), disabledCommands(exo));
   let syncing = false;
   let gone = false;
 
   class Content implements IContentRenderer {
-    private readonly view = createPanelView(doc, (action: ExoAction) => { void execute(action.command, action.args); });
+    private readonly view = createPanelView(doc, (action: ExoAction) => execute(action.command, action.args), () => disabledCommands(exo));
     public readonly element = this.view.element;
     private id = "";
     public init(parameters: GroupPanelPartInitParameters): void {

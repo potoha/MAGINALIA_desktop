@@ -6,7 +6,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { electronExecutable, mainPath, desktopRoot } from "./electron-smoke-launcher.mjs";
+import { electronExecutable, mainPath, desktopRoot, firstAppWindow } from "./electron-smoke-launcher.mjs";
 
 const require = createRequire(import.meta.url);
 const { _electron } = require("playwright-core");
@@ -34,7 +34,7 @@ async function launch() {
   delete env.ELECTRON_RUN_AS_NODE;
   app = await _electron.launch({ executablePath: electronExecutable, cwd: desktopRoot, env, args: [`--user-data-dir=${profile}`, mainPath] });
   app.on("window", watch);
-  page = await app.firstWindow();
+  page = await firstAppWindow(app);
   watch(page);
   mainPid = await app.evaluate(() => process.pid);
   await page.waitForSelector("#workbench", { state: "attached", timeout: 60_000 });
@@ -230,9 +230,8 @@ async function main() {
   check("menu entries are no-drag", itemRegion === "no-drag", itemRegion);
   await page.keyboard.press("Escape");
 
-  // A panel window: Escape in it leaves the main window's editor-only mode alone.
+  // A panel window: Escape in it leaves the main window's editor-only mode alone (its command is the classic screen's own).
   const editorOnly = () => page.evaluate(() => document.querySelector("#workbench").dataset.editorOnly);
-  await command("maginalia.view.toggleEditorOnly");
   const wasOnly = await editorOnly();
   const childAppeared = app.waitForEvent("window", { timeout: 15_000 });
   await command("maginalia.settings.open");
@@ -241,8 +240,7 @@ async function main() {
   await child.locator(".settings-panel-nav-item").first().click();
   await child.keyboard.press("Escape");
   await page.waitForTimeout(500);
-  check("Escape in a child does not toggle editor-only mode", wasOnly === "true" && await editorOnly() === "true", `${wasOnly} -> ${await editorOnly()}`);
-  await command("maginalia.view.toggleEditorOnly");
+  check("Escape in a child does not toggle editor-only mode", wasOnly !== undefined && await editorOnly() === wasOnly, `${wasOnly} -> ${await editorOnly()}`);
 
   await onMain("setBounds", { x: 60, y: 50, width: 1100, height: 720 });
   await page.waitForTimeout(500);

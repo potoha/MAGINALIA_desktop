@@ -1,8 +1,14 @@
 /** Small DOM helpers. Every element is made in the document it is shown in (Spectrum's constructed stylesheets). */
+import { iconElement } from "./icons";
+
 export interface MenuEntry {
   readonly label: string;
   readonly run?: () => void;
   readonly disabled?: boolean;
+  /** Name in icons.ts; always beside the label. */
+  readonly icon?: string;
+  /** The command `run` calls, for tests. */
+  readonly command?: string;
   /** Shown with a check mark (the 表示 menu). */
   readonly checked?: boolean;
   /** Opens to the side (配置 in the 表示 menu); `run` is not used then. */
@@ -34,6 +40,12 @@ export function menuItems(doc: Document, entries: readonly MenuEntry[], after?: 
   return entries.flatMap((entry) => {
     const item = doc.createElement("sp-menu-item");
     item.textContent = entry.checked === undefined ? entry.label : `${entry.checked ? "✓" : "　"} ${entry.label}`;
+    if (entry.command !== undefined) item.setAttribute("data-command", entry.command);
+    if (entry.icon !== undefined) {
+      const icon = iconElement(doc, entry.icon);
+      icon.setAttribute("slot", "icon");
+      item.append(icon);
+    }
     if (entry.children !== undefined) {
       const submenu = doc.createElement("sp-menu");
       submenu.setAttribute("slot", "submenu");
@@ -52,7 +64,10 @@ export function menuItems(doc: Document, entries: readonly MenuEntry[], after?: 
   });
 }
 
-/** A worded drop-down (menu bar, 操作, ほか). The entries are rebuilt only when their text changes. */
+/**
+ * A worded drop-down (menu bar, 操作, ほか). The entries are made when the pointer or the focus first comes to it, and
+ * again only after their text changed: the menu bar holds every function, and a menu nobody opens should cost nothing.
+ */
 export function actionMenu(doc: Document, label: string, className?: string): { element: HTMLElement; set(entries: readonly MenuEntry[]): void } {
   const element = doc.createElement("sp-action-menu");
   element.setAttribute("label", label);
@@ -65,6 +80,9 @@ export function actionMenu(doc: Document, label: string, className?: string): { 
   title.setAttribute("slot", "label-only");
   let signature = "";
   let current: readonly MenuEntry[] = [];
+  let build: (() => void) | null = null;
+  const ready = (): void => { build?.(); build = null; };
+  for (const type of ["pointerenter", "pointerdown", "focusin", "keydown"]) element.addEventListener(type, ready, { capture: true });
   element.append(title);
   return {
     element,
@@ -84,7 +102,8 @@ export function actionMenu(doc: Document, label: string, className?: string): { 
         } }),
         ...(entry.children === undefined ? {} : { children: stable(entry.children, () => latest()?.[index]?.children, true) })
       }));
-      element.replaceChildren(title, ...menuItems(doc, stable(entries, () => current)));
+      build = () => { element.replaceChildren(title, ...menuItems(doc, stable(entries, () => current))); };
+      if ((element as HTMLElement & { open?: boolean }).open === true) ready();
     }
   };
 }

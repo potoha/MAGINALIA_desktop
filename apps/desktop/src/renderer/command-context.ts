@@ -63,7 +63,9 @@ export const COMMAND_CONTEXT_KEYS = [
   "shelf.resultSelected",
   // Current-Project Markdown search is available, and a result source is shown.
   "projectSearch.available",
-  "projectSearch.hasSource"
+  "projectSearch.hasSource",
+  // The classic screen is showing: commands that only move its sidebars or submit its inline forms.
+  "screen.classic"
 ] as const;
 
 export type CommandContextKey = typeof COMMAND_CONTEXT_KEYS[number];

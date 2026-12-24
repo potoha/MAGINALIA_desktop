@@ -18,7 +18,16 @@ export interface ExoUiSources {
   readonly documents: () => readonly { readonly id: string; readonly title: string; readonly dirty: boolean; readonly text: string; readonly active: boolean }[];
   readonly workdeskName: () => string | null;
   readonly projectName: () => string | null;
-  readonly files: () => readonly { readonly id: string; readonly name: string; readonly active: boolean }[];
+  /** The visible rows of the file tree; `depth` counts from 0. */
+  readonly files: () => readonly { readonly id: string; readonly name: string; readonly active: boolean; readonly kind: "folder" | "markdown" | "file"; readonly depth: number; readonly expanded: boolean }[];
+  /** What the file commands (rename, trash) act on. */
+  readonly selectedFileId: () => string | null;
+  /** Projects registered on the open Workdesk; null anywhere else. */
+  readonly registeredProjects: () => readonly { readonly id: string; readonly title: string; readonly available: boolean }[] | null;
+  readonly projectSearch: () => { readonly query: string; readonly message: string; readonly results: readonly { readonly fileId: string; readonly name: string; readonly excerpt: string }[] };
+  readonly repository: () => { readonly name: string; readonly error: string | null; readonly ready: boolean; readonly versions: readonly { readonly id: string; readonly label: string; readonly selected: boolean }[] } | null;
+  /** The last problem or result core reported beside its lists ("" when none). */
+  readonly notice: () => string;
   readonly shelf: () => { readonly query: string; readonly error: string | null; readonly results: readonly { readonly id: string; readonly quote: string; readonly title: string; readonly page?: number; readonly selected: boolean }[] } | null;
   readonly references: () => { readonly message: string; readonly unresolvedCount: number };
   readonly properties: () => readonly { readonly label: string; readonly value: string }[] | null;
@@ -39,11 +48,13 @@ const BUILT_IN_PANELS: readonly ExoPanelInfo[] = Object.freeze([
   { id: "workspace", title: "ファイル" },
   { id: "outline", title: "見出し" },
   { id: "library", title: "本棚" },
+  { id: "search", title: "Project 内を探す" },
   { id: "references", title: "注と引用" },
   { id: "properties", title: "文書の情報" },
   { id: "record", title: "執筆の記録" },
   { id: "intake", title: "取り込み・確認" },
   { id: "preflight", title: "書き出し前のチェック" },
+  { id: "history", title: "保存した版" },
   { id: "screen", title: "画面の設定" }
 ]);
 
@@ -72,11 +83,56 @@ export function panelContent(sources: ExoUiSources, id: string): ExoPanelContent
     entries.map((entry, index) => ({ id: `pair-${index}`, label: entry.label, detail: entry.value }));
   switch (id) {
     case "workspace": {
-      const files = sources.files();
+      const selected = sources.selectedFileId();
+      const files = sources.files().map((file): ExoPanelRow => {
+        const target = { entryId: file.id };
+        const folder = file.kind === "folder";
+        return {
+          id: file.id,
+          label: folder ? `${file.expanded ? "▾" : "▸"} ${file.name}` : file.name,
+          depth: file.depth,
+          current: file.active || file.id === selected,
+          action: folder ? act(file.expanded ? "たたむ" : "中を見る", "maginalia.explorer.select", { ...target, toggle: "true" })
+            : file.kind === "markdown" ? act("開く", "maginalia.project.openFile", { fileId: file.id })
+              : act("選ぶ", "maginalia.explorer.select", target),
+          select: act("選ぶ", "maginalia.explorer.select", target),
+          menu: [
+            ...(file.kind === "markdown" ? [act("開く", "maginalia.explorer.open"), act("同期ブロックとして挿入", "maginalia.explorer.insertSyncedBlock")] : []),
+            act("名前を変更…", "maginalia.explorer.rename"),
+            act("ごみ箱へ移動…", "maginalia.explorer.delete"),
+            act("新しいフォルダー…", "maginalia.explorer.newFolder")
+          ]
+        };
+      });
+      const projects = sources.registeredProjects();
+      const home = projects !== null;
       return {
         ...(sources.projectName() === null ? { message: "Project を開くと、ここに原稿が並びます。" } : {}),
-        rows: files.map((file) => ({ id: file.id, label: file.name, current: file.active, action: act("開く", "maginalia.project.openFile", { fileId: file.id }) })),
-        actions: [act("Project を開く", "maginalia.project.open"), act("Workdesk へ戻る", "maginalia.workdesk.return")]
+        rows: [
+          ...(projects ?? []).map((project): ExoPanelRow => ({
+            id: `project:${project.id}`,
+            label: project.title,
+            detail: project.available ? "Project" : "Project（この PC では見つかりません）",
+            action: act("この Project を開く", "maginalia.workdesk.openProject", { projectIdentityId: project.id }),
+            menu: [
+              act("この Project を開く", "maginalia.workdesk.openProject", { projectIdentityId: project.id }),
+              act("一覧から外す…（ファイルは残ります）", "maginalia.workdesk.removeProject", { projectIdentityId: project.id })
+            ]
+          })),
+          ...files
+        ],
+        actions: [
+          ...(sources.projectName() === null ? [] : [
+            ...(home ? [act("新しい Project…", "maginalia.workdesk.createProject"), act("今ある Project を加える…", "maginalia.workdesk.registerProject")]
+              : [act("新しい本文…", "maginalia.explorer.newBody")]),
+            act("新しいメモ…", "maginalia.explorer.newMemo"),
+            act("新しいフォルダー…", "maginalia.explorer.newFolder"),
+            act("名前を変更…", "maginalia.explorer.rename"),
+            act("ごみ箱へ移動…", "maginalia.explorer.delete")
+          ]),
+          act("Project を開く", "maginalia.project.open"),
+          act("Workdesk へ戻る", "maginalia.workdesk.return")
+        ]
       };
     }
     case "outline": {
@@ -106,6 +162,36 @@ export function panelContent(sources: ExoUiSources, id: string): ExoPanelContent
         actions: [act("選んだ引用を挿入", "maginalia.shelf.insertSelectedQuote"), act("本棚を更新", "maginalia.shelf.refresh")]
       };
     }
+    case "search": {
+      const search = sources.projectSearch();
+      return {
+        message: search.message,
+        search: { label: "Project 内を検索", command: "maginalia.search.projectMarkdown", value: search.query },
+        rows: search.results.map((result) => ({ id: result.fileId, label: result.name, detail: result.excerpt, action: act("開く", "maginalia.project.openFile", { fileId: result.fileId }) })),
+        actions: [act("文書の一部を挿入…", "maginalia.project.insertExcerpt")]
+      };
+    }
+    case "history": {
+      const repository = sources.repository();
+      if (repository === null) return { message: "保存した版は、この環境では使えません。", rows: [], actions: [] };
+      return {
+        message: repository.error ?? (repository.ready
+          ? repository.versions.length === 0 ? "版はまだありません。「今の状態を版として残す」で作れます。" : `「${repository.name}」の版です。選んで、写しとして開けます。`
+          : "版を残すには、先に保管場所（リポジトリ）を開きます。"),
+        rows: repository.versions.map((version) => ({
+          id: version.id, label: version.label, current: version.selected,
+          action: act("この版を選ぶ", "maginalia.repository.history.select", { historyId: version.id })
+        })),
+        actions: [
+          act("今の状態を版として残す", "maginalia.repository.history.record"),
+          act("選んだ版の写しを開く", "maginalia.repository.history.openCopy"),
+          act("一覧を読み直す", "maginalia.repository.history.refresh"),
+          act("保管場所を開く…", "maginalia.repository.open"),
+          act("保管場所を作る…", "maginalia.repository.create"),
+          act("開いた保管場所を使う", "maginalia.repository.activate")
+        ]
+      };
+    }
     case "references": {
       const references = sources.references();
       return {
@@ -132,9 +218,9 @@ export function panelContent(sources: ExoUiSources, id: string): ExoPanelContent
     }
     case "intake":
       return {
-        message: "取り込み・確認の画面は、N5 で別のウィンドウになります。それまでは classic の画面で使います。",
+        message: "写真や PDF から引用を取り込み、確認する画面を、別のウィンドウで開きます。",
         rows: [],
-        actions: [act("画面の形を切り替える", "exo.switch")]
+        actions: [act("取り込む・確認する", "maginalia.shelf.openReviewer"), act("資料を取り込む…", "maginalia.knowledge.import"), act("取り込んだ資料を開く", "maginalia.knowledge.open")]
       };
     case "preflight":
       return { message: "書き出す前に、引用と注の抜けを調べます。", rows: [], actions: [act("チェックする", "maginalia.document.preflight")] };
@@ -190,7 +276,8 @@ export function createExoUiState(sources: ExoUiSources, schedule: (run: () => vo
         viewMode: sources.viewMode(),
         saveStatus: sources.saveStatus(),
         shelfName: sources.shelfName(),
-        attentionCount: sources.references().unresolvedCount
+        attentionCount: sources.references().unresolvedCount,
+        notice: sources.notice()
       };
     },
     panels: () => [...BUILT_IN_PANELS, ...sources.mods().map((mod) => ({ id: mod.viewId, title: mod.title }))],

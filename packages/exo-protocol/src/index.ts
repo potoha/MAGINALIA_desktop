@@ -9,7 +9,7 @@
  * Design: docs/design/ui-exo-layers.md §4 and docs/design/exo-natural.md §3.
  */
 
-export const EXO_PROTOCOL_VERSION = "1.3";
+export const EXO_PROTOCOL_VERSION = "1.4";
 
 /** The exo that ship with the app. Installed exo (userData/exo/<id>) are out of scope for 1.0. */
 export const EXO_IDS = ["classic", "natural", "rescue"] as const;
@@ -130,6 +130,8 @@ export interface ExoUiSnapshot {
   readonly attentionCount: number;
   /** Text of the character counter; undefined until core has one. */
   readonly manuscriptCount?: string;
+  /** 1.4: the last problem or result core reported outside the save state ("" when none). */
+  readonly notice?: string;
 }
 
 export interface ExoPanelRow {
@@ -140,6 +142,9 @@ export interface ExoPanelRow {
   readonly depth?: number;
   readonly current?: boolean;
   readonly action?: ExoAction;
+  /** 1.4: actions on this row (right click). `select` runs first, so that they act on it. */
+  readonly menu?: readonly ExoAction[];
+  readonly select?: ExoAction;
 }
 
 export interface ExoPanelContent {

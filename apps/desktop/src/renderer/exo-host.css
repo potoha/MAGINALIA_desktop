@@ -54,6 +54,10 @@
 .exo-switch-dialog-button { font: inherit; padding: 0.35rem 0.9rem; }
 .exo-switch-dialog-button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 
+/* Core's own question for a name (name-dialog.ts); the frame is shared with the chooser above. */
+.core-name-dialog-field { display: grid; gap: 0.25rem; }
+.core-name-dialog-input { box-sizing: border-box; width: 100%; min-height: 2rem; padding: 0.25rem 0.5rem; font: inherit; }
+
 /* The classic shell is hidden by the exo loader while another exo shows; no display rule may override it. */
 #workbench[hidden] {
   display: none;
