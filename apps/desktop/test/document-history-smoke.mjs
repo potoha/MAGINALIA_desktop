@@ -104,10 +104,10 @@ try {
 
   await row("本稿.md").click({ button: "right" });
   await page.getByText("名前を変更…", { exact: true }).last().click();
-  const name = page.locator("dialog.core-name-dialog[open]");
+  const name = page.locator('.exo-natural [data-panel="workspace"] .exo-natural-naming input');
   await name.waitFor();
-  await name.locator("input").first().fill("改稿.md");
-  await name.locator("button[type=submit]").click();
+  await name.fill("改稿.md");
+  await name.press("Enter");
   await until(async () => (await readdir(project)).includes("改稿.md"));
   await page.waitForTimeout(800);
   await app.close();
