@@ -312,7 +312,7 @@ function buildMarkdown(state: EditorState, visibleRanges: readonly { readonly fr
           const marks = node.node.getChildren("LinkMark");
           const url = node.node.getChild("URL");
           if (marks.length >= 2 && noNewline(state, node.from, node.to)) {
-            out.push(Decoration.mark({ class: "cm-md-link" }).range(marks[0]!.to, marks[1]!.from));
+            if (marks[0]!.to < marks[1]!.from) out.push(Decoration.mark({ class: "cm-md-link" }).range(marks[0]!.to, marks[1]!.from));
             if (!selectionTouches(state, node.from, node.to)) {
               out.push(hidden.range(marks[0]!.from, marks[0]!.to));
               out.push(hidden.range(marks[1]!.from, Math.max(marks[1]!.to, url?.to ?? 0, marks[marks.length - 1]!.to)));
@@ -423,7 +423,8 @@ function buildSpecial(state: EditorState, spans: readonly SpecialSyntaxSpan[], n
     } else if (span.kind === "retreat-inline") {
       out.push(Decoration.mark({ class: "cm-mg-memo" }).range(span.from, span.to));
     } else if (span.kind === "note") {
-      out.push(Decoration.mark({ class: "cm-mg-note" }).range(span.bodyFrom, span.bodyTo));
+      // A note just inserted has no body yet; an empty mark would stop the whole preview.
+      if (span.bodyFrom < span.bodyTo) out.push(Decoration.mark({ class: "cm-mg-note" }).range(span.bodyFrom, span.bodyTo));
       if (!selectionTouches(state, span.from, span.to) && noNewline(state, span.from, span.bodyFrom)) {
         out.push(Decoration.replace({ widget: new NoteCallWidget(`${PLACEMENT_LABEL[span.placement]}${notes.numbers.get(span.from) ?? ""}`) }).range(span.from, span.bodyFrom));
         out.push(hidden.range(span.bodyTo, span.to));

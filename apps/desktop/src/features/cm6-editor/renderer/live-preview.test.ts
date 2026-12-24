@@ -83,6 +83,11 @@ describe("live preview: note numbers and 傍点 (#174)", () => {
   it("shows the label itself where the cursor is", () => {
     expect(chips("い[^x]\n\n[^x]: 二\n\n末尾", 3)).toEqual(["注1"]);
   });
+  it("survives a note, a link and marks that have no words yet", () => {
+    for (const doc of ["^[]", "^[_]", "[](https://a.test)", "《《》》"]) {
+      for (const cursor of [2, undefined]) expect(() => livePreviewDecorationsForTest(stateOf(`${doc}\n\n末尾`, cursor)), doc).not.toThrow();
+    }
+  });
   it("hides 《《 》》 away from the cursor only", () => {
     const doc = "《《傍点》》です\n\n末尾";
     const hidden = (cursor?: number): number => list(livePreviewDecorationsForTest(stateOf(doc, cursor))).filter((item) => item.from !== item.to && item.decoration.spec.class === undefined).length;
