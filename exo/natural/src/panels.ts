@@ -1,8 +1,7 @@
 import type { ExoAction, ExoPanelContent, ExoProtocol } from "@maginalia/exo-protocol";
 import type { Region } from "./rules";
-import { functionGroups, type FunctionGroup } from "./functions";
+import { functionGroups, wordsForCommand, type FunctionGroup } from "@maginalia/toolkit";
 import { iconElement, iconForCommand, iconForGroup } from "./icons";
-import { wordsForCommand } from "./words";
 import { button, el, popupMenu } from "./ui";
 
 export type PanelRegion = Exclude<Region, "center">;

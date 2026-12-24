@@ -1,12 +1,12 @@
 /**
- * 「画面の形を切り替える」chooser: a small modal `<dialog>` with two radio choices (natural / classic).
+ * 「画面の形を切り替える」chooser: a small modal `<dialog>` with one radio choice per screen.
  *
  * The native modal dialog gives the focus trap and Esc-to-close; this module adds the initial focus, explicit
  * focus restore, and the "current one is marked" label. It only ASKS: it resolves with the chosen id (or null when
  * cancelled) and changes nothing. The confirm step and the reload live in `requestExoSwitch` (exo-selection.ts).
  * DOM only, so it is covered by the Electron smoke rather than the node unit tests.
  */
-import type { ExoId, SelectableExoId } from "@maginalia/exo-protocol";
+import { isSelectableExoId, type ExoId, type SelectableExoId } from "@maginalia/exo-protocol";
 import { EXO_CHOICES } from "./exo-selection";
 
 export interface ExoSwitchDialogOptions {
@@ -82,7 +82,7 @@ export async function openExoSwitchDialog(options: ExoSwitchDialogOptions): Prom
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       const chosen = radios.find((radio) => radio.checked)?.value;
-      finish(chosen === "natural" || chosen === "classic" ? chosen : null);
+      finish(isSelectableExoId(chosen) ? chosen : null);
     });
     cancel.addEventListener("click", () => finish(null));
     // Esc: the browser closes the dialog itself; settle the promise.

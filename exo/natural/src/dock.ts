@@ -19,7 +19,7 @@ import { DOCUMENT_COMPONENT as DOCUMENT, PANEL_COMPONENT as PANEL, type DockLayo
 import { createPanelView, panelContent, panelDefinitions, type NaturalPanelDefinition, type PanelInstance, type PanelRegion } from "./panels";
 import type { Destination, PaneSection } from "./windows/return-place";
 import { MAX_SIDE_SECTIONS, canDrop, firstLeaf, maxBottomHeight, regionOf, splitTree, type Box, type DropPosition, type Region, type SplitTree, type Verdict } from "./rules";
-import { disabledCommands, type Run } from "./run";
+import { disabledCommands, type Run } from "@maginalia/toolkit";
 import type { DockForWindows, PanelWindowsController } from "./windows/panel-windows";
 import { NaturalTab, TAB_COMPONENT } from "./tab";
 import { actionMenu, el, popupMenu, type MenuEntry } from "./ui";

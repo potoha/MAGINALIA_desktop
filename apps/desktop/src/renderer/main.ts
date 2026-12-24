@@ -60,7 +60,7 @@ import { COMMAND_READINGS } from "./command-readings";
 import { CommandRegistry, type CommandArgs } from "./command-registry";
 import { mountFunctionIndexView } from "../../../../exo/classic/src/index";
 import "./exo-host.css";
-import type { SelectableExoId } from "@maginalia/exo-protocol";
+import { SELECTABLE_EXO_IDS, isSelectableExoId, type SelectableExoId } from "@maginalia/exo-protocol";
 import { createRendererExoWindows, exoChildIdOf, focusedExoChild } from "./exo-windows";
 import { createServiceViews } from "./service-views";
 import { createReviewerWindowView } from "./reviewer-window-view";
@@ -70,7 +70,7 @@ import { openNameDialog, type NameDialogRequest } from "./name-dialog";
 import type { PanelCategoryProvider } from "../features/settings-panel/renderer/panel/category-provider";
 import { recordPanelRows } from "../features/writing-stats/shared/achievements";
 import { localDay } from "../features/writing-stats/shared/stats";
-import type { ExoId } from "@maginalia/exo-protocol";
+import type { ExoId, ExoModule } from "@maginalia/exo-protocol";
 import {
   ACTIVE_EXO_SETTING_CATEGORY,
   ACTIVE_EXO_SETTING_ID,
@@ -226,6 +226,10 @@ import type { FirstRunChoices, FirstRunResult } from "../first-run-coordinator";
 import type { FirstRunStatus } from "../first-run-ipc";
 import { natural as naturalExo } from "../../../../exo/natural/src/index";
 import { rescue as rescueExo } from "../../../../exo/rescue/src/index";
+/** Loaded only when it is the chosen screen, so the others never pay for it. */
+const simpleExo: ExoModule = {
+  activate: async (exo, root) => (await import("../../../../exo/simple/src/index")).activate(exo, root)
+};
 import { startExo } from "./exo-loader";
 import { createTitleBarStrip, type WindowControlsOverlayLike } from "./title-bar-strip";
 
@@ -1865,7 +1869,9 @@ exoUi = createExoUiState({
       versions: history.entries.map((entry) => ({ id: entry.historyId, label: formatHistoryTimestamp(entry.timestampMs), selected: entry.historyId === history.selectedHistoryId }))
     };
   },
-  notice: () => workspaceError.hidden ? "" : workspaceError.textContent ?? "",
+  // A problem first; else how the last export went ("empty" and "ready" say only that nothing has been exported).
+  notice: () => (!workspaceError.hidden && workspaceError.textContent)
+    || (["empty", "ready"].includes(exportStatus.dataset.state ?? "") ? "" : exportStatus.textContent ?? ""),
   shelf: () => {
     const state = shelfController?.getState();
     return state === undefined ? null : {
@@ -1912,8 +1918,8 @@ exoUi = createExoUiState({
 });
 // An exo shows the status line's text, which many places write (autosave among them): follow the element itself.
 const exoTextObserver = new MutationObserver(() => exoUi?.changed());
-for (const element of [documentStatus, workspaceError]) {
-  exoTextObserver.observe(element, { attributes: element === workspaceError, childList: true, characterData: true, subtree: true });
+for (const element of [documentStatus, workspaceError, exportStatus]) {
+  exoTextObserver.observe(element, { attributes: element !== documentStatus, childList: true, characterData: true, subtree: true });
 }
 
 // exo host (N1): the core side of the exo protocol. It wraps the registry, context keys, view manifest, palette and
@@ -1931,10 +1937,10 @@ let runningExo: ExoId = startupExo;
 function classicShowing(): boolean {
   try { return runningExo === "classic"; } catch { return true; }
 }
-/** Brings a view forward: the classic sidebar, or natural's panel (`panel` when its id differs). */
+/** Brings a view forward: the classic sidebar, or the running exo's panel (`panel` when its id differs). */
 async function showView(viewId: string, panel = viewId): Promise<void> {
   if (classicShowing()) await executeCommand(`maginalia.view.show.${viewId}`);
-  else if (runningExo === "natural") await executeCommand("natural.panel.show", { panel });
+  else if (runningExo !== "rescue") await executeCommand(`${runningExo}.panel.show`, { panel });
 }
 /** Asks in the window the person is working in. */
 const askNames = (request: NameDialogRequest) => openNameDialog(focusedExoChild()?.document ?? document, request);
@@ -1980,7 +1986,7 @@ function buildExoHost(exoId: ExoId) {
       // The editor must re-measure after it changes parent (Monaco has automaticLayout; the resize event covers the rest).
       return moveEditorInto(editorArea, host, () => window.dispatchEvent(new Event("resize")));
     },
-    ...(exoId === "natural" && exoUi !== undefined ? { ui: exoUi } : {}),
+    ...(exoId !== "classic" && exoId !== "rescue" && exoUi !== undefined ? { ui: exoUi } : {}),
     listPanels: () => panelsFromViews(WORKBENCH_VIEW_MANIFEST),
     mountServiceView: (id, host) => serviceViews.mount(id, host),
     setServiceViewPresenter: (presenter) => serviceViews.setPresenter(presenter),
@@ -2035,17 +2041,17 @@ const exoHost = buildExoHost("classic");
 settingsRegistry.register({
   id: ACTIVE_EXO_SETTING_ID,
   title: "画面の形",
-  description: "natural（ナチュラル）は、原稿を中心に置き、必要な道具だけを近くに出す新しい画面です。classic（クラシック）は、これまでの画面です。変えると画面を読み直します。文書の中身や、PDF・Word の仕上がりは変わりません。",
+  description: "natural（ナチュラル）は、原稿を中心に置き、必要な道具だけを近くに出す新しい画面です。simple（シンプル）は、文書を選ぶ・書く・仕上がりを見る・提出する、の順に進む、道具の少ない画面です。classic（クラシック）は、これまでの画面です。変えると画面を読み直します。文書の中身や、PDF・Word の仕上がりは変わりません。",
   category: ACTIVE_EXO_SETTING_CATEGORY,
   type: "enum",
-  options: ["natural", "classic"] as const,
+  options: SELECTABLE_EXO_IDS,
   defaultValue: "classic",
   scope: "user",
   owner: ACTIVE_EXO_SETTING_OWNER
 }, {
   getValue: () => readActiveExo(safeLocalStorage()),
   setValue: (value: string) => {
-    if (!writeActiveExo(safeLocalStorage(), value === "natural" ? "natural" : "classic")) {
+    if (!writeActiveExo(safeLocalStorage(), isSelectableExoId(value) ? value : "classic")) {
       throw new Error("画面の形を保存できませんでした。保存先の空き容量とアクセス権を確認してください。");
     }
   }
@@ -2056,7 +2062,7 @@ settingsRegistry.register({
 settingsRegistry.register({
   id: EXO_SCALE_SETTING_ID,
   title: "文字とボタンの大きさ",
-  description: "natural でだけ変わります。原稿の書式や書き出しは変わりません。",
+  description: "ナチュラルとシンプルで変わります。原稿の書式や書き出しは変わりません。",
   category: EXO_SCALE_SETTING_CATEGORY,
   type: "enum",
   options: EXO_SCALE_CHOICES.map((choice) => choice.id),
@@ -2076,7 +2082,7 @@ settingsRegistry.register({
 commandRegistry.register({
   id: "natural.scale.toggle",
   title: "文字とボタンの大きさを切り替える",
-  description: "文字とボタンの大きさを「ふつう」と「大きめ」で切り替えます。natural でだけ変わります。原稿の書式や書き出しは変わりません。",
+  description: "文字とボタンの大きさを「ふつう」と「大きめ」で切り替えます。ナチュラルとシンプルで変わります。原稿の書式や書き出しは変わりません。",
   category: "画面",
   keywords: ["scale", "size", "large", "ふつう", "大きめ", "文字", "ボタン", "大きさ"]
 }, async () => {
@@ -2126,9 +2132,9 @@ async function runExoSwitch(target: SelectableExoId, alreadyStored: boolean): Pr
 commandRegistry.register({
   id: EXO_SWITCH_COMMAND_ID,
   title: "画面の形を切り替える…",
-  description: "画面の形（ナチュラル／クラシック）を選んで切り替えます。画面を読み直しますが、文書の中身や PDF・Word の仕上がりは変わりません。",
+  description: "画面の形（ナチュラル／シンプル／クラシック）を選んで切り替えます。画面を読み直しますが、文書の中身や PDF・Word の仕上がりは変わりません。",
   category: "画面",
-  keywords: ["exo", "screen", "layout", "natural", "classic", "画面", "切り替え", "ナチュラル", "クラシック"]
+  keywords: ["exo", "screen", "layout", "natural", "simple", "classic", "画面", "切り替え", "ナチュラル", "シンプル", "クラシック"]
 }, async () => {
   const chosen = await openExoSwitchDialog({
     document,
@@ -6188,7 +6194,7 @@ if (!firstRunMode) {
     const started = await startExo({
       selected: startupExo,
       rescueKeyPressed,
-      modules: { natural: naturalExo, rescue: rescueExo },
+      modules: { natural: naturalExo, simple: simpleExo, rescue: rescueExo },
       createExo: (exoId) => buildExoHost(exoId),
       createRoot: () => {
         const root = document.createElement("div");

@@ -56,7 +56,7 @@ export interface RegisterExoStorageMainOptions {
   readonly electron?: ExoStorageElectronLike;
 }
 
-const EXO_IDS = new Set(["classic", "natural", "rescue"]);
+const EXO_IDS = new Set(["classic", "natural", "simple", "rescue"]);
 /** Plain lower-case names only: no separators, no leading dot, no "..", nothing Windows treats specially. */
 const FILE_NAME = /^[a-z0-9][a-z0-9-]{0,63}\.json$/u;
 const RESERVED = /^(?:con|prn|aux|nul|com\d|lpt\d)\.json$/u;

@@ -9,6 +9,9 @@
       ],
       "@maginalia/exo-protocol": [
         "../../packages/exo-protocol/src/index.ts"
+      ],
+      "@maginalia/toolkit": [
+        "../../packages/toolkit/src/index.ts"
       ]
     },
     "strict": true,

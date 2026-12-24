@@ -3,7 +3,7 @@
  *
  * - classic selected, no rescue key: nothing to do (the classic screen is main.ts itself).
  * - rescue key: rescue, reason "key".
- * - natural: its protocol range must accept core's version, else rescue with reason "version".
+ * - natural, simple: its protocol range must accept core's version, else rescue with reason "version".
  * - an exo whose `activate` throws or rejects is taken down and rescue starts with reason "failed".
  * - if rescue fails too, the classic shell is shown again and the error is reported.
  *
@@ -22,9 +22,13 @@ import {
 
 export type RescueStartReason = "key" | "version" | "failed";
 
+/** The exos started here; classic is main.ts itself. */
+type LoadedExoId = Exclude<ExoId, "classic">;
+
 /** Protocol range each shipped exo accepts. */
-export const EXO_PROTOCOL_RANGES: Readonly<Record<"natural" | "rescue", string>> = Object.freeze({
+export const EXO_PROTOCOL_RANGES: Readonly<Record<LoadedExoId, string>> = Object.freeze({
   natural: "^1.4",
+  simple: "^1.4",
   rescue: "^1.0"
 });
 
@@ -32,8 +36,8 @@ export interface ExoLoaderDeps {
   readonly selected: SelectableExoId;
   readonly rescueKeyPressed: boolean;
   readonly protocolVersion?: string;
-  readonly ranges?: Readonly<Record<"natural" | "rescue", string>>;
-  readonly modules: { readonly natural: ExoModule; readonly rescue: ExoModule };
+  readonly ranges?: Readonly<Record<LoadedExoId, string>>;
+  readonly modules: Readonly<Record<LoadedExoId, ExoModule>>;
   /** Builds a protocol host whose `exoId` (and so its storage namespace) is the given exo. */
   readonly createExo: (exoId: ExoId) => ExoProtocol;
   /** A fresh root element, already attached to the document. */
@@ -60,7 +64,7 @@ export async function startExo(deps: ExoLoaderDeps): Promise<StartedExo> {
   const version = deps.protocolVersion ?? EXO_PROTOCOL_VERSION;
   const ranges = deps.ranges ?? EXO_PROTOCOL_RANGES;
 
-  const activateExo = async (exoId: "natural" | "rescue", reason?: RescueStartReason): Promise<StartedExo> => {
+  const activateExo = async (exoId: LoadedExoId, reason?: RescueStartReason): Promise<StartedExo> => {
     deps.hideClassicShell();
     const root = deps.createRoot();
     if (reason !== undefined) root.dataset.exoRescueReason = reason;
@@ -99,10 +103,10 @@ export async function startExo(deps: ExoLoaderDeps): Promise<StartedExo> {
   };
 
   if (deps.rescueKeyPressed) return startRescue("key");
-  if (deps.selected !== "natural") return CLASSIC;
-  if (!isExoProtocolCompatible(ranges.natural, version)) return startRescue("version");
+  if (deps.selected === "classic") return CLASSIC;
+  if (!isExoProtocolCompatible(ranges[deps.selected], version)) return startRescue("version");
   try {
-    return await activateExo("natural");
+    return await activateExo(deps.selected);
   } catch (error: unknown) {
     deps.report(`選んだ画面の形を起動できなかったため、非常用の画面で開きます。（${describe(error)}）`);
     return startRescue("failed");

@@ -12,10 +12,10 @@
 export const EXO_PROTOCOL_VERSION = "1.4";
 
 /** The exo that ship with the app. Installed exo (userData/exo/<id>) are out of scope for 1.0. */
-export const EXO_IDS = ["classic", "natural", "rescue"] as const;
+export const EXO_IDS = ["classic", "natural", "simple", "rescue"] as const;
 export type ExoId = typeof EXO_IDS[number];
 /** The exo a person can choose as their screen. `rescue` is reached only by failure or the rescue key. */
-export const SELECTABLE_EXO_IDS = ["natural", "classic"] as const;
+export const SELECTABLE_EXO_IDS = ["natural", "simple", "classic"] as const;
 export type SelectableExoId = typeof SELECTABLE_EXO_IDS[number];
 
 export type ExoDisposer = () => void;
