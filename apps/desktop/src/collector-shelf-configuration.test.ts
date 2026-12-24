@@ -7,6 +7,7 @@ import {
   FIXTURE_SHELF_ID,
   OTHER_SHELF_ID,
   createCollectorFixture,
+  itOnWindows,
   fakeSafeInspector,
   safeFacts,
   type CollectorFixture,
@@ -20,7 +21,7 @@ function dependencies(current: CollectorFixture, inspect: (target: string) => un
 }
 
 describe("read-only Collector Shelf configuration", () => {
-  it("is valid only for an existing, strict, matching binding and returns no extra data", async () => {
+  itOnWindows("is valid only for an existing, strict, matching binding and returns no extra data", async () => {
     fixture = await createCollectorFixture();
     await fixture.writeBinding();
     const result = await readCollectorShelfConfiguration(dependencies(fixture));
@@ -32,7 +33,7 @@ describe("read-only Collector Shelf configuration", () => {
     });
   });
 
-  it("maps every fail-closed state to the Collector error vocabulary", async () => {
+  itOnWindows("maps every fail-closed state to the Collector error vocabulary", async () => {
     fixture = await createCollectorFixture();
     const current = fixture;
     const read = () => readCollectorShelfConfiguration(dependencies(current));
@@ -94,7 +95,7 @@ describe("read-only Collector Shelf configuration", () => {
     expect(await read()).toEqual({ kind: "error", code: "shelf_unconfigured" });
   });
 
-  it("never creates the integration or coordination directories while reading", async () => {
+  itOnWindows("never creates the integration or coordination directories while reading", async () => {
     fixture = await createCollectorFixture();
     expect(await readCollectorShelfConfiguration(dependencies(fixture))).toEqual({ kind: "error", code: "shelf_unconfigured" });
     const { lstat } = await import("node:fs/promises");

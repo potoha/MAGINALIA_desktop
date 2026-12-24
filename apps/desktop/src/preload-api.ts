@@ -212,6 +212,8 @@ import {
 import { createSettingsPanelPreloadApi, type SettingsPanelPreloadApi } from "./features/settings-panel/shared/preload-api";
 import { createThemePreloadApi, type ThemePreloadApi } from "./features/theme/shared/preload-api";
 import { createExportPresetsPreloadApi, type ExportPresetsPreloadApi } from "./features/export-presets/shared/preload-api";
+import { createExoStoragePreloadApi, type ExoStoragePreloadApi } from "./features/exo-storage/shared/preload-api";
+import { createExoWindowsPreloadApi, type ExoWindowsPreloadApi } from "./features/exo-windows/shared/preload-api";
 import { createBibliographyPreloadApi, type BibliographyPreloadApi } from "./features/bibliography/shared/preload-api";
 import { createLibraryIndexPreloadApi, type LibraryIndexPreloadApi } from "./features/library-index/shared/preload-api";
 import { createKnowledgePreloadApi, type KnowledgePreloadApi } from "./features/knowledge/shared/preload-api";
@@ -428,8 +430,11 @@ export interface MarkdownPreloadApi {
   changePrivateShelf?(): Promise<PrivateShelfChangeIpcResult>;
   /** Fires (without arguments) after the Private Shelf registry was changed from any surface. */
   onPrivateShelfChanged?(callback: () => void): EventUnsubscribe;
-  /** Opens the one managed Reviewer View, optionally at one quotation; it accepts no renderer-controlled URL. */
-  openReviewerView?(annotationId?: string): Promise<ReviewerViewOpenResult>;
+  /**
+   * Opens the one managed Reviewer View, optionally in an exo child window and at one quotation; it accepts no
+   * renderer-controlled URL.
+   */
+  openReviewerView?(windowId?: string, annotationId?: string): Promise<ReviewerViewOpenResult>;
   closeReviewerView?(): Promise<ReviewerViewCloseResult>;
   /** Layout-only bounds for the fixed Reviewer central service view. */
   setReviewerViewBounds?(bounds: ReviewerViewBounds): Promise<void>;
@@ -500,7 +505,8 @@ export type CompleteMarkdownPreloadApi = MarkdownPreloadApi & {
   refreshShelf(): Promise<RefreshShelfResult>;
   changePrivateShelf(): Promise<PrivateShelfChangeIpcResult>;
   onPrivateShelfChanged(callback: () => void): EventUnsubscribe;
-  openReviewerView(annotationId?: string): Promise<ReviewerViewOpenResult>;
+  /** `windowId` names an exo child window to show the view in; the main window without it. */
+  openReviewerView(windowId?: string, annotationId?: string): Promise<ReviewerViewOpenResult>;
   closeReviewerView(): Promise<ReviewerViewCloseResult>;
   setReviewerViewBounds(bounds: ReviewerViewBounds): Promise<void>;
   resolveReferences(request: ResolveReferencesRequest): Promise<ResolveReferencesResult>;
@@ -530,6 +536,8 @@ export type CompleteMarkdownPreloadApi = MarkdownPreloadApi & {
   settingsPanel: SettingsPanelPreloadApi;
   theme: ThemePreloadApi;
   exportPresets: ExportPresetsPreloadApi;
+  exoStorage: ExoStoragePreloadApi;
+  exoWindows: ExoWindowsPreloadApi;
   knowledge: KnowledgePreloadApi;
   modManager: ModManagerPreloadApi;
   shelfCapture: ShelfCapturePreloadApi;
@@ -618,9 +626,9 @@ export function createMarkdownPreloadApi(
         if (value === PRIVATE_SHELF_CHANGED_EVENT_VALUE) callback();
       });
     },
-    openReviewerView: (annotationId) => (annotationId === undefined
-      ? invoke(OPEN_REVIEWER_VIEW_CHANNEL)
-      : invoke(OPEN_REVIEWER_VIEW_CHANNEL, annotationId)) as Promise<ReviewerViewOpenResult>,
+    openReviewerView: (windowId, annotationId) => (annotationId !== undefined
+      ? invoke(OPEN_REVIEWER_VIEW_CHANNEL, windowId, annotationId)
+      : windowId === undefined ? invoke(OPEN_REVIEWER_VIEW_CHANNEL) : invoke(OPEN_REVIEWER_VIEW_CHANNEL, windowId)) as Promise<ReviewerViewOpenResult>,
     closeReviewerView: () => invoke(CLOSE_REVIEWER_VIEW_CHANNEL) as Promise<ReviewerViewCloseResult>,
     setReviewerViewBounds: (bounds) => invoke(SET_REVIEWER_VIEW_BOUNDS_CHANNEL, bounds) as Promise<void>,
     resolveReferences: (request) =>
@@ -721,6 +729,8 @@ export function createMarkdownPreloadApi(
     settingsPanel: createSettingsPanelPreloadApi(invoke),
     theme: createThemePreloadApi(invoke),
     exportPresets: createExportPresetsPreloadApi(invoke),
+    exoStorage: createExoStoragePreloadApi(invoke),
+    exoWindows: createExoWindowsPreloadApi(invoke, subscribe),
     knowledge: createKnowledgePreloadApi(invoke),
     modManager: createModManagerPreloadApi(invoke),
     shelfCapture: createShelfCapturePreloadApi(invoke),

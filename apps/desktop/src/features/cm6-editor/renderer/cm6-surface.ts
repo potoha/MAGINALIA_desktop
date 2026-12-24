@@ -1,10 +1,10 @@
 /**
- * CodeMirror 6 Markdown surface (0.2.5, opt-in). Implements the same WritingSurface contract as the Monaco
- * adapter: UTF-16 offsets over the file text (real line endings, BOM kept as metadata like Monaco does),
+ * CodeMirror 6 Markdown surface: the only editor engine (Monaco was removed, #72). Implements the WritingSurface
+ * contract: UTF-16 offsets over the file text (real line endings, BOM kept as metadata, not as an editable character),
  * revision-checked edits through `applyEdit`, and one undo step per applied edit.
  */
 import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
-import { history, isolateHistory, redo, undo } from "@codemirror/commands";
+import { history, isolateHistory, redo, redoDepth, undo, undoDepth } from "@codemirror/commands";
 import { standardKeymap } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { indentUnit } from "@codemirror/language";
@@ -19,11 +19,14 @@ import { mediaPreviewField, setMediaPreviewEffect, type MediaPreviewMap } from "
 import { livePreview, quotePreviewField, setQuotePreviewEffect, setSyncedPreviewEffect, syncedPreviewField, type QuotePreviewMap, type SyncedPreviewMap } from "./live-preview";
 import { numberedNoteTyping } from "./numbered-note-typing";
 import { outlineIndent } from "./outline-indent-extension";
+import { tabIndentKeymap } from "./tab-indent";
 
 /** Text a person typed or deleted in one edit (0.2.14, #76). Never the document itself. */
 export interface UserEdit {
   readonly inserted: string;
   readonly deleted: string;
+  /** The inserted text was pasted, or dropped from elsewhere, instead of typed. */
+  readonly pasted?: boolean;
 }
 
 /**
@@ -74,6 +77,7 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
   private readonly changeListeners = new Set<(text: string) => void>();
   private readonly selectionListeners = new Set<(range: WritingTextRange) => void>();
   private readonly userEditListeners = new Set<(edit: UserEdit) => void>();
+  private readonly replaceListeners = new Set<() => void>();
   /** 0.2.14 (#76): the document before an IME composition started, flushed as one edit when it ends. */
   private compositionBase: string | null = null;
   private readonly livePreviewCompartment = new Compartment();
@@ -108,7 +112,8 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
       keymap.of([
         ...closeBracketsKeymap,
         ...standardKeymap,
-        ...searchKeymap.filter((binding) => binding.key !== undefined && SEARCH_KEYS.has(binding.key))
+        ...searchKeymap.filter((binding) => binding.key !== undefined && SEARCH_KEYS.has(binding.key)),
+        ...tabIndentKeymap
       ]),
       placeholder("ここに書きます"),
       quotePreviewField,
@@ -118,7 +123,7 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
       this.outlineCompartment.of(outlineIndent(this.options.outlineIndent && !this.sourceView)),
       this.sourceCompartment.of(sourceViewExtensions(this.sourceView)),
       EditorView.editorAttributes.of({ class: "maginalia-cm6" }),
-      EditorView.contentAttributes.of({ "aria-label": "Markdown エディタ（CodeMirror）", spellcheck: "false" }),
+      EditorView.contentAttributes.of({ "aria-label": "Markdown エディタ（CodeMirror）", "aria-description": "Tab で字下げします。Esc のあとに Tab でエディタの外へ移ります。", spellcheck: "false" }),
       EditorView.updateListener.of((update) => {
         if (update.docChanged && !this.suppressChange && this.userEditListeners.size > 0) this.collectUserEdits(update.transactions);
         if (this.compositionBase !== null && !update.view.composing) this.flushComposition(update.state.doc.toString());
@@ -160,7 +165,8 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
         deleted += tr.startState.doc.sliceString(fromA, toA);
         inserted += text.toString();
       });
-      this.emitUserEdit({ inserted, deleted });
+      const pasted = tr.isUserEvent("input.paste") || tr.isUserEvent("input.drop");
+      this.emitUserEdit({ inserted, deleted, ...(pasted ? { pasted } : {}) });
     }
   }
 
@@ -186,7 +192,7 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
   }
 
   public replaceDocument(text: string): void {
-    // Like Monaco's setModel: no change event, fresh undo history.
+    // A new document: no change event, fresh undo history.
     // The previous QuoteRef answers stay until the resolver answers again: a known quotation beats a bare placeholder.
     const quotes = this.view.state.field(quotePreviewField, false);
     const synced = this.view.state.field(syncedPreviewField, false);
@@ -198,6 +204,13 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
       ...(media !== undefined && media.size > 0 ? [setMediaPreviewEffect.of(media)] : [])
     ];
     if (effects.length > 0) this.view.dispatch({ effects });
+    for (const listener of this.replaceListeners) listener();
+  }
+
+  /** The whole document was swapped (reload from disk, discard changes, session switch); no change event fires for it. */
+  public onDocumentReplaced(listener: () => void): () => void {
+    this.replaceListeners.add(listener);
+    return () => this.replaceListeners.delete(listener);
   }
 
   public getText(): string {
@@ -268,6 +281,8 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
   public focus(): void { this.view.focus(); }
   public undo(): void { undo(this.view); }
   public redo(): void { redo(this.view); }
+  public canUndo(): boolean { return undoDepth(this.view.state) > 0; }
+  public canRedo(): boolean { return redoDepth(this.view.state) > 0; }
   public find(): void { openSearchPanel(this.view); }
   public findReplace(): void { openSearchPanel(this.view); }
 
@@ -320,5 +335,7 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
     this.view.destroy();
     this.changeListeners.clear();
     this.selectionListeners.clear();
+    this.userEditListeners.clear();
+    this.replaceListeners.clear();
   }
 }

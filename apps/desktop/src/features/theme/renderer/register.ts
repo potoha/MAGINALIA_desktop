@@ -12,7 +12,7 @@ import { BUILTIN_THEMES } from "../shared/builtin-themes";
 import type { ThemePreloadApi } from "../shared/preload-api";
 import { THEME_COMMANDS, THEME_COMMAND_CATEGORY, builtinThemeCommandId } from "../manifest";
 import { THEME_CATEGORY_ID, createThemeCategory } from "./theme-category";
-import { createThemeEngine, type EditorThemeColors, type EditorThemePort, type ThemeCacheStorage } from "./theme-engine";
+import { createThemeEngine, type ThemeCacheStorage } from "./theme-engine";
 import { createThemeService, type ThemeNotice, type ThemeService } from "./theme-service";
 import "./theme.css";
 
@@ -25,8 +25,6 @@ export interface RegisterThemeDeps {
   readonly openSettingsCategory: (categoryId: string) => void | Promise<unknown>;
   /** Surfaces a notice outside the panel (the application's status line). */
   readonly reportStatus: (notice: ThemeNotice) => void;
-  /** Defaults to the Monaco adapter, loaded lazily. */
-  readonly editor?: EditorThemePort | null;
   /** Defaults to localStorage (null when unusable). */
   readonly storage?: ThemeCacheStorage | null;
 }
@@ -46,28 +44,6 @@ function defaultStorage(): ThemeCacheStorage | null {
   }
 }
 
-/** Monaco is already part of the renderer bundle; the adapter is imported lazily so node tests never load it. */
-function lazyMonacoPort(): EditorThemePort {
-  let pending: EditorThemeColors | null = null;
-  let port: EditorThemePort | null = null;
-  let loading = false;
-  return {
-    apply(colors) {
-      if (port !== null) {
-        port.apply(colors);
-        return;
-      }
-      pending = colors;
-      if (loading) return;
-      loading = true;
-      void import("./monaco-theme").then(({ createMonacoThemePort }) => {
-        port = createMonacoThemePort();
-        if (pending !== null) port.apply(pending);
-      }).catch(() => undefined);
-    }
-  };
-}
-
 const COMMAND_DETAILS: Readonly<Record<string, { description: string; keywords: readonly string[] }>> = Object.freeze({
   "maginalia.theme.open": { description: "設定のテーマ（プリセットとテーマエディタ）を開きます。", keywords: ["theme", "appearance", "color", "dark", "テーマ", "配色", "外観", "ダーク"] },
   "maginalia.theme.next": { description: "次のテーマに切り替えます（同梱と自作のテーマを順に）。", keywords: ["theme", "switch", "toggle", "テーマ", "切り替え"] },
@@ -78,7 +54,6 @@ const COMMAND_DETAILS: Readonly<Record<string, { description: string; keywords: 
 export function registerTheme(deps: RegisterThemeDeps): ThemeRegistration {
   const engine = createThemeEngine({
     document: deps.document,
-    editor: deps.editor === undefined ? lazyMonacoPort() : deps.editor,
     storage: deps.storage === undefined ? defaultStorage() : deps.storage
   });
   engine.applyCached();

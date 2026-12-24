@@ -1,7 +1,7 @@
 /**
  * Composition root of the special authoring syntax commands (0.2.5, #120). Every surface (palette, shortcut,
  * context menu) dispatches these command ids; the edit goes through WritingController, so it works with any
- * WritingSurface (Monaco or CodeMirror 6) and is undone in one step.
+ * WritingSurface (CodeMirror 6) and is undone in one step.
  */
 import type { CommandRegistry } from "../../../renderer/command-registry";
 import type { ContextMenuRegistry } from "../../../renderer/context-menu-registry";

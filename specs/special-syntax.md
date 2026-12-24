@@ -64,7 +64,7 @@
 
 ### SYN-05 退避・メモの切り替えコマンド
 - コマンド ID：`maginalia.authoring.toggleRetreat`。既定キー Ctrl+Shift+5（キーの値は `%` なので内部表記は `Mod+Shift+%`、US・JIS 配列とも Shift+5 が `%`）。エディタのコンテキストメニュー（カーソル・選択範囲）とコマンドパレットからも同じコマンド。
-- 受け入れ条件：カーソルだけ、または行全体の選択では、触れた段落ごとに段落頭の `%%` を付け外しする。1 行の中の範囲選択では `%%…%%` を付け外しする。1 回の元に戻すで戻る。Monaco でも CodeMirror でも同じ（WritingController の `applyCommandEdit` 経由）。
+- 受け入れ条件：カーソルだけ、または行全体の選択では、触れた段落ごとに段落頭の `%%` を付け外しする。1 行の中の範囲選択では `%%…%%` を付け外しする。1 回の元に戻すで戻る。WritingController の `applyCommandEdit` を通る。
 - テスト：special-syntax.test.ts（`toggleRetreat`）。Electron スモーク（CodeMirror）で Ctrl+Shift+5 が段落を退避することを確認。
 - 実機: 未確認（Windows の JIS キーボードでの Ctrl+Shift+5）
 

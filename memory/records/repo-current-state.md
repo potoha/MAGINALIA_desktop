@@ -7,7 +7,7 @@ kind: state
 
 # Repository current state
 
-MAGINALIA_ALPHA is the active Electron + Monaco Desktop implementation repository. Verify the live Git HEAD and worktree before relying on any remembered baseline.
+MAGINALIA_ALPHA is the active Electron + CodeMirror Desktop implementation repository. Verify the live Git HEAD and worktree before relying on any remembered baseline.
 
 Supported product paths include Workdesk and Project authoring, autosave and local persistence, Reviewer approval into the canonical Private Shelf, QuoteRef resolution by opaque Reviewer `annotationId`, Mods, automatic references, editable Preview, Synced Blocks, local Git-backed History, and D044 resolved Markdown/PDF/DOCX export.
 

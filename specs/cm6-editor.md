@@ -1,4 +1,4 @@
-# CodeMirror エディタ（opt-in）とライブプレビュー
+# CodeMirror エディタとライブプレビュー
 
 - 機能の略称：EDT（要件 ID の接頭辞）
 - 追加バージョン：v0.2.5
@@ -16,25 +16,25 @@
 | D-EDT-03 アウトライン字下げの規則と既定 | 見出し（レベル n）は n−1 段、その下の本文は n 段。1 段 = 1.5em。表示だけでファイルは変えない。CodeMirror では既定でオン | 2026-12-07（エージェント案、要確認） |
 | D-EDT-04 ライブプレビューの既定 | CodeMirror ではオン。オフにすると Markdown をそのまま見せる（Raw） | 2026-12-07 |
 | D-EDT-06 0.2.6 の既定のエディタ | CodeMirror（ライブプレビュー・字下げオン）を既定にする。Monaco は「従来のエディタ」として設定とパレットからいつでも戻せる。0.2.5 で Monaco を明示的に選んだ人（設定に engine: monaco が保存済み）はそのまま | 2026-12-07（エージェント案、仮置き。PO の判断待ち：0.2.6 の実機ノート d1） |
+| D-EDT-07 Monaco の撤去 | Monaco を外し、エディタは CodeMirror だけにする。切り替えの設定・コマンドもなくす。`engine: monaco` を保存していた人も CodeMirror で開く（ライブプレビューと字下げの選択は残る）。D-EDT-01・02・06 の Monaco の部分はこの決定で終わり | 2026-12-09（PO 決定、2026-12-24 着手許可、#72） |
 | D-EDT-05 縦書き | CodeMirror の縦書き編集は 0.2.5 では扱わない（横書きのみ）。縦書きの見た目は従来の Preview と書き出しで確かめる | 2026-12-07（既知の制限） |
 
 ## 設計
 - `features/cm6-editor/`（独立モジュール。`renderer/main.ts` には `createEditorSurface(...)` と `registerCm6Editor(...)` の 2 か所だけ）。
-- `SwitchableWritingSurface`：WritingController が持つ唯一の WritingSurface。中身を Monaco と CodeMirror で入れ替える。
-- `CodeMirrorMarkdownSurface`：WritingSurface の実装。位置はファイルの文字列（実際の改行コード、BOM は Monaco と同じくメタデータ扱い）の UTF-16。CodeMirror の内部（改行 1 文字）との対応は `shared/offsets.ts`。`applyEdit` 1 回 = 元に戻す 1 回。
+- `CodeMirrorMarkdownSurface`：WritingController が持つ唯一の WritingSurface の実装。位置はファイルの文字列（実際の改行コード、BOM はメタデータ扱い）の UTF-16。CodeMirror の内部（改行 1 文字）との対応は `shared/offsets.ts`。`applyEdit` 1 回 = 元に戻す 1 回。
 - 依存：`@codemirror/state` `view` `commands` `language` `lang-markdown` `autocomplete` `search`、`@lezer/markdown`（いずれも MIT、版は固定）。レンダラーに同梱され、外部通信なし。
-- 設定の保存：`localStorage` の `maginalia.editor.preferences.v1`（起動時に同期的に読み、最初の文書の前にエディタを作るため）。設定パネルの「エディタ」カテゴリに 3 項目（Settings Registry 経由でユーザー設定ファイルとも同期）。
+- 設定の保存：`localStorage` の `maginalia.editor.preferences.v1`（起動時に同期的に読み、最初の文書の前にエディタを作るため）。設定パネルの「エディタ」カテゴリに 2 項目（Settings Registry 経由でユーザー設定ファイルとも同期）。
 
 ## 要件
 
 ### EDT-01 WritingSurface 契約
-- 受け入れ条件：開く→無編集→保存でバイト一致（BOM・CRLF・マーカーを保つ）。1 文字の編集の差分はその箇所だけ。引用挿入・同期ブロック挿入・特殊記法のコマンドは、Monaco と同じ WritingController の経路（stale protection つき）で動く。
+- 受け入れ条件：開く→無編集→保存でバイト一致（BOM・CRLF・マーカーを保つ）。1 文字の編集の差分はその箇所だけ。引用挿入・同期ブロック挿入・特殊記法のコマンドは、WritingController の経路（stale protection つき）で動く。
 - テスト：`shared/shared.test.ts`（位置の対応）、Electron スモーク `test/editor-cm6-smoke.mjs`（バイト一致）。
 
-### EDT-02 エンジンの切り替え
-- 設定 `maginalia.editor.engine`（`monaco` / `codemirror`）とコマンド `maginalia.editor.toggleEngine`。
-- 受け入れ条件：切り替えても文書と選択範囲が残り、未保存の変更も失わない。戻しても同じ。
-- テスト：`renderer/switchable-surface.test.ts`、Electron スモーク。
+### EDT-02 エンジンの切り替え（廃止、#72）
+- Monaco の撤去で、設定 `maginalia.editor.engine` とコマンド `maginalia.editor.toggleEngine` はなくなった。
+- 受け入れ条件：以前の版が保存した `engine` は無視する。ほかのエディタ設定は失わない。
+- テスト：`shared/shared.test.ts`。
 
 ### EDT-03 ライブプレビュー
 - 設定 `maginalia.editor.live-preview`、コマンド `maginalia.editor.toggleLivePreview`。
@@ -60,13 +60,17 @@
 - 受け入れ条件：Ctrl+F・Ctrl+H（既存のコマンド）で CodeMirror の検索パネルが開く。元に戻す・やり直しは既存のコマンド（Ctrl+Z・Ctrl+Y／Ctrl+Shift+Z）で動く。キーの割り当て変更は従来どおり。
 - テスト：Electron スモーク（元に戻す）。検索パネルは 0.2.6 の EDT-11 で確認。
 
+### EDT-12 Tab での字下げ（#72）
+- 受け入れ条件：リストの行では Tab で 1 段深く、Shift+Tab で 1 段浅くする（幅は行頭の記号に合わせ、`- ` は 2、`1. ` は 3）。複数行を選ぶとまとめて字下げする。ほかの行では、カーソル位置に半角空白 2 つを入れる。IME の変換中の Tab には反応しない。Esc のあと 2 秒以内の Tab で字下げせずにフォーカスを移す（原稿に同期ブロックのカードがあれば、先にそこで止まる）。
+- テスト：`renderer/tab-indent.test.ts`、Electron スモーク `test/editor-cm6-smoke.mjs`。
+
 ### EDT-08 独立モジュール
 - 受け入れ条件：Electron・Node を読み込まない。shared は DOM・エディタに依存しない。`renderer/main.ts` の追加は登録の呼び出しだけ（＋キー処理でエディタ内と判定するセレクタに `.maginalia-cm6` を追加）。
 - テスト：`features/cm6-editor/boundary.test.ts`
 
-### EDT-09 既定のエディタ（0.2.6）
-- 受け入れ条件：保存された設定がない人は CodeMirror で起動する。`engine: monaco` が保存されている人は Monaco のまま。設定の既定値の表示も CodeMirror。表示から「試験版」を外し、Monaco を「従来のエディタ」と呼ぶ。既存のスモーク（writing・quotation・h・shelf・settings）が CodeMirror の既定で通る（h の検索の確認は Monaco と CodeMirror のどちらの検索パネルでもよい）。
-- テスト：`shared/shared.test.ts`、Electron スモーク `test/editor-cm6-smoke.mjs`（既定、切り替えの往復）。
+### EDT-09 エディタは CodeMirror だけ（0.2.6 で既定、#72 で一本化）
+- 受け入れ条件：保存された設定にかかわらず CodeMirror で起動する。既存のスモーク（writing・quotation・h・shelf・settings）が通る。
+- テスト：`shared/shared.test.ts`、Electron スモーク `test/editor-cm6-smoke.mjs`。
 
 ### EDT-10 ライブプレビューの箇条書き・区切り線・画像（0.2.6）
 - 受け入れ条件：箇条書きの `-` `*` `+` を「•」（入れ子で ◦ ▪）に、区切り線 `---` を線に、画像 `![説明](パス)` を「🖼 説明」の札にする。カーソル・選択が触れると記号に戻る。番号付きの `1.` は数字のまま色だけ付ける。ファイルは変えない。画像そのものの表示はプレビューと書き出しのまま（外部通信なし）。
@@ -110,6 +114,7 @@
 - 既知の制限：書く画面では front matter が原文のまま見える（以前から）。同じ画像を 2 回置くと、画像ごとの揃えは両方に効く（パスで持つため）。
 
 ## 既知の制限
+- Monaco にはあって CodeMirror の画面にまだ無い操作（#72 の撤去時に両方を動かして確認）：Alt+クリックの複数カーソル、Shift+Alt+ドラッグの矩形選択、検索の「選択範囲だけ」「大文字小文字を保って置換」と一致件数の表示。
 - 縦書き編集（D-EDT-05）。
 - 表は 2026-12-21 からライブプレビューで表として見える（EDT-13）。表の見た目のままの直接編集（セルに直接入力）はしない（クリックで Markdown に戻して編集）。画像は Project を開いていれば画像そのものを描く（EDT-16）。Project の外では札（🖼 説明）。
 - 旧来の Preview（Edit／Preview の切り替え）は残る。CodeMirror でも Preview に切り替えられる。

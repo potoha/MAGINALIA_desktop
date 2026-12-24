@@ -161,6 +161,7 @@ async function inspectProgressAt(
   const percent = Math.round(progress * 100);
   update(`MAGINALIA Alpha2 Wild Berry を起動しています · ${percent}%`, progress);
   await delay(260);
+  await waitForRevealTransition(splash);
   const result = await splash.webContents.executeJavaScript(`(() => {
     const message = document.getElementById("startup-message");
     const bar = document.getElementById("startup-progress");
@@ -212,6 +213,19 @@ async function inspectProgressAt(
     throw new Error(`The branded progress state was not rendered at ${percent}%.`);
   }
   return result;
+}
+
+/** A splash the OS reports as hidden (e.g. under Xvfb) draws about one frame a second, so the 180 ms reveal can lag. */
+async function waitForRevealTransition(splash: BrowserWindow): Promise<void> {
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    const running = await splash.webContents.executeJavaScript(`(() => {
+      getComputedStyle(document.querySelector(".message-paint")).clipPath;
+      return document.getAnimations().filter((animation) => animation instanceof CSSTransition).length;
+    })()`, true) as number;
+    if (running === 0) return;
+    await delay(100);
+  }
+  throw new Error("The branded progress reveal did not finish its transition.");
 }
 
 function assertFullSizeReveal(

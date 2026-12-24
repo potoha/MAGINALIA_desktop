@@ -200,7 +200,9 @@ describe("Search and Shelf insertion commands", () => {
     expect(ids(registry, { "projectSearch.available": true, "project.active": true })).toContain(PROJECT_MARKDOWN_SEARCH_COMMAND_ID);
     expect(ids(registry, { "shelf.available": true, "shelf.resultSelected": true })).not.toContain(SHELF_INSERT_SELECTED_QUOTE_COMMAND_ID);
     expect(ids(registry, { "shelf.available": true, "shelf.resultSelected": true, "editor.hasDocument": true })).toContain(SHELF_INSERT_SELECTED_QUOTE_COMMAND_ID);
-    expect(ids(registry, { "editor.hasDocument": true, "projectSearch.hasSource": true })).toContain(INSERT_PROJECT_SEARCH_SELECTION_COMMAND_ID);
+    // The preview it takes the selection from is part of the classic screen.
+    expect(ids(registry, { "editor.hasDocument": true, "projectSearch.hasSource": true })).not.toContain(INSERT_PROJECT_SEARCH_SELECTION_COMMAND_ID);
+    expect(ids(registry, { "screen.classic": true, "editor.hasDocument": true, "projectSearch.hasSource": true })).toContain(INSERT_PROJECT_SEARCH_SELECTION_COMMAND_ID);
     expect(registry.get(SHELF_SELECT_RESULT_COMMAND_ID)?.visibility).toBe("internal");
   });
 
@@ -221,7 +223,7 @@ describe("Search and Shelf insertion commands", () => {
   });
 
   it("turns Project search insertion outcomes into user-visible failures", async () => {
-    const context = { "editor.hasDocument": true, "projectSearch.hasSource": true };
+    const context = { "screen.classic": true, "editor.hasDocument": true, "projectSearch.hasSource": true };
     const empty = setupSearch({ insertProjectSearchSelection: () => "empty-selection" }).registry;
     const stale = setupSearch({ insertProjectSearchSelection: () => "stale-target" }).registry;
     await expect(empty.execute(INSERT_PROJECT_SEARCH_SELECTION_COMMAND_ID, context))

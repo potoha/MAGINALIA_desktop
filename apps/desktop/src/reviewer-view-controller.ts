@@ -60,7 +60,8 @@ export interface ReviewerViewHost {
 }
 
 export interface ReviewerViewHostFactory {
-  create(): ReviewerViewHost;
+  /** `windowId`: the exo child window that shows the view; the main window without it. */
+  create(windowId?: string): ReviewerViewHost;
 }
 
 export type ReviewerViewOpenResult =
@@ -118,15 +119,19 @@ export class ReviewerViewController {
   private host: ReviewerViewHost | undefined;
   private origin: URL | undefined;
   private opening: Promise<ReviewerViewOpenResult> | undefined;
+  private windowId: string | undefined;
+  /** Raised by `close()`, so a view still loading then is not shown. */
+  private generation = 0;
 
   public constructor(private readonly options: ReviewerViewControllerOptions) {}
 
   /**
    * With `annotationId` the Reviewer page shows that quotation (it reads the fragment, and still asks
    * before leaving unsaved input). The ID is the only thing a caller chooses; the origin never is.
+   * An open request for another window moves the view: close, then open fresh there.
    */
-  public async open(annotationId?: string): Promise<ReviewerViewOpenResult> {
-    const result = await this.openView();
+  public async open(windowId?: string, annotationId?: string): Promise<ReviewerViewOpenResult> {
+    const result = await this.openView(windowId);
     const host = this.host;
     if (annotationId === undefined || !REVIEWER_ANNOTATION_ID.test(annotationId)
       || result.kind === "unavailable" || host === undefined || host.isDestroyed() || this.origin === undefined) return result;
@@ -135,7 +140,8 @@ export class ReviewerViewController {
     return result;
   }
 
-  private async openView(): Promise<ReviewerViewOpenResult> {
+  private async openView(windowId: string | undefined): Promise<ReviewerViewOpenResult> {
+    if (windowId !== this.windowId && (this.host !== undefined || this.opening !== undefined)) this.close();
     const existing = this.host;
     if (existing !== undefined && !existing.isDestroyed()) {
       existing.attach();
@@ -144,12 +150,19 @@ export class ReviewerViewController {
     }
 
     if (this.opening !== undefined) return this.opening;
-    this.opening = this.openFresh();
+    this.windowId = windowId;
+    const opening = this.openFresh(windowId);
+    this.opening = opening;
     try {
-      return await this.opening;
+      return await opening;
     } finally {
-      this.opening = undefined;
+      if (this.opening === opening) this.opening = undefined;
     }
+  }
+
+  /** The child window the open (or opening) view belongs to; null for the main window or when there is none. */
+  public targetWindowId(): string | null {
+    return this.host === undefined && this.opening === undefined ? null : this.windowId ?? null;
   }
 
   public hasOpenView(): boolean {
@@ -163,12 +176,16 @@ export class ReviewerViewController {
 
   /** Detach the service View and reveal the unchanged central editor surface. */
   public close(): ReviewerViewCloseResult {
+    this.generation += 1;
+    this.opening = undefined;
     const host = this.host;
-    if (host === undefined || host.isDestroyed()) return { kind: "not-open" };
+    if (host === undefined) return { kind: "not-open" };
     this.host = undefined;
-    host.detach();
+    const alive = !host.isDestroyed();
+    if (alive) host.detach();
+    // Also with the owner window gone: the view's webContents must not be left behind.
     host.dispose();
-    return { kind: "closed" };
+    return { kind: alive ? "closed" : "not-open" };
   }
 
   /** Main process only; bounds are accepted only for the fixed Reviewer view. */
@@ -178,7 +195,8 @@ export class ReviewerViewController {
     host.setBounds(bounds);
   }
 
-  private async openFresh(): Promise<ReviewerViewOpenResult> {
+  private async openFresh(windowId: string | undefined): Promise<ReviewerViewOpenResult> {
+    const generation = this.generation;
     let origin: URL;
     try {
       origin = getManagedReviewerOrigin(await this.options.getManagedReviewerBaseUrl());
@@ -186,9 +204,10 @@ export class ReviewerViewController {
       return unavailableReviewerView();
     }
 
+    if (generation !== this.generation) return unavailableReviewerView();
     let host: ReviewerViewHost;
     try {
-      host = this.options.hostFactory.create();
+      host = this.options.hostFactory.create(windowId);
     } catch {
       return unavailableReviewerView();
     }
@@ -201,7 +220,7 @@ export class ReviewerViewController {
       return unavailableReviewerView();
     }
 
-    if (host.isDestroyed()) {
+    if (generation !== this.generation || host.isDestroyed()) {
       host.dispose();
       return unavailableReviewerView();
     }

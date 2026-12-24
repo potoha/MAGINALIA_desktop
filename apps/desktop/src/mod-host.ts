@@ -85,7 +85,7 @@ export interface ModContextMenuContribution {
   readonly when?: string;
 }
 
-/** Declarative only: no DOM, Monaco, or Electron object crosses this boundary. */
+/** Declarative only: no DOM, editor, or Electron object crosses this boundary. */
 export interface ModUtilityBarContribution {
   readonly kind: "utility-bar";
   readonly id: string;

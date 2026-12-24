@@ -177,7 +177,7 @@ try {
     })()`);
     await writeFile(path.join(shelfRoot, "annotations", "reviewer.json"), `${JSON.stringify(reviewerAnnotation(target.id), null, 2)}\n`, "utf8");
     // The Reviewer is still open: only the fragment changes.
-    await page.evaluate((id) => window.maginalia.openReviewerView(id), target.id);
+    await page.evaluate((id) => window.maginalia.openReviewerView(undefined, id), target.id);
     const shown = await waitReviewer(app, `currentPageData?.id === ${JSON.stringify(target.page)} && currentAnnotation()?.id === ${JSON.stringify(target.id)} && location.hash === ""`, 15_000);
     check("an open Reviewer moves to the quotation", shown === true, JSON.stringify(target));
     await page.evaluate(() => document.querySelector("#close-reviewer-view")?.click());

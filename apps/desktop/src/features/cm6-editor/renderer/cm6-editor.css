@@ -1,10 +1,21 @@
-/* CodeMirror editor (0.2.5). Colours come from the theme tokens, so every theme applies. */
-.editor[data-editor-engine] { position: relative; }
+/* CodeMirror editor (0.2.5). Colours come from the theme tokens, so every theme applies.
+ *
+ * Overridable look (--preview-*): an exo (or a user theme) may set these on an ancestor of the editor. The defaults
+ * are the fallback values in the var() calls below, NOT declarations on .maginalia-cm6, because a declaration on
+ * the editor element itself would beat an ancestor's override. The export path never reads them. Defaults:
+ *   --preview-paper-bg     var(--color-surface-input)      --preview-quote-bg    var(--color-accent-surface)
+ *   --preview-ink          var(--color-ink-document)       --preview-quote-rule  var(--color-accent-border)
+ *   --preview-quote-ink    var(--color-ink-quote)          --preview-note-ink    var(--color-ink-secondary)
+ *   --preview-ruby-ink     inherit                         --preview-max-width   none
+ *   --preview-font-body    "Yu Mincho", ... serif          --preview-font-size   16px
+ *   --preview-line-height  1.8
+ */
+.editor { position: relative; }
 .editor-engine { position: absolute; inset: 0; }
-.maginalia-cm6 { height: 100%; font-size: 16px; color: var(--color-ink-document); background: var(--color-surface-input); }
+.maginalia-cm6 { height: 100%; font-size: var(--preview-font-size, 16px); color: var(--preview-ink, var(--color-ink-document)); background: var(--preview-paper-bg, var(--color-surface-input)); }
 .maginalia-cm6.cm-focused { outline: none; }
-.maginalia-cm6 .cm-scroller { font-family: "Yu Mincho", "YuMincho", "Hiragino Mincho ProN", "Noto Serif CJK JP", serif; line-height: 1.8; padding: 16px 0; }
-.maginalia-cm6 .cm-content { padding: 0 24px; caret-color: var(--color-ink-primary); }
+.maginalia-cm6 .cm-scroller { font-family: var(--preview-font-body, "Yu Mincho", "YuMincho", "Hiragino Mincho ProN", "Noto Serif CJK JP", serif); line-height: var(--preview-line-height, 1.8); padding: 16px 0; }
+.maginalia-cm6 .cm-content { padding: 0 24px; max-width: var(--preview-max-width, none); caret-color: var(--color-ink-primary); }
 .maginalia-cm6 .cm-cursor { border-left-color: var(--color-ink-primary); }
 .maginalia-cm6 .cm-selectionBackground, .maginalia-cm6.cm-focused .cm-selectionBackground { background: var(--color-selection); }
 .maginalia-cm6 .cm-placeholder { color: var(--color-ink-placeholder); }
@@ -39,10 +50,10 @@
 .maginalia-cm6 .cm-md-table td:hover, .maginalia-cm6 .cm-md-table th:hover { outline: 1px solid var(--color-accent-border); outline-offset: -1px; }
 .maginalia-cm6 .cm-line.cm-md-table-source { background: var(--color-surface-subtle); }
 .maginalia-cm6 .cm-md-image { padding: 0 0.3em; border: 1px solid var(--color-border-strong); border-radius: 3px; font-size: 0.9em; color: var(--color-ink-muted, inherit); }
-.maginalia-cm6 .cm-mg-quote { background: var(--color-accent-surface); border-inline-start: 3px solid var(--color-accent-border); padding: 0 0.3em; border-radius: 3px; color: var(--color-ink-quote); }
+.maginalia-cm6 .cm-mg-quote { background: var(--preview-quote-bg, var(--color-accent-surface)); border-inline-start: 3px solid var(--preview-quote-rule, var(--color-accent-border)); padding: 0 0.3em; border-radius: 3px; color: var(--preview-quote-ink, var(--color-ink-quote)); }
 .maginalia-cm6 .cm-mg-quote[data-quote-state="unresolved"] { color: var(--color-danger); }
 .maginalia-cm6 .cm-mg-quote-cue { color: var(--color-ink-muted); font-size: 0.85em; }
-.maginalia-cm6 .cm-mg-quote[data-quote-display="inline"] { border-inline-start: 0; border-bottom: 1px dotted var(--color-accent-border); border-radius: 0; padding: 0; background: none; }
+.maginalia-cm6 .cm-mg-quote[data-quote-display="inline"] { border-inline-start: 0; border-bottom: 1px dotted var(--preview-quote-rule, var(--color-accent-border)); border-radius: 0; padding: 0; background: none; }
 .maginalia-cm6 .cm-mg-synced { background: var(--color-surface-subtle); border: 1px dashed var(--color-border-strong); padding: 0 0.3em; border-radius: 3px; color: var(--color-ink-secondary); }
 .maginalia-cm6 .cm-mg-synced[data-synced-openable] { cursor: pointer; }
 .maginalia-cm6 .cm-mg-synced-card { box-sizing: border-box; display: block; margin: 0.6rem 0; padding: 0.6rem 0.8rem; border: 1px solid var(--color-border-synced); border-inline-start: 3px solid var(--color-accent-rule); border-radius: 0.25rem; background: var(--color-surface-synced); color: inherit; cursor: pointer; }
@@ -56,10 +67,10 @@
 .maginalia-cm6 .cm-mg-retreat { color: var(--color-ink-faint); background: var(--color-surface-subtle); }
 .maginalia-cm6 .cm-mg-retreat-mark, .maginalia-cm6 .cm-mg-syntax-mark { color: var(--color-ink-placeholder); }
 .maginalia-cm6 .cm-mg-memo { color: var(--color-ink-faint); background: var(--color-surface-subtle); border-radius: 3px; }
-.maginalia-cm6 .cm-mg-note { color: var(--color-ink-secondary); text-decoration: underline dotted var(--color-border-strong); }
+.maginalia-cm6 .cm-mg-note { color: var(--preview-note-ink, var(--color-ink-secondary)); text-decoration: underline dotted var(--color-border-strong); }
 .maginalia-cm6 .cm-mg-note-call { font-size: 0.7em; vertical-align: super; color: var(--color-accent); margin-inline-end: 0.1em; }
 .maginalia-cm6 .cm-mg-bouten { text-emphasis: filled dot; }
-.maginalia-cm6 .cm-mg-ruby rt { font-size: 0.5em; }
+.maginalia-cm6 .cm-mg-ruby rt { font-size: 0.5em; color: var(--preview-ruby-ink, inherit); }
 
 /* ソースコードモード: monospace, plain characters. Marks and markers are not decorated (see setSourceView). */
 .maginalia-cm6-source .cm-content,

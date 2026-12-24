@@ -26,7 +26,7 @@ describe("export presets module boundary (EXP-09)", () => {
   it("the application files gain only the registration calls", () => {
     const renderer = readFileSync(path.join(srcRoot, "renderer/main.ts"), "utf8");
     expect(renderer.match(/registerExportPresets\(/gu)).toHaveLength(1);
-    expect(renderer).toContain("extraCategories: [themeFeature.category, exportPresetsFeature.category],");
+    expect(renderer).toContain("get extraCategories() { return [themeFeature.category, ...exoSettingsSections, exportPresetsFeature.category]; },");
     const main = readFileSync(path.join(srcRoot, "main.ts"), "utf8");
     expect(main.match(/registerExportPresetsMain\(/gu)).toHaveLength(1);
     const preload = readFileSync(path.join(srcRoot, "preload-api.ts"), "utf8");

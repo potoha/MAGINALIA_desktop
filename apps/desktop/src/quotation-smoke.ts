@@ -307,7 +307,7 @@ export async function runQuotationSmoke(
     (state) => state.statusKind === "saved"
       && !state.saveEnabled
       && state.text === initialText,
-    "the Monaco quotation edit to undo"
+    "the quotation edit to undo"
   );
   assertEqual(undone.text, initialText, "undo result");
 

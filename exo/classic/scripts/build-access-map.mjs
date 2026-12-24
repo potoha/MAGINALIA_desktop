@@ -173,11 +173,12 @@ function resolve(value, constants) {
 function classifyId(raw) {
   if (raw === null) return { kind: "unknown" };
   if (raw.includes("${")) return { kind: "dynamic", pattern: raw };
-  return ID_RE.test(raw) && raw.startsWith("maginalia.") ? { kind: "static", id: raw } : { kind: "unknown" };
+  // natural.* are the screen's own commands that core registers (the text size switch).
+  return (ID_RE.test(raw) && raw.startsWith("maginalia.")) || /^natural\.[a-z][A-Za-z0-9.]*$/.test(raw) ? { kind: "static", id: raw } : { kind: "unknown" };
 }
 
 function newCommand(id) {
-  return { id, title: null, internal: false, category: null, declaredIn: new Set(), entrances: [] };
+  return { id, title: null, internal: false, category: null, when: null, declaredIn: new Set(), entrances: [] };
 }
 
 /**
@@ -196,6 +197,7 @@ export function collectCommands(sources) {
     if (info.title !== undefined && info.title !== null && command.title === null) command.title = info.title;
     if (info.internal) command.internal = true;
     if (info.category !== undefined && info.category !== null && command.category === null) command.category = info.category;
+    if (info.when !== undefined && info.when !== null && command.when === null) command.when = info.when;
   };
 
   for (const file of sources) {
@@ -226,8 +228,9 @@ export function collectCommands(sources) {
       const internal = visibility !== null && visibility.literal === "internal";
       const categoryValue = property(flat, "category");
       const category = categoryValue === null ? null : (resolve(categoryValue, constants) ?? null);
+      const when = property(flat, "when")?.literal ?? null;
       void valueStart;
-      if (classified.kind === "static") declare(file, text, match.index, classified.id, { title, internal, category });
+      if (classified.kind === "static") declare(file, text, match.index, classified.id, { title, internal, category, when });
       else if (classified.kind === "dynamic") {
         const entry = patterns.get(classified.pattern) ?? { pattern: classified.pattern, title, internal, files: new Set() };
         entry.files.add(`${file.path}:${lineOf(text, match.index)}`);

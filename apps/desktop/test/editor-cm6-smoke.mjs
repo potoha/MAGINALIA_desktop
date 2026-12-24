@@ -1,4 +1,4 @@
-// Real Electron smoke for the CodeMirror editor (0.2.5; default engine since 0.2.6). Driven by Playwright's Electron support so that real
+// Real Electron smoke for the CodeMirror editor (0.2.5; the only engine since Monaco was removed, #72). Driven by Playwright's Electron support so that real
 // keyboard events and Chromium IME composition (CDP Input.imeSetComposition) reach the editor.
 // Usage: npm run build && node test/editor-cm6-smoke.mjs [--shots <dir>] [--json <file>] [--keep]
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -81,7 +81,6 @@ try {
     return readFile(fixture, "utf8");
   };
 
-  // 0.2.6 (EDT-09): a fresh profile starts in CodeMirror.
   await page.waitForSelector(".maginalia-cm6", { timeout: 20_000 });
   // The button exists before the renderer finished wiring its commands; retry the click until the file opens.
   let opened = false;
@@ -90,14 +89,7 @@ try {
     opened = await page.waitForFunction(() => document.querySelector(".maginalia-cm6 .cm-content")?.textContent?.includes("第一章"), undefined, { timeout: 1_500 }).then(() => true, () => false);
   }
   if (!opened) throw new Error(`the fixture did not open: ${await page.evaluate(() => [document.querySelector("#open-markdown")?.disabled, document.querySelector("#document-status, .status")?.textContent, document.querySelector(".maginalia-cm6 .cm-content")?.textContent?.slice(0, 80)].join(" | "))}`);
-  check("default engine is CodeMirror (0.2.6)", await page.locator(".maginalia-cm6").count() === 1 && await page.locator(".monaco-editor").count() === 0);
-
-  await palette("エディタを切り替え");
-  await page.waitForSelector(".monaco-editor", { timeout: 10_000 });
-  check("switch to Monaco from the palette", await page.locator(".monaco-editor").count() > 0 && await page.locator(".maginalia-cm6").count() === 0);
-  await palette("エディタを切り替え");
-  await page.waitForSelector(".maginalia-cm6", { timeout: 10_000 });
-  check("switch back to CodeMirror from the palette", await page.locator(".maginalia-cm6").count() === 1 && await page.locator(".monaco-editor").count() === 0);
+  check("the editor is CodeMirror and nothing else", await page.locator(".maginalia-cm6").count() === 1 && await page.locator("#editor > *").count() === 1);
 
   const content = page.locator(".maginalia-cm6 .cm-content");
   // Put the cursor on the last line so no construct is revealed.
@@ -171,6 +163,33 @@ try {
   check("ASCII ( is auto-paired", ascii.endsWith("「愛う」()"), JSON.stringify(ascii.slice(-12)));
   await page.keyboard.press("Backspace");
 
+  // Tab indents and keeps the focus; Shift+Tab during and after it stays inside; Escape then Tab leaves (keyboard users).
+  const inEditor = () => page.evaluate(() => document.activeElement?.closest(".maginalia-cm6 .cm-content") !== null);
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("T");
+  const tabbed = await save();
+  check("Tab inserts spaces at the caret and typing stays in the manuscript", tabbed.endsWith("「愛う」  T") && await inEditor(), JSON.stringify(tabbed.slice(-12)));
+  for (let index = 0; index < 3; index += 1) await page.keyboard.press("Backspace");
+  await page.keyboard.press("Shift+Tab");
+  check("Shift+Tab on an unindented line keeps the focus", await inEditor());
+  await cdp.send("Input.imeSetComposition", { text: "か", selectionStart: 1, selectionEnd: 1 });
+  await page.waitForTimeout(100);
+  // A real IME reports its keys as keyCode 229 while composing.
+  await cdp.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 229 });
+  await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+  await cdp.send("Input.insertText", { text: "課" });
+  await page.waitForTimeout(200);
+  const composed = await save();
+  check("Tab during an IME composition does not indent", composed.endsWith("「愛う」課"), JSON.stringify(composed.slice(-12)));
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Escape");
+  // The first stop can be a Synced Block card or its button inside the manuscript; plain Tab goes on from there.
+  let steps = 0;
+  do { await page.keyboard.press("Tab"); steps += 1; } while (steps < 5 && await inEditor());
+  check("Escape then Tab moves the focus out of the editor", !(await inEditor()) && (await save()).endsWith("「愛う」"), `${steps} Tab`);
+  await content.click();
+  await page.keyboard.press("Control+End");
+
   // %% toggle with the default shortcut on the current paragraph.
   await page.keyboard.press("Control+Shift+Digit5");
   await page.waitForTimeout(200);
@@ -181,10 +200,11 @@ try {
 
   // Half-width on a selection through the palette.
   const target = page.locator(".cm-line", { hasText: "全角の" });
-  await target.click();
-  await page.keyboard.press("End");
-  for (let index = 0; index < 7; index += 1) await page.keyboard.press("ArrowLeft");
-  for (let index = 0; index < 6; index += 1) await page.keyboard.press("Shift+ArrowLeft");
+  // Count from the start of the line: the line can wrap, and End then stops at the wrap point.
+  await target.click({ position: { x: 4, y: 8 } });
+  await page.keyboard.press("Home");
+  for (let index = 0; index < 3; index += 1) await page.keyboard.press("ArrowRight");
+  for (let index = 0; index < 6; index += 1) await page.keyboard.press("Shift+ArrowRight");
   // Windows (2026-12-08) left the text unchanged here; record what was selected and what the palette offered.
   await page.waitForTimeout(300);
   const halfSelection = await page.evaluate(() => String(window.getSelection()));
@@ -209,11 +229,16 @@ try {
   await palette("ライブプレビューを切り替え");
   await palette("見出しに合わせた字下げを切り替え");
 
-  // Back to Monaco with the text intact.
-  await palette("エディタを切り替え");
-  await page.waitForSelector(".monaco-editor", { timeout: 10_000 });
-  const back = await save();
-  check("switch back to Monaco keeps the text", back === half && await page.locator(".maginalia-cm6").count() === 0);
+  // #72: a profile that had chosen Monaco opens in CodeMirror and keeps its other editor choices.
+  await page.evaluate(() => localStorage.setItem("maginalia.editor.preferences.v1", JSON.stringify({ version: 1, engine: "monaco", livePreview: false, outlineIndent: true })));
+  await page.reload();
+  await page.waitForSelector(".maginalia-cm6", { timeout: 20_000 });
+  let reopened = false;
+  for (let attempt = 0; attempt < 20 && !reopened; attempt += 1) {
+    await page.evaluate(() => document.querySelector("#open-markdown").click());
+    reopened = await page.waitForFunction(() => document.querySelector(".maginalia-cm6 .cm-content")?.textContent?.includes("第一章"), undefined, { timeout: 1_500 }).then(() => true, () => false);
+  }
+  check("a saved Monaco choice opens in CodeMirror with live preview still off", reopened && (await page.locator(".cm-content").innerText()).includes("# 第一章"));
 } catch (error) {
   check("smoke ran to completion", false, error instanceof Error ? error.message.split("\n")[0] : String(error));
 } finally {
