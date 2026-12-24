@@ -163,9 +163,8 @@ try {
   await page.waitForTimeout(1200);
   exists = await access(path.join(project, "資料", "第10章.md")).then(() => true, () => false);
   check("drag a file onto a folder moves it", moved && exists);
-  // Delete folder 先行研究 via command (confirm accepted by dialog handler).
+  // Delete folder 先行研究 via command (acceptQuestions answers the question).
   await page.click('#explorer-tree [role="treeitem"]:has-text("先行研究")');
-  await page.evaluate(() => { window.confirm = (message) => { window.__lastConfirm = message; return true; }; });
   await page.keyboard.press("Delete");
   await page.waitForTimeout(1500);
   exists = await access(path.join(project, "資料", "先行研究")).then(() => true, () => false);
