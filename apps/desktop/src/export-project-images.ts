@@ -58,7 +58,7 @@ function inspectInlineNodes(
 
   for (const node of nodes) {
     if (node.kind === "text") {
-      textRun.value += node.text;
+      textRun.value += node.escaped === true ? `\\${node.text}` : node.text;
       continue;
     }
     // The inline parser deliberately treats an unsupported remote Markdown

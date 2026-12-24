@@ -2,6 +2,7 @@ import { quoteTextFor } from "@maginalia/writing-core";
 import type { ResolvedQuoteRef, UnresolvedQuoteRef } from "../reviewer-resolution";
 import type { WritingDirection } from "./renderer-preferences";
 import {
+  inlineSourceOfCell,
   parseMarkdownInlines,
   quoteMarkerAt,
   QUOTE_MARKER_PREFIX,
@@ -171,13 +172,13 @@ export function parseMarkdownBlocks(
         if (row === null) break;
         const cells = row.slice(0, columnCount);
         while (cells.length < columnCount) cells.push("");
-        rows.push(cells.map((cell) => parseMarkdownInlines(cell, quotes, internalLinks, media)));
+        rows.push(cells.map((cell) => parseMarkdownInlines(inlineSourceOfCell(cell), quotes, internalLinks, media)));
         index += 1;
       }
       blocks.push({
         kind: "table",
         alignments: table.alignments,
-        header: table.header.map((cell) => parseMarkdownInlines(cell, quotes, internalLinks, media)),
+        header: table.header.map((cell) => parseMarkdownInlines(inlineSourceOfCell(cell), quotes, internalLinks, media)),
         rows
       });
       continue;

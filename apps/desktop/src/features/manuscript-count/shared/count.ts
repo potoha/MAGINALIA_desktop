@@ -11,7 +11,7 @@
  * so there is no second Markdown grammar here.
  */
 import { createExportDocumentModel } from "../../../renderer/export-document-model";
-import { parseMarkdownInlines, type MarkdownInline } from "../../../renderer/markdown-inline";
+import { inlineSourceOfCell, parseMarkdownInlines, type MarkdownInline } from "../../../renderer/markdown-inline";
 import { isMarkdownFenceClosing, openingMarkdownFence, parseMarkdownHeading } from "../../../renderer/markdown-fence";
 import { parseMarkdownListItem } from "../../../renderer/markdown-structure";
 import { stripDerivedReferenceList } from "../../../renderer/reference-list";
@@ -87,7 +87,7 @@ const ASIDE = /[\uE000-\uF8FF]/gu;
 function shownText(nodes: readonly MarkdownInline[]): string {
   return nodes.map((node): string => {
     switch (node.kind) {
-      case "text": return node.text.replace(/\\([!-/:-@[-`{-~])/gu, "$1");
+      case "text":
       case "code": return node.text;
       case "strong":
       case "emphasis": return shownText(node.children);
@@ -165,7 +165,7 @@ export function countManuscriptText(markdown: string): ManuscriptTextCount {
       if (opener !== null && content.length > 0 && isMarkdownFenceClosing(content.at(-1)!, opener)) content.pop();
       for (const line of content) add(line);
     } else if (block.kind === "table") {
-      for (const cells of block.table === undefined ? [] : [block.table.header, ...block.table.rows]) add(cells.map((cell) => readInline(cell, takeNote)).join(""));
+      for (const cells of block.table === undefined ? [] : [block.table.header, ...block.table.rows]) add(cells.map((cell) => readInline(inlineSourceOfCell(cell), takeNote)).join(""));
     } else {
       for (const line of block.markdown.split(/\r?\n/u)) add(readInline(parseMarkdownListItem(line)?.content ?? line, takeNote));
     }

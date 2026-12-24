@@ -244,7 +244,7 @@ function assertInlineExportable(value: string, images: ExportImageAssets): void 
     };
     for (const node of nodes) {
       if (node.kind === "text") {
-        textRun += node.text;
+        textRun += node.escaped === true ? `\\${node.text}` : node.text;
         if (node.text.includes("maginalia:synced-block") || node.text.includes("maginalia:quote-ref")) {
           throw new Error("DOCX export contains an unresolved MAGINALIA marker.");
         }

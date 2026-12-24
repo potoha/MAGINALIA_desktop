@@ -1,4 +1,4 @@
-import { parseMarkdownInlines, type MarkdownInline } from "../../../renderer/markdown-inline";
+import { inlineSourceOfCell, parseMarkdownInlines, type MarkdownInline } from "../../../renderer/markdown-inline";
 import { assertExportImagesResolved, type ExportImageAssets } from "../../../export-project-images";
 import { findMediaReferences, type MediaSize } from "../../image-size/shared/media-size";
 import { imageAlignFor, imageOnlyTargets, NO_IMAGE_ALIGNMENT, readImageAlignment, type ImageAlignment } from "../../image-size/shared/image-align";
@@ -127,7 +127,7 @@ function tableHtml(table: ExportDocumentTable | undefined, images: ExportImageAs
   // fragments; every other cell may wrap anywhere, which keeps the table within the line length.
   const shortCell = (cell: string): boolean => Array.from(cell.trim()).length <= SHORT_TABLE_CELL_LENGTH && !/!\[/u.test(cell);
   const row = (cells: readonly string[], tag: "th" | "td"): string =>
-    `<tr>${cells.map((cell) => `<${tag}${shortCell(cell) ? ' class="cell-short"' : ""}>${inline(cell, images)}</${tag}>`).join("")}</tr>`;
+    `<tr>${cells.map((cell) => `<${tag}${shortCell(cell) ? ' class="cell-short"' : ""}>${inline(inlineSourceOfCell(cell), images)}</${tag}>`).join("")}</tr>`;
   return `<table><thead>${row(table.header, "th")}</thead><tbody>${table.rows.map((cells) => row(cells, "td")).join("")}</tbody></table>`;
 }
 

@@ -32,6 +32,13 @@ describe("special syntax in the PDF HTML", () => {
     expect(render("*強調*\n", false)).not.toMatch(/^em \{/mu);
   });
 
+  it("prints protected punctuation without its backslash, and never as a notation", () => {
+    expect(render("「See Fig\\. 3 \\(left\\)」、\\*星\\* と \\[\\[括弧\\]\\]\n")).toContain("「See Fig. 3 (left)」、*星* と [[括弧]]");
+    expect(render("**太\\*字** と `a\\*b`\n")).toContain("<strong>太*字</strong> と <code>a\\*b</code>");
+    expect(render("C:\\文書\n")).toContain("C:\\文書");
+    expect(render("***両方*** と *斜**太**体*\n")).toContain("<strong><em>両方</em></strong> と <em>斜<strong>太</strong>体</em>");
+  });
+
   it("sets 傍点 on horizontal and vertical pages alike", () => {
     expect(render("《《傍点<b>》》\n")).toContain('<em class="bouten">傍点&lt;b&gt;</em>');
     expect(render("《《傍点》》\n")).toContain(".bouten { font-style: normal; text-emphasis: filled dot; }");

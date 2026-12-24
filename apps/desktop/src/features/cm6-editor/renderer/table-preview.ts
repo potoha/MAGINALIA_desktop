@@ -11,7 +11,7 @@
 import { type EditorState, type Extension, type Range, StateField, type Transaction } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, WidgetType } from "@codemirror/view";
 import { collectMarkdownTables, type MarkdownTableTarget, type TableAlignment } from "../../../renderer/markdown-table-commands";
-import { parseMarkdownInlines, type MarkdownInline } from "../../../renderer/markdown-inline";
+import { inlineSourceOfCell, parseMarkdownInlines, type MarkdownInline } from "../../../renderer/markdown-inline";
 
 export interface TableRange {
   readonly from: number;
@@ -76,7 +76,7 @@ export class TableWidget extends WidgetType {
         const cell = document.createElement(rowKind === "header" ? "th" : "td");
         const align = ALIGN[table.alignments[columnIndex] ?? "none"];
         if (align.length > 0) cell.style.textAlign = align;
-        appendInlines(cell, parseMarkdownInlines(value));
+        appendInlines(cell, parseMarkdownInlines(inlineSourceOfCell(value)));
         const target = cellAt(rowKind, rowIndex, columnIndex);
         if (target !== undefined) cell.dataset.cellPos = String(target.start);
         tr.append(cell);

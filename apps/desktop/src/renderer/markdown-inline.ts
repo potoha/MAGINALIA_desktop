@@ -4,7 +4,8 @@ import { splitAltSize, splitWikiMedia, type MediaSize } from "../features/image-
 
 /** Safe, typed inline nodes. Raw HTML is always plain text. */
 export type MarkdownInline =
-  | { readonly kind: "text"; readonly text: string }
+  /** `escaped`: this character was written with a backslash in front, so it is never part of a notation. */
+  | { readonly kind: "text"; readonly text: string; readonly escaped?: true }
   | { readonly kind: "code"; readonly text: string }
   | { readonly kind: "strong"; readonly children: readonly MarkdownInline[] }
   | { readonly kind: "emphasis"; readonly children: readonly MarkdownInline[] }
@@ -58,6 +59,32 @@ function localMedia(target: string, alt: string, media: PreviewMediaMap, size: M
   };
 }
 
+/** A backslash in front of ASCII punctuation prints the punctuation (CommonMark); quotations are protected this way. */
+const ESCAPED = /^\\([!-/:-@[-`{-~])/u;
+function nextEscape(text: string, from: number): number {
+  let index = text.indexOf("\\", from);
+  while (index >= 0 && !ESCAPED.test(text.slice(index, index + 2))) index = text.indexOf("\\", index + 1);
+  return index;
+}
+
+/** A table cell is decoded already, so `\|` in it is a printed backslash and a pipe, not an escape. */
+export const inlineSourceOfCell = (cell: string): string => cell.replace(/\\\|/gu, String.raw`\\\|`);
+
+/** What stands between two marks: escaped characters go in pairs, so an escaped mark never closes. */
+const BODY = String.raw`((?:\\.|[^\n\\])+?)`;
+const WRAPPED = new RegExp(String.raw`^(?:(\*\*)${BODY}\*\*(?!\*)|(__)${BODY}__(?!_)|(\*)(?!\*)${BODY}(?<!\*)\*(?!\*)|(_)(?!_)${BODY}(?<!_)_(?!_))`, "u");
+/** Marks that do not pair as above (`*a**`) are read as before. */
+const WRAPPED_LOOSELY = new RegExp(String.raw`^(\*\*|__|\*|_)${BODY}\1`, "u");
+
+/** The bold or emphasis that begins at the start of `text`. */
+export function matchEmphasis(text: string): { readonly mark: string; readonly body: string } | null {
+  if (text[0] !== "*" && text[0] !== "_") return null;
+  const match = WRAPPED.exec(text) ?? WRAPPED_LOOSELY.exec(text);
+  if (match === null) return null;
+  const [mark, body] = match.slice(1).filter((part) => part !== undefined);
+  return { mark: mark!, body: body! };
+}
+
 export function quoteMarkerAt(text: string, start: number): { readonly marker: string; readonly end: number } | null {
   if (!text.startsWith(QUOTE_MARKER_PREFIX, start)) return null;
   const close = text.indexOf(QUOTE_MARKER_END, start + QUOTE_MARKER_PREFIX.length);
@@ -91,6 +118,12 @@ export function parseMarkdownInlines(
         quote: quotes.get(marker.marker) ?? { state: "unresolved", reason: "Quotation unresolved." }
       });
       cursor = marker.end;
+      continue;
+    }
+    const escaped = ESCAPED.exec(text.slice(cursor, cursor + 2));
+    if (escaped !== null) {
+      nodes.push({ kind: "text", text: escaped[1]!, escaped: true });
+      cursor += 2;
       continue;
     }
     if (text[cursor] === "`") {
@@ -144,7 +177,7 @@ export function parseMarkdownInlines(
       cursor = internal.end;
       continue;
     }
-    const link = /^\[([^\]]+)\]\(([^\s)]+)\)/u.exec(text.slice(cursor));
+    const link = /^\[((?:\\.|[^\]\\])+)\]\(([^\s)]+)\)/u.exec(text.slice(cursor));
     if (link !== null) {
       const href = safeExternalHref(link[2]);
       if (href !== null) {
@@ -154,16 +187,17 @@ export function parseMarkdownInlines(
         continue;
       }
     }
-    const wrapped = /^(\*\*|__|\*|_)([^\n]+?)\1/u.exec(text.slice(cursor));
-    if (wrapped !== null && wrapped[2].length > 0) {
+    const wrapped = matchEmphasis(text.slice(cursor));
+    if (wrapped !== null) {
       nodes.push({
-        kind: wrapped[1].length === 2 ? "strong" : "emphasis",
-        children: parseMarkdownInlines(wrapped[2], quotes, internalLinks, media)
+        kind: wrapped.mark.length === 2 ? "strong" : "emphasis",
+        children: parseMarkdownInlines(wrapped.body, quotes, internalLinks, media)
       });
-      cursor += wrapped[0].length;
+      cursor += wrapped.body.length + wrapped.mark.length * 2;
       continue;
     }
     const nextSpecial = [
+      nextEscape(text, cursor + 1),
       text.indexOf("`", cursor + 1),
       text.indexOf("!", cursor + 1),
       text.indexOf("[", cursor + 1),
