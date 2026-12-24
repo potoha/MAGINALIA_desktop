@@ -1,5 +1,5 @@
-// Real Electron smoke for the ribbon and the footer of the writing screen (PO 2026-12-25): the order and names of the
-// context bar, 「見出し」 pressed again and again, and the counter (characters, 原稿用紙, pages, the Project), whose
+// Real Electron smoke for the ribbon and the footer of the writing screen (PO 2026-12-25): 「見出し」 of
+// the toolbar pressed again and again, and the counter (characters, 原稿用紙, pages, the Project), whose
 // page number must be the print view's. SHOTS=<folder> writes pictures.
 // Usage: npm run build && node test/manuscript-count-smoke.mjs [natural|simple|classic]
 import { randomUUID } from "node:crypto";
@@ -134,16 +134,12 @@ async function runScreen(exo) {
     await dialog.getByRole("button", { name: "閉じる" }).click();
 
     if (exo === "natural") {
-      const bar = page.locator(".exo-natural-contextbar");
-      const labels = () => bar.locator("[data-command]").evaluateAll((items) => items.map((item) => item.textContent.trim()));
+      const bar = page.locator(".exo-natural-toolbar");
       await editor.click();
       await page.keyboard.press("Control+Home");
       const title = editor.locator(".cm-line", { hasText: /^#* ?本稿$/u }).first();
       await title.click();
       await page.waitForTimeout(500);
-      check(say("the ribbon begins with 見出し and 注, and names 字下げ and コメント"), JSON.stringify((await labels()).slice(0, 4)) === JSON.stringify(["見出し", "注", "字下げ", "コメント"]), JSON.stringify(await labels()));
-      check(say("no button of the ribbon is a bare > or %%"), !(await labels()).some((label) => /^(＞|>|%%)$/u.test(label)));
-      await shot("ribbon");
       const source = () => page.evaluate(async () => document.querySelector(".cm-content").cmTile?.view?.state.doc.toString() ?? document.querySelector(".cm-content").cmView?.view?.state.doc.toString() ?? "");
       const seen = [];
       for (let press = 0; press < 7; press += 1) {

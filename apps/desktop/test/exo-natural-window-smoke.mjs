@@ -377,11 +377,11 @@ const mainAction = (name, value) => app.evaluate(({ BrowserWindow }, [action, ar
   if (action === "close") window.close();
 }, [name, value]);
 const windowEntries = async (project) => JSON.parse(await readFile(path.join(project, ".maginalia", "exo", "natural", "layout.json"), "utf8")).windows;
-/** The floating context bar against the frame that holds the editor. */
+/** The toolbar: one row between the header and the frames. */
 const barPlace = () => page.evaluate(() => {
-  const bar = document.querySelector(".exo-natural-contextbar").getBoundingClientRect();
+  const bar = document.querySelector(".exo-natural-toolbar").getBoundingClientRect();
   const frame = document.querySelector("[data-exo-editor-host]").closest(".dv-groupview").getBoundingClientRect();
-  return { off: Math.round(bar.x + bar.width / 2 - (frame.x + frame.width / 2)), inside: bar.width > frame.width || (bar.x >= frame.x - 1 && bar.right <= frame.right + 1), width: Math.round(bar.width) };
+  return { above: bar.bottom <= frame.top + 1, wide: Math.round(bar.width) === window.innerWidth, height: Math.round(bar.height) };
 });
 
 // ------------------------------------------------------------ the header, the context bar, places and quotations
@@ -411,7 +411,7 @@ async function extraScenarios(project) {
   await mainAction("setBounds", { x: 20, y: 20, width: 1440, height: 860 });
   await page.waitForTimeout(1200);
   const wide = await barPlace();
-  check("at 1440 the context bar is centred over the manuscript's frame", Math.abs(wide.off) <= 2 && wide.inside, JSON.stringify(wide));
+  check("at 1440 the toolbar is a full row above the manuscript's frame", wide.above && wide.wide, JSON.stringify(wide));
   const location = await page.evaluate(() => {
     const node = document.querySelector(".exo-natural-location");
     return { text: node.textContent, cut: [node, ...node.children].some((part) => part.scrollWidth > part.clientWidth + 1), width: Math.round(node.getBoundingClientRect().width) };
@@ -421,7 +421,7 @@ async function extraScenarios(project) {
   await mainAction("setBounds", { x: 20, y: 20, width: 1100, height: 720 });
   await page.waitForTimeout(1200);
   const narrow = await barPlace();
-  check("after a resize the context bar follows the frame", Math.abs(narrow.off) <= 2 && narrow.inside, JSON.stringify(narrow));
+  check("after a resize the toolbar is still one row above the frame", narrow.above && narrow.wide && narrow.height === wide.height, JSON.stringify(narrow));
 
   // Return places: floating and bottom.
   const floating = () => page.locator('.dv-resize-container [data-tab-panel="record"]').count();

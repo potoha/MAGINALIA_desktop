@@ -21,6 +21,7 @@
   --exo-accent: var(--color-accent);
 
   --exo-topbar-height: 44px;
+  --exo-toolbar-height: 38px;
   --exo-panel-header-height: 32px;
   --exo-tab-height: 34px;
   --exo-statusbar-height: 26px;
@@ -42,6 +43,7 @@
 [data-exo-scale="large"] .exo-natural,
 [data-exo-scale="large"] .exo-natural-theme {
   --exo-topbar-height: 52px;
+  --exo-toolbar-height: 46px;
   --exo-panel-header-height: 40px;
   --exo-tab-height: 40px;
   --exo-statusbar-height: 32px;

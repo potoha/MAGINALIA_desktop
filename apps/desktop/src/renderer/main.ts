@@ -30,7 +30,7 @@ import {
   type PreviewQuoteMap,
   type PreviewSyncedBlock
 } from "./markdown-renderer";
-import { collectMarkdownTables, insertMarkdownTable, transformMarkdownTable, type TableOperation } from "./markdown-table-commands";
+import { collectMarkdownTables, insertEmptyTable, insertMarkdownTable, requestedTableSize, transformMarkdownTable, type TableOperation } from "./markdown-table-commands";
 import { applyDocumentProperties, readDocumentProperties, type DocumentProperties, type DocumentPropertiesState } from "./document-properties";
 import { ownsCurrentPropertiesTarget, shouldPreserveUnappliedPropertiesForm, type PropertiesTarget } from "./properties-target";
 import { ownsCurrentTableTarget, type ActiveTableTarget } from "./table-target";
@@ -148,7 +148,6 @@ import { formatKeybinding, parseKeyboardEvent, toPlatformKeybinding } from "./ke
 import { decideNativeInputKeybinding } from "./native-input-keybinding";
 import { APPLICATION_MENU_COMMAND_IDS } from "../application-menu-contract";
 import { registerCoreCommands } from "./core-commands";
-import { orderContextBar } from "../features/insertion-ui/shared/context-bar";
 import { registerWorkbenchCommands } from "./workbench-commands";
 import { ContextMenuRegistry } from "./context-menu-registry";
 import { ContextMenuSurface } from "./context-menu-surface";
@@ -1955,8 +1954,8 @@ exoUi = createExoUiState({
     // Nothing to edit while the settings tab or a read-only view covers the manuscript.
     if (editorArea.hasAttribute("data-settings-open") || isReadingMode()) return [];
     const bar = utilityBar.visibleEntries().map((entry) => ({ label: entry.label, command: entry.command, group: entry.group }));
-    const location = contextMenuLocation();
-    return orderContextBar(contextActionsAt(), bar, location !== "editor.caret" && location !== "editor.selection");
+    const menu = contextActionsAt().filter((item) => !bar.some((other) => other.command === item.command));
+    return [...menu, ...bar];
   },
   manuscriptCount: () => {
     const snapshot = manuscriptCount?.get() ?? { file: null, project: null };
@@ -2321,11 +2320,19 @@ commandRegistry.register({
   if (propertiesFormTarget?.stale !== true) return;
   reloadPropertiesPanel();
 });
-commandRegistry.register({ id: "maginalia.editor.insertTable", title: "Insert Table", category: "Editor", keywords: ["table", "insert", "markdown"], when: "editor.hasDocument" }, () => {
+commandRegistry.register({ id: "maginalia.editor.insertTable", title: "Insert Table", category: "Editor", keywords: ["table", "insert", "markdown"], when: "editor.hasDocument" }, (args?: CommandArgs) => {
   const target = controller.captureInsertionTarget();
   const documentState = controller.getDocumentState();
   if (target === null || documentState === null) {
     throw new Error("表を挿入する位置を特定できません。本文の挿入位置を選択してください。");
+  }
+  if (args?.columns !== undefined || args?.rows !== undefined) {
+    const size = requestedTableSize(args);
+    if (size === null) throw new Error("表は 1〜20 列、2〜100 行にしてください。");
+    const table = insertEmptyTable(documentState.currentText, target.range.end, size);
+    const made = controller.applyCommandEdit({ ...target, range: { start: table.at, end: table.at }, replacement: table.replacement }, { start: table.caret, end: table.caret });
+    if (made.kind !== "applied") throw new Error("文書が変更されたため表を挿入できませんでした。もう一度お試しください。");
+    return;
   }
   const inserted = insertMarkdownTable(documentState.currentText, target.range.start, target.range.end);
   const applied = controller.applySourceEdit({ ...target, replacement: inserted.replacement });
