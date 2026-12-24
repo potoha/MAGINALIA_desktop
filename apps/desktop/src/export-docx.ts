@@ -12,6 +12,7 @@ import { commitStagedArtifact } from "./export-artifact-transaction";
 import type { ExportPresentationSettings, ExportPaperSize } from "./export-presentation-settings";
 import { parseMarkdownInlines, safeExternalHref, type MarkdownInline } from "./renderer/markdown-inline";
 import { parseMarkdownHeading, parseMarkdownListItem } from "./renderer/markdown-structure";
+import { collectNotes } from "./features/special-syntax/shared/note-section";
 import { prepareSpecialSyntaxForPandoc } from "./features/special-syntax/shared/special-syntax";
 import type { ExportDocumentBlock, ExportDocumentModel } from "./renderer/export-document-model";
 import { serializeExportDocumentModel } from "./renderer/export-document-model";
@@ -463,6 +464,7 @@ function markdownWithDocxImages(
     if (block.kind === "metadata" || block.kind === "raw" || block.kind === "code") return block.markdown;
     // Pandoc reads `---` under front matter or beside text as something else.
     if (block.kind === "rule") return "\n***\n\n";
+    if (block.kind === "note") return noIndentDocxParagraph(`注${block.noteNumber}　${rewriteInlineImages(block.markdown, images, resources)}`);
     if (block.kind === "paragraph" && !startsWithNoIndent(block.markdown)) {
       const aligned = imageAlignDocxParagraph(block.markdown, alignment);
       if (aligned !== null) return rewriteInlineImages(aligned, images, resources);
@@ -557,12 +559,13 @@ async function runPandoc(executable: string, args: readonly string[], cwd: strin
 /** Main-process DOCX adapter. Pandoc performs all Markdown content writing. */
 export async function writeDocxWithPandoc(
   outputPath: string,
-  model: ExportDocumentModel,
+  source: ExportDocumentModel,
   settings: ExportPresentationSettings,
   executable = process.env.MAGINALIA_PANDOC_BIN ?? "pandoc",
   images: ExportImageAssets = new Map()
 ): Promise<void> {
-  validateModel(model, images);
+  validateModel(source, images);
+  const model = collectNotes(source, settings, (number) => `^注${number}^`);
   const resolvedExecutable = await resolvePandocExecutable(executable);
   const workspace = await mkdtemp(path.join(tmpdir(), "maginalia-pandoc-docx-"));
   const sourcePath = path.join(workspace, "resolved.md");

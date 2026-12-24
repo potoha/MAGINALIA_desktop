@@ -62,6 +62,24 @@ export interface ExportPresentationSettings {
   readonly columns: ExportColumnCount;
   /** 引用の出典の表記（#123 §4、CNT-01）。Markdown・PDF・Word の書き出しに共通。 */
   readonly citationNotation: CitationNotation;
+  /** 注の書式設定（SYN-12）。PDF・プレビュー・Word に共通。 */
+  readonly notePlacement: ExportNotePlacement;
+  /** `notePlacement` が "section" のとき、この見出しレベルまでの区切りごとにまとめる。 */
+  readonly noteSectionLevel: ExportNoteSectionLevel;
+}
+
+/** 注（`^[…]`・`[^id]`）の置き場所（SYN-12）: 文書の最後の「注」、見出しごとの「注」、ページの下（脚注）。 */
+export type ExportNotePlacement = "end" | "section" | "page";
+export type ExportNoteSectionLevel = 1 | 2 | 3 | 4 | 5 | 6;
+export const EXPORT_NOTE_PLACEMENTS: readonly ExportNotePlacement[] = Object.freeze(["end", "section", "page"]);
+export const EXPORT_NOTE_SECTION_LEVELS: readonly ExportNoteSectionLevel[] = Object.freeze([1, 2, 3, 4, 5, 6]);
+
+export function isExportNotePlacement(value: unknown): value is ExportNotePlacement {
+  return (EXPORT_NOTE_PLACEMENTS as readonly unknown[]).includes(value);
+}
+
+export function isExportNoteSectionLevel(value: unknown): value is ExportNoteSectionLevel {
+  return (EXPORT_NOTE_SECTION_LEVELS as readonly unknown[]).includes(value);
 }
 
 export type ExportWritingMode = "horizontal" | "vertical";
@@ -138,7 +156,9 @@ export const DEFAULT_EXPORT_PRESENTATION_SETTINGS: ExportPresentationSettings = 
   lineHeight: 1.7,
   writingMode: "horizontal",
   columns: 1,
-  citationNotation: DEFAULT_CITATION_NOTATION
+  citationNotation: DEFAULT_CITATION_NOTATION,
+  notePlacement: "end",
+  noteSectionLevel: 2
 });
 
 export function isExportFontFamily(value: unknown): value is ExportFontFamily {
@@ -206,7 +226,9 @@ export function isExportPresentationSettings(value: unknown): value is ExportPre
     && (value.lineHeight === undefined || isExportLineHeight(value.lineHeight))
     && (value.writingMode === undefined || isExportWritingMode(value.writingMode))
     && (value.columns === undefined || isExportColumnCount(value.columns))
-    && (value.citationNotation === undefined || isCitationNotation(value.citationNotation));
+    && (value.citationNotation === undefined || isCitationNotation(value.citationNotation))
+    && (value.notePlacement === undefined || isExportNotePlacement(value.notePlacement))
+    && (value.noteSectionLevel === undefined || isExportNoteSectionLevel(value.noteSectionLevel));
 }
 
 export interface ExportPresentationSettingsInput {
@@ -232,6 +254,8 @@ export interface ExportPresentationSettingsInput {
   readonly writingMode?: unknown;
   readonly columns?: unknown;
   readonly citationNotation?: unknown;
+  readonly notePlacement?: unknown;
+  readonly noteSectionLevel?: unknown;
 }
 
 function text(value: unknown, fallback: string): string {
@@ -281,6 +305,10 @@ export function createExportPresentationSettings(
   if (!isExportColumnCount(columns)) throw new RangeError("Export columns must be 1, 2 or 3.");
   const citationNotation = input.citationNotation ?? DEFAULT_EXPORT_PRESENTATION_SETTINGS.citationNotation;
   if (!isCitationNotation(citationNotation)) throw new RangeError("Unsupported citation notation.");
+  const notePlacement = input.notePlacement ?? DEFAULT_EXPORT_PRESENTATION_SETTINGS.notePlacement;
+  if (!isExportNotePlacement(notePlacement)) throw new RangeError("Unsupported note placement.");
+  const noteSectionLevel = input.noteSectionLevel ?? DEFAULT_EXPORT_PRESENTATION_SETTINGS.noteSectionLevel;
+  if (!isExportNoteSectionLevel(noteSectionLevel)) throw new RangeError("The note section level must be 1 to 6.");
 
   const sourceHeader = input.header ?? {};
   const header = Object.freeze({
@@ -301,6 +329,8 @@ export function createExportPresentationSettings(
     lineHeight,
     writingMode,
     columns,
-    citationNotation
+    citationNotation,
+    notePlacement,
+    noteSectionLevel
   });
 }

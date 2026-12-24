@@ -1,0 +1,107 @@
+/**
+ * 注の置き場所（SYN-12、PO 2026-12-25）. `^[…]` (and `[^id]`, already inlined) leaves its sentence and is listed under
+ * an automatic 「注」 heading: at the end of the document, or at the end of every section down to a chosen heading level.
+ * `^[_…]` and `^["…]` name their own place and stay page notes. Only the printed document changes, never the manuscript.
+ */
+import type { ExportPresentationSettings } from "../../../export-presentation-settings";
+import { createExportDocumentModel, type ExportDocumentBlock, type ExportDocumentModel } from "../../../renderer/export-document-model";
+import { parseMarkdownHeading } from "../../../renderer/markdown-fence";
+import { parseSpecialSyntax, rewrite, type SpecialSyntaxSpan } from "./special-syntax";
+
+export const NOTE_SECTION_TITLE = "注";
+const NOTE_HEADING = /^(?:注|註|注釈|註釈|後注|後註|notes?|endnotes?)$/iu;
+const REFERENCE_HEADING = /^(?:参考文献|引用文献|文献|参照文献|参考文献一覧|引用文献一覧|文献一覧|参考・引用文献|引用・参考文献|references|bibliography|works cited)$/iu;
+
+type NoteSpan = Extract<SpecialSyntaxSpan, { kind: "note" }>;
+type NoteBlock = ExportDocumentBlock & { readonly noteNumber: number };
+
+const raw = (markdown: string): ExportDocumentBlock => ({ kind: "raw", markdown });
+
+/** The heading text without emphasis marks and its own number (`5. 注`, `第三節　注`). */
+function headingTitle(block: ExportDocumentBlock): string | null {
+  if (block.kind !== "heading") return null;
+  const content = parseMarkdownHeading(block.markdown.replace(/^\uFEFF/u, "").replace(/\r?\n$/u, ""))?.content ?? "";
+  return content.replace(/\s+#+\s*$/u, "").replace(/[*_]/gu, "").trim()
+    .replace(/^(?:第[0-9０-９一二三四五六七八九十百]+[章節項]\s*|[0-9０-９]+(?:[.．][0-9０-９]+)*[.．、)）]?\s*)/u, "").trim();
+}
+const isNoteHeading = (block: ExportDocumentBlock): boolean => NOTE_HEADING.test(headingTitle(block) ?? "");
+const isReferenceHeading = (block: ExportDocumentBlock): boolean => REFERENCE_HEADING.test(headingTitle(block) ?? "");
+
+function findLastIndex(blocks: readonly ExportDocumentBlock[], test: (block: ExportDocumentBlock) => boolean): number {
+  for (let index = blocks.length - 1; index >= 0; index -= 1) if (test(blocks[index]!)) return index;
+  return -1;
+}
+
+/** The level of the document's sections: one lone heading above all the others is the title, not a section. */
+function sectionLevelOf(blocks: readonly ExportDocumentBlock[]): number {
+  const levels = blocks.flatMap((block) => block.kind === "heading" ? [block.level ?? 1] : []);
+  if (levels.length === 0) return 2;
+  const top = Math.min(...levels);
+  const below = levels.filter((level) => level > top);
+  return levels[0] === top && levels.length - below.length === 1 && below.length > 0 ? Math.min(...below) : top;
+}
+
+/** Put the notes of `blocks` under the writer's own 注 heading, or a new one before 参考文献, or at the end. */
+function placeNotes(blocks: readonly ExportDocumentBlock[], notes: readonly NoteBlock[], level: number | null): ExportDocumentBlock[] {
+  if (notes.length === 0) return [...blocks];
+  const own = findLastIndex(blocks, isNoteHeading);
+  const references = findLastIndex(blocks, isReferenceHeading);
+  let at = references < 0 ? blocks.length : references;
+  if (own >= 0) {
+    at = own + 1;
+    while (at < blocks.length && blocks[at]!.kind !== "heading") at += 1;
+  }
+  const headingLevel = level ?? (references < 0 ? sectionLevelOf(blocks) : blocks[references]!.level ?? 2);
+  return [
+    ...blocks.slice(0, at),
+    raw("\n\n"),
+    ...(own >= 0 ? [] : [{ kind: "heading", level: headingLevel, markdown: `${"#".repeat(headingLevel)} ${NOTE_SECTION_TITLE}\n` } as const, raw("\n")]),
+    ...notes.flatMap((note) => [note, raw("\n")]),
+    ...blocks.slice(at)
+  ];
+}
+
+/** `call` writes the mark that stays in the sentence. The numbers run through the whole document. */
+export function collectNotes(
+  model: ExportDocumentModel,
+  settings: Pick<ExportPresentationSettings, "notePlacement" | "noteSectionLevel">,
+  call: (number: number) => string
+): ExportDocumentModel {
+  if (settings.notePlacement === "page") return model;
+  let count = 0;
+
+  const take = (text: string, kind: ExportDocumentBlock["kind"], into: NoteBlock[]): string => {
+    const spans = parseSpecialSyntax(text).filter((span): span is NoteSpan => {
+      if (span.kind !== "note") return false;
+      const body = text.slice(span.bodyFrom, span.bodyTo);
+      // List items and table cells are read one by one: what crosses them is not a note.
+      return !(kind === "list" && /[\r\n]/u.test(body)) && !(kind === "table" && /[\r\n]|(?<!\\)\|/u.test(body));
+    });
+    if (spans.length === 0) return text;
+    return rewrite(text, spans, (span) => {
+      if (span.kind !== "note") return "";
+      const body = text.slice(span.bodyFrom, span.bodyTo);
+      if (span.placement !== "default") return `${text.slice(span.from, span.bodyFrom)}${take(body, kind, into)}]`;
+      const number = count += 1;
+      const at = into.push({ kind: "note", noteNumber: number, markdown: "" }) - 1;
+      const plain = kind === "blockquote" ? body.replace(/(\r?\n) {0,3}> ?/gu, "$1") : body;
+      into[at] = { kind: "note", noteNumber: number, markdown: `${take(plain, "paragraph", into).trim()}\n` };
+      return call(number);
+    });
+  };
+
+  const sections: { blocks: ExportDocumentBlock[]; notes: NoteBlock[] }[] = [{ blocks: [], notes: [] }];
+  for (const block of model.blocks) {
+    if (settings.notePlacement === "section" && block.kind === "heading" && (block.level ?? 1) <= settings.noteSectionLevel && !isNoteHeading(block)) {
+      sections.push({ blocks: [], notes: [] });
+    }
+    const section = sections.at(-1)!;
+    const literal = block.kind === "metadata" || block.kind === "raw" || block.kind === "code" || block.kind === "rule";
+    const markdown = literal ? block.markdown : take(block.markdown, block.kind, section.notes);
+    if (markdown === block.markdown) section.blocks.push(block);
+    else section.blocks.push({ ...block, markdown, ...(block.kind === "table" ? { table: createExportDocumentModel(markdown).blocks[0]?.table } : {}) });
+  }
+  if (count === 0) return model;
+  const level = settings.notePlacement === "section" ? Math.min(6, settings.noteSectionLevel + 1) : null;
+  return { ...model, blocks: sections.flatMap((section) => placeNotes(section.blocks, section.notes, level)) };
+}

@@ -2251,6 +2251,7 @@ function updateExportPresentationSettings(patch: ExportPresentationPatch): void 
   currentExportPresentationSettings = nextSettings;
   restoreExportSettingsControls();
   syncDirectionButtons();
+  editorSurface.surface.setCollectedNotes(nextSettings.notePlacement !== "page");
   exportPreviewController.invalidate();
   manuscriptCount?.invalidate();
 }
@@ -3439,6 +3440,7 @@ registerPreflight({
     };
   }
 });
+editorSurface.surface.setCollectedNotes(currentExportPresentationSettings.notePlacement !== "page");
 cm6Registration = registerCm6Editor({
   commandRegistry,
   settingsRegistry,
