@@ -1,10 +1,11 @@
-import { parseMarkdownInlines, type MarkdownInline } from "../../../renderer/markdown-inline";
+import { inlineSourceOfCell, parseMarkdownInlines, type MarkdownInline } from "../../../renderer/markdown-inline";
 import { assertExportImagesResolved, type ExportImageAssets } from "../../../export-project-images";
 import { findMediaReferences, type MediaSize } from "../../image-size/shared/media-size";
 import { imageAlignFor, imageOnlyTargets, NO_IMAGE_ALIGNMENT, readImageAlignment, type ImageAlignment } from "../../image-size/shared/image-align";
 import { startsWithNoIndent, stripNoIndent } from "../../paragraph-indent/shared/no-indent";
 import { isMarkdownFenceClosing, openingMarkdownFence, parseMarkdownHeading } from "../../../renderer/markdown-fence";
-import { parseMarkdownListItem } from "../../../renderer/markdown-structure";
+import { parseMarkdownListItem, parseTaskItem } from "../../../renderer/markdown-structure";
+import { collectNotes, fillNoteCalls } from "../../special-syntax/shared/note-section";
 import { parseSpecialSyntax, rewrite } from "../../special-syntax/shared/special-syntax";
 import type { ExportDocumentBlock, ExportDocumentModel, ExportDocumentTable } from "../../../renderer/export-document-model";
 import { EXPORT_FONT_STACKS, type ExportPresentationSettings, type ExportPaperSize } from "../../../export-presentation-settings";
@@ -83,6 +84,7 @@ function plainInline(value: string, images: ExportImageAssets): string {
 }
 
 const PLACEHOLDER_BASE = 0xe000;
+const MARK_TAGS = { strike: "del", underline: "u", highlight: "mark" } as const;
 
 /**
  * Inline Markdown with the special syntax (#120): ruby becomes `<ruby>` (mono ruby one `<rt>` per character),
@@ -90,7 +92,7 @@ const PLACEHOLDER_BASE = 0xe000;
  * ordinary inline parse, so emphasis around it still pairs, and is rendered back into the escaped output.
  */
 function inline(value: string, images: ExportImageAssets): string {
-  const spans = parseSpecialSyntax(value).filter((span) => span.kind === "ruby" || span.kind === "note" || span.kind === "bouten");
+  const spans = parseSpecialSyntax(value).filter((span) => span.kind === "ruby" || span.kind === "note" || span.kind === "bouten" || span.kind === "mark");
   if (spans.length === 0 || /[\uE000-\uF8FF]/u.test(value)) return plainInline(value, images);
   const rendered: string[] = [];
   const source = rewrite(value, spans, (span) => {
@@ -102,6 +104,9 @@ function inline(value: string, images: ExportImageAssets): string {
       rendered.push(`<ruby>${html}</ruby>`);
     } else if (span.kind === "bouten") {
       rendered.push(`<em class="bouten">${inline(value.slice(span.bodyFrom, span.bodyTo), images)}</em>`);
+    } else if (span.kind === "mark") {
+      const tag = MARK_TAGS[span.mark];
+      rendered.push(`<${tag}>${inline(value.slice(span.bodyFrom, span.bodyTo), images)}</${tag}>`);
     } else if (span.kind === "note") {
       const body = inline(value.slice(span.bodyFrom, span.bodyTo), images);
       rendered.push(`<span class="footnote note-${span.placement}">${body}</span>`);
@@ -110,6 +115,10 @@ function inline(value: string, images: ExportImageAssets): string {
   });
   return plainInline(source, images).replace(/[\uE000-\uF8FF]/gu, (char) => rendered[char.charCodeAt(0) - PLACEHOLDER_BASE] ?? "");
 }
+
+const noteLabel = (number: number | string): string => `注<span class="note-number">${number}</span>`;
+/** Not a link: Chromium would name its target in the PDF after the temporary file, with this computer's path in it. */
+const noteCallHtml = (number: string): string => `<sup class="note-call">${noteLabel(number)}</sup>`;
 
 const SHORT_TABLE_CELL_LENGTH = 6;
 
@@ -127,7 +136,7 @@ function tableHtml(table: ExportDocumentTable | undefined, images: ExportImageAs
   // fragments; every other cell may wrap anywhere, which keeps the table within the line length.
   const shortCell = (cell: string): boolean => Array.from(cell.trim()).length <= SHORT_TABLE_CELL_LENGTH && !/!\[/u.test(cell);
   const row = (cells: readonly string[], tag: "th" | "td"): string =>
-    `<tr>${cells.map((cell) => `<${tag}${shortCell(cell) ? ' class="cell-short"' : ""}>${inline(cell, images)}</${tag}>`).join("")}</tr>`;
+    `<tr>${cells.map((cell) => `<${tag}${shortCell(cell) ? ' class="cell-short"' : ""}>${inline(inlineSourceOfCell(cell), images)}</${tag}>`).join("")}</tr>`;
   return `<table><thead>${row(table.header, "th")}</thead><tbody>${table.rows.map((cells) => row(cells, "td")).join("")}</tbody></table>`;
 }
 
@@ -141,6 +150,10 @@ function imageAlignClass(text: string, alignment: ImageAlignment): string {
 
 function blockHtml(block: ExportDocumentBlock, images: ExportImageAssets, alignment: ImageAlignment = NO_IMAGE_ALIGNMENT): string {
   if (block.kind === "metadata" || block.kind === "raw") return "";
+  if (block.kind === "rule") return "<hr>";
+  if (block.kind === "note") {
+    return `<p class="note-item"><span class="note-label">${noteLabel(block.noteNumber!)}</span>${inline(block.markdown.replace(/\r?\n$/u, ""), images)}</p>`;
+  }
   if (block.kind === "heading") {
     const line = block.markdown.replace(/\r?\n$/u, "");
     const heading = parseMarkdownHeading(line);
@@ -170,7 +183,9 @@ function blockHtml(block: ExportDocumentBlock, images: ExportImageAssets, alignm
   const lines = block.markdown.split(/\r?\n/gu).filter((line) => line.length > 0);
   const items = lines.map((line) => {
     const item = parseMarkdownListItem(line);
-    return item === null ? `<li>${inline(line, images)}</li>` : `<li>${inline(item.content, images)}</li>`;
+    const task = item === null ? null : parseTaskItem(item.content);
+    if (task !== null) return `<li class="task">${task.checked ? "☑" : "☐"} ${inline(task.content, images)}</li>`;
+    return `<li>${inline(item?.content ?? line, images)}</li>`;
   }).join("");
   return `<${block.ordered ? "ol" : "ul"}>${items}</${block.ordered ? "ol" : "ul"}>`;
 }
@@ -182,10 +197,11 @@ export function pageSize(settings: ExportPresentationSettings): string {
 
 /** Convert the format-neutral model into Vivliostyle input HTML. */
 export function renderExportDocumentHtml(
-  model: ExportDocumentModel,
+  source: ExportDocumentModel,
   settings: ExportPresentationSettings,
   images: ExportImageAssets = new Map()
 ): string {
+  const model = collectNotes(source, settings);
   assertExportImagesResolved(model, images);
   const header = settings.header;
   const headerCss = [
@@ -196,7 +212,7 @@ export function renderExportDocumentHtml(
   ].join("\n");
   const metadata = model.blocks.find((block) => block.kind === "metadata");
   const alignment = metadata === undefined ? NO_IMAGE_ALIGNMENT : readImageAlignment(metadata.markdown);
-  const body = model.blocks.map((block) => blockHtml(block, images, alignment)).join("\n");
+  const body = fillNoteCalls(model.blocks.map((block) => blockHtml(block, images, alignment)).join("\n"), noteCallHtml);
   const [shortHeight, longHeight] = PAGE_DIMENSIONS[settings.paperSize];
   const pageHeight = settings.orientation === "portrait" ? longHeight : shortHeight;
   const { margins } = settings;
@@ -223,6 +239,10 @@ p { margin: 0 0 0.5em; }
 h1, h2, h3, h4, h5, h6 { font-family: ${headingFont}; line-height: 1.4; break-after: avoid; }
 h1 { font-size: 1.6em; } h2 { font-size: 1.35em; } h3 { font-size: 1.15em; } h4, h5, h6 { font-size: 1em; }
 blockquote { margin-block: 1em; margin-inline: 2em; border-inline-start: 0.2em solid #888; padding-inline-start: 1em; }
+hr { border: 0; border-block-start: 1px solid #888; block-size: 0; margin-block: 1em; margin-inline: 0; }
+.task { list-style: none; }
+mark { background: #fff2a8; color: inherit; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+u { text-decoration: underline;${vertical ? " text-underline-position: right;" : ""} }
 pre { white-space: pre-wrap; font-family: monospace; font-size: 0.9em; line-height: 1.5; background: #f5f5f5; padding: 0.7em; }
 table { border-collapse: collapse; inline-size: 100%; max-inline-size: 100%; table-layout: auto; line-height: 1.5; }
 thead { display: table-header-group; }
@@ -232,7 +252,10 @@ th { background: #eee; }
 .cell-short { white-space: nowrap; overflow-wrap: normal; }
 td img, th img { max-inline-size: 100%; }
 .footnote { float: footnote; font-size: 0.8em; line-height: 1.5; text-indent: 0; }
-ruby rt { font-size: 0.5em; }
+.note-call { font-size: 0.65em; font-style: normal; font-weight: normal; line-height: 0; white-space: nowrap; text-emphasis: none; }
+.note-item { font-size: 0.9em; margin-block: 0 0.3em; margin-inline: 0; padding-inline-start: 3em; text-indent: -3em; white-space: pre-wrap; }
+.note-label { display: inline-block; min-inline-size: 3em; text-indent: 0; }
+${vertical ? ".note-number { text-combine-upright: all; }\n" : ""}ruby rt { font-size: 0.5em; }
 .bouten { font-style: normal; text-emphasis: filled ${vertical ? "sesame" : "dot"}; }
 ${vertical ? "pre { writing-mode: horizontal-tb; }\nem { font-style: normal; text-emphasis: filled sesame; }\n" : ""}img { max-width: 100%; max-height: ${printableImageHeight}mm; width: auto; height: auto; object-fit: contain; vertical-align: middle; break-inside: avoid; }
 ${vertical ? `img.sized { max-width: ${printableImageWidth}mm; }\n` : ""}

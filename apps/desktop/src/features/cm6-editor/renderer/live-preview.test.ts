@@ -76,12 +76,27 @@ describe("live preview: note numbers and 傍点 (#174)", () => {
   const chips = (doc: string, cursor?: number): string[] => list(livePreviewDecorationsForTest(stateOf(doc, cursor)))
     .map((item) => (item.decoration.spec.widget as { label?: string } | undefined)?.label).filter((label): label is string => label !== undefined);
 
-  it("numbers inline and numbered notes together, and marks an unwritten body", () => {
+  it("numbers inline and numbered notes together, page notes apart, and marks an unwritten body", () => {
     const doc = "あ^[一]い[^x]う^[_三][^y]\n\n[^x]: 二\n[^y]: \n\n末尾";
-    expect(chips(doc)).toEqual(["注1", "注2", "脚注3", "注2", "[^y] の本文がまだありません"]);
+    expect(chips(doc)).toEqual(["注1", "注2", "脚注1", "注2", "[^y] の本文がまだありません"]);
   });
   it("shows the label itself where the cursor is", () => {
     expect(chips("い[^x]\n\n[^x]: 二\n\n末尾", 3)).toEqual(["注1"]);
+  });
+  it("survives a note, a link and marks that have no words yet", () => {
+    for (const doc of ["^[]", "^[_]", "[](https://a.test)", "《《》》", "~~~~", "====", "<u></u>"]) {
+      for (const cursor of [2, undefined]) expect(() => livePreviewDecorationsForTest(stateOf(`${doc}\n\n末尾`, cursor)), doc).not.toThrow();
+    }
+  });
+  it("shows strike, underline, highlight, check boxes and rules, and the raw marks under the cursor", () => {
+    const doc = "~~消~~<u>線</u>==色== a == b `==c==`\n\n- [ ] まだ\n- [x] 済み\n\n---\n\n末尾";
+    const found = (cursor?: number) => list(livePreviewDecorationsForTest(stateOf(doc, cursor)));
+    const styled = found().flatMap((item) => (/cm-md-(?:strike|underline|highlight)/u.test(String(item.decoration.spec.class)) ? [`${item.decoration.spec.class}:${doc.slice(item.from, item.to)}`] : []));
+    expect(styled).toEqual(["cm-md-strike:消", "cm-md-underline:線", "cm-md-highlight:色"]);
+    const widgets = (cursor?: number) => found(cursor).filter((item) => item.decoration.spec.widget !== undefined).map((item) => doc.slice(item.from, item.to));
+    expect(widgets()).toEqual(["- [ ]", "- [x]", "---"]);
+    expect(widgets(doc.indexOf("[ ]") + 1)).not.toContain("- [ ]");
+    expect(widgets(doc.indexOf("---") + 1)).not.toContain("---");
   });
   it("hides 《《 》》 away from the cursor only", () => {
     const doc = "《《傍点》》です\n\n末尾";

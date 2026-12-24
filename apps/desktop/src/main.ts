@@ -58,6 +58,7 @@ import { registerThemeMain } from "./features/theme/main/theme-main";
 import { registerExportPresetsMain } from "./features/export-presets/main/export-presets-main";
 import { registerExoStorageMain } from "./features/exo-storage/main/exo-storage-main";
 import { registerBibliographyMain } from "./features/bibliography/main/bibliography-main";
+import { registerManuscriptCountMain } from "./features/manuscript-count/main/project-count";
 import { registerLibraryIndexMain } from "./features/library-index/main/library-index-main";
 import { withRecordMemos } from "./features/library-index/main/builder";
 import { registerKnowledgeMain } from "./features/knowledge/main/knowledge-main";
@@ -1930,6 +1931,7 @@ function registerMarkdownIpc(): void {
   registerExportPresetsMain({ ipcMain, resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId), isTrustedSender: isLiveMainWindowSender });
   registerExoStorageMain({ ipcMain, getUserDataPath: () => userDataPath, electron: { dialog, BrowserWindow: dialogWindows }, resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId), isTrustedSender: isLiveMainWindowSender });
   registerBibliographyMain({ ipcMain, resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId), isTrustedSender: isLiveMainWindowSender });
+  registerManuscriptCountMain({ ipcMain, isTrustedSender: isLiveMainWindowSender, resolve: referenceResolution, listMarkdown: (owner, projectId) => documentWorkspaceService.listProjectMarkdownForOwner(owner, projectId) });
   // 0.2.15 (#45): a rebuildable cache over the Private Shelf and the Projects' files; never an authority.
   registerLibraryIndexMain({
     ipcMain,

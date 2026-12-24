@@ -1,8 +1,9 @@
-import type { ExoAction, ExoPanelContent, ExoProtocol } from "@maginalia/exo-protocol";
+import type { ExoAction, ExoFileDrag, ExoPanelContent, ExoPanelRow, ExoProtocol } from "@maginalia/exo-protocol";
 import type { Region } from "./rules";
 import { functionGroups, wordsForCommand, type FunctionGroup } from "@maginalia/toolkit";
+import { createFileTree } from "./file-tree";
 import { iconElement, iconForCommand, iconForGroup } from "./icons";
-import { button, el, popupMenu } from "./ui";
+import { el, popupMenu } from "./ui";
 
 export type PanelRegion = Exclude<Region, "center">;
 
@@ -13,7 +14,7 @@ export interface NaturalPanelDefinition {
   readonly defaultArea: PanelRegion;
   readonly canFloat: boolean;
   readonly canWindow: boolean;
-  /** Commands shown in the context bar while this panel has the focus. */
+  /** The panel's own commands, first in its 操作 menu. */
   readonly contextActions: readonly string[];
 }
 
@@ -21,6 +22,11 @@ const AREA: Readonly<Record<string, PanelRegion>> = {
   workspace: "left", outline: "left", library: "right", references: "right", properties: "right",
   record: "right", intake: "left", preflight: "bottom", screen: "right", search: "left", history: "right", functions: "left"
 };
+/** Shown as a row of pictures at the top of the panel, each named by its tooltip; the panel's other actions keep their words. */
+const PICTURE_ROW: ReadonlySet<string> = new Set([
+  "maginalia.explorer.newBody", "maginalia.explorer.newMemo", "maginalia.explorer.newFolder", "maginalia.explorer.rename", "maginalia.explorer.delete",
+  "maginalia.workdesk.createProject", "maginalia.workdesk.registerProject"
+]);
 const CONTEXT: Readonly<Record<string, readonly string[]>> = {
   workspace: ["maginalia.explorer.newBody", "maginalia.explorer.newMemo", "maginalia.explorer.newFolder", "maginalia.explorer.rename", "maginalia.explorer.delete", "maginalia.explorer.insertSyncedBlock", "maginalia.project.open", "maginalia.workdesk.return"],
   search: ["maginalia.project.insertExcerpt"],
@@ -61,8 +67,11 @@ const withIcon = (icon: string | undefined): { icon?: string } => (icon === unde
 export interface PanelInstance { readonly element: HTMLElement; update(content: PanelViewContent, disabled: ReadonlySet<string>): void; dispose(): void }
 
 /** Draws one panel's content. Redraws only when the content changed, so focus and typed text survive. */
-export function createPanelView(doc: Document, run: (action: ExoAction) => unknown, disabledNow: () => ReadonlySet<string> = () => new Set()): PanelInstance {
+export function createPanelView(doc: Document, runAction: (action: ExoAction) => unknown, disabledNow: () => ReadonlySet<string> = () => new Set(), drag?: ExoFileDrag): PanelInstance {
   const element = el(doc, "div", "exo-natural-panel");
+  /** The file tree takes names in its list. */
+  const run = (action: ExoAction): unknown => runAction(action.asksName === true ? { ...action, args: { ...action.args, inline: "true" } } : action);
+  const tree = createFileTree(doc, { run, drag, openMenu });
   let signature = "";
   /** Groups the person has opened, kept over redraws. */
   const openGroups = new Set<string>();
@@ -102,6 +111,33 @@ export function createPanelView(doc: Document, run: (action: ExoAction) => unkno
     details.append(summary, list);
     return details;
   }
+  function openMenu(row: ExoPanelRow, x: number, y: number): void {
+    const host = element.closest<HTMLElement>(".exo-natural-sp-theme");
+    if (host === null) return;
+    void (async () => {
+      // The commands act on the selection, and which of them can run depends on it.
+      if (row.select !== undefined) await run(row.select);
+      const now = disabledNow();
+      popupMenu(doc, host, x, y, `${row.file?.name ?? row.label}の操作`, (row.menu ?? []).map((entry) => ({
+        label: entry.label, disabled: now.has(entry.command), ...withIcon(iconForCommand(entry.command)), command: entry.command, run: () => { void run(entry); }
+      })));
+    })();
+  }
+  function drawActions(actions: readonly ExoAction[], disabled: ReadonlySet<string>, pictures: boolean): HTMLElement {
+    const box = el(doc, "div", pictures ? "exo-natural-panel-pictures" : "exo-natural-panel-actions");
+    for (const action of actions) {
+      const item = el(doc, "button", pictures ? "exo-natural-tool" : "exo-natural-panel-action");
+      item.type = "button";
+      item.disabled = disabled.has(action.command);
+      const icon = iconForCommand(action.command);
+      if (icon !== undefined) item.append(iconElement(doc, icon));
+      if (pictures) { item.title = action.label; item.setAttribute("aria-label", action.label); }
+      else item.append(el(doc, "span", undefined, action.label));
+      item.addEventListener("click", () => run(action));
+      box.append(item);
+    }
+    return box;
+  }
   const view: PanelInstance = {
     element,
     update(content, disabled) {
@@ -109,6 +145,8 @@ export function createPanelView(doc: Document, run: (action: ExoAction) => unkno
       if (composing !== null && composing.isConnected) { waiting = () => view.update(content, disabled); return; }
       composing = null;
       waiting = null;
+      // The name ends with a command, which changes the content and comes back here.
+      if (tree.typing(content.tree)) return;
       const off = [...content.actions, ...content.rows.flatMap((row) => [row.action ?? [], row.menu ?? []].flat())].map((action) => disabled.has(action.command));
       const next = JSON.stringify([content, off]);
       if (next === signature) return;
@@ -116,6 +154,8 @@ export function createPanelView(doc: Document, run: (action: ExoAction) => unkno
       const typed = element.querySelector<HTMLInputElement>("input.exo-natural-search");
       const refocus = typed !== null && doc.activeElement === typed;
       const children: HTMLElement[] = [];
+      const giveFocusBack = tree.keepFocus();
+      const drawnTree = content.tree === undefined ? null : tree.draw(content.tree, content.rows, disabled);
       if (content.search !== undefined) {
         const search = content.search;
         const input = el(doc, "input", "exo-natural-search");
@@ -136,7 +176,8 @@ export function createPanelView(doc: Document, run: (action: ExoAction) => unkno
         children.push(input);
       }
       if (content.message !== undefined && content.message !== "") children.push(el(doc, "p", "exo-natural-panel-message", content.message));
-      if (content.rows.length > 0) {
+      if (drawnTree !== null) children.push(...drawnTree.list);
+      else if (content.rows.length > 0) {
         const list = el(doc, "ul", "exo-natural-rows");
         for (const row of content.rows) {
           const item = el(doc, "li");
@@ -155,16 +196,7 @@ export function createPanelView(doc: Document, run: (action: ExoAction) => unkno
             (face as HTMLElement).addEventListener("contextmenu", (event) => {
               event.preventDefault();
               event.stopPropagation();
-              const host = element.closest<HTMLElement>(".exo-natural-sp-theme");
-              if (host === null) return;
-              void (async () => {
-                // The commands act on the selection, and which of them can run depends on it.
-                if (row.select !== undefined) await run(row.select);
-                const now = disabledNow();
-                popupMenu(doc, host, event.clientX, event.clientY, `${row.label}の操作`, menu.map((entry) => ({
-                  label: entry.label, disabled: now.has(entry.command), ...withIcon(iconForCommand(entry.command)), command: entry.command, run: () => { void run(entry); }
-                })));
-              })();
+              openMenu(row, event.clientX, event.clientY);
             });
           }
           face.style.paddingInlineStart = `${8 + (row.depth ?? 0) * 14}px`;
@@ -177,17 +209,13 @@ export function createPanelView(doc: Document, run: (action: ExoAction) => unkno
       }
       const focusedFunction = doc.activeElement?.closest?.("[data-function]")?.getAttribute("data-function") ?? null;
       for (const group of content.groups ?? []) children.push(drawGroup(group));
-      if (content.actions.length > 0) {
-        const actions = el(doc, "div", "exo-natural-panel-actions");
-        for (const action of content.actions) {
-          const item = button(doc, action.label, () => run(action), { tag: "sp-button", className: "exo-natural-panel-action" });
-          item.toggleAttribute("disabled", disabled.has(action.command));
-          actions.append(item);
-        }
-        for (const item of actions.children) { item.setAttribute("variant", "secondary"); item.setAttribute("size", "s"); }
-        children.push(actions);
-      }
+      const pictures = content.actions.filter((action) => PICTURE_ROW.has(action.command));
+      const worded = content.actions.filter((action) => !PICTURE_ROW.has(action.command));
+      if (pictures.length > 0) children.unshift(drawActions(pictures, disabled, true));
+      if (worded.length > 0) children.push(drawActions(worded, disabled, false));
+      if (drawnTree !== null) children.unshift(drawnTree.place);
       element.replaceChildren(...children);
+      giveFocusBack();
       if (refocus) element.querySelector<HTMLInputElement>("input.exo-natural-search")?.focus();
       if (focusedFunction !== null) element.querySelector<HTMLElement>(`[data-function="${focusedFunction}"]`)?.focus();
     },

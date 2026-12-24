@@ -10,7 +10,7 @@
 import { scanFrontMatter } from "./document-properties";
 import { isMarkdownFenceClosing, openingMarkdownFence } from "./markdown-fence";
 import { collectMarkdownTables, type TableAlignment } from "./markdown-table-commands";
-import { isMarkdownBlockquoteLine, parseMarkdownHeading, parseMarkdownListItem } from "./markdown-structure";
+import { isMarkdownBlockquoteLine, isMarkdownRule, parseMarkdownHeading, parseMarkdownListItem } from "./markdown-structure";
 
 export type ExportDocumentBlockKind =
   | "metadata"
@@ -20,6 +20,9 @@ export type ExportDocumentBlockKind =
   | "list"
   | "code"
   | "table"
+  | "rule"
+  /** One entry of the 注 section; only `collectNotes` (SYN-12) makes it. */
+  | "note"
   | "raw";
 
 export interface ExportDocumentBlock {
@@ -27,6 +30,8 @@ export interface ExportDocumentBlock {
   readonly markdown: string;
   readonly level?: number;
   readonly ordered?: boolean;
+  /** The printed number of a `note` block. */
+  readonly noteNumber?: number;
   /** Canonical parsed table data, populated by the shared table parser. */
   readonly table?: ExportDocumentTable;
 }
@@ -113,6 +118,12 @@ export function createExportDocumentModel(markdown: string): ExportDocumentModel
       }
     }
 
+    if (isMarkdownRule(lines[index]!.content)) {
+      blocks.push(block(markdown, lines, index, index + 1, "rule"));
+      index += 1;
+      continue;
+    }
+
     const fence = openingMarkdownFence(lines[index]!.content);
     if (fence !== null) {
       const start = index;
@@ -157,7 +168,7 @@ export function createExportDocumentModel(markdown: string): ExportDocumentModel
       const start = index;
       while (index < lines.length) {
         const item = parseMarkdownListItem(lines[index]!.content);
-        if (item === null || item.ordered !== list.ordered) break;
+        if (item === null || item.ordered !== list.ordered || isMarkdownRule(lines[index]!.content)) break;
         index += 1;
       }
       blocks.push(block(markdown, lines, start, index, "list", { ordered: list.ordered }));

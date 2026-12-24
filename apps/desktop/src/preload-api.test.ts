@@ -153,6 +153,7 @@ describe("preload boundary", () => {
       "quoteCorrection",
       "documentHistory",
       "bibliography",
+      "manuscriptCount",
       "libraryIndex"
     ]);
     await api.getFirstRunStatus();
@@ -251,7 +252,9 @@ describe("preload boundary", () => {
         lineHeight: 1.7,
         writingMode: "horizontal",
         columns: 1,
-        citationNotation: "author-date"
+        citationNotation: "author-date",
+        notePlacement: "end",
+        noteSectionLevel: 2
       }
     });
     await api.resolveInternalLink({ projectId: "77777777-7777-4777-8777-777777777777", target: "notes/eco.md" });
@@ -422,7 +425,9 @@ describe("preload boundary", () => {
             lineHeight: 1.7,
             writingMode: "horizontal",
             columns: 1,
-            citationNotation: "author-date"
+            citationNotation: "author-date",
+        notePlacement: "end",
+        noteSectionLevel: 2
           }
         }]
       },

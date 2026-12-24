@@ -322,7 +322,8 @@ describe("WritingController", () => {
     });
     await commands.execute("maginalia.editor.toggleBold", { "editor.hasDocument": true, "editor.hasSelection": true });
 
-    expect(controller.getSelection()).toEqual({ start: 4, end: 7 });
+    // The editor's own selection was used, and it now holds the marks as well.
+    expect(controller.getSelection()).toEqual({ start: 4, end: 11 });
     expect(controller.getDocumentState()?.currentText).toBe("old **new**");
   });
 
@@ -346,7 +347,7 @@ describe("WritingController", () => {
     });
     await commands.execute("maginalia.editor.toggleBold", { "editor.hasDocument": true, "editor.hasSelection": true });
 
-    expect(controller.getSelection()).toEqual({ start: 2, end: 7 });
+    expect(controller.getSelection()).toEqual({ start: 2, end: 11 });
     expect(controller.getDocumentState("selection-a")?.currentText).toBe("A old");
     expect(controller.getDocumentState("selection-b")?.currentText).toBe("B **fresh**");
   });

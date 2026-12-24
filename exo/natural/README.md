@@ -9,4 +9,5 @@
 - dockview 同梱のテーマクラスは使わず、`.exo-natural-theme` 1 つに変数を書く（`src/styles/natural.css`。N2 で `--exo-*` と橋渡しに置き換える）。
 - テスト: `cd apps/desktop && npx vitest run --config vitest.config.mts ../../exo/natural`。
 - N6: メニューと「機能の一覧」パネルは `packages/toolkit/src/functions.ts` の表から作る。アイコンは `src/icons.ts`（部品の import は `src/icon-elements.ts`、2 つが揃っていることを `icons.test.ts` が見る）。英語のままのコマンド名は `packages/toolkit/src/words.ts` で言い換える。
+- 「ファイル」パネル: `src/file-tree.ts` が描き、並び・キー・移動・命名は core のもの（`specs/natural-files.md`）。実機確認は `npm run smoke:exo-natural-explorer`。
 - 到達マップ: `node exo/natural/scripts/build-access-map.mjs`（`docs/design/exo-natural-access-map.md` を作り直す）。実画面での確認は `cd apps/desktop && npm run smoke:exo-natural-reach`、起動とメモリの比較は `npm run smoke:exo-measure`。

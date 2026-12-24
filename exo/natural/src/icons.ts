@@ -1,5 +1,9 @@
+import { GLYPH_NAMES, glyphElement } from "./glyphs";
+import { TOOL_ICONS } from "./toolbar-items";
+
 /**
- * The icon list (issue 53): which picture stands beside the words of a command or a view. An icon never stands alone.
+ * The icon list (issue 53): which picture stands beside the words of a command or a view. An icon stands alone only on
+ * the manuscript toolbar and the file buttons (PO 2026-12-23 and 25), where the name is the tooltip.
  * The pictures are Spectrum workflow icons (Apache-2.0); icon-elements.ts loads the ones named here. A command that is
  * not listed takes its group's icon, and without one it is shown in words only.
  */
@@ -10,12 +14,15 @@ const COMMAND_ICONS: Readonly<Record<string, string>> = {
   "maginalia.document.closeView": "close",
   "maginalia.explorer.newFolder": "folder-add",
   "maginalia.explorer.newBody": "file-add",
-  "maginalia.explorer.newMemo": "file-add",
+  "maginalia.explorer.newMemo": "mg-memo",
   "maginalia.explorer.newDraft": "file-add",
   "maginalia.explorer.newOther": "file-add",
   "maginalia.explorer.rename": "rename",
   "maginalia.explorer.delete": "delete",
   "maginalia.project.open": "folder-open",
+  "maginalia.workdesk.return": "home",
+  "maginalia.workdesk.createProject": "project-add",
+  "maginalia.workdesk.registerProject": "project-add-into",
   "maginalia.shelf.refresh": "refresh",
   "maginalia.shelf.insertSelectedQuote": "add-content",
   "maginalia.knowledge.search": "search",
@@ -77,22 +84,25 @@ const VIEW_ICONS: Readonly<Record<string, string>> = {
   references: "comment-text",
   properties: "info-circle",
   record: "chart-trend",
-  intake: "inbox",
+  intake: "mg-inbox",
   preflight: "checkmark-circle",
   history: "history",
   screen: "color",
   functions: "view-list"
 };
+/** The rows of the file tree (file-tree.ts); the others it uses are named above. */
+export const FILE_ICONS = { folder: "folder", markdown: "file-text", image: "image", file: "document", project: "collection" } as const;
 
 export const iconForCommand = (id: string, group?: string): string | undefined =>
   COMMAND_ICONS[id] ?? (group === undefined ? undefined : GROUP_ICONS[group]);
 export const iconForGroup = (group: string): string | undefined => GROUP_ICONS[group];
 export const iconForView = (id: string): string | undefined => VIEW_ICONS[id];
 
-export const ICON_NAMES: readonly string[] = [...new Set([COMMAND_ICONS, GROUP_ICONS, VIEW_ICONS].flatMap((list) => Object.values(list)))].sort();
+export const ICON_NAMES: readonly string[] = [...new Set([COMMAND_ICONS, GROUP_ICONS, VIEW_ICONS, FILE_ICONS].flatMap((list) => Object.values(list)).concat(TOOL_ICONS))].filter((name) => !GLYPH_NAMES.includes(name)).sort();
 
 /** The picture as an element of `doc`; decoration only, so it is hidden from screen readers. */
-export function iconElement(doc: Document, name: string): HTMLElement {
+export function iconElement(doc: Document, name: string): Element {
+  if (GLYPH_NAMES.includes(name)) return glyphElement(doc, name);
   const icon = doc.createElement(`sp-icon-${name}`);
   icon.classList.add("exo-natural-icon");
   icon.setAttribute("aria-hidden", "true");

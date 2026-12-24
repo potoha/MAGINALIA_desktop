@@ -108,8 +108,36 @@ try {
   await page.waitForTimeout(500);
   const text = await frame.locator("body").innerText();
   check("the print view sets the numbered note as a note", text.includes("あいだの注") && !text.includes("[^1]"), JSON.stringify(text.slice(0, 300)));
+  const entries = () => frame.locator(".note-item").evaluateAll((items) => [...new Set(items.map((item) => item.textContent))]);
+  const headings = () => frame.locator("h1, h2, h3").evaluateAll((items) => items.map((item) => item.textContent).filter((title, index, all) => all.indexOf(title) === index || title === "注"));
+  check("the notes stand together under an automatic heading", JSON.stringify(await entries()) === JSON.stringify(["注1はじめの注", "注2あいだの注", "注3おわりの注"]) && (await headings()).at(-1) === "注", JSON.stringify([await entries(), await headings()]));
   check("the print view sets 傍点", !text.includes("《《") && await frame.locator("em.bouten").count() > 0);
   if (shotsDir) await page.screenshot({ path: path.join(shotsDir, "notes-print.png") });
+
+  // 注の書式設定: notes per section, then the page placement, which brings the footnotes back.
+  const place = page.locator('select[data-setting-id="maginalia.export.note-placement"]');
+  const level = page.locator('select[data-setting-id="maginalia.export.note-section-level"]');
+  const printWith = async (placement, sectionLevel) => {
+    await palette("設定");
+    await place.waitFor({ timeout: 10_000 });
+    await place.selectOption(placement);
+    if (sectionLevel !== undefined) await level.selectOption(sectionLevel);
+    await level.scrollIntoViewIfNeeded();
+    if (placement === "section") {
+      check("the settings offer the three places and the heading levels", (await place.locator("option").allTextContents()).join() === "文書の最後にまとめる,セクションごとにまとめる,ページの下（脚注）"
+        && (await level.locator("option").allTextContents())[1] === "見出し2ごと");
+      if (shotsDir) await page.screenshot({ path: path.join(shotsDir, "notes-settings.png") });
+    }
+    await palette("設定を閉じる");
+    if (await page.locator("#export-preview iframe.export-preview-frame").count() === 0 || !await page.locator("#export-preview").isVisible()) await palette("印刷ビュー");
+    await frame.locator("h1").first().waitFor({ timeout: 30_000 });
+    await page.waitForTimeout(2_500);
+  };
+  await printWith("section", "1");
+  check("every section can have its own notes", (await headings()).join() === "一章,注,二章", JSON.stringify(await headings()));
+  await printWith("page");
+  check("the page placement sets footnotes and no section", (await headings()).join() === "一章,二章" && await frame.locator(".note-item").count() === 0
+    && (await frame.locator("body").innerText()).includes("あいだの注"), JSON.stringify(await headings()));
 } catch (error) {
   check("smoke ran to the end", false, error instanceof Error ? error.message.split("\n")[0] : String(error));
 } finally {

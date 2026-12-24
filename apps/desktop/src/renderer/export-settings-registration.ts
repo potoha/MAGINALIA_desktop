@@ -4,6 +4,8 @@ import {
   EXPORT_FONT_SIZE_RANGE_PT,
   EXPORT_LINE_HEIGHT_RANGE,
   EXPORT_MARGIN_RANGE_MM,
+  EXPORT_NOTE_PLACEMENTS,
+  EXPORT_NOTE_SECTION_LEVELS,
   EXPORT_WRITING_MODES,
   EXPORT_PAPER_SIZES,
   type ExportPresentationMargins,
@@ -30,7 +32,9 @@ export const EXPORT_SETTING_IDS = Object.freeze({
   lineHeight: "maginalia.export.line-height",
   writingMode: "maginalia.export.writing-mode",
   columns: "maginalia.export.columns",
-  citationNotation: "maginalia.export.citation-notation"
+  citationNotation: "maginalia.export.citation-notation",
+  notePlacement: "maginalia.export.note-placement",
+  noteSectionLevel: "maginalia.export.note-section-level"
 } as const);
 
 export type ExportSettingId = typeof EXPORT_SETTING_IDS[keyof typeof EXPORT_SETTING_IDS];
@@ -49,6 +53,8 @@ export interface ExportPresentationPatch {
   readonly writingMode?: string;
   readonly columns?: number;
   readonly citationNotation?: string;
+  readonly notePlacement?: string;
+  readonly noteSectionLevel?: number;
 }
 
 export interface ExportPresentationSettingsStore {
@@ -244,6 +250,30 @@ function registerExtendedExportSettings(
   }, {
     getValue: () => store.get().citationNotation,
     setValue: (value: string) => store.update({ citationNotation: value })
+  });
+  registry.register({
+    id: EXPORT_SETTING_IDS.notePlacement,
+    title: "注の書式：置き場所",
+    description: "書いた注を仕上がりのどこに置くかを選びます。「注」の見出しは自動で作ります。脚注と頭注は、いつもページの下です。",
+    type: "enum",
+    options: EXPORT_NOTE_PLACEMENTS,
+    defaultValue: DEFAULT_EXPORT_PRESENTATION_SETTINGS.notePlacement,
+    ...common
+  }, {
+    getValue: () => store.get().notePlacement,
+    setValue: (value: string) => store.update({ notePlacement: value })
+  });
+  registry.register({
+    id: EXPORT_SETTING_IDS.noteSectionLevel,
+    title: "注の書式：まとめる見出しレベル",
+    description: "「セクションごとにまとめる」のとき、どの見出しの区切りごとに「注」を作るかを選びます。",
+    type: "enum",
+    options: EXPORT_NOTE_SECTION_LEVELS.map(String),
+    defaultValue: String(DEFAULT_EXPORT_PRESENTATION_SETTINGS.noteSectionLevel),
+    ...common
+  }, {
+    getValue: () => String(store.get().noteSectionLevel),
+    setValue: (value: string) => store.update({ noteSectionLevel: Number(value) })
   });
 }
 

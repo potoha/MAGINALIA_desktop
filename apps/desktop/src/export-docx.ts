@@ -12,6 +12,7 @@ import { commitStagedArtifact } from "./export-artifact-transaction";
 import type { ExportPresentationSettings, ExportPaperSize } from "./export-presentation-settings";
 import { parseMarkdownInlines, safeExternalHref, type MarkdownInline } from "./renderer/markdown-inline";
 import { parseMarkdownHeading, parseMarkdownListItem } from "./renderer/markdown-structure";
+import { collectNotes, fillNoteCalls } from "./features/special-syntax/shared/note-section";
 import { prepareSpecialSyntaxForPandoc } from "./features/special-syntax/shared/special-syntax";
 import type { ExportDocumentBlock, ExportDocumentModel } from "./renderer/export-document-model";
 import { serializeExportDocumentModel } from "./renderer/export-document-model";
@@ -125,10 +126,11 @@ function setParagraphIndent(stylesXml: string, enabled: boolean): string {
   return result;
 }
 
-/** #174: 傍点 as a Word character style, so Word shows and edits it as its own 傍点. Pandoc finds it by name. */
-function withBoutenStyle(stylesXml: string): string {
-  const style = '<w:style w:type="character" w:customStyle="1" w:styleId="Bouten"><w:name w:val="Bouten"/><w:rPr><w:em w:val="dot"/></w:rPr></w:style>';
-  return stylesXml.includes('w:styleId="Bouten"') ? stylesXml : stylesXml.replace("</w:styles>", `${style}</w:styles>`);
+/** Word character styles that Pandoc finds by name: 傍点 as Word's own 傍点 (#174), and the 注1 of a collected note (SYN-12). */
+function withCharacterStyles(stylesXml: string): string {
+  const style = (id: string, name: string, format: string): string => stylesXml.includes(`w:styleId="${id}"`) ? ""
+    : `<w:style w:type="character" w:customStyle="1" w:styleId="${id}"><w:name w:val="${name}"/><w:rPr>${format}</w:rPr></w:style>`;
+  return stylesXml.replace("</w:styles>", `${style("Bouten", "Bouten", '<w:em w:val="dot"/>')}${style("NoteCall", "Note Call", '<w:vertAlign w:val="superscript"/>')}</w:styles>`);
 }
 
 function headerParagraph(settings: ExportPresentationSettings): string | null {
@@ -199,7 +201,7 @@ function withPresentationSettings(referenceDocx: Uint8Array, settings: ExportPre
     return strFromU8(entry);
   };
 
-  files["word/styles.xml"] = strToU8(withBoutenStyle(setParagraphIndent(getXml("word/styles.xml"), settings.paragraphIndent)));
+  files["word/styles.xml"] = strToU8(withCharacterStyles(setParagraphIndent(getXml("word/styles.xml"), settings.paragraphIndent)));
   files["word/document.xml"] = strToU8(setSectionProperties(getXml("word/document.xml"), settings));
 
   let contentTypes = getXml("[Content_Types].xml");
@@ -244,7 +246,7 @@ function assertInlineExportable(value: string, images: ExportImageAssets): void 
     };
     for (const node of nodes) {
       if (node.kind === "text") {
-        textRun += node.text;
+        textRun += node.escaped === true ? `\\${node.text}` : node.text;
         if (node.text.includes("maginalia:synced-block") || node.text.includes("maginalia:quote-ref")) {
           throw new Error("DOCX export contains an unresolved MAGINALIA marker.");
         }
@@ -267,7 +269,7 @@ function assertInlineExportable(value: string, images: ExportImageAssets): void 
 }
 
 function assertBlockExportable(block: ExportDocumentBlock, images: ExportImageAssets): void {
-  if (block.kind === "metadata" || block.kind === "raw" || block.kind === "code") return;
+  if (block.kind === "metadata" || block.kind === "raw" || block.kind === "code" || block.kind === "rule") return;
   if (block.kind === "table") {
     if (block.table === undefined) throw new Error("DOCX export received a table block without its Export Document Model projection.");
     for (const cell of block.table.header) assertInlineExportable(cell, images);
@@ -461,6 +463,9 @@ function markdownWithDocxImages(
   const alignment = metadata === undefined ? NO_IMAGE_ALIGNMENT : readImageAlignment(metadata.markdown);
   return model.blocks.map((block) => {
     if (block.kind === "metadata" || block.kind === "raw" || block.kind === "code") return block.markdown;
+    // Pandoc reads `---` under front matter or beside text as something else.
+    if (block.kind === "rule") return "\n***\n\n";
+    if (block.kind === "note") return noIndentDocxParagraph(`注${block.noteNumber}　${rewriteInlineImages(block.markdown, images, resources)}`);
     if (block.kind === "paragraph" && !startsWithNoIndent(block.markdown)) {
       const aligned = imageAlignDocxParagraph(block.markdown, alignment);
       if (aligned !== null) return rewriteInlineImages(aligned, images, resources);
@@ -555,12 +560,13 @@ async function runPandoc(executable: string, args: readonly string[], cwd: strin
 /** Main-process DOCX adapter. Pandoc performs all Markdown content writing. */
 export async function writeDocxWithPandoc(
   outputPath: string,
-  model: ExportDocumentModel,
+  source: ExportDocumentModel,
   settings: ExportPresentationSettings,
   executable = process.env.MAGINALIA_PANDOC_BIN ?? "pandoc",
   images: ExportImageAssets = new Map()
 ): Promise<void> {
-  validateModel(model, images);
+  validateModel(source, images);
+  const model = collectNotes(source, settings);
   const resolvedExecutable = await resolvePandocExecutable(executable);
   const workspace = await mkdtemp(path.join(tmpdir(), "maginalia-pandoc-docx-"));
   const sourcePath = path.join(workspace, "resolved.md");
@@ -570,7 +576,10 @@ export async function writeDocxWithPandoc(
   try {
     const resources = await materializeDocxImages(workspace, model, settings, images);
     // Notes lose their placement prefix and ruby becomes 親（るび） (#120); retreat is already stripped.
-    const pandocMarkdown = prepareSpecialSyntaxForPandoc(markdownWithDocxImages(model, images, resources));
+    const pandocMarkdown = fillNoteCalls(
+      prepareSpecialSyntaxForPandoc(markdownWithDocxImages(model, images, resources)),
+      (number) => `[注${number}]{custom-style="Note Call"}`
+    );
     await writeFile(sourcePath, pandocMarkdown, "utf8");
     // Pandoc's documented reference-doc workflow supplies the styles and
     // section defaults; it remains the only Markdown-to-DOCX content writer.

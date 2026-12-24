@@ -95,17 +95,20 @@ try {
   await page.waitForTimeout(500);
   check("the undo button removes the typed text", !(await page.locator(".exo-natural .cm-content").innerText()).includes("取り消す文"));
 
-  const bar = page.locator(".exo-natural-contextbar");
-  const barCaret = await bar.innerText();
+  const bold = page.locator('.exo-natural-toolbar [data-command="maginalia.editor.toggleBold"]');
+  const off = () => bold.getAttribute("aria-disabled");
   await page.locator(".exo-natural .cm-content").click();
+  await page.waitForTimeout(500);
+  const caret = await off();
   await page.keyboard.press("Control+Home"); await page.keyboard.press("Shift+End");
   await page.waitForTimeout(500);
-  const barSelection = await bar.innerText();
-  check("context bar changes with a selection", await bar.isVisible() && barCaret !== barSelection, `${barCaret.replace(/\n/g, " ")} / ${barSelection.replace(/\n/g, " ")}`);
-  await panel("library").click({ position: { x: 5, y: 200 } });
+  check("太字 of the toolbar is dim without a selection and usable with one", caret === "true" && await off() === "false", `${caret} / ${await off()}`);
   await tab("library").click();
   await page.waitForTimeout(500);
-  check("context bar shows the panel's actions when a panel has the focus", (await bar.innerText()) !== barSelection, (await bar.innerText()).replace(/\n/g, " "));
+  await page.locator(".exo-natural .dv-groupview", { has: page.locator('[data-tab-panel="library"]') }).locator("sp-action-menu.exo-natural-ops").click();
+  await page.waitForTimeout(500);
+  check("操作 begins with the panel's own actions", await page.locator("sp-action-menu.exo-natural-ops sp-menu-item[data-command]:visible").count() > 0);
+  await page.keyboard.press("Escape");
 
   await page.locator('.exo-natural [data-tab-panel^="doc:"]').first().click();
   await page.waitForTimeout(500);

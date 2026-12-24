@@ -26,7 +26,8 @@ const CLASSIC_COMMANDS_FILE = "apps/desktop/src/renderer/workbench-commands.ts";
 /** natural's own files that draw buttons and menus. An entry with a `label:` is in a menu opened by a click. */
 const FRAME = [
   ["exo/natural/src/chrome.ts", "上と下の帯"],
-  ["exo/natural/src/dock.ts", "見出し（タブ）と文書の枠"]
+  ["exo/natural/src/dock.ts", "見出し（タブ）と文書の枠"],
+  ["exo/natural/src/toolbar-items.ts", "原稿のツールバー"]
 ];
 /** The scan takes these settings for commands (they have an id and a title), and misses this id's shape. */
 const SETTINGS = new Set(["maginalia.exo.active", "maginalia.exo.scale"]);
@@ -75,7 +76,8 @@ function frameEntrances(repoRoot) {
     }));
     const exports = [...text.matchAll(/\["[^"]+",\s*"(maginalia\.[A-Za-z.]+)"\]/g)].map((match) => ({ id: match[1], where: "「書き出す」メニュー", clicks: 2 }));
     const modes = [...text.matchAll(/\{ mode: "[a-z]+",[^}]*command: "([^"]+)"/g)].map((match) => ({ id: match[1], where: "文書の枠の切り替えボタン", clicks: 1 }));
-    return [...runs, ...exports, ...modes];
+    const tools = [...text.matchAll(/\b(tool|entry)\("[^"]+",\s*"(maginalia\.[A-Za-z.0-9]+)"/g)].map((match) => ({ id: match[2], where: match[1] === "tool" ? where : `${where}の一覧`, clicks: match[1] === "tool" ? 1 : 2 }));
+    return [...runs, ...exports, ...modes, ...tools];
   });
 }
 

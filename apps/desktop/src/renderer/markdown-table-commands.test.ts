@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   collectMarkdownTables,
   escapeTableCell,
+  insertEmptyTable,
   insertMarkdownTable,
+  requestedTableSize,
   transformMarkdownTable
 } from "./markdown-table-commands";
 
@@ -103,5 +105,37 @@ describe("Markdown table authoring transforms", () => {
   it("resumes collection after a closed fence", () => {
     const source = "~~~~\n| fake | table |\n| --- | --- |\n~~~~\n\n| real | table |\n| --- | --- |";
     expect(collectMarkdownTables(source).map((table) => table.header)).toEqual([["real", "table"]]);
+  });
+});
+
+describe("an empty table of a chosen size", () => {
+  const put = (text: string, offset: number, size: { columns: number; rows: number }) => {
+    const made = insertEmptyTable(text, offset, size);
+    return { text: text.slice(0, made.at) + made.replacement + text.slice(made.at), caret: made.caret };
+  };
+
+  it("accepts 1–20 columns and 2–100 rows, and nothing else", () => {
+    expect(requestedTableSize({ columns: "3", rows: "4" })).toEqual({ columns: 3, rows: 4 });
+    for (const args of [{ columns: "21", rows: "4" }, { columns: "3", rows: "1" }, { columns: "x", rows: "4" }, { columns: "3" }, { columns: "0", rows: "101" }]) expect(requestedTableSize(args)).toBeNull();
+  });
+
+  it("counts the heading as a row, leaves every cell empty and puts the caret into the first", () => {
+    const made = put("", 0, { columns: 3, rows: 4 });
+    const table = collectMarkdownTables(made.text)[0]!;
+    expect(table.header).toEqual(["", "", ""]);
+    expect(table.rows).toEqual([["", "", ""], ["", "", ""], ["", "", ""]]);
+    expect(made.text.slice(0, made.caret)).toBe("| ");
+  });
+
+  it("puts blank lines around it in the middle of a sentence and keeps the line endings", () => {
+    const made = put("前の文。\r\n途中の文", 8, { columns: 2, rows: 2 });
+    expect(made.text).toBe("前の文。\r\n途中\r\n\r\n|  |  |\r\n| --- | --- |\r\n|  |  |\r\n\r\nの文");
+  });
+
+  it("goes after the table the caret stands in", () => {
+    const old = "| 甲 | 乙 |\n| --- | --- |\n| 1 | 2 |";
+    const made = put(`${old}\n\n後`, 3, { columns: 1, rows: 2 });
+    expect(made.text.startsWith(`${old}\n\n|  |\n`)).toBe(true);
+    expect(collectMarkdownTables(made.text)).toHaveLength(2);
   });
 });

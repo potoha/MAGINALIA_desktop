@@ -85,16 +85,22 @@ export interface NoteNumbers extends NumberedNotes {
   readonly numbers: ReadonlyMap<number, number>;
 }
 
-/** The numbers readers will see: document order over both kinds. Retreated text and notes without a body are not counted. */
-export function numberNotes(text: string, spans: readonly SpecialSyntaxSpan[] = parseSpecialSyntax(text)): NoteNumbers {
+/**
+ * The numbers readers will see: document order over both kinds. Retreated text and notes without a body are not counted.
+ * `collected` (SYN-12): the notes of the 注 section and the page notes (`^[_…]`, `^["…]`) each count from 1, as printed.
+ */
+export function numberNotes(text: string, spans: readonly SpecialSyntaxSpan[] = parseSpecialSyntax(text), collected = true): NoteNumbers {
   const notes = parseNumberedNotes(text);
   const retreats = spans.filter((span) => span.kind === "retreat-paragraph" || span.kind === "retreat-inline");
   const skipped = [...retreats, ...notes.definitions.values()];
+  const onPage = new Set(collected ? spans.filter((span) => span.kind === "note" && span.placement !== "default").map((span) => span.from) : []);
   const starts = [
     ...spans.filter((span) => span.kind === "note").map((span) => span.from),
     ...notes.references.filter((reference) => (notes.definitions.get(reference.id)?.body ?? "").length > 0).map((reference) => reference.from)
   ].filter((from) => !skipped.some((range) => from >= range.from && from < range.to)).sort((left, right) => left - right);
-  return { ...notes, numbers: new Map(starts.map((from, index) => [from, index + 1])) };
+  let page = 0;
+  let section = 0;
+  return { ...notes, numbers: new Map(starts.map((from) => [from, onPage.has(from) ? page += 1 : section += 1])) };
 }
 
 function balancedBrackets(body: string): boolean {

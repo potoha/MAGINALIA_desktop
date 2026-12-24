@@ -214,6 +214,7 @@ import { createThemePreloadApi, type ThemePreloadApi } from "./features/theme/sh
 import { createExportPresetsPreloadApi, type ExportPresetsPreloadApi } from "./features/export-presets/shared/preload-api";
 import { createExoStoragePreloadApi, type ExoStoragePreloadApi } from "./features/exo-storage/shared/preload-api";
 import { createExoWindowsPreloadApi, type ExoWindowsPreloadApi } from "./features/exo-windows/shared/preload-api";
+import { createManuscriptCountPreloadApi, type ManuscriptCountPreloadApi } from "./features/manuscript-count/shared/ipc-contract";
 import { createBibliographyPreloadApi, type BibliographyPreloadApi } from "./features/bibliography/shared/preload-api";
 import { createLibraryIndexPreloadApi, type LibraryIndexPreloadApi } from "./features/library-index/shared/preload-api";
 import { createKnowledgePreloadApi, type KnowledgePreloadApi } from "./features/knowledge/shared/preload-api";
@@ -545,6 +546,7 @@ export type CompleteMarkdownPreloadApi = MarkdownPreloadApi & {
   quoteCorrection: QuoteCorrectionPreloadApi;
   documentHistory: DocumentHistoryPreloadApi;
   bibliography: BibliographyPreloadApi;
+  manuscriptCount: ManuscriptCountPreloadApi;
   libraryIndex: LibraryIndexPreloadApi;
 };
 
@@ -739,6 +741,7 @@ export function createMarkdownPreloadApi(
     quoteCorrection: createQuoteCorrectionPreloadApi(invoke),
     documentHistory: createDocumentHistoryPreloadApi(invoke),
     bibliography: createBibliographyPreloadApi(invoke),
+    manuscriptCount: createManuscriptCountPreloadApi(invoke),
     libraryIndex: createLibraryIndexPreloadApi(invoke),
   };
 }

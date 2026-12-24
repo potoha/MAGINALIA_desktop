@@ -30,7 +30,7 @@ import {
   type PreviewQuoteMap,
   type PreviewSyncedBlock
 } from "./markdown-renderer";
-import { collectMarkdownTables, insertMarkdownTable, transformMarkdownTable, type TableOperation } from "./markdown-table-commands";
+import { collectMarkdownTables, insertEmptyTable, insertMarkdownTable, requestedTableSize, transformMarkdownTable, type TableOperation } from "./markdown-table-commands";
 import { applyDocumentProperties, readDocumentProperties, type DocumentProperties, type DocumentPropertiesState } from "./document-properties";
 import { ownsCurrentPropertiesTarget, shouldPreserveUnappliedPropertiesForm, type PropertiesTarget } from "./properties-target";
 import { ownsCurrentTableTarget, type ActiveTableTarget } from "./table-target";
@@ -46,12 +46,12 @@ import {
   type SyncedBlockResolveResult
 } from "./synced-block";
 import { createLocalStorageRendererPreferenceStore, type WritingDirection } from "./renderer-preferences";
-import { createExportPresentationSettings, EXPORT_PAPER_SIZES } from "../export-presentation-settings";
+import { createExportPresentationSettings, EXPORT_PAPER_SIZES, type ExportPresentationSettings } from "../export-presentation-settings";
 import { bindExportSettingControls, EXPORT_SETTING_IDS, registerExportPresentationSettings, type ExportPresentationPatch } from "./export-settings-registration";
 import { resolvePreviewMedia } from "./project-media";
 import { imageAlignEdit, isImageAlign, readImageAlignment, singleSourceEdit, type ImageAlign } from "../features/image-size/shared/image-align";
-import { buildExportPreview } from "../features/export-preview/shared/build-preview";
-import { ExportPreviewController } from "../features/export-preview/renderer/controller";
+import { buildExportPreview, summarizeExportSettings, type BuiltPreview } from "../features/export-preview/shared/build-preview";
+import { ExportPreviewController, type PreviewDocumentSnapshot } from "../features/export-preview/renderer/controller";
 import { ExportPreviewView } from "../features/export-preview/renderer/view";
 import { resolvePreviewInternalLinks } from "./preview-links";
 import { importDroppedImageIntoDocument } from "./dropped-image";
@@ -120,6 +120,7 @@ import { registerExportPresets } from "../features/export-presets/renderer/regis
 import { registerKnowledge } from "../features/knowledge/renderer/register";
 import { registerModManager } from "../features/mod-manager/renderer/register";
 import { registerSpecialSyntax } from "../features/special-syntax/renderer/register";
+import { registerTextFormat } from "../features/text-format/renderer/register";
 import { createEditorSurface, registerCm6Editor } from "../features/cm6-editor/renderer/register";
 import { createSyncedPreviewMap } from "../features/cm6-editor/renderer/synced-card";
 import { registerQuoteInsertion } from "../features/quote-insertion/renderer/register";
@@ -137,10 +138,14 @@ import { registerCitationUses } from "../features/citation-uses/renderer/registe
 import { registerBibliography } from "../features/bibliography/renderer/register";
 import { registerLibraryIndex } from "../features/library-index/renderer/register";
 import { createBibliographyService } from "../features/bibliography/renderer/bibliography-service";
+import { measurePages } from "../features/manuscript-count/renderer/measure-pages";
+import { registerManuscriptCount } from "../features/manuscript-count/renderer/register";
+import type { ManuscriptCountService } from "../features/manuscript-count/renderer/service";
+import { countLine, countParts } from "../features/manuscript-count/shared/snapshot";
 import { registerWritingStats, type WritingStatsRegistration } from "../features/writing-stats/renderer/register";
 import { createWritingStatsStore } from "../features/writing-stats/renderer/stats-store";
 import { INLINE_QUOTE_LIMIT, displayedQuoteLength } from "../features/quote-insertion/shared/plan";
-import { serializeQuoteRef } from "@maginalia/writing-core";
+import { quoteTextFor, serializeQuoteRef } from "@maginalia/writing-core";
 import { SettingsRegistry } from "./settings-registry";
 import { formatKeybinding, parseKeyboardEvent, toPlatformKeybinding } from "./keybinding-service";
 import { decideNativeInputKeybinding } from "./native-input-keybinding";
@@ -224,6 +229,8 @@ import {
   isPathAtOrUnder,
   remapExpandedPaths,
   replacePathPrefix,
+  isExplorerImageName,
+  type ExplorerKeyAction,
   type ExplorerRow,
   type ExplorerTreeEntry
 } from "./explorer-tree-model";
@@ -408,6 +415,7 @@ app.innerHTML = `
           <span class="presentation-divider" aria-hidden="true"></span>
           <button id="document-horizontal" data-command-id="maginalia.renderer.setHorizontal" type="button" aria-pressed="true" title="書き出しの向きを横書きにする（プレビュー・印刷ビュー・PDF）">横書き</button>
           <button id="document-vertical" data-command-id="maginalia.renderer.setVertical" type="button" aria-pressed="false" title="書き出しの向きを縦書きにする（プレビュー・印刷ビュー・PDF）">縦書き</button>
+          <span id="manuscript-count" class="manuscript-count" role="group" hidden></span>
         </div>
         <section id="editor" class="editor" aria-label="Markdown editor"></section>
         <section id="central-service-view" class="central-service-view" data-workbench-service-view="reviewer" aria-label="Reviewer" hidden>
@@ -1357,6 +1365,7 @@ function requestSyncedBlockInsertion(candidate: { readonly projectId: string; re
 const bibliographyService = createBibliographyService(window.maginalia.bibliography);
 // 0.2.14 (#76): the writing record counts Markdown creations and exports only after they succeed.
 let writingStatsFeature: WritingStatsRegistration | null = null;
+let manuscriptCount: ManuscriptCountService | null = null;
 /**
  * A document without any QuoteRef needs no Reviewer: the export renderer already treats a resolution error as
  * "nothing to resolve" there. Doing the same before the bibliography is applied lets manual entries reach the
@@ -1503,12 +1512,36 @@ exportPreviewRoot.id = "export-preview";
 exportPreviewRoot.setAttribute("aria-label", "書き出しプレビュー（読み取り専用）");
 exportPreviewRoot.hidden = true;
 editorContainer.after(exportPreviewRoot);
+const PRINT_FRAME_URL = new URL("../vivliostyle/export-preview-frame.html", window.location.href).href;
 const exportPreviewView = new ExportPreviewView({
   root: exportPreviewRoot,
-  frameUrl: new URL("../vivliostyle/export-preview-frame.html", window.location.href).href,
+  frameUrl: PRINT_FRAME_URL,
   onOpenSettings: () => void executeCommand("maginalia.settings.open"),
-  onExportPdf: () => void executeCommand("maginalia.document.exportPdf")
+  onExportPdf: () => void executeCommand("maginalia.document.exportPdf"),
+  onPages: (built, settings, pages) => {
+    // Typing may have gone on since; the count then belongs to an older text and the next layout reports again.
+    const state = controller.getDocumentState(built.documentId);
+    if (state !== null && state.revision === built.revision) manuscriptCount?.pagesKnown(state, settings, pages);
+  }
 });
+/** The one way to an export HTML outside the export itself: プレビュー, 印刷ビュー and the page counter. */
+const buildPreview = (snapshot: PreviewDocumentSnapshot, settings: ExportPresentationSettings): Promise<BuiltPreview> => {
+  const projectId = projectController?.getState().project?.projectId ?? null;
+  return buildExportPreview({ ...snapshot, settings }, {
+    compose: composeSyncedMarkdown,
+    resolveReferences: previewApi === null
+      ? async () => ({ kind: "error", code: "reviewer-unavailable", message: "Reviewer に接続できません" }) as never
+      : (request) => previewApi.resolveReferences(request) as never,
+    resolveImage: async (target) => {
+      if (projectId === null || typeof window.maginalia.resolveProjectAsset !== "function") return null;
+      const asset = await window.maginalia.resolveProjectAsset({ projectId, relativePath: target });
+      if (asset.kind !== "resolved" || asset.assetKind !== "image") return null;
+      if (asset.mimeType !== "image/png" && asset.mimeType !== "image/jpeg" && asset.mimeType !== "image/webp") return null;
+      return { mimeType: asset.mimeType, dataUrl: asset.dataUrl };
+    },
+    ...(modManager.exportHooks === undefined ? {} : { modHooks: modManager.exportHooks })
+  });
+};
 const exportPreviewController = new ExportPreviewController({
   view: exportPreviewView,
   getDocument: () => {
@@ -1518,23 +1551,7 @@ const exportPreviewController = new ExportPreviewController({
       : { documentId: state.documentId, revision: state.revision, currentText: state.currentText };
   },
   getSettings: () => currentExportPresentationSettings,
-  build: (snapshot, settings) => {
-    const projectId = projectController?.getState().project?.projectId ?? null;
-    return buildExportPreview({ ...snapshot, settings }, {
-      compose: composeSyncedMarkdown,
-      resolveReferences: previewApi === null
-        ? async () => ({ kind: "error", code: "reviewer-unavailable", message: "Reviewer に接続できません" }) as never
-        : (request) => previewApi.resolveReferences(request) as never,
-      resolveImage: async (target) => {
-        if (projectId === null || typeof window.maginalia.resolveProjectAsset !== "function") return null;
-        const asset = await window.maginalia.resolveProjectAsset({ projectId, relativePath: target });
-        if (asset.kind !== "resolved" || asset.assetKind !== "image") return null;
-        if (asset.mimeType !== "image/png" && asset.mimeType !== "image/jpeg" && asset.mimeType !== "image/webp") return null;
-        return { mimeType: asset.mimeType, dataUrl: asset.dataUrl };
-      },
-      ...(modManager.exportHooks === undefined ? {} : { modHooks: modManager.exportHooks })
-    });
-  }
+  build: buildPreview
 });
 controller.onDocumentChange(() => exportPreviewController.invalidate());
 controller.onSessionChange(() => exportPreviewController.invalidate());
@@ -1869,11 +1886,40 @@ exoUi = createExoUiState({
     const state = projectController?.getState();
     if (state?.project == null) return [];
     if (explorerDocumentId !== state.project.projectId || explorerEntries.length === 0) {
-      return state.files.map((file) => ({ id: file.fileId, name: file.displayName, active: file.fileId === state.activeFileId, kind: "markdown" as const, depth: 0, expanded: false }));
+      return state.files.map((file) => ({ id: file.fileId, name: file.displayName, path: file.displayName, active: file.fileId === state.activeFileId, kind: "markdown" as const, depth: 0, expanded: false, documentType: file.documentType }));
     }
-    return buildExplorerRows(explorerEntries, { expanded: expandedFoldersFor(state.project.projectId), showAll: explorerShowAll }).map(({ entry, level, expanded }) => ({
-      id: entry.entryId, name: entry.displayName, active: entry.entryId === state.activeFileId, kind: entry.kind, depth: level - 1, expanded
-    }));
+    const types = new Map(state.files.map((file) => [file.fileId, file.documentType]));
+    return visibleExplorerRows().map(({ entry, level, expanded }) => {
+      const documentType = types.get(entry.entryId);
+      return {
+        id: entry.entryId, name: entry.displayName, path: entry.relativeName, active: entry.entryId === state.activeFileId,
+        kind: entry.kind === "file" && isExplorerImageName(entry.displayName) ? "image" as const : entry.kind,
+        depth: level - 1, expanded, ...(documentType === undefined ? {} : { documentType })
+      };
+    });
+  },
+  fileList: () => {
+    const renamed = explorerEditing?.mode === "rename" ? explorerEntryById(explorerEditing.entryId) : undefined;
+    return {
+      showAll: explorerShowAll,
+      onlyHidden: explorerEntries.length > 0 && visibleExplorerRows().length === 0,
+      projectsExpanded: !collapsedExplorerSections.has("projects"),
+      filesExpanded: !collapsedExplorerSections.has("files"),
+      home: workdeskHomeButton.hidden ? null : workdeskHomeTitle(),
+      naming: explorerEditing === null || explorerEditCommitting ? null
+        : explorerEditing.mode === "new-folder" ? { mode: "new-folder", rowId: explorerEditing.parentId, value: "" }
+          : renamed === undefined ? null : { mode: "rename", rowId: renamed.entryId, value: renamed.displayName }
+    };
+  },
+  fileDrag: {
+    start: (rowId, data) => {
+      const entry = explorerEntryById(rowId);
+      if (entry !== undefined) startExplorerDrag(entry, data);
+    },
+    drop: (folderId, data) => draggedExplorerEntryId === null || !data.types.includes(EXPLORER_ENTRY_DRAG_MIME)
+      || !canMoveExplorerEntry(explorerEntries, draggedExplorerEntryId, folderId) ? null
+      : { label: "ここへ移す", command: "maginalia.explorer.move", args: { entryId: draggedExplorerEntryId, ...(folderId === null ? {} : { parentId: folderId }) } },
+    end: () => { draggedExplorerEntryId = null; }
   },
   selectedFileId: () => selectedExplorerEntryId,
   registeredProjects: () => {
@@ -1948,6 +1994,10 @@ exoUi = createExoUiState({
     const bar = utilityBar.visibleEntries().map((entry) => ({ label: entry.label, command: entry.command, group: entry.group }));
     const menu = contextActionsAt().filter((item) => !bar.some((other) => other.command === item.command));
     return [...menu, ...bar];
+  },
+  manuscriptCount: () => {
+    const snapshot = manuscriptCount?.get() ?? { file: null, project: null };
+    return { line: countLine(snapshot), parts: countParts(snapshot) };
   },
   contextMenu: contextActionsAt
 });
@@ -2238,7 +2288,9 @@ function updateExportPresentationSettings(patch: ExportPresentationPatch): void 
   currentExportPresentationSettings = nextSettings;
   restoreExportSettingsControls();
   syncDirectionButtons();
+  editorSurface.surface.setCollectedNotes(nextSettings.notePlacement !== "page");
   exportPreviewController.invalidate();
+  manuscriptCount?.invalidate();
 }
 
 registerExportPresentationSettings(settingsRegistry, {
@@ -2307,11 +2359,19 @@ commandRegistry.register({
   if (propertiesFormTarget?.stale !== true) return;
   reloadPropertiesPanel();
 });
-commandRegistry.register({ id: "maginalia.editor.insertTable", title: "Insert Table", category: "Editor", keywords: ["table", "insert", "markdown"], when: "editor.hasDocument" }, () => {
+commandRegistry.register({ id: "maginalia.editor.insertTable", title: "Insert Table", category: "Editor", keywords: ["table", "insert", "markdown"], when: "editor.hasDocument" }, (args?: CommandArgs) => {
   const target = controller.captureInsertionTarget();
   const documentState = controller.getDocumentState();
   if (target === null || documentState === null) {
     throw new Error("表を挿入する位置を特定できません。本文の挿入位置を選択してください。");
+  }
+  if (args?.columns !== undefined || args?.rows !== undefined) {
+    const size = requestedTableSize(args);
+    if (size === null) throw new Error("表は 1〜20 列、2〜100 行にしてください。");
+    const table = insertEmptyTable(documentState.currentText, target.range.end, size);
+    const made = controller.applyCommandEdit({ ...target, range: { start: table.at, end: table.at }, replacement: table.replacement }, { start: table.caret, end: table.caret });
+    if (made.kind !== "applied") throw new Error("文書が変更されたため表を挿入できませんでした。もう一度お試しください。");
+    return;
   }
   const inserted = insertMarkdownTable(documentState.currentText, target.range.start, target.range.end);
   const applied = controller.applySourceEdit({ ...target, replacement: inserted.replacement });
@@ -2851,12 +2911,12 @@ commandRegistry.register({
   category: "Explorer",
   keywords: ["new", "folder", "directory", "フォルダー", "フォルダ", "新規"],
   when: "project.active"
-}, async () => {
+}, async (args?: CommandArgs) => {
   const project = projectController?.getState().project;
   if (!project || !getExplorerApi()) throw new Error("Open a Project before creating a folder.");
   const parentId = explorerCreationParentId();
   const parent = explorerEntryById(parentId);
-  if (!classicShowing()) {
+  if (!namesInExplorer(args)) {
     const answers = await askNames({
       title: "新しいフォルダー",
       ...(parent === undefined ? {} : { note: `「${parent.displayName}」の中に作ります。` }),
@@ -2881,10 +2941,10 @@ commandRegistry.register({
   category: "Explorer",
   keywords: ["rename", "name", "名前", "変更", "F2"],
   when: "project.active && explorer.selectionKind != none"
-}, async () => {
+}, async (args?: CommandArgs) => {
   const entry = explorerEntryById(selectedExplorerEntryId);
   if (!entry) throw new Error("名前を変えるファイルかフォルダーを選んでください。");
-  if (!classicShowing()) {
+  if (!namesInExplorer(args)) {
     const answers = await askNames({ title: `「${entry.displayName}」の名前を変える`, fields: [{ id: "name", label: "新しい名前", value: entry.displayName }], confirmLabel: "変える" });
     if (answers !== null && answers.name !== entry.displayName) await moveExplorerEntry(entry.entryId, entry.parentId, answers.name!);
     return;
@@ -2908,6 +2968,62 @@ commandRegistry.register({
   setFolderExpanded(entry.relativeName, !(explorerDocumentId !== null && expandedFoldersFor(explorerDocumentId).has(entry.relativeName)));
   rerenderExplorer();
 });
+commandRegistry.register({
+  id: "maginalia.explorer.toggleShowAll",
+  title: "すべてのファイルを表示",
+  description: "文書・画像・フォルダーのほかのファイルも一覧に出すか、出さないかを切り替えます。隠しファイルはどちらでも出しません。",
+  category: "Explorer",
+  keywords: ["show", "all", "files", "すべて", "表示", "ファイル"],
+  when: "project.active"
+}, () => setExplorerShowAll(!explorerShowAll));
+commandRegistry.register({
+  id: "maginalia.explorer.toggleSection",
+  title: "一覧の見出しを開く・たたむ",
+  category: "Explorer",
+  when: "project.active",
+  // Requires the section, which its heading passes.
+  visibility: "internal"
+}, (args?: CommandArgs) => {
+  if (args?.section === "projects" || args?.section === "files") toggleExplorerSection(args.section);
+});
+commandRegistry.register({
+  id: "maginalia.explorer.key",
+  title: "一覧の行でキーを押す",
+  category: "Explorer",
+  when: "project.active",
+  // Requires the row and the key.
+  visibility: "internal"
+}, async (args?: CommandArgs) => {
+  const action = explorerKeyAction(visibleExplorerRows(), args?.entryId ?? null, args?.key ?? "");
+  if (action !== null) await applyExplorerKey(action, false);
+});
+commandRegistry.register({
+  id: "maginalia.explorer.move",
+  title: "ファイルやフォルダーを移す",
+  category: "Explorer",
+  when: "project.active",
+  // Requires what was dragged; without `parentId` it goes to the top.
+  visibility: "internal"
+}, async (args?: CommandArgs) => {
+  const target = args?.parentId ?? null;
+  if (args?.entryId !== undefined && canMoveExplorerEntry(explorerEntries, args.entryId, target)) await moveExplorerEntry(args.entryId, target, null);
+});
+commandRegistry.register({
+  id: "maginalia.explorer.commitName",
+  title: "入力した名前にする",
+  category: "Explorer",
+  when: "project.active",
+  // Requires the name typed in the list.
+  visibility: "internal"
+}, (args?: CommandArgs) => finishExplorerNaming(args?.name ?? null));
+commandRegistry.register({
+  id: "maginalia.explorer.cancelName",
+  title: "名前の入力をやめる",
+  category: "Explorer",
+  when: "project.active",
+  // Only while a name is typed in the list.
+  visibility: "internal"
+}, () => finishExplorerNaming(null));
 commandRegistry.register({
   id: "maginalia.explorer.open",
   title: "開く",
@@ -3141,7 +3257,7 @@ for (const contribution of [
   { id: "core.menu.caret.undo", location: "editor.caret", command: "maginalia.editor.undo", group: "history", order: 10 },
   { id: "core.menu.caret.redo", location: "editor.caret", command: "maginalia.editor.redo", group: "history", order: 20 },
   { id: "core.menu.caret.paragraph", location: "editor.caret", command: "maginalia.editor.setParagraph", group: "block", order: 10 },
-  { id: "core.menu.caret.heading", location: "editor.caret", command: "maginalia.editor.setHeading1", group: "block", order: 20 },
+  { id: "core.menu.caret.heading", location: "editor.caret", command: "maginalia.editor.cycleHeading", group: "block", order: 20 },
   { id: "core.menu.caret.bullets", location: "editor.caret", command: "maginalia.editor.toggleBulletList", group: "block", order: 30 },
   { id: "core.menu.caret.numbered", location: "editor.caret", command: "maginalia.editor.toggleNumberedList", group: "block", order: 40 },
   { id: "core.menu.caret.quote", location: "editor.caret", command: "maginalia.editor.toggleBlockquote", group: "block", order: 50 },
@@ -3170,6 +3286,7 @@ for (const contribution of [
   { id: "core.menu.media.image", location: "editor.media", command: "maginalia.editor.importImage", group: "media", order: 10 }
 ] as const) contextMenuRegistry.register(contribution);
 registerSpecialSyntax({ commandRegistry, contextMenuRegistry, writing: controller });
+registerTextFormat({ commandRegistry, writing: controller });
 // 0.2.8 (#160): the toolbar entries (core ids kept, Japanese labels, grouped) live in the insertion UI.
 registerInsertionUi({ document, commandRegistry, contextMenuRegistry, utilityBar, writing: controller });
 registerImageSize({ document, commandRegistry, contextMenuRegistry, writing: controller });
@@ -3268,6 +3385,45 @@ writingStatsFeature = registerWritingStats({
   onUserEdit: (listener) => editorSurface.surface.onUserEdit(listener),
   reportStatus: ({ level, message }) => { if (level !== "info") documentStatus.dataset.state = "error"; documentStatus.textContent = message; }
 });
+// PO 2026-12-18: characters, 原稿用紙 and pages of the manuscript. Core counts; every exo only shows it.
+manuscriptCount = registerManuscriptCount({
+  document,
+  commandRegistry,
+  line: requiredElement<HTMLElement>("#manuscript-count"),
+  execute: (command) => void executeCommand(command),
+  onDidChange: () => exoUi?.changed(),
+  getDocument: () => controller.getDocumentState(),
+  expand: async (text, documentId) => {
+    const composed = await composeSyncedMarkdown(text, documentId);
+    return composed.kind === "composed" ? composed.text : null;
+  },
+  resolveQuotes: (text) => window.maginalia.resolveReferences({ text }),
+  quoteTextFor,
+  getProject: () => {
+    const state = projectController?.getState();
+    // The Research Table's own files are not one work. A folder it cannot manage is still a Project here.
+    return state?.project == null || state.project.projectId === activeWorkdesk?.workdesk.documentId ? null : { projectId: state.project.projectId, fileIds: state.files.map((file) => file.fileId) };
+  },
+  openFiles: () => controller.getDocumentSessions().flatMap((session) => {
+    const fileId = projectController?.getFileIdForSession(session.documentId) ?? null;
+    return fileId === null ? [] : [{ fileId, documentId: session.documentId, currentText: session.currentText, savedText: session.savedText }];
+  }),
+  countProject: (projectId) => window.maginalia.manuscriptCount.countProject(projectId),
+  getSettings: () => currentExportPresentationSettings,
+  describeSettings: summarizeExportSettings,
+  measurePages: async ({ documentId, currentText }, settings) => {
+    const built = await buildPreview({ documentId, currentText, revision: 0 }, settings);
+    return measurePages(document, PRINT_FRAME_URL, built.html);
+  }
+});
+controller.onDocumentChange(manuscriptCount.invalidate);
+controller.onSessionChange(manuscriptCount.invalidate);
+quoteResolveListeners.add(manuscriptCount.shelfChanged);
+/** A PDF export laid the document out: its pages are known, unless typing went on meanwhile. */
+function reportExportedPages(documentId: string, revision: number, settings: ExportPresentationSettings, pages: number): void {
+  const state = controller.getDocumentState(documentId);
+  if (state !== null && state.revision === revision) manuscriptCount?.pagesKnown(state, settings, pages);
+}
 // 0.2.13 (#57): check, correct and add reference-list entries (Project-local; the Shelf is never written).
 // 0.2.15 (#45): one search over the Private Shelf and every registered / open Project (a rebuildable cache).
 registerLibraryIndex({
@@ -3386,6 +3542,7 @@ registerPreflight({
     };
   }
 });
+editorSurface.surface.setCollectedNotes(currentExportPresentationSettings.notePlacement !== "page");
 cm6Registration = registerCm6Editor({
   commandRegistry,
   settingsRegistry,
@@ -3786,11 +3943,32 @@ let explorerShowAll = readStoredJson<boolean>(EXPLORER_SHOW_ALL_KEY, false) === 
 const collapsedExplorerSections = new Set<string>(readStoredJson<string[]>(EXPLORER_SECTIONS_KEY, []));
 const expandedExplorerFolders = new Map<string, Set<string>>();
 explorerShowAllInput.checked = explorerShowAll;
-explorerShowAllInput.addEventListener("change", () => {
-  explorerShowAll = explorerShowAllInput.checked;
-  writeStoredJson(EXPLORER_SHOW_ALL_KEY, explorerShowAll);
+explorerShowAllInput.addEventListener("change", () => setExplorerShowAll(explorerShowAllInput.checked));
+
+function setExplorerShowAll(showAll: boolean): void {
+  explorerShowAll = showAll;
+  explorerShowAllInput.checked = showAll;
+  writeStoredJson(EXPLORER_SHOW_ALL_KEY, showAll);
   rerenderExplorer();
-});
+}
+
+function toggleExplorerSection(section: "projects" | "files"): void {
+  if (collapsedExplorerSections.has(section)) collapsedExplorerSections.delete(section);
+  else collapsedExplorerSections.add(section);
+  writeStoredJson(EXPLORER_SECTIONS_KEY, [...collapsedExplorerSections]);
+  rerenderExplorer();
+}
+
+/** The rows of the open Project or Research Table as they are shown now. */
+function visibleExplorerRows(): readonly ExplorerRow[] {
+  return explorerDocumentId === null ? []
+    : buildExplorerRows(explorerEntries, { expanded: expandedFoldersFor(explorerDocumentId), showAll: explorerShowAll });
+}
+
+/** Whether a name is typed in the list itself: always in classic, elsewhere when the list on the screen asked. */
+function namesInExplorer(args: CommandArgs | undefined): boolean {
+  return classicShowing() || args?.inline === "true";
+}
 
 /** Expanded folder paths of one Project/Workdesk root (relative paths, never absolute). */
 function expandedFoldersFor(documentId: string): Set<string> {
@@ -3927,12 +4105,7 @@ function appendExplorerSectionHeading(section: "projects" | "files"): boolean {
   toggle.className = "explorer-section-toggle";
   toggle.setAttribute("aria-expanded", String(!collapsed));
   toggle.textContent = `${collapsed ? "▸" : "▾"} ${section === "projects" ? "PROJECTS" : "FILES"}`;
-  toggle.addEventListener("click", () => {
-    if (collapsedExplorerSections.has(section)) collapsedExplorerSections.delete(section);
-    else collapsedExplorerSections.add(section);
-    writeStoredJson(EXPLORER_SECTIONS_KEY, [...collapsedExplorerSections]);
-    rerenderExplorer();
-  });
+  toggle.addEventListener("click", () => toggleExplorerSection(section));
   heading.append(toggle);
   item.append(heading);
   explorerTree.append(item);
@@ -3961,8 +4134,25 @@ function explorerIcon(entry: ExplorerTreeEntry, expanded: boolean): string {
   return /\.(?:png|jpe?g|gif|webp|svg|avif|bmp)$/iu.test(entry.displayName) ? "🖼️" : "📎";
 }
 
+/** Ends the inline name entry: gives the name, or drops it when it is empty, unchanged or null. */
+async function finishExplorerNaming(typed: string | null): Promise<void> {
+  const editing = explorerEditing;
+  if (editing === null || explorerEditCommitting) return;
+  const name = typed?.trim() ?? "";
+  const entry = editing.mode === "rename" ? explorerEntryById(editing.entryId) : undefined;
+  explorerEditCommitting = true;
+  try {
+    if (name.length > 0 && editing.mode === "new-folder") await createExplorerFolderNamed(editing.parentId, name);
+    else if (name.length > 0 && entry !== undefined && name !== entry.displayName) await moveExplorerEntry(entry.entryId, entry.parentId, name);
+  } finally {
+    explorerEditCommitting = false;
+    explorerEditing = null;
+    rerenderExplorer();
+  }
+}
+
 /** One inline text box for naming (rename or new folder). Enter keeps, Esc cancels, leaving keeps. */
-function createExplorerNameInput(initial: string, label: string, onCommit: (value: string) => Promise<void>): HTMLInputElement {
+function createExplorerNameInput(initial: string, label: string): HTMLInputElement {
   const input = document.createElement("input");
   input.type = "text";
   input.className = "explorer-name-input";
@@ -3975,19 +4165,7 @@ function createExplorerNameInput(initial: string, label: string, onCommit: (valu
   const finish = async (commit: boolean): Promise<void> => {
     if (settled) return;
     settled = true;
-    if (!commit || input.value.trim().length === 0 || input.value.trim() === initial.trim()) {
-      explorerEditing = null;
-      rerenderExplorer();
-      focusSelectedExplorerRow();
-      return;
-    }
-    explorerEditCommitting = true;
-    try { await onCommit(input.value.trim()); } finally {
-      explorerEditCommitting = false;
-      explorerEditing = null;
-      rerenderExplorer();
-      focusSelectedExplorerRow();
-    }
+    try { await finishExplorerNaming(commit ? input.value : null); } finally { focusSelectedExplorerRow(); }
   };
   input.addEventListener("keydown", (event) => {
     event.stopPropagation();
@@ -4040,7 +4218,18 @@ function bindExplorerDropTarget(element: HTMLElement, targetFolderId: string | n
 
 let draggedExplorerEntryId: string | null = null;
 
-function renderExplorerNewFolderRow(parentList: HTMLElement, level: number, parentId: string | null): void {
+/** A drag carries the entry (to move it) and, for a document, what the manuscript takes as a synced block. */
+function startExplorerDrag(entry: ExplorerTreeEntry, data: DataTransfer | null): void {
+  draggedExplorerEntryId = entry.entryId;
+  if (data === null) return;
+  const state = projectController?.getState();
+  const file = state?.files.find((candidate) => candidate.fileId === entry.entryId);
+  data.setData(EXPLORER_ENTRY_DRAG_MIME, entry.entryId);
+  if (state?.project != null && file !== undefined) data.setData(PROJECT_DOCUMENT_DRAG_MIME, projectDocumentDragData(state.project.projectId, file.displayName));
+  data.effectAllowed = file ? "copyMove" : "move";
+}
+
+function renderExplorerNewFolderRow(parentList: HTMLElement, level: number): void {
   const item = document.createElement("li");
   item.className = "explorer-node explorer-editing-node";
   item.setAttribute("role", "none");
@@ -4051,9 +4240,7 @@ function renderExplorerNewFolderRow(parentList: HTMLElement, level: number, pare
   icon.className = "explorer-entry-icon";
   icon.setAttribute("aria-hidden", "true");
   icon.textContent = "📁";
-  row.append(icon, createExplorerNameInput("", "新しいフォルダーの名前", async (name) => {
-    await createExplorerFolderNamed(parentId, name);
-  }));
+  row.append(icon, createExplorerNameInput("", "新しいフォルダーの名前"));
   item.append(row);
   parentList.append(item);
 }
@@ -4062,8 +4249,10 @@ function renderExplorerRows(state: ProjectNavigationState, project: NonNullable<
   const expanded = expandedFoldersFor(project.projectId);
   explorerRows = buildExplorerRows(entries, { expanded, showAll: explorerShowAll });
   const hidden = entries.length > 0 && explorerRows.length === 0;
-  if (explorerEditing?.mode === "new-folder" && explorerEditing.parentId === null) renderExplorerNewFolderRow(explorerTree, 1, null);
-  if (explorerRows.length === 0 && explorerEditing === null) {
+  // Another exo draws the name entry itself; a second input here would take the focus from it.
+  const naming = classicShowing() ? explorerEditing : null;
+  if (naming?.mode === "new-folder" && naming.parentId === null) renderExplorerNewFolderRow(explorerTree, 1);
+  if (explorerRows.length === 0 && naming === null) {
     appendExplorerEmptyState(hidden
       ? "文書・画像はまだありません。ほかのファイルは「すべてのファイルを表示」で見られます。"
       : activeWorkdeskRootDocumentId() === project.projectId ? "No loose Research Table files yet." : "No Project files yet.");
@@ -4077,7 +4266,7 @@ function renderExplorerRows(state: ProjectNavigationState, project: NonNullable<
     line.className = "explorer-row";
     line.style.setProperty("--explorer-level", String(row.level));
     const file = entry.kind === "markdown" ? state.files.find((candidate) => candidate.fileId === entry.entryId) : undefined;
-    const renaming = explorerEditing?.mode === "rename" && explorerEditing.entryId === entry.entryId;
+    const renaming = naming?.mode === "rename" && naming.entryId === entry.entryId;
     const selected = selectedExplorerEntryId === entry.entryId;
     const button = document.createElement("button");
     button.type = "button";
@@ -4111,9 +4300,7 @@ function renderExplorerRows(state: ProjectNavigationState, project: NonNullable<
     icon.textContent = explorerIcon(entry, row.expanded);
     if (renaming) {
       button.append(twisty, icon);
-      line.append(button, createExplorerNameInput(entry.displayName, `${entry.displayName} の新しい名前`, async (name) => {
-        await moveExplorerEntry(entry.entryId, entry.parentId, name);
-      }));
+      line.append(button, createExplorerNameInput(entry.displayName, `${entry.displayName} の新しい名前`));
       item.append(line);
       explorerTree.append(item);
       continue;
@@ -4129,12 +4316,7 @@ function renderExplorerRows(state: ProjectNavigationState, project: NonNullable<
       button.append(type);
     }
     button.draggable = true;
-    button.addEventListener("dragstart", (event) => {
-      draggedExplorerEntryId = entry.entryId;
-      event.dataTransfer?.setData(EXPLORER_ENTRY_DRAG_MIME, entry.entryId);
-      if (file) event.dataTransfer?.setData(PROJECT_DOCUMENT_DRAG_MIME, projectDocumentDragData(project.projectId, file.displayName));
-      if (event.dataTransfer) event.dataTransfer.effectAllowed = file ? "copyMove" : "move";
-    });
+    button.addEventListener("dragstart", (event) => startExplorerDrag(entry, event.dataTransfer));
     button.addEventListener("dragend", () => { draggedExplorerEntryId = null; });
     if (entry.kind === "folder") bindExplorerDropTarget(button, entry.entryId, line);
     button.addEventListener("click", () => {
@@ -4172,10 +4354,14 @@ function renderExplorerRows(state: ProjectNavigationState, project: NonNullable<
     line.append(button, actions);
     item.append(line);
     explorerTree.append(item);
-    if (entry.kind === "folder" && row.expanded && explorerEditing?.mode === "new-folder" && explorerEditing.parentId === entry.entryId) {
-      renderExplorerNewFolderRow(explorerTree, row.level + 1, entry.entryId);
+    if (entry.kind === "folder" && row.expanded && naming?.mode === "new-folder" && naming.parentId === entry.entryId) {
+      renderExplorerNewFolderRow(explorerTree, row.level + 1);
     }
   }
+}
+
+function workdeskHomeTitle(): string {
+  return activeWorkdesk?.workdesk.title ?? WORKDESK_DISPLAY_NAME;
 }
 
 function renderProjectState(state: ProjectNavigationState): void {
@@ -4200,7 +4386,7 @@ function renderProjectState(state: ProjectNavigationState): void {
   workdeskHomeSeparator.hidden = workdeskHomeButton.hidden;
   workdeskHomeButton.setAttribute("aria-pressed", String(isWorkdeskRoot));
   workdeskHomeButton.classList.toggle("explorer-breadcrumb-home-active", workdeskChild);
-  const deskTitle = desk?.workdesk.title ?? WORKDESK_DISPLAY_NAME;
+  const deskTitle = workdeskHomeTitle();
   workdeskHomeButton.textContent = `‹ ${deskTitle}`;
   workdeskHomeButton.title = `${deskTitle}（${WORKDESK_DISPLAY_NAME}）に戻る`;
   const treeHadFocus = explorerTree.contains(document.activeElement) && !(document.activeElement instanceof HTMLInputElement);
@@ -4277,20 +4463,29 @@ explorerTree.addEventListener("keydown", (event) => {
   const action = explorerKeyAction(explorerRows, target.dataset.explorerEntryId, event.key);
   if (action === null) return;
   event.preventDefault();
+  if (action.kind === "activate") target.click();
+  else void applyExplorerKey(action, true);
+});
+
+/** `focus`: also move the focus in classic's own tree. Another exo keeps the focus in its list itself. */
+async function applyExplorerKey(action: ExplorerKeyAction, focus: boolean): Promise<void> {
   const entry = explorerEntryById(action.entryId);
   switch (action.kind) {
-    case "select": selectExplorerEntry(action.entryId, true); return;
+    case "select": selectExplorerEntry(action.entryId, focus); return;
     case "expand":
     case "collapse":
+      if (action.entryId !== selectedExplorerEntryId) selectExplorerEntry(action.entryId);
       if (entry) setFolderExpanded(entry.relativeName, action.kind === "expand");
       rerenderExplorer();
-      focusSelectedExplorerRow();
+      if (focus) focusSelectedExplorerRow();
       return;
-    case "activate": target.click(); return;
-    case "rename": void executeCommand("maginalia.explorer.rename"); return;
-    case "delete": void executeCommand("maginalia.explorer.delete"); return;
+    case "activate": return;
+    case "rename":
+    case "delete":
+      if (action.entryId !== selectedExplorerEntryId) selectExplorerEntry(action.entryId);
+      await executeCommand(`maginalia.explorer.${action.kind}`, action.kind === "rename" ? { inline: "true" } : undefined);
   }
-});
+}
 bindExplorerDropTarget(explorerTree, null, explorerTree);
 explorerTree.addEventListener("focusin", (event) => {
   const target = event.target;
@@ -4485,6 +4680,7 @@ const workspaceView: WorkspaceNavigationView = {
 const projectView: ProjectNavigationView = {
   setProjectState(state: ProjectNavigationState): void {
     queueMicrotask(() => exoUi?.changed());
+    queueMicrotask(() => manuscriptCount?.projectChanged());
     renderProjectState(state);
     refreshPropertiesPanel();
     updateCommandContext();
@@ -5077,7 +5273,7 @@ async function deleteSelectedExplorerEntry(): Promise<void> {
     "ごみ箱から元に戻せます。"
   ];
   if (affected.some((session) => session.dirty)) lines.push("", "保存していない変更があります。ごみ箱へ移すと、その変更は失われます。");
-  if (!window.confirm(lines.join("\n"))) return;
+  if (!(focusedExoChild() ?? window).confirm(lines.join("\n"))) return;
   const result = await api.deleteExplorerFile({ documentId: project.projectId, entryId });
   if (result.kind !== "deleted") {
     projectView.setProjectError(result.message);
@@ -5278,7 +5474,10 @@ function getExportApi(): ExportControllerApi | null {
     },
     writeExport: async (request) => {
       const result = await writeExport(request);
-      if (result.kind === "exported") writingStatsFeature?.exported();
+      if (result.kind === "exported") {
+        writingStatsFeature?.exported();
+        if (result.pages !== undefined && request.settings !== undefined) reportExportedPages(request.documentId, request.revision, request.settings, result.pages);
+      }
       return result;
     }
   };

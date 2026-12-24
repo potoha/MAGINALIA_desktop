@@ -5,7 +5,7 @@
  * selected, moved, deleted and undone as one unit.
  */
 import { syntaxTree } from "@codemirror/language";
-import { type EditorState, type Extension, type Range, StateEffect, StateField } from "@codemirror/state";
+import { type EditorState, type Extension, Facet, type Range, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
 import { numberNotes, type NoteNumbers } from "../../special-syntax/shared/numbered-notes";
 import { parseSpecialSyntax, type SpecialSyntaxSpan } from "../../special-syntax/shared/special-syntax";
@@ -252,6 +252,18 @@ class BulletWidget extends WidgetType {
   }
 }
 
+class TaskWidget extends WidgetType {
+  public constructor(private readonly checked: boolean) { super(); }
+  public override eq(other: TaskWidget): boolean { return other.checked === this.checked; }
+  public toDOM(): HTMLElement {
+    const element = document.createElement("span");
+    element.className = "cm-md-task";
+    element.textContent = this.checked ? "☑" : "☐";
+    element.setAttribute("aria-label", this.checked ? "済み" : "まだ");
+    return element;
+  }
+}
+
 class RuleWidget extends WidgetType {
   public override eq(): boolean { return true; }
   public toDOM(): HTMLElement {
@@ -297,11 +309,11 @@ function buildMarkdown(state: EditorState, visibleRanges: readonly { readonly fr
           }
           return;
         }
-        if (name === "Emphasis" || name === "StrongEmphasis" || name === "InlineCode" || name === "Strikethrough") {
-          const className = name === "Emphasis" ? "cm-md-em" : name === "StrongEmphasis" ? "cm-md-strong" : name === "InlineCode" ? "cm-md-code" : "cm-md-strike";
+        if (name === "Emphasis" || name === "StrongEmphasis" || name === "InlineCode") {
+          const className = name === "Emphasis" ? "cm-md-em" : name === "StrongEmphasis" ? "cm-md-strong" : "cm-md-code";
           out.push(Decoration.mark({ class: className }).range(node.from, node.to));
           if (!selectionTouches(state, node.from, node.to)) {
-            const markName = name === "InlineCode" ? "CodeMark" : name === "Strikethrough" ? "StrikethroughMark" : "EmphasisMark";
+            const markName = name === "InlineCode" ? "CodeMark" : "EmphasisMark";
             for (const mark of node.node.getChildren(markName)) if (noNewline(state, mark.from, mark.to)) out.push(hidden.range(mark.from, mark.to));
           }
           return name === "InlineCode" ? false : undefined;
@@ -312,7 +324,7 @@ function buildMarkdown(state: EditorState, visibleRanges: readonly { readonly fr
           const marks = node.node.getChildren("LinkMark");
           const url = node.node.getChild("URL");
           if (marks.length >= 2 && noNewline(state, node.from, node.to)) {
-            out.push(Decoration.mark({ class: "cm-md-link" }).range(marks[0]!.to, marks[1]!.from));
+            if (marks[0]!.to < marks[1]!.from) out.push(Decoration.mark({ class: "cm-md-link" }).range(marks[0]!.to, marks[1]!.from));
             if (!selectionTouches(state, node.from, node.to)) {
               out.push(hidden.range(marks[0]!.from, marks[0]!.to));
               out.push(hidden.range(marks[1]!.from, Math.max(marks[1]!.to, url?.to ?? 0, marks[marks.length - 1]!.to)));
@@ -322,6 +334,11 @@ function buildMarkdown(state: EditorState, visibleRanges: readonly { readonly fr
         }
         if (name === "ListMark") {
           const list = node.node.parent?.parent;
+          const task = node.node.parent?.getChild("Task")?.getChild("TaskMarker");
+          if (task && !selectionTouches(state, node.from, task.to) && noNewline(state, node.from, task.to)) {
+            out.push(Decoration.replace({ widget: new TaskWidget(/x/iu.test(state.doc.sliceString(task.from, task.to))) }).range(node.from, task.to));
+            return false;
+          }
           if (list?.name === "BulletList" && !selectionTouches(state, node.from, node.to) && noNewline(state, node.from, node.to)) {
             let depth = 0;
             for (let parent = list.parent; parent !== null; parent = parent.parent) if (parent.name === "BulletList" || parent.name === "OrderedList") depth += 1;
@@ -423,7 +440,8 @@ function buildSpecial(state: EditorState, spans: readonly SpecialSyntaxSpan[], n
     } else if (span.kind === "retreat-inline") {
       out.push(Decoration.mark({ class: "cm-mg-memo" }).range(span.from, span.to));
     } else if (span.kind === "note") {
-      out.push(Decoration.mark({ class: "cm-mg-note" }).range(span.bodyFrom, span.bodyTo));
+      // A note just inserted has no body yet; an empty mark would stop the whole preview.
+      if (span.bodyFrom < span.bodyTo) out.push(Decoration.mark({ class: "cm-mg-note" }).range(span.bodyFrom, span.bodyTo));
       if (!selectionTouches(state, span.from, span.to) && noNewline(state, span.from, span.bodyFrom)) {
         out.push(Decoration.replace({ widget: new NoteCallWidget(`${PLACEMENT_LABEL[span.placement]}${notes.numbers.get(span.from) ?? ""}`) }).range(span.from, span.bodyFrom));
         out.push(hidden.range(span.bodyTo, span.to));
@@ -431,8 +449,8 @@ function buildSpecial(state: EditorState, spans: readonly SpecialSyntaxSpan[], n
         out.push(Decoration.mark({ class: "cm-mg-syntax-mark" }).range(span.from, span.bodyFrom));
         out.push(Decoration.mark({ class: "cm-mg-syntax-mark" }).range(span.bodyTo, span.to));
       }
-    } else if (span.kind === "bouten") {
-      out.push(Decoration.mark({ class: "cm-mg-bouten" }).range(span.bodyFrom, span.bodyTo));
+    } else if (span.kind === "bouten" || span.kind === "mark") {
+      out.push(Decoration.mark({ class: span.kind === "bouten" ? "cm-mg-bouten" : `cm-md-${span.mark}` }).range(span.bodyFrom, span.bodyTo));
       const marks = selectionTouches(state, span.from, span.to) ? Decoration.mark({ class: "cm-mg-syntax-mark" }) : hidden;
       out.push(marks.range(span.from, span.bodyFrom), marks.range(span.bodyTo, span.to));
     } else if (span.kind === "ruby") {
@@ -474,6 +492,9 @@ const markerField = StateField.define<DecorationSet>({
   provide: (field) => [EditorView.decorations.from(field), EditorView.atomicRanges.of((view) => view.state.field(field))]
 });
 
+/** SYN-12: off when every note is a page note, so all of them share one series of numbers. */
+const collectedNotes = Facet.define<boolean, boolean>({ combine: (values) => values[0] ?? true });
+
 const livePreviewPlugin = ViewPlugin.fromClass(class {
   public decorations: DecorationSet;
   private spans: SpecialSyntaxSpan[];
@@ -482,17 +503,19 @@ const livePreviewPlugin = ViewPlugin.fromClass(class {
   public constructor(view: EditorView) {
     const text = view.state.doc.toString();
     this.spans = parseSpecialSyntax(text);
-    this.notes = numberNotes(text, this.spans);
+    this.notes = numberNotes(text, this.spans, view.state.facet(collectedNotes));
     this.decorations = this.build(view);
   }
 
   public update(update: ViewUpdate): void {
-    if (update.docChanged) {
+    const collected = update.state.facet(collectedNotes);
+    const renumber = update.docChanged || collected !== update.startState.facet(collectedNotes);
+    if (renumber) {
       const text = update.state.doc.toString();
       this.spans = parseSpecialSyntax(text);
-      this.notes = numberNotes(text, this.spans);
+      this.notes = numberNotes(text, this.spans, collected);
     }
-    if (update.docChanged || update.selectionSet || update.viewportChanged || syntaxTree(update.startState) !== syntaxTree(update.state)
+    if (renumber || update.selectionSet || update.viewportChanged || syntaxTree(update.startState) !== syntaxTree(update.state)
       || update.transactions.some((transaction) => transaction.effects.some((effect) => effect.is(setMediaPreviewEffect)))) {
       this.decorations = this.build(update.view);
     }
@@ -529,8 +552,8 @@ function rangesOf(set: DecorationSet): Range<Decoration>[] {
 }
 
 /** Live preview on: hidden marks, styled headings, ruby/note widgets and atomic markers. Off = raw Markdown. */
-export function livePreview(enabled: boolean): Extension {
-  return enabled ? [markerField, livePreviewPlugin, tablePreview()] : [];
+export function livePreview(enabled: boolean, collected = true): Extension {
+  return enabled ? [collectedNotes.of(collected), markerField, livePreviewPlugin, tablePreview()] : [];
 }
 
 export { mediaPreviewField, setMediaPreviewEffect, type MediaPreviewMap } from "./image-preview";

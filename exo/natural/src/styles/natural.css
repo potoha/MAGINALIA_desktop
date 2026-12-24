@@ -159,14 +159,8 @@ button.exo-natural-brand:disabled {
 
 .exo-natural-dock {
   position: absolute;
-  inset: var(--exo-topbar-height) 0 var(--exo-statusbar-height) 0;
+  inset: calc(var(--exo-topbar-height) + var(--exo-toolbar-height)) 0 var(--exo-statusbar-height) 0;
   min-height: 0;
-}
-
-/* Room for the floating context bar above the manuscript. */
-.exo-natural-editor-host {
-  box-sizing: border-box;
-  padding-top: 36px;
 }
 
 /*
@@ -280,6 +274,20 @@ button.exo-natural-location-step,
   font-size: 12px;
 }
 
+.exo-natural-status-count {
+  display: flex;
+  gap: 8px;
+}
+
+.exo-natural-status-count[hidden] {
+  display: none;
+}
+
+.exo-natural-status-count button[data-dim] {
+  color: var(--exo-chrome-text-muted);
+  font-style: italic;
+}
+
 .exo-natural-status-reset {
   margin-inline-start: auto;
 }
@@ -295,22 +303,6 @@ button.exo-natural-location-step,
   text-overflow: ellipsis;
 }
 
-.exo-natural-contextbar {
-  position: fixed;
-  z-index: 20;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 6px;
-  white-space: nowrap;
-  background: var(--exo-panel-bg);
-  border: 1px solid var(--exo-panel-border);
-  border-radius: var(--exo-radius-field);
-  box-shadow: 0 2px 8px rgb(0 0 0 / 0.18);
-}
-
-.exo-natural-contextbar[hidden],
 .exo-natural-drop-hint[hidden] {
   display: none;
 }
@@ -327,6 +319,8 @@ button.exo-natural-location-step,
 }
 
 .exo-natural-popup {
+  /* Its own width, not what is left of the screen beside a button at the right end. */
+  width: max-content;
   max-height: 80vh;
   overflow: auto;
 }
@@ -398,6 +392,99 @@ button.exo-natural-row:hover,
   background: var(--color-selection);
 }
 
+/* ファイル: the tree. The selected row has the background; the document being edited is bold. */
+.exo-natural-file-place {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--exo-target-min);
+  font-weight: 600;
+}
+
+.exo-natural-file-place > .exo-natural-row-label,
+.exo-natural-file > .exo-natural-row-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.exo-natural-file-back {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.exo-natural-file-all {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--exo-target-min);
+  padding-inline: 8px;
+  color: var(--exo-chrome-text-muted);
+}
+
+/* Room below the last row, to drop something at the top level. */
+.exo-natural-files {
+  padding-bottom: var(--exo-target-min);
+}
+
+.exo-natural-row.exo-natural-file {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+}
+
+.exo-natural-file[aria-current="true"] {
+  background: none;
+  font-weight: 700;
+}
+
+.exo-natural-file:hover,
+.exo-natural-file[aria-selected="true"] {
+  background: var(--color-selection);
+}
+
+.exo-natural-file > .exo-natural-row-detail {
+  flex: none;
+  margin-inline-start: auto;
+  font-weight: 400;
+}
+
+.exo-natural-file-mark {
+  flex: none;
+  width: 12px;
+}
+
+.exo-natural-file-section {
+  width: 100%;
+  min-height: var(--exo-target-min);
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--exo-radius-control);
+  background: none;
+  color: var(--exo-chrome-text-muted);
+  font: inherit;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+
+.exo-natural-naming {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.exo-natural-files[data-drop],
+.exo-natural-file[data-drop] {
+  outline: 2px dashed var(--exo-drop-target);
+  outline-offset: -2px;
+}
+
 /* 機能の一覧: a group opens to its functions. */
 .exo-natural-functions-group {
   display: flex;
@@ -439,8 +526,199 @@ button.exo-natural-row:hover,
 
 .exo-natural-panel-actions {
   display: flex;
+  flex-direction: column;
+  padding-top: 4px;
+  border-top: 1px solid var(--exo-panel-border);
+}
+
+.exo-natural-panel-action {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--exo-target-min);
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--exo-radius-control);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.exo-natural-panel-pictures {
+  display: flex;
   flex-wrap: wrap;
+  gap: 2px;
+}
+
+/* The manuscript toolbar: one row, pictures only, the name in the tooltip. */
+.exo-natural-toolbar {
+  position: absolute;
+  inset: var(--exo-topbar-height) 0 auto 0;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  height: var(--exo-toolbar-height);
+  padding: 0 8px;
+  overflow: hidden;
+  background: var(--exo-panel-bg);
+  border-bottom: 1px solid var(--exo-panel-border);
+}
+
+.exo-natural-tool-box {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+.exo-natural-tool-box[hidden] {
+  display: none;
+}
+
+.exo-natural-tool-box[data-divider]::before {
+  content: "";
+  height: 18px;
+  margin-inline: 5px;
+  border-inline-start: 1px solid var(--exo-panel-border);
+}
+
+.exo-natural-tool {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--exo-target-min);
+  height: var(--exo-target-min);
+  padding: 0;
+  border: 0;
+  border-radius: var(--exo-radius-control);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.exo-natural-tool[data-wide] {
+  gap: 3px;
+  width: calc(var(--exo-target-min) + 12px);
+}
+
+.exo-natural-tool[data-narrow] {
+  width: 16px;
+}
+
+.exo-natural-tool-caret {
+  font-size: 9px;
+}
+
+.exo-natural-glyph {
+  width: 18px;
+  height: 18px;
+  font-family: var(--exo-font-ui);
+  font-weight: 600;
+}
+
+.exo-natural-tool:not(:disabled, [aria-disabled="true"]):hover,
+.exo-natural-panel-action:not(:disabled):hover {
+  background: var(--color-selection);
+}
+
+.exo-natural-tool:focus-visible,
+.exo-natural-panel-action:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.exo-natural-tool:disabled,
+.exo-natural-tool[aria-disabled="true"],
+.exo-natural-panel-action:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.exo-natural-table-window {
+  position: fixed;
+  z-index: 40;
+  box-sizing: border-box;
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  background: var(--exo-panel-bg);
+  border: 1px solid var(--exo-panel-border);
+  border-radius: var(--exo-radius-field);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.2);
+}
+
+.exo-natural-table-numbers {
+  display: flex;
+  align-items: center;
   gap: 6px;
+}
+
+.exo-natural-table-numbers input {
+  width: 3em;
+  padding: 3px 6px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--exo-radius-control);
+  background: var(--color-surface-input);
+  color: inherit;
+  font: inherit;
+  text-align: center;
+}
+
+.exo-natural-table-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 22px);
+  justify-content: center;
+}
+
+.exo-natural-table-square {
+  height: 22px;
+  border: 2px solid var(--exo-panel-bg);
+  background: var(--color-border-default);
+  background-clip: padding-box;
+  box-sizing: border-box;
+  cursor: pointer;
+}
+
+.exo-natural-table-square[data-on] {
+  background-color: var(--exo-accent);
+}
+
+.exo-natural-table-grid:focus-visible,
+.exo-natural-table-window :is(input, button):focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.exo-natural-table-reason {
+  max-width: 190px;
+  margin: 0;
+  color: var(--color-danger);
+  font-size: 12px;
+}
+
+.exo-natural-table-reason:empty {
+  display: none;
+}
+
+.exo-natural-table-insert {
+  justify-self: end;
+  min-height: 28px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--exo-radius-button);
+  background: var(--exo-accent);
+  color: var(--color-on-emphasis);
+  font: inherit;
+  cursor: pointer;
+}
+
+.exo-natural-table-insert:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .exo-natural-tab-grip {
@@ -452,6 +730,7 @@ button.exo-natural-row:hover,
 .exo-natural-row:focus-visible,
 .exo-natural-search:focus-visible,
 .exo-natural-functions-group:focus-visible,
+.exo-natural-file-section:focus-visible,
 button.exo-natural-location-step:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: -2px;

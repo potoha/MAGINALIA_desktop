@@ -47,7 +47,7 @@ export function adaptMarkdown(bytes: Uint8Array): AdapterOutput {
   let unsupported = false;
   for (const block of model.blocks) {
     const markdown = block.markdown.replace(/\r?\n$/u, "");
-    if (block.kind === "metadata") continue;
+    if (block.kind === "metadata" || block.kind === "rule") continue;
     if (block.kind === "raw") {
       if (markdown.replace(/<!--[\s\S]*?-->/gu, "").trim().length > 0) unsupported = true;
       continue;

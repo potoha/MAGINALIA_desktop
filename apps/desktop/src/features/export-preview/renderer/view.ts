@@ -15,6 +15,8 @@ export interface ExportPreviewViewOptions {
   readonly frameUrl: string;
   readonly onOpenSettings: () => void;
   readonly onExportPdf: () => void;
+  /** The print view finished laying out this build. */
+  readonly onPages?: (built: BuiltPreview, settings: ExportPresentationSettings, pages: number) => void;
 }
 
 interface FrameStatus {
@@ -41,6 +43,7 @@ export class ExportPreviewView implements ExportPreviewViewPort {
   private busy = false;
   private pageStatus = "";
   private layout: PreviewLayout = "flow";
+  private shown: { readonly built: BuiltPreview; readonly settings: ExportPresentationSettings } | null = null;
   private readonly onMessage = (event: MessageEvent): void => this.receive(event);
 
   public constructor(options: ExportPreviewViewOptions) {
@@ -74,6 +77,7 @@ export class ExportPreviewView implements ExportPreviewViewPort {
 
   public show(built: BuiltPreview, layout: PreviewLayout, settings: ExportPresentationSettings): void {
     this.layout = layout;
+    this.shown = { built, settings };
     this.summary.textContent = `${LAYOUT_LABEL[layout]}（読み取り専用）: ${summarizeExportSettings(settings)}`;
     if (built.issues.length > 0) {
       this.notice.hidden = false;
@@ -182,7 +186,10 @@ export class ExportPreviewView implements ExportPreviewViewPort {
       return;
     }
     if (data.id !== this.renderId) return;
-    if (data.state === "complete") this.pageStatus = `${data.pages ?? 0} ページ`;
+    if (data.state === "complete") {
+      this.pageStatus = `${data.pages ?? 0} ページ`;
+      if (this.shown !== null && (data.pages ?? 0) > 0) this.options.onPages?.(this.shown.built, this.shown.settings, data.pages!);
+    }
     else if (data.state === "error") this.pageStatus = `組版できませんでした${data.message ? `（${data.message}）` : ""}`;
     else this.pageStatus = "組版中…";
     this.renderStatus();

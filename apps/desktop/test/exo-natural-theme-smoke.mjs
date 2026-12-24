@@ -407,7 +407,7 @@ try {
     await page.evaluate(() => document.documentElement.setAttribute("data-exo-scale", "large"));
     await page.waitForTimeout(500);
     const large = await read();
-    check("scale: data-exo-scale=large makes sp-theme large, --exo-target-min 40px and the heights grow", large.scale === "large" && large.target === "40px" && Number.parseInt(large.topbar) > Number.parseInt(medium.topbar) && Number.parseInt(large.panelHeader) > Number.parseInt(medium.panelHeader) && large.inputBar >= 40 && large.dock === Number.parseInt(large.topbar), JSON.stringify(large));
+    check("scale: data-exo-scale=large makes sp-theme large, --exo-target-min 40px and the heights grow", large.scale === "large" && large.target === "40px" && Number.parseInt(large.topbar) > Number.parseInt(medium.topbar) && Number.parseInt(large.panelHeader) > Number.parseInt(medium.panelHeader) && large.inputBar >= 40 && large.dock === Number.parseInt(large.topbar) + 46, JSON.stringify(large));
     // A part's real height follows the scale.
     await insertFixture();
     const buttonHeight = await page.evaluate(() => Math.round(document.querySelector("#f-accent").getBoundingClientRect().height));
