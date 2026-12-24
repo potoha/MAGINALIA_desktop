@@ -109,6 +109,21 @@ async function runScreen(exo) {
     await palette("maginalia.project.open");
     await page.locator(`.exo-${exo}-row:visible, .exo-${exo}-row-face:visible`).filter({ hasText: "本稿" }).first().click();
     await app.evaluate(() => { globalThis.__picked = []; });
+    const mark = (scheme) => page.evaluate(async ([selector, wanted]) => {
+      const root = document.documentElement;
+      const before = root.dataset.themeScheme;
+      root.dataset.themeScheme = wanted;
+      const style = getComputedStyle(document.querySelector(selector), "::before");
+      const image = new Image();
+      image.src = /url\("(.+?)"\)/u.exec(style.backgroundImage)?.[1] ?? "";
+      const seen = { width: parseFloat(style.width), opacity: getComputedStyle(document.querySelector(selector)).opacity };
+      root.dataset.themeScheme = before;
+      await image.decode().catch(() => undefined);
+      return { ...seen, src: image.src, loaded: image.naturalWidth > 0 };
+    }, [exo === "natural" ? ".exo-natural-brand" : ".exo-simple-steps", scheme]);
+    const [light, dark] = [await mark("light"), await mark("dark")];
+    check(say("the logo mark is in the header, with its own picture for dark themes"),
+      light.loaded && dark.loaded && light.src !== dark.src && light.width >= 24 && light.opacity === "1", JSON.stringify([light.width, light.opacity, light.loaded, dark.loaded]));
     const editor = screen.locator(".maginalia-cm6 .cm-content");
     check(say("the manuscript opens in CodeMirror"), await until(async () => (await editor.innerText()).includes("漱石は明治")));
 

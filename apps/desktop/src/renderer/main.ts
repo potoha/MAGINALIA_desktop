@@ -4,6 +4,7 @@ import "./style.css";
 // either piece of artwork only touches these two imports.
 import brandWordmarkUrl from "../../../../assets/splash.png?url";
 import brandLogoMarkUrl from "../../dist/branding/logo-mark.png?url";
+import brandLogoMarkDarkUrl from "../../dist/branding/logo-mark-dark.png?url";
 import { PRODUCT_DISPLAY_NAME } from "../branding";
 const brandMarkerUrl = new URL("../../dist/branding/marker-stroke.png", import.meta.url).href;
 import { WritingController, type CapturedInsertionTarget, type WritingStatus, type WritingView } from "./controller";
@@ -253,11 +254,16 @@ if (!app) {
   throw new Error("Renderer root element was not found");
 }
 
+// Every screen draws the header mark from --brand-mark-image, which style.css picks by the theme's scheme.
+for (const [name, url] of [["light", brandLogoMarkUrl], ["dark", brandLogoMarkDarkUrl]] as const) {
+  document.documentElement.style.setProperty(`--brand-mark-${name}`, `url("${new URL(url, document.baseURI).href}")`);
+}
+
 app.innerHTML = `
   <main id="workbench" class="workspace workbench" aria-labelledby="title" data-editor-only="false">
     <header class="toolbar" id="workbench-toolbar">
       <div class="brand">
-        <img class="brand-mark" src="${brandLogoMarkUrl}" alt="" aria-hidden="true" width="26" height="26" decoding="async">
+        <span class="brand-mark" aria-hidden="true"></span>
         <h1 id="title" class="visually-hidden">${PRODUCT_DISPLAY_NAME}</h1>
       </div>
     </header>

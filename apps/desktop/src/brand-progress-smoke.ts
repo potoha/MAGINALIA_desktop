@@ -53,9 +53,12 @@ export async function runBrandProgressElectronSmoke(options: BrandProgressSmokeO
   if (!mainWindow.isVisible() || (!splash.isDestroyed() && splash.isVisible())) {
     throw new Error("The startup splash did not hand over to the ready main window.");
   }
-  const wordmark = await mainWindow.webContents.executeJavaScript(`(() => {
-    const image = document.querySelector(".brand-mark");
-    return { loaded: image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0 };
+  const wordmark = await mainWindow.webContents.executeJavaScript(`(async () => {
+    const mark = document.querySelector(".brand-mark");
+    const image = new Image();
+    image.src = /url\\("(.+?)"\\)/u.exec(getComputedStyle(mark).backgroundImage)?.[1] ?? "";
+    await image.decode().catch(() => undefined);
+    return { loaded: mark.getBoundingClientRect().width > 0 && image.naturalWidth > 0 };
   })()`, true) as { readonly loaded: boolean };
   if (!wordmark.loaded) throw new Error("The workbench header logo mark did not render in the main window.");
   await writeFile(path.join(outputDirectory, "brand-main-window.png"), (await mainWindow.capturePage()).toPNG());

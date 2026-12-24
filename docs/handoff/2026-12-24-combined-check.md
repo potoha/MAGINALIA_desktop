@@ -2,7 +2,7 @@
 
 ## Where things are
 - Branch `claude/project-thread-v4x9hf`, from dev0.2.x `cc53c73`. It contains the heads of PRs 197, 201 to 208 and 210, and dev-natural.
-- Checked version: `3d2d3e8`. Later commits only add the notebook and this file.
+- Checked version: `3d2d3e8`. Later commits add the notebook, this file, and the changes under "Added after the checked version".
 - Windows check for the owner: `docs/handoff/combined-check-human-notes.ipynb`, built by `build_combined_check_note.py` (pinned by TARGET). It replaces the per-PR notebooks for these PRs. Answers land in `combined-check-result.json` next to the notebook.
 - Not included: 209 (its fixes arrived after the check started), 199, 185, 153, 162.
 
@@ -25,6 +25,12 @@ The first row is the only real defect. None of these can go back to a single PR 
 - Median of 3 starts to an open document, and memory (PSS): classic 769 ms, 415 MB; natural 955 ms, 446 MB; simple 728 ms, 407 MB.
 - The notebook was run in the container from the clone to the sample app. The Windows-only parts (window list, clipboard, native lock, the real Shelf chapter with a real profile) were not run on Windows.
 - NOT VERIFIED: anything on Windows, a real IME, Word, real NDLOCR, `h5-smoke`, the installer and its size (compare it when the 0.3.0 exe is built).
+
+## Added after the checked version
+The Product Owner asked for these on 2026-12-25 (JST), while the notebook was running on `3d2d3e8`. The notebook and its results do not cover them.
+- The logo mark stands left of MAGINALIA in natural's header, in the title strip and in the rescue screen, and before the steps in simple. Dark themes get `logo-mark-dark.png`; classic's brackets were nearly invisible there. Screens draw `var(--brand-mark-image)`, which core sets.
+- The document tabs of natural close with a × (tooltip and accessible name: 閉じる).
+- Linux: vitest, and the smokes exo-combined, natural dock, titlebar, exo-natural and brand-progress pass. Windows: NOT VERIFIED. To check: the mark in the three screens in the paper and night themes, and that the × closes a tab.
 
 ## Seen, not changed
 - The context menu and the floating bar still show some English command names (Set Paragraph, Undo, Refresh References).
