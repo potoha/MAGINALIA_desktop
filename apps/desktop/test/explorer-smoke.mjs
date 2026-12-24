@@ -5,7 +5,7 @@ import { mkdtemp, mkdir, writeFile, readdir, access, rm } from "node:fs/promises
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { electronExecutable, mainPath, desktopRoot } from "./electron-smoke-launcher.mjs";
+import { acceptQuestions, electronExecutable, mainPath, desktopRoot } from "./electron-smoke-launcher.mjs";
 
 const require = createRequire(import.meta.url);
 function loadPlaywright() {
@@ -57,7 +57,7 @@ try {
     }
   }
   page.on("pageerror", (e) => console.log("PAGEERROR", e.message));
-  page.on("dialog", (d) => { console.log("DIALOG", d.type(), JSON.stringify(d.message())); void d.accept().catch(() => {}); });
+  await acceptQuestions(page, { log: true });
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.waitForTimeout(3000);
   await page.screenshot({ path: path.join(shots, "00-start.png") });

@@ -6,7 +6,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { electronExecutable, mainPath, desktopRoot, firstAppWindow } from "./electron-smoke-launcher.mjs";
+import { acceptQuestions, electronExecutable, mainPath, desktopRoot, firstAppWindow } from "./electron-smoke-launcher.mjs";
 
 const require = createRequire(import.meta.url);
 const { _electron } = require("playwright-core");
@@ -87,7 +87,7 @@ let watching = true;
 const watch = (target, label) => {
   target.on("console", (message) => { if (watching && message.type() === "error") errors.push(`${label}: ${message.text()}`); });
   target.on("pageerror", (error) => { if (watching) errors.push(`${label}: ${error.message}`); });
-  target.on("dialog", (dialog) => { void dialog.accept().catch(() => undefined); });
+  void acceptQuestions(target);
 };
 const shot = (target, name) => (process.env.SHOTS ? target.screenshot({ path: path.join(process.env.SHOTS, `${name}.png`) }) : Promise.resolve());
 
@@ -115,6 +115,10 @@ async function waitWork(view, ms = 15_000) {
     await page.waitForTimeout(200);
   }
   throw new Error(`no ${view} window`);
+}
+/** A slow PC takes a while to take a window down; a window that stays is reported by the check after this. */
+async function waitClosed(view, ms = 15_000) {
+  for (let waited = 0; waited < ms && await childInfo(view) !== undefined; waited += 200) await page.waitForTimeout(200);
 }
 const childInfo = async (view) => (await childWindows()).find((window) => window.url.endsWith(`w=work-${view}`));
 const onChild = (view, action, argument) => app.evaluate(({ BrowserWindow }, [suffix, name, value]) => {
@@ -320,8 +324,10 @@ const workScenarios = {
     check("Ctrl+W in a child closes it, not the document",
       (await childWindows()).length === 2 && documents.length === 1 && !documents.includes("doc:none") && (await documentTabs()).join() === documents.join(), `${documents} -> ${await documentTabs()}`);
     await onChild("mods", "close");
+    await waitClosed("mods");
     await command("maginalia.settings.close");
-    check("設定を閉じる closes the window", (await childWindows()).length === 0, `${(await childWindows()).length}`);
+    await waitClosed("settings");
+    check("設定を閉じる closes the window", (await childWindows()).length === 0, (await childWindows()).map((window) => window.url).join());
   },
 
   async dialogGone() {

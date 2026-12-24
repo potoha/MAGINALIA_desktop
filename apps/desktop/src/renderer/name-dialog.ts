@@ -79,10 +79,22 @@ export function openNameDialog(doc: Document, request: NameDialogRequest): Promi
     });
     cancel.addEventListener("click", () => finish(null));
     dialog.addEventListener("close", () => finish(null));
+    // Its window (one of natural's) was closed with the question open: the caller must not wait for ever.
+    doc.defaultView?.addEventListener("pagehide", () => finish(null), { once: true });
     doc.body.append(dialog);
     dialog.showModal();
     const first = inputs[0];
-    first?.focus();
+    (first ?? ok).focus();
     if (first !== undefined && first.tagName === "INPUT") (first as HTMLInputElement).select();
   });
+}
+
+/**
+ * A yes/no question in the page. Never `window.confirm`: on Windows, after its native box closes, text fields take no
+ * keys until another window has had the focus (electron/electron#41603). The first line of the message is the heading.
+ */
+export async function askYesNo(doc: Document, message: string, confirmLabel = "OK"): Promise<boolean> {
+  const [title = "", ...rest] = message.split("\n");
+  const note = rest.join("\n").trim();
+  return await openNameDialog(doc, { title, ...(note === "" ? {} : { note }), fields: [], confirmLabel }) !== null;
 }

@@ -4,7 +4,7 @@ import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promise
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { electronExecutable, mainPath, desktopRoot, firstAppWindow } from "./electron-smoke-launcher.mjs";
+import { acceptQuestions, electronExecutable, mainPath, desktopRoot, firstAppWindow } from "./electron-smoke-launcher.mjs";
 
 const { _electron } = createRequire(import.meta.url)("playwright-core");
 let failed = 0;
@@ -42,7 +42,7 @@ const page = await firstAppWindow(app);
 page.setDefaultTimeout(8000);
 const errors = [];
 page.on("pageerror", (error) => errors.push(error.message));
-page.on("dialog", (dialog) => { void dialog.accept().catch(() => undefined); });
+await acceptQuestions(page);
 
 async function until(probe, ms = 10_000) {
   for (let waited = 0; waited < ms; waited += 100) { if (await probe()) return true; await page.waitForTimeout(100); }
