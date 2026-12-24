@@ -523,12 +523,6 @@ export function createPreviewQuoteMap(
       reason: item.code === "excerpt-stale" ? "引用元の文が変わったため、引用した部分を確かめられません。引用を挿入し直してください。" : "Quotation unresolved."
     }));
   }
-  if (failureMessage !== undefined) {
-    // Resolution errors affect only visible QuoteRef placeholders, never the rest of the document.
-    for (const block of scanQuoteMarkersFromText([...quotes.keys()].join("\n"))) {
-      if (!quotes.has(block)) quotes.set(block, Object.freeze({ state: "unresolved", reason: failureMessage }));
-    }
-  }
   return quotes;
 }
 

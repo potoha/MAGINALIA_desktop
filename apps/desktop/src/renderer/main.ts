@@ -306,7 +306,7 @@ app.innerHTML = `
               <label for="repository-kind">Kind</label>
               <select id="repository-kind">
                 <option value="project">Project</option>
-                <option value="workbench">Workbench</option>
+                <option value="workbench">Research Table</option>
                 <option value="shelf">Private Shelf</option>
               </select>
               <label for="repository-title">Title</label>
@@ -1642,7 +1642,7 @@ const updateCommandContext = (): void => {
     && insertionSelectionIsSafe;
   commandContext.patch({
     "editor.hasDocument": current !== null,
-    "editor.hasSelection": selection.start !== selection.end,
+    "editor.hasSelection": !isReadingMode() && selection.start !== selection.end,
     "editor.blockType": /^#{1,6}\s/u.test(line) ? "heading" : line.startsWith("> ") ? "blockquote" : "paragraph",
     "editor.linkType": linkType,
     "editor.mediaType": mediaType,
@@ -1850,7 +1850,7 @@ commandRegistry.register({
   if (propertiesFormTarget?.stale !== true) return;
   reloadPropertiesPanel();
 });
-commandRegistry.register({ id: "maginalia.editor.insertTable", title: "Insert Table", category: "Editor", keywords: ["table", "insert", "markdown"], when: "editor.hasDocument" }, () => {
+commandRegistry.register({ id: "maginalia.editor.insertTable", title: "Insert Table", category: "Editor", keywords: ["table", "insert", "markdown"], when: "editor.hasDocument && view.id != preview && view.id != print" }, () => {
   const target = controller.captureInsertionTarget();
   const documentState = controller.getDocumentState();
   if (target === null || documentState === null) {
@@ -2463,7 +2463,8 @@ for (const action of [
 // Settings panel module (SET-12): one registration replaces the 0.2.0 settings dialog block. It registers the
 // settings commands, builds the KeybindingService (storage: null; the user settings file is the store) and starts
 // the startup hydrate. The buttons below dispatch the same command ids as the palette.
-const themeFeature = registerTheme({ document, commandRegistry, api: window.maginalia.theme, openSettingsCategory: (category) => settingsPanel.openCategory(category), reportStatus: ({ level, message }) => { if (level !== "info") documentStatus.dataset.state = "error"; documentStatus.textContent = message; } });
+const themeFeature = registerTheme({ document, commandRegistry, api: window.maginalia.theme, shouldApplyEditorTheme: () => editorSurface.surface.getEngine() === "monaco", openSettingsCategory: (category) => settingsPanel.openCategory(category), reportStatus: ({ level, message }) => { if (level !== "info") documentStatus.dataset.state = "error"; documentStatus.textContent = message; } });
+editorSurface.surface.onEngineChange((engine) => { if (engine === "monaco") themeFeature.syncEditorTheme(); });
 const exportPresetsFeature = registerExportPresets({ commandRegistry, settingsRegistry, api: window.maginalia.exportPresets, getProjectId: () => projectController?.getState().project?.projectId ?? null, subscribeContext: (listener) => commandContext.onDidChange(listener), openSettingsCategory: (category) => settingsPanel.openCategory(category), reportStatus: ({ level, message }) => { if (level !== "info") documentStatus.dataset.state = "error"; documentStatus.textContent = message; } });
 registerKnowledge({ document, commandRegistry, api: window.maginalia.knowledge, getProjectId: () => projectController?.getState().project?.projectId ?? null, reportStatus: ({ level, message }) => { if (level !== "info") documentStatus.dataset.state = "error"; documentStatus.textContent = message; } });
 // MOD manager (0.2.17): palette commands, MOD dialogs and export hooks. ModController is created later, so
@@ -2844,7 +2845,28 @@ cm6Registration = registerCm6Editor({
       });
     }
     : null,
-  subscribeSyncedTrigger: (listener) => controller.onSessionChange(listener),
+  subscribeSyncedTrigger: (listener) => {
+    let initialized = false;
+    let lastActiveId: string | null = null;
+    const lastSaved = new Map<string, string>();
+    return controller.onSessionChange((change) => {
+      let changed = !initialized || change.activeDocumentId !== lastActiveId || change.sessions.length !== lastSaved.size;
+      if (!changed) {
+        for (const session of change.sessions) {
+          if (lastSaved.get(session.documentId) !== session.savedText) {
+            changed = true;
+            break;
+          }
+        }
+      }
+      if (!changed) return;
+      initialized = true;
+      lastActiveId = change.activeDocumentId;
+      lastSaved.clear();
+      for (const session of change.sessions) lastSaved.set(session.documentId, session.savedText);
+      listener();
+    });
+  },
   subscribeResolveTrigger: (listener) => { quoteResolveListeners.add(listener); return () => { quoteResolveListeners.delete(listener); }; },
   reportStatus: ({ level, message }) => { if (level !== "info") documentStatus.dataset.state = "error"; documentStatus.textContent = message; }
 });
@@ -3973,7 +3995,7 @@ async function restorePersistedProjectViews(): Promise<void> {
 
 const repositoryKindLabels: Record<RepositoryKindOption, string> = {
   project: "Project",
-  workbench: "Workbench",
+  workbench: "Research Table",
   shelf: "Private Shelf"
 };
 

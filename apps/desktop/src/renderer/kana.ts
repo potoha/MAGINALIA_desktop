@@ -57,7 +57,7 @@ const ROMAJI: Readonly<Record<string, string>> = (() => {
       table[`${consonant}ye`] = `${base}ぇ`;
     }
   };
-  yoon(["ky"].map((value) => value.slice(0, 1)), "き");
+  yoon(["k"], "き");
   yoon(["g"], "ぎ");
   yoon(["s"], "し");
   yoon(["z", "j"], "じ");
@@ -71,17 +71,11 @@ const ROMAJI: Readonly<Record<string, string>> = (() => {
   yoon(["r"], "り");
   yoon(["f"], "ふ");
   yoon(["v"], "ゔ");
-  // kya… after the generic rows above so "ky" wins over the bare consonant + y.
-  for (const [consonant, base] of [["k", "き"], ["g", "ぎ"]] as const) {
-    table[`${consonant}ya`] = `${base}ゃ`; table[`${consonant}yu`] = `${base}ゅ`; table[`${consonant}yo`] = `${base}ょ`;
-  }
   Object.assign(table, {
     shi: "し", sha: "しゃ", shu: "しゅ", she: "しぇ", sho: "しょ",
     chi: "ち", cha: "ちゃ", chu: "ちゅ", che: "ちぇ", cho: "ちょ",
     tsu: "つ", tsa: "つぁ", tsi: "つぃ", tse: "つぇ", tso: "つぉ",
     thi: "てぃ", thu: "てゅ", dhi: "でぃ", dhu: "でゅ", twu: "とぅ", dwu: "どぅ",
-    jya: "じゃ", jyu: "じゅ", jyo: "じょ",
-    wi: "うぃ", we: "うぇ", wo: "を",
     ltu: "っ", xtu: "っ", ltsu: "っ", xtsu: "っ", lya: "ゃ", lyu: "ゅ", lyo: "ょ", xya: "ゃ", xyu: "ゅ", xyo: "ょ",
     lwa: "ゎ", xwa: "ゎ", nn: "ん", "n'": "ん", "-": "ー"
   });
@@ -105,14 +99,23 @@ export function romajiToHiragana(input: string): string | null {
   let index = 0;
   while (index < text.length) {
     const rest = text.slice(index);
-    // doubled consonant → っ ("kitte" → きって); "nn" and "n'" are handled by the table
-    if (rest.length >= 2 && rest[0] === rest[1] && CONSONANTS.includes(rest[0]!) && rest[0] !== "n") {
+    // Hepburn "tch" → っ + ch ("matcha" → まっちゃ); leave unfinished "tc"/"tch" pending.
+    if (rest === "tc" || rest === "tch") break;
+    if (/^tch[aiueoy]/u.test(rest)) {
       out += "っ";
       index += 1;
       continue;
     }
-    // "nn" before a vowel is ん + na-row ("konnichi" → こんにち), which is what people mean when searching.
-    if (/^nn[aiueoy]/u.test(rest)) {
+    // doubled consonant → っ ("kitte" → きって); "nn" and "n'" are handled by the table
+    if (rest.length >= 2 && rest[0] === rest[1] && CONSONANTS.includes(rest[0]!) && rest[0] !== "n") {
+      if (rest.length >= 3 && rest[2] === rest[0]) return null;
+      if (rest.length === 2) break;
+      out += "っ";
+      index += 1;
+      continue;
+    }
+    // "nn" before a vowel (or "y" followed by a vowel) is ん + na/nya-row ("konnichi" → こんにち, "honnya" → ほんにゃ).
+    if (/^nn[aiueo]/u.test(rest) || /^nny[aiueo]/u.test(rest)) {
       out += "ん";
       index += 1;
       continue;
@@ -128,6 +131,7 @@ export function romajiToHiragana(input: string): string | null {
       }
     }
     if (matched) continue;
+    if (rest === "ny") break;
     if (rest[0] === "n") {
       // "n" not followed by a vowel/y is ん ("hon" "honbun"); "n" at the very end also becomes ん while typing.
       out += "ん";
@@ -138,7 +142,7 @@ export function romajiToHiragana(input: string): string | null {
     if (isPendingTail(rest)) break;
     return null;
   }
-  return out.length === 0 ? null : out;
+  return out.length === 0 || /^[ーっ]+$/u.test(out) ? null : out;
 }
 
 function isPendingTail(rest: string): boolean {

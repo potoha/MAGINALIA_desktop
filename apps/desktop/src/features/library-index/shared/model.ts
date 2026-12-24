@@ -186,6 +186,38 @@ export interface QueryTerm {
   readonly quoted?: boolean;
 }
 
+function lookupAlias<T>(table: Readonly<Record<string, T>>, key: string): T | undefined {
+  return Object.hasOwn(table, key) ? table[key] : undefined;
+}
+
+const FOLDED_FIELDS_CACHE = new WeakMap<IndexEntry, Partial<Record<IndexField, string>>>();
+const FOLDED_ISBN_CACHE = new WeakMap<IndexEntry, string>();
+
+function foldedField(entry: IndexEntry, field: IndexField): string | undefined {
+  const raw = entry.fields[field];
+  if (raw === undefined) return undefined;
+  let cache = FOLDED_FIELDS_CACHE.get(entry);
+  if (cache === undefined) {
+    cache = {};
+    FOLDED_FIELDS_CACHE.set(entry, cache);
+  }
+  const existing = cache[field];
+  if (existing !== undefined) return existing;
+  const computed = foldText(raw);
+  cache[field] = computed;
+  return computed;
+}
+
+function foldedIsbn(entry: IndexEntry): string | undefined {
+  const raw = entry.fields.isbn;
+  if (raw === undefined) return undefined;
+  const existing = FOLDED_ISBN_CACHE.get(entry);
+  if (existing !== undefined) return existing;
+  const computed = foldIsbn(raw);
+  FOLDED_ISBN_CACHE.set(entry, computed);
+  return computed;
+}
+
 /**
  * `author:山田 "時代の子" year:1950..1970 -memo:未読 kind:本,引用` → typed terms; unknown prefixes stay free text.
  * Quotes keep spaces. A leading `-` excludes. `kind:` takes a comma list (any of them). `year:` takes `a..b`, `a..`, `..b`.
@@ -197,7 +229,7 @@ export function parseQuery(query: string): QueryTerm[] {
     const negate = match[1] === "-";
     const prefix = match[2];
     const value = (match[3] ?? match[4] ?? match[5] ?? match[6] ?? "").trim();
-    const field = prefix === undefined ? null : QUERY_FIELD_ALIASES[foldText(prefix)] ?? QUERY_FIELD_ALIASES[prefix] ?? undefined;
+    const field = prefix === undefined ? null : lookupAlias(QUERY_FIELD_ALIASES, foldText(prefix)) ?? lookupAlias(QUERY_FIELD_ALIASES, prefix);
     const quoted = match[3] !== undefined || match[4] !== undefined || match[5] !== undefined;
     const extra = { ...(negate ? { negate: true } : {}), ...(quoted && prefix === undefined ? { quoted: true } : {}) };
     if (field === undefined) {
@@ -218,29 +250,29 @@ export function quoteQueryValue(value: string): string {
   return text;
 }
 
-function fieldMatches(entry: IndexEntry, field: IndexField, value: string): boolean {
-  const text = entry.fields[field];
-  if (text === undefined) return false;
-  if (field === "year") {
-    const range = /^(\d{1,4})?\s*(?:\.\.|〜|~|－|–)\s*(\d{1,4})?$/u.exec(foldText(value));
+function fieldMatches(entry: IndexEntry, field: IndexField, value: string, allowYearRange: boolean): boolean {
+  const folded = field === "isbn" ? foldedIsbn(entry) : foldedField(entry, field);
+  if (folded === undefined) return false;
+  if (allowYearRange && field === "year") {
+    const range = /^(\d{1,4})?\s*(?:\.\.|〜|~|-|－|–)\s*(\d{1,4})?$/u.exec(foldText(value));
     if (range !== null && (range[1] !== undefined || range[2] !== undefined)) {
-      const year = /\d{4}/u.exec(foldText(text));
+      const year = /(?<!\d)\d{1,4}(?!\d)/u.exec(folded);
       if (year === null) return false;
       const n = Number(year[0]);
       return (range[1] === undefined || n >= Number(range[1])) && (range[2] === undefined || n <= Number(range[2]));
     }
   }
-  return field === "isbn" ? foldIsbn(text).includes(foldIsbn(value)) : foldText(text).includes(foldText(value));
+  return field === "isbn" ? folded.includes(foldIsbn(value)) : folded.includes(foldText(value));
 }
 
 function kindsOf(value: string): IndexEntryKind[] {
-  return value.split(/[,、，]/u).map((part) => KIND_ALIASES[foldText(part.trim())] ?? KIND_ALIASES[part.trim()]).filter((kind): kind is IndexEntryKind => kind !== undefined);
+  return value.split(/[,、，]/u).map((part) => lookupAlias(KIND_ALIASES, foldText(part.trim())) ?? lookupAlias(KIND_ALIASES, part.trim())).filter((kind): kind is IndexEntryKind => kind !== undefined);
 }
 
 function positiveMatch(entry: IndexEntry, term: QueryTerm): boolean {
   if (term.field === "kind") return kindsOf(term.value).includes(entry.kind);
-  if (term.field !== null) return fieldMatches(entry, term.field, term.value);
-  return INDEX_FIELDS.some((field) => fieldMatches(entry, field, term.value));
+  if (term.field !== null) return fieldMatches(entry, term.field, term.value, true);
+  return INDEX_FIELDS.some((field) => fieldMatches(entry, field, term.value, false));
 }
 
 function termMatches(entry: IndexEntry, term: QueryTerm): boolean {
@@ -253,8 +285,11 @@ export const KIND_SEQUENCE: readonly IndexEntryKind[] = Object.freeze(["book", "
 
 function score(entry: IndexEntry, terms: readonly QueryTerm[]): number {
   let value = KIND_ORDER[entry.kind];
-  for (const term of terms) {
-    if (term.negate !== true && term.field === null && entry.fields.title !== undefined && foldText(entry.fields.title).includes(foldText(term.value))) value -= 10;
+  const title = foldedField(entry, "title");
+  if (title !== undefined) {
+    for (const term of terms) {
+      if (term.negate !== true && term.field === null && title.includes(foldText(term.value))) value -= 10;
+    }
   }
   return value;
 }

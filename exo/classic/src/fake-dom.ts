@@ -46,9 +46,10 @@ export class FakeElement {
   public findAll(predicate: (element: FakeElement) => boolean): FakeElement[] {
     return this.descendants().filter(predicate);
   }
-  /** Supports only "details[open]" and "button". */
+  /** Supports "details[open]", "button", and "summary". */
   public querySelectorAll(selector: string): FakeElement[] {
     if (selector === "button") return this.findAll((e) => e.tagName === "button");
+    if (selector === "summary") return this.findAll((e) => e.tagName === "summary");
     if (selector !== "details[open]") throw new Error(`unsupported selector ${selector}`);
     return this.findAll((e) => e.tagName === "details" && e.attributes.has("open"));
   }

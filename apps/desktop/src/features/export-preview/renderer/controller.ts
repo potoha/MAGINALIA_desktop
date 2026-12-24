@@ -54,12 +54,18 @@ export class ExportPreviewController {
     return this.built?.value ?? null;
   }
 
+  private inFlight = false;
+
   /** Show the preview in a layout, or hide it (null). Opening builds at once; switching layout reuses the build. */
   public setLayout(layout: PreviewLayout | null): void {
     const wasActive = this.layout !== null;
     this.layout = layout;
     if (layout === null) {
       this.cancelPending();
+      if (this.inFlight) {
+        this.dirty = true;
+        this.inFlight = false;
+      }
       // A build in flight is no longer wanted.
       this.generation += 1;
       this.options.view.setBusy(false);
@@ -82,6 +88,7 @@ export class ExportPreviewController {
 
   public dispose(): void {
     this.cancelPending();
+    this.inFlight = false;
     this.generation += 1;
     this.layout = null;
   }
@@ -104,20 +111,25 @@ export class ExportPreviewController {
     if (layout === null) return;
     const document = this.options.getDocument();
     if (document === null) {
+      this.generation += 1;
+      this.inFlight = false;
       this.dirty = false;
       this.built = null;
+      this.options.view.setBusy(false);
       this.options.view.showEmpty("文書を開くと、ここに書き出しのプレビューが出ます。");
       return;
     }
     const settings = this.options.getSettings();
     const generation = ++this.generation;
     this.dirty = false;
+    this.inFlight = true;
     this.options.view.setBusy(true);
     let built: BuiltPreview;
     try {
       built = await this.options.build(Object.freeze({ ...document }), settings);
     } catch {
       if (generation !== this.generation) return;
+      this.inFlight = false;
       this.dirty = true;
       this.options.view.setBusy(false);
       this.options.view.showEmpty("プレビューを組み立てられませんでした。");
@@ -125,6 +137,7 @@ export class ExportPreviewController {
     }
     // Something newer was requested (or the preview was closed) while this one was being built.
     if (generation !== this.generation || this.layout === null) return;
+    this.inFlight = false;
     this.built = { value: built, settings };
     this.options.view.setBusy(false);
     this.options.view.show(built, this.layout, settings);

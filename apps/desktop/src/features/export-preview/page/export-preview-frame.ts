@@ -34,13 +34,23 @@ function fitToWidth(): void {
   if (page === null) return;
   const width = page.getBoundingClientRect().width;
   if (width <= 0) return;
-  viewport.style.zoom = String(Math.min(1, (window.innerWidth - 32) / width));
+  viewport.style.zoom = String(Math.max(0.1, Math.min(1, (window.innerWidth - 32) / width)));
 }
 
 function render(message: RenderMessage): void {
   currentId = message.id;
   pages = 0;
   post({ type: "maginalia-preview-status", id: message.id, state: "loading" });
+  if (viewer !== null) {
+    const previous = viewer as unknown as { dispose?: () => void; destroy?: () => void };
+    try {
+      if (typeof previous.dispose === "function") previous.dispose();
+      else if (typeof previous.destroy === "function") previous.destroy();
+    } catch {
+      // Ignore teardown errors from an obsolete viewer instance.
+    }
+    viewer = null;
+  }
   const documentObject = new DOMParser().parseFromString(message.html, "text/html");
   viewport.replaceChildren();
   viewer = new CoreViewer({ viewportElement: viewport, window }, {
@@ -56,6 +66,7 @@ function render(message: RenderMessage): void {
     post({ type: "maginalia-preview-status", id, state: "error", message: content?.error?.message ?? "組版できませんでした" });
   });
   viewer.addListener("nav", (payload) => {
+    if (id !== currentId) return;
     if (typeof payload.epageCount === "number") pages = payload.epageCount;
   });
   viewer.addListener("readystatechange", () => {

@@ -41,6 +41,7 @@ export class MarkerPreviewResolver<V> {
     const markers = text === null ? [] : findMaginaliaMarkers(text).filter((marker) => marker.kind === this.deps.kind).map((marker) => marker.marker);
     const key = markers.join("\n");
     if (!force && !this.failed && key === this.lastMarkers) return;
+    if (!force && this.failed && key === this.lastMarkers && this.retryTimer !== undefined) return;
     if (force || key !== this.lastMarkers) this.retries = 0;
     this.lastMarkers = key;
     this.clearTimers();
@@ -68,7 +69,10 @@ export class MarkerPreviewResolver<V> {
     const delay = delays[this.retries];
     if (delay === undefined || this.deps.resolve === null) return;
     this.retries += 1;
-    this.retryTimer = setTimeout(() => { if (generation === this.generation) this.schedule(); }, delay);
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = undefined;
+      if (generation === this.generation) this.schedule();
+    }, delay);
   }
 
   private clearTimers(): void {

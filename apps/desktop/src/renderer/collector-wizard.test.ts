@@ -140,6 +140,25 @@ describe("Collector wizard controller", () => {
     expect(requests).toHaveLength(1); // no polling
   });
 
+  it("shows an error and retries when initial status fails", async () => {
+    let fail = true;
+    const panel = new FakePanel();
+    const controller = createCollectorWizardController({
+      runCollectorLink: async () => {
+        if (fail) throw new Error("ipc down");
+        return { kind: "status", status: READY };
+      },
+      configureCollectorSaveDestination: async () => ({ kind: "configured", writesEnabled: true }),
+      now: () => NOW,
+    }, () => panel);
+    await flush();
+    expect(text(panel.last)).toContain("確認できませんでした");
+    expect(allButtons(panel.last).some((b) => b.action === "retry-status")).toBe(true);
+    fail = false;
+    await controller.dispatch(press("retry-status"));
+    expect(panel.last.title).toBe("保存先を確かめる");
+  });
+
   it("runs the save-destination command and the browser / folder helpers, reporting each result", async () => {
     const { controller, panel, requests } = setup();
     await flush();

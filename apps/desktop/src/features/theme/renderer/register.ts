@@ -27,6 +27,8 @@ export interface RegisterThemeDeps {
   readonly reportStatus: (notice: ThemeNotice) => void;
   /** Defaults to the Monaco adapter, loaded lazily. */
   readonly editor?: EditorThemePort | null;
+  /** When provided and returning false, defers loading the Monaco theme adapter until syncEditorTheme(). */
+  readonly shouldApplyEditorTheme?: () => boolean;
   /** Defaults to localStorage (null when unusable). */
   readonly storage?: ThemeCacheStorage | null;
 }
@@ -35,6 +37,7 @@ export interface ThemeRegistration {
   readonly service: ThemeService;
   readonly category: PanelCategoryProvider;
   readonly ready: Promise<void>;
+  syncEditorTheme(): void;
   dispose(): void;
 }
 
@@ -46,24 +49,30 @@ function defaultStorage(): ThemeCacheStorage | null {
   }
 }
 
-/** Monaco is already part of the renderer bundle; the adapter is imported lazily so node tests never load it. */
-function lazyMonacoPort(): EditorThemePort {
+/** Monaco is already part of the renderer bundle; the adapter is imported lazily so node tests and CM6 startup never load it. */
+function lazyMonacoPort(shouldApply?: () => boolean): EditorThemePort & { sync(): void } {
   let pending: EditorThemeColors | null = null;
   let port: EditorThemePort | null = null;
   let loading = false;
+  const loadAndApply = (): void => {
+    if (port !== null) {
+      if (pending !== null) port.apply(pending);
+      return;
+    }
+    if (loading || shouldApply?.() === false) return;
+    loading = true;
+    void import("./monaco-theme").then(({ createMonacoThemePort }) => {
+      port = createMonacoThemePort();
+      if (pending !== null) port.apply(pending);
+    }).catch(() => undefined);
+  };
   return {
     apply(colors) {
-      if (port !== null) {
-        port.apply(colors);
-        return;
-      }
       pending = colors;
-      if (loading) return;
-      loading = true;
-      void import("./monaco-theme").then(({ createMonacoThemePort }) => {
-        port = createMonacoThemePort();
-        if (pending !== null) port.apply(pending);
-      }).catch(() => undefined);
+      loadAndApply();
+    },
+    sync() {
+      loadAndApply();
     }
   };
 }
@@ -76,9 +85,10 @@ const COMMAND_DETAILS: Readonly<Record<string, { description: string; keywords: 
 });
 
 export function registerTheme(deps: RegisterThemeDeps): ThemeRegistration {
+  const lazyPort = deps.editor === undefined ? lazyMonacoPort(deps.shouldApplyEditorTheme) : null;
   const engine = createThemeEngine({
     document: deps.document,
-    editor: deps.editor === undefined ? lazyMonacoPort() : deps.editor,
+    editor: lazyPort ?? deps.editor,
     storage: deps.storage === undefined ? defaultStorage() : deps.storage
   });
   engine.applyCached();
@@ -129,6 +139,9 @@ export function registerTheme(deps: RegisterThemeDeps): ThemeRegistration {
     service,
     category,
     ready,
+    syncEditorTheme(): void {
+      lazyPort?.sync();
+    },
     dispose(): void {
       for (const dispose of disposers.splice(0).reverse()) dispose();
     }

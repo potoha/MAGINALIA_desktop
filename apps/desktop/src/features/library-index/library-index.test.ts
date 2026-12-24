@@ -40,6 +40,13 @@ describe("typed search (LIX-02)", () => {
     expect(searchIndex(entries, "page:p.42 kind:引用").total).toBe(1);
     expect(searchIndex(entries, "山田 存在しない").total).toBe(0);
     expect(searchIndex(entries, "   ").total).toBe(0);
+    expect(parseQuery("toString:foo constructor:bar")).toEqual([
+      { field: null, value: "toString:foo" },
+      { field: null, value: "constructor:bar" }
+    ]);
+    expect(searchIndex(entries, "year:2010-2025").total).toBe(2);
+    expect(searchIndex(entries, "year:2010－2025").total).toBe(2);
+    expect(searchIndex(entries, "2010-2025").total).toBe(0);
   });
 });
 

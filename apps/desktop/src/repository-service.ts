@@ -162,7 +162,7 @@ const FAILURE_MESSAGES: Readonly<Record<LocalRepositoryServiceErrorCode, string>
   "root-missing": "The repository folder is no longer available.",
   "root-not-directory": "The selected repository path is not a directory.",
   "root-unreadable": "The repository folder could not be read safely.",
-  "invalid-kind": "Choose Project, Workbench, or Private Shelf.",
+  "invalid-kind": "Choose Project, Research Table, or Private Shelf.",
   "invalid-title": "Enter a repository title (200 Unicode characters or fewer).",
   "invalid-repository-id": "The repository handle is invalid.",
   "invalid-history-id": "The History handle is invalid.",
