@@ -5,7 +5,7 @@ import type {
   ModCapabilityResponse,
   ModHostSnapshot
 } from "./mod-host";
-import { isModCapabilityKind } from "./features/mod-manager/shared/mod-contract";
+import { isModCapabilityKind, isValidModId } from "./features/mod-manager/shared/mod-contract";
 
 export type { ModCapabilityResponse } from "./mod-host";
 
@@ -50,7 +50,6 @@ export interface ModIpcInvokeEvent {
   readonly sender: object;
 }
 
-const MOD_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9]+(?:-[a-z0-9]+)*)+$/u;
 const COMMAND_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
 const REQUEST_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
 const MAX_COMMAND_ARGS = 32;
@@ -72,7 +71,7 @@ function isSafeId(value: unknown, pattern: RegExp): value is string {
 export function isModCommandRequest(value: unknown): value is ModCommandRequest {
   return isRecord(value)
     && hasExactKeys(value, ["modId", "commandId", "args"])
-    && isSafeId(value.modId, MOD_ID)
+    && isValidModId(value.modId)
     && isSafeId(value.commandId, COMMAND_ID)
     && Array.isArray(value.args)
     && value.args.length <= MAX_COMMAND_ARGS;
@@ -81,7 +80,7 @@ export function isModCommandRequest(value: unknown): value is ModCommandRequest 
 export function isModCapabilityRequestEvent(value: unknown): value is ModCapabilityRequestEvent {
   return isRecord(value)
     && hasExactKeys(value, ["modId", "kind", "requestId", "value"])
-    && isSafeId(value.modId, MOD_ID)
+    && isValidModId(value.modId)
     && isSafeId(value.requestId, REQUEST_ID)
     && isModCapabilityKind(value.kind);
 }

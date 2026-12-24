@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { AutosaveShutdownCoordinator, WindowCloseFlushGuard, type BeforeQuitEvent } from "./autosave-shutdown";
+import { AutosaveShutdownCoordinator, WindowCloseFlushGuard, shouldClearRendererReadyOnNavigation, type BeforeQuitEvent } from "./autosave-shutdown";
 
 function event(): BeforeQuitEvent & { prevented: boolean } {
   return {
@@ -128,3 +128,13 @@ describe("WindowCloseFlushGuard", () => {
     expect(request).not.toHaveBeenCalled();
   });
 });
+
+describe("shouldClearRendererReadyOnNavigation", () => {
+  it("clears readiness only on main-frame cross-document navigation", () => {
+    expect(shouldClearRendererReadyOnNavigation({ isMainFrame: true, isSameDocument: false })).toBe(true);
+    expect(shouldClearRendererReadyOnNavigation({ isMainFrame: false, isSameDocument: false })).toBe(false);
+    expect(shouldClearRendererReadyOnNavigation({ isMainFrame: true, isSameDocument: true })).toBe(false);
+    expect(shouldClearRendererReadyOnNavigation({ isMainFrame: false, isSameDocument: true })).toBe(false);
+  });
+});
+

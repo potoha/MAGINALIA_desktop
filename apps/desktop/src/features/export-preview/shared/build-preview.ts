@@ -46,7 +46,8 @@ export interface BuiltPreview {
 }
 
 const PREVIEW_MARK_STYLE = ".preview-unresolved { color: #b00020; background: #fdecea; outline: 1px solid #f3b8b0; }";
-const MARK_PATTERN = /〔(?:引用|画像)：[^〕]*〕/gu;
+const MARK_PATTERN = /〔(?:引用|画像|同期ブロック)：[^〕]*〕/gu;
+const SYNCED_MARKER_PATTERN = /<!-- maginalia:synced-block [^\n]*?-->/gu;
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
@@ -55,7 +56,10 @@ function escapeRegExp(value: string): string {
 function markUnresolved(html: string): string {
   const bodyAt = html.indexOf("<body>");
   if (bodyAt < 0) return html;
-  return `${html.slice(0, bodyAt)}${html.slice(bodyAt).replace(MARK_PATTERN, (mark) => `<span class="preview-unresolved">${mark}</span>`)}`;
+  const parts = html.slice(bodyAt).split(/(<[^>]*>)/gu);
+  return `${html.slice(0, bodyAt)}${parts.map((part, index) => (
+    index % 2 === 0 ? part.replace(MARK_PATTERN, (mark) => `<span class="preview-unresolved">${mark}</span>`) : part
+  )).join("")}`;
 }
 
 /** The preview never navigates: links keep their text only. */
@@ -86,16 +90,57 @@ export function flowDocumentHtml(built: BuiltPreview, settings: ExportPresentati
   return addStyle(built.html, flowLayoutCss(settings));
 }
 
+function replaceOutsideCode(text: string, transform: (segment: string) => string): string {
+  const lines = text.split(/\r?\n/u);
+  const eol = text.includes("\r\n") ? "\r\n" : "\n";
+  let fence: { char: string; length: number } | null = null;
+  return lines.map((line) => {
+    const marker = /^ {0,3}(`{3,}|~{3,})/u.exec(line);
+    if (fence !== null) {
+      if (marker !== null && marker[1]![0] === fence.char && marker[1]!.length >= fence.length && line.slice(marker[0].length).trim() === "") fence = null;
+      return line;
+    }
+    if (marker !== null) {
+      fence = { char: marker[1]![0]!, length: marker[1]!.length };
+      return line;
+    }
+    let out = "";
+    let cursor = 0;
+    while (cursor < line.length) {
+      const tick = line.indexOf("`", cursor);
+      if (tick < 0) { out += transform(line.slice(cursor)); break; }
+      let tickEnd = tick;
+      while (tickEnd < line.length && line[tickEnd] === "`") tickEnd += 1;
+      const delim = line.slice(tick, tickEnd);
+      let closeSearch = line.indexOf(delim, tickEnd);
+      let found = -1;
+      while (closeSearch >= 0) {
+        let closeEnd = closeSearch;
+        while (closeEnd < line.length && line[closeEnd] === "`") closeEnd += 1;
+        if (closeEnd - closeSearch === delim.length) { found = closeEnd; break; }
+        closeSearch = line.indexOf(delim, closeEnd);
+      }
+      if (found < 0) { out += transform(line.slice(cursor, tickEnd)); cursor = tickEnd; continue; }
+      out += transform(line.slice(cursor, tick));
+      out += line.slice(tick, found);
+      cursor = found;
+    }
+    return out;
+  }).join(eol);
+}
+
 function replaceMissingImages(text: string, missing: readonly string[]): string {
-  let output = text;
-  for (const target of missing) {
-    const escaped = escapeRegExp(target);
-    const mark = `〔画像：${target} が見つかりません〕`;
-    output = output
-      .replace(new RegExp(`!\\[\\[${escaped}(?:\\|[^\\]]*)?\\]\\]`, "gu"), () => mark)
-      .replace(new RegExp(`!\\[[^\\]]*\\]\\(<?${escaped}>?(?:\\s+"[^"]*")?\\)`, "gu"), () => mark);
-  }
-  return output;
+  return replaceOutsideCode(text, (segment) => {
+    let output = segment;
+    for (const target of missing) {
+      const escaped = escapeRegExp(target);
+      const mark = `〔画像：${target} が見つかりません〕`;
+      output = output
+        .replace(new RegExp(`!\\[\\[${escaped}(?:\\|[^\\]]*)?\\]\\]`, "gu"), () => mark)
+        .replace(new RegExp(`!\\[[^\\]]*\\]\\(<?${escaped}>?(?:\\s+"[^"]*")?\\)`, "gu"), () => mark);
+    }
+    return output;
+  });
 }
 
 function errorHtml(message: string): string {
@@ -112,9 +157,13 @@ export async function buildExportPreview(input: PreviewBuildInput, deps: Preview
     try {
       const projection = await deps.compose(input.currentText, input.documentId);
       if (projection.kind === "composed") composedText = projection.text;
-      else issues.push(`同期ブロックを組み込めません: ${projection.message}`);
+      else {
+        issues.push(`同期ブロックを組み込めません: ${projection.message}`);
+        composedText = replaceOutsideCode(composedText, (segment) => segment.replace(SYNCED_MARKER_PATTERN, "〔同期ブロック：組み込めませんでした〕"));
+      }
     } catch {
       issues.push("同期ブロックを組み込めません");
+      composedText = replaceOutsideCode(composedText, (segment) => segment.replace(SYNCED_MARKER_PATTERN, "〔同期ブロック：組み込めませんでした〕"));
     }
   }
   composedText = stripRetreatForExport(composedText);
@@ -173,25 +222,24 @@ export async function buildExportPreview(input: PreviewBuildInput, deps: Preview
     }
   }
 
-  // Images: resolve each referenced Project image; a missing one becomes a visible mark instead of stopping.
-  let model = createExportDocumentModel(text);
-  const targets = [...new Set(collectExportImageReferences(model))];
-  const images = new Map<string, ExportImageAsset>();
-  const missing: string[] = [];
-  await Promise.all(targets.map(async (target) => {
-    let asset: ExportImageAsset | null = null;
-    try { asset = await deps.resolveImage(target); } catch { asset = null; }
-    if (asset === null) missing.push(target);
-    else images.set(target, asset);
-  }));
-  if (missing.length > 0) {
-    issues.push(`見つからない画像が ${missing.length} 件あります`);
-    text = replaceMissingImages(text, missing);
-    model = createExportDocumentModel(text);
-  }
-
   let html: string;
   try {
+    // Images: resolve each referenced Project image; a missing one becomes a visible mark instead of stopping.
+    let model = createExportDocumentModel(text);
+    const targets = [...new Set(collectExportImageReferences(model))];
+    const images = new Map<string, ExportImageAsset>();
+    const missing: string[] = [];
+    await Promise.all(targets.map(async (target) => {
+      let asset: ExportImageAsset | null = null;
+      try { asset = await deps.resolveImage(target); } catch { asset = null; }
+      if (asset === null) missing.push(target);
+      else images.set(target, asset);
+    }));
+    if (missing.length > 0) {
+      issues.push(`見つからない画像が ${missing.length} 件あります`);
+      text = replaceMissingImages(text, missing);
+      model = createExportDocumentModel(text);
+    }
     html = renderExportDocumentHtml(model, input.settings, images as ExportImageAssets);
   } catch (error) {
     const message = error instanceof Error ? error.message : "プレビューを組み立てられませんでした";

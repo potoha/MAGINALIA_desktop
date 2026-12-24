@@ -7,11 +7,15 @@ from typing import Any
 
 _ENGINE_FIELDS = ("engine", "version", "commit", "distributionSha256", "executableSha256", "executedAt")
 _LAYOUT_FIELDS = ("mode", "reason", "confidence", "orientation", "skewDegrees", "columns", "error")
-_PATH_LIKE = re.compile(r"[A-Za-z]:[\\/][^\s'\"<>|,;)]*|(?<![\w.])/[^\s'\"<>|,;)]+")
+_PATH_LIKE = re.compile(
+    r"(?:\\\\[^\s'\"<>|,;:)]+|[A-Za-z]:[\\/][^\s'\"<>|,;:)]*)"
+    r"(?: +[^\s'\"<>|,;:)]*[\\/][^\s'\"<>|,;:)]*)*"
+    r"|(?<![\w.])/[^\s'\"<>|,;:)]+"
+)
 
 
 def scrub_paths(text: str) -> str:
-    """Replace absolute-path-looking parts (drive paths, leading-slash paths) with ``<path>``."""
+    """Replace absolute-path-looking parts (UNC, drive paths, leading-slash paths) with ``<path>``."""
     return _PATH_LIKE.sub("<path>", text)
 
 

@@ -66,9 +66,14 @@ async function isFresh(file: string, values: CollectorContactValues, now: Date):
     let text: string;
     try {
       const buffer = Buffer.alloc(MAX_CONTACT_RECORD_BYTES + 1);
-      const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
-      if (bytesRead > MAX_CONTACT_RECORD_BYTES) return false;
-      text = buffer.subarray(0, bytesRead).toString("utf8");
+      let offset = 0;
+      while (offset < buffer.length) {
+        const { bytesRead } = await handle.read(buffer, offset, buffer.length - offset, offset);
+        if (bytesRead === 0) break;
+        offset += bytesRead;
+      }
+      if (offset > MAX_CONTACT_RECORD_BYTES) return false;
+      text = buffer.subarray(0, offset).toString("utf8");
     } finally {
       await handle.close();
     }

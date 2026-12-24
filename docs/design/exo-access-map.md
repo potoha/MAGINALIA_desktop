@@ -151,12 +151,12 @@
 | `maginalia.shelf.search` | Shelf を検索 | なし | Menu →「Shelf」→ ボタン（3） | 届く（機能一覧のみ） |
 | `maginalia.syncedBlock.insertDocument` | Insert as Synced Block | なし | Menu →「Project」→ ボタン（3） | 届く（機能一覧のみ） |
 | `maginalia.syncedBlock.openSource` | Open Synced Block Source | なし | Menu →「Project」→ ボタン（3） | 届く（機能一覧のみ） |
-| `maginalia.table.addColumnAfter` | addColumnAfter | なし | Menu →「表」→ ボタン（3） | 届く（機能一覧のみ） |
-| `maginalia.table.addColumnBefore` | addColumnBefore | なし | Menu →「表」→ ボタン（3） | 届く（機能一覧のみ） |
-| `maginalia.table.addRowAbove` | addRowAbove | なし | Menu →「表」→ ボタン（3） | 届く（機能一覧のみ） |
-| `maginalia.table.addRowBelow` | addRowBelow | なし | Menu →「表」→ ボタン（3） | 届く（機能一覧のみ） |
-| `maginalia.table.deleteColumn` | deleteColumn | なし | Menu →「表」→ ボタン（3） | 届く（機能一覧のみ） |
-| `maginalia.table.deleteRow` | deleteRow | なし | Menu →「表」→ ボタン（3） | 届く（機能一覧のみ） |
+| `maginalia.table.addColumnAfter` | Add Table Column After | なし | Menu →「表」→ ボタン（3） | 届く（機能一覧のみ） |
+| `maginalia.table.addColumnBefore` | Add Table Column Before | なし | Menu →「表」→ ボタン（3） | 届く（機能一覧のみ） |
+| `maginalia.table.addRowAbove` | Add Table Row Above | なし | Menu →「表」→ ボタン（3） | 届く（機能一覧のみ） |
+| `maginalia.table.addRowBelow` | Add Table Row Below | なし | Menu →「表」→ ボタン（3） | 届く（機能一覧のみ） |
+| `maginalia.table.deleteColumn` | Delete Table Column | なし | Menu →「表」→ ボタン（3） | 届く（機能一覧のみ） |
+| `maginalia.table.deleteRow` | Delete Table Row | なし | Menu →「表」→ ボタン（3） | 届く（機能一覧のみ） |
 | `maginalia.theme.export` | テーマを書き出す | なし | Menu →「テーマ」→ ボタン（3） | 届く（機能一覧のみ） |
 | `maginalia.theme.import` | テーマを読み込む | なし | Menu →「テーマ」→ ボタン（3） | 届く（機能一覧のみ） |
 | `maginalia.theme.next` | 次のテーマに切り替える | なし | Menu →「テーマ」→ ボタン（3） | 届く（機能一覧のみ） |
@@ -201,7 +201,7 @@
 
 | パターン | タイトルの形 | 宣言位置 |
 | --- | --- | --- |
-| `maginalia.editor.setHeading${heading}` | Set Heading ${heading} | apps/desktop/src/renderer/core-commands.ts:35 |
+| `maginalia.editor.setHeading${heading}` | Set Heading ${heading} | apps/desktop/src/renderer/core-commands.ts:38 |
 | `maginalia.explorer.new${documentType[0]!.toUpperCase()}${documentType.slice(1)}` | 新しい${({ body: "本文", memo: "メモ", draft: "下書き", other: "その他の文書" } as const)[documentType]} | apps/desktop/src/renderer/main.ts:2347 |
 | `maginalia.view.show.${view.id}` | Show ${view.title} | apps/desktop/src/renderer/workbench-commands.ts:42 |
 | `maginalia.workdesk.new${documentType[0]!.toUpperCase()}${documentType.slice(1)}` | New Research Table ${documentType} | apps/desktop/src/renderer/main.ts:2432 |
@@ -232,7 +232,7 @@ MOD の登録コマンドは、MOD を読み込むたびに registry へ出入�
 
 ## 8. 未分類の id 候補
 
-`apps/desktop/src` の `maginalia.<区分>.<名前>` 形式の文字列リテラルのうち、registry 宣言・入口・動的パターン・command-readings のいずれにも分類されなかったもの: **39 件**。検出の目安であり、0 でなくても異常とは限らない（コマンド以外の識別子を含む）。
+`apps/desktop/src` の `maginalia.<区分>.<名前>` 形式の文字列リテラルのうち、registry 宣言・入口・動的パターン・command-readings のいずれにも分類されなかったもの: **40 件**。検出の目安であり、0 でなくても異常とは限らない（コマンド以外の識別子を含む）。
 
 - `maginalia.collector.experimental.v1`（`apps/desktop/src/collector-native-host-core.ts:10`）
 - `maginalia.core.export`（`apps/desktop/src/renderer/export-settings-registration.ts:66`）
@@ -242,8 +242,8 @@ MOD の登録コマンドは、MOD を読み込むたびに registry へ出入�
 - `maginalia.editor.live-preview`（`apps/desktop/src/features/cm6-editor/manifest.ts:8`）
 - `maginalia.editor.outline-indent`（`apps/desktop/src/features/cm6-editor/manifest.ts:9`）
 - `maginalia.editor.preferences.v1`（`apps/desktop/src/features/cm6-editor/shared/editor-preferences.ts:15`）
-- `maginalia.explorer.collapsedSections`（`apps/desktop/src/renderer/main.ts:3186`）
-- `maginalia.explorer.showAllFiles`（`apps/desktop/src/renderer/main.ts:3184`）
+- `maginalia.explorer.collapsedSections`（`apps/desktop/src/renderer/main.ts:3208`）
+- `maginalia.explorer.showAllFiles`（`apps/desktop/src/renderer/main.ts:3206`）
 - `maginalia.export.body-font`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:117`）
 - `maginalia.export.citation-notation`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:120`）
 - `maginalia.export.columns`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:133`）
@@ -263,9 +263,10 @@ MOD の登録コマンドは、MOD を読み込むたびに registry へ出入�
 - `maginalia.export.paragraph-indent`（`apps/desktop/src/renderer/export-settings-registration.ts:18`）
 - `maginalia.export.writing-mode`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:119`）
 - `maginalia.keybindings.v1`（`apps/desktop/src/features/settings-panel/renderer/keybind-io/legacy-keybindings.ts:5`）
-- `maginalia.mod.json`（`apps/desktop/src/mod-host.ts:31`）
+- `maginalia.mod.json`（`apps/desktop/src/mod-host.ts:36`）
 - `maginalia.numberNotation.dictionary.v1`（`apps/desktop/src/features/number-notation/renderer/register.ts:45`）
 - `maginalia.numberNotation.options.v1`（`apps/desktop/src/features/number-notation/renderer/register.ts:46`）
+- `maginalia.renderer.default-writing-direction`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:115`）
 - `maginalia.renderer.preferences.v1`（`apps/desktop/src/renderer/renderer-preferences.ts:25`）
 - `maginalia.settings.legacyKeybindingsPrompt.v1`（`apps/desktop/src/features/settings-panel/renderer/keybind-io/legacy-keybindings.ts:22`）
 - `maginalia.theme.cache.v1`（`apps/desktop/src/features/theme/renderer/theme-engine.ts:18`）

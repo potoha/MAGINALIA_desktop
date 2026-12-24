@@ -32,7 +32,9 @@ function errorCode(error: unknown): string | undefined {
  * target open for a moment, which makes `rename` fail with EPERM/EBUSY/EACCES.
  * Those are retried a few times; the original file is never removed first.
  */
-async function renameWithRetry(from: string, to: string): Promise<void> {
+const EXCLUSIVE_LINK_FALLBACK_CODES = new Set(["EPERM", "ENOTSUP", "ENOSYS", "EXDEV"]);
+
+export async function renameWithRetry(from: string, to: string): Promise<void> {
   for (let attempt = 0; ; attempt += 1) {
     try {
       await rename(from, to);
@@ -43,6 +45,12 @@ async function renameWithRetry(from: string, to: string): Promise<void> {
       await new Promise((resolve) => setTimeout(resolve, RENAME_RETRY_DELAYS_MS[attempt]));
     }
   }
+}
+
+/** Normalize a filesystem path key so Windows casing differences serialize together. */
+export function fileQueueKey(filePath: string): string {
+  const resolved = path.resolve(filePath);
+  return process.platform === "win32" ? resolved.toLowerCase() : resolved;
 }
 
 /**
@@ -79,8 +87,9 @@ export async function writeFileAtomic(
  * Creates `filePath` only if it does not exist. The content is written and
  * flushed to a sibling temporary file and then published with `link`, which
  * fails with EEXIST instead of replacing, so the target either does not exist
- * or is complete; an interruption never leaves a partial file. An existing
- * file is never modified; the caller is told instead.
+ * or is complete; an interruption never leaves a partial file. On filesystems
+ * without hard links (e.g. FAT32/exFAT/some SMB shares), falls back to an
+ * exclusive `wx` write with fsync. An existing file is never modified.
  */
 export async function writeFileExclusive(filePath: string, content: string | Uint8Array): Promise<"created" | "exists"> {
   const directory = path.dirname(filePath);
@@ -98,8 +107,21 @@ export async function writeFileExclusive(filePath: string, content: string | Uin
       await link(temporary, filePath);
       return "created";
     } catch (error: unknown) {
-      if (errorCode(error) === "EEXIST") return "exists";
-      throw error;
+      const code = errorCode(error);
+      if (code === "EEXIST") return "exists";
+      if (code === undefined || !EXCLUSIVE_LINK_FALLBACK_CODES.has(code)) throw error;
+      try {
+        handle = await open(filePath, "wx", 0o644);
+        if (typeof content === "string") await handle.writeFile(content, "utf8");
+        else await handle.writeFile(content);
+        await handle.sync();
+        await handle.close();
+        handle = undefined;
+        return "created";
+      } catch (fallbackError: unknown) {
+        if (errorCode(fallbackError) === "EEXIST") return "exists";
+        throw fallbackError;
+      }
     }
   } finally {
     await handle?.close().catch(() => undefined);

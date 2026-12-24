@@ -38,12 +38,19 @@ def detect_ocr_orientation(regions: list[dict[str, Any]]) -> str:
     return "UNKNOWN"
 
 
-def resolve_ocr_orientation(override: str | None, book_orientation: str | None, regions: list[dict[str, Any]]) -> str:
-    """Reviewer choice wins; otherwise keep book metadata before OCR auto-detection."""
+def resolve_ocr_orientation(
+    override: str | None,
+    book_orientation: str | None,
+    regions: list[dict[str, Any]],
+    layout_orientation: str | None = None,
+) -> str:
+    """Reviewer choice wins; then book metadata, layout probe orientation, and box auto-detection."""
     if override in OCR_ORIENTATIONS:
         return override
     if book_orientation in OCR_ORIENTATIONS:
         return book_orientation
+    if layout_orientation in OCR_ORIENTATIONS:
+        return layout_orientation
     return detect_ocr_orientation(regions)
 
 

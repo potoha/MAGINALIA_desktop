@@ -215,3 +215,65 @@ def test_per_band_provenance_keeps_every_band_without_a_font(tmp_path: Path, mon
     assert [b["raw"] for b in provenance["raw"]["bands"]] == [{"n": "1"}, {"n": "2"}, {"n": "3"}]
     body = ocr_details(regions, provenance)
     assert [b["engine"]["engine"] for b in body["bands"]] == ["fake-1", "fake-2", "fake-3"]
+
+
+def test_scrub_paths_handles_unc_and_spaced_windows_paths() -> None:
+    from marginalia_reviewer.ocr_details import scrub_paths
+
+    assert scrub_paths(r"failed at C:\Program Files\Python\python.exe now") == "failed at <path> now"
+    assert scrub_paths(r"C:\Users\Taro Yamada\app\model.onnx: missing") == "<path>: missing"
+    assert scrub_paths(r"cannot open \\server\share\My Dir\file.jpg failed") == "cannot open <path> failed"
+
+
+def test_ocr_details_tolerates_malformed_stored_json(tmp_path: Path) -> None:
+    app, client, page_id = make_client(tmp_path)
+    with app.state.workspace.connect() as db:
+        db.execute(
+            "UPDATE pages SET ocr_regions_json=?, ocr_provenance_json=? WHERE id=?",
+            ("{not-json", "{also-broken", page_id),
+        )
+    response = client.get(f"/api/pages/{page_id}/ocr-details")
+    assert response.status_code == 200
+    assert response.json() == {"status": "NOT_RUN"}
+
+
+def test_per_band_line_count_excludes_degenerate_mapped_regions(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace
+
+    from PIL import Image
+
+    import marginalia_reviewer.layout_probe as lp
+
+    layout = SimpleNamespace(
+        orientation="VERTICAL",
+        columns=2,
+        confidence=0.9,
+        original_size=(300, 300),
+        skew_degrees=0.0,
+        to_json=lambda: {"orientation": "VERTICAL", "columns": 2, "confidence": 0.9, "skewDegrees": 0.0},
+    )
+    monkeypatch.setattr(lp, "probe", lambda path: layout)
+    monkeypatch.setattr(
+        lp,
+        "split_bands_with_offsets",
+        lambda path, lay: [(Image.new("RGB", (300, 100), "white"), (0, 0))],
+    )
+
+    def fake(image_path: Path, width: int, height: int, page_id: str):  # type: ignore[no-untyped-def]
+        return (
+            [
+                line(0.1, 0.1, 0.4, 0.9, "有効な行"),
+                line(0.5, 0.5, 0.5, 0.9, "潰れた行"),
+            ],
+            {"engine": "fake", "executedAt": "t1", "raw": {}},
+        )
+
+    path = tmp_path / "p.jpg"
+    Image.new("RGB", (300, 300), "white").save(path)
+    regions, provenance = lp.recognize_page(fake, path, 300, 300, "p")
+    assert len(regions) == 1
+    assert provenance["layout"]["bands"][0]["lineCount"] == 1
+    assert provenance["layout"]["bands"][0]["text"] == "有効な行"
+

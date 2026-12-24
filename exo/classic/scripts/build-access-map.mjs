@@ -256,10 +256,10 @@ export function collectCommands(sources) {
       } else declare(file, text, match.index, id, { title: match[4], internal: false });
     }
 
-    // (3) rows `[ID_OR_CONST, "title", ...]` (loops that register several commands)
-    for (const match of text.matchAll(/\[\s*(?:(["'])(maginalia\.[A-Za-z0-9.-]+)\1|([A-Z][A-Z0-9_]*_COMMAND_ID))\s*,\s*(["'])((?:\\.|(?!\4)[^\\\n])*)\4/g)) {
+    // (3) rows `[ID_OR_CONST, "title", ...]` or `[ID_OR_CONST, "op", "title"]`
+    for (const match of text.matchAll(/\[\s*(?:(["'])(maginalia\.[A-Za-z0-9.-]+)\1|([A-Z][A-Z0-9_]*_COMMAND_ID))\s*,\s*(["'])((?:\\.|(?!\4)[^\\\n])*)\4(?:\s*,\s*(["'])((?:\\.|(?!\6)[^\\\n])*)\6)?/g)) {
       const id = match[2] ?? constants.get(match[3]);
-      if (id !== undefined && ID_RE.test(id)) declare(file, text, match.index, id, { title: match[5], internal: false });
+      if (id !== undefined && ID_RE.test(id)) declare(file, text, match.index, id, { title: match[7] ?? match[5], internal: false });
     }
   }
 
@@ -271,18 +271,7 @@ export function collectCommands(sources) {
   }
 
   // Dynamic patterns: ids that match a `${...}` template declare themselves through it.
-  const patternRegexes = [...patterns.values()].map((entry) => {
-    let source = "";
-    for (let i = 0; i < entry.pattern.length; i += 1) {
-      if (entry.pattern[i] === "$" && entry.pattern[i + 1] === "{") {
-        const end = matchBracket(entry.pattern, i + 1);
-        if (end < 0) break;
-        source += "[A-Za-z0-9-]+";
-        i = end - 1;
-      } else source += entry.pattern[i].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    }
-    return { entry, regex: new RegExp(`^${source}$`) };
-  });
+  const patternRegexes = [...patterns.values()].map((entry) => ({ entry, regex: templateToRegExp(entry.pattern) }));
   const matchPattern = (id) => patternRegexes.find(({ regex }) => regex.test(id))?.entry ?? null;
 
   const addEntrance = (id, entrance) => {
@@ -468,18 +457,22 @@ export function buildAccessMap(repoRoot = DEFAULT_REPO_ROOT) {
 
 const LITERAL_ID_RE = /["'`](maginalia\.[a-z][A-Za-z0-9]*\.[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)["'`]/g;
 
+function templateToRegExp(pattern) {
+  let source = "";
+  for (let i = 0; i < pattern.length; i += 1) {
+    if (pattern[i] === "$" && pattern[i + 1] === "{") {
+      const end = matchBracket(pattern, i + 1);
+      if (end < 0) break;
+      source += "[A-Za-z0-9-]+";
+      i = end - 1;
+    } else source += pattern[i].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+  return new RegExp(`^${source}$`);
+}
+
 function patternMatches(patterns, id) {
   for (const entry of patterns.values()) {
-    let source = "";
-    for (let i = 0; i < entry.pattern.length; i += 1) {
-      if (entry.pattern[i] === "$" && entry.pattern[i + 1] === "{") {
-        const end = matchBracket(entry.pattern, i + 1);
-        if (end < 0) break;
-        source += "[A-Za-z0-9-]+";
-        i = end - 1;
-      } else source += entry.pattern[i].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    }
-    if (new RegExp(`^${source}$`).test(id)) return true;
+    if (templateToRegExp(entry.pattern).test(id)) return true;
   }
   return false;
 }

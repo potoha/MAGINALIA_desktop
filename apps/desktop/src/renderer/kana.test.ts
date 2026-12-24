@@ -4,16 +4,18 @@ import { foldKana, romajiToHiragana, tokenToKana } from "./kana";
 describe("romajiToHiragana", () => {
   it.each([
     ["hozon", "ほぞん"], ["kakidashi", "かきだし"], ["kakidasi", "かきだし"], ["shuttennohyouki", "しゅってんのひょうき"],
-    ["sitsu", null], ["kitte", "きって"], ["honbun", "ほんぶん"], ["hon", "ほん"], ["kanji", "かんじ"], ["konnichiha", "こんにちは"],
-    ["tya", "ちゃ"], ["jishu", "じしゅ"], ["wo", "を"], ["bo-ru", "ぼーる"], ["nn", "ん"]
+    ["sitsu", "しつ"], ["kitte", "きって"], ["matcha", "まっちゃ"], ["honbun", "ほんぶん"], ["hon", "ほん"], ["honnya", "ほんにゃ"], ["kanji", "かんじ"], ["konnichiha", "こんにちは"],
+    ["tya", "ちゃ"], ["jishu", "じしゅ"], ["wo", "を"], ["bo-ru", "ぼーる"], ["nn", "ん"],
+    ["zzzz", null], ["--", null]
   ])("%s", (input, expected) => {
-    if (expected === null) return;
     expect(romajiToHiragana(input)).toBe(expected);
   });
 
   it("tolerates an unfinished tail while typing", () => {
     expect(romajiToHiragana("hoz")).toBe("ほ");
     expect(romajiToHiragana("kakidash")).toBe("かきだ");
+    expect(romajiToHiragana("honny")).toBe("ほん");
+    expect(romajiToHiragana("hony")).toBe("ほ");
     expect(romajiToHiragana("sh")).toBeNull();
   });
 

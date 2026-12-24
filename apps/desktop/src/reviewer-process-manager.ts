@@ -507,6 +507,7 @@ export class ReviewerProcessManager {
 
     while (attempts < MAX_PORT_RETRIES) {
       this.requireAdmission(generation);
+      this.setStatus("starting");
       attempts += 1;
       let port: number;
       try {
@@ -535,6 +536,24 @@ export class ReviewerProcessManager {
         continue;
       }
 
+      const spawnState: { error: Error | null } = { error: null };
+      let earlyExit = false;
+      child.on("error", (err) => {
+        const error = err instanceof Error ? err : new Error(String(err));
+        spawnState.error = error;
+        earlyExit = true;
+        this.logs.append(`Reviewer process error: ${error.message}`);
+        if (this.activeChild === child) {
+          this.activeChild = null;
+          this.activeShutdownToken = null;
+          if (this.status === "ready") {
+            this.setStatus("failed", `Reviewer process error: ${error.message}`);
+            this.baseUrl = null;
+            this.managedPort = null;
+          }
+        }
+      });
+
       // Shutdown can begin while an asynchronous launcher is resolving. Do
       // not publish that child as managed work; terminate it before returning.
       if (!this.isAdmissionOpen(generation)) {
@@ -555,10 +574,11 @@ export class ReviewerProcessManager {
 
       // Hook unexpected exit
       child.once("exit", (code, signal) => {
+        earlyExit = true;
         if (this.activeChild === child) {
           this.activeChild = null;
           this.activeShutdownToken = null;
-          if (this.status !== "stopping" && this.status !== "stopped") {
+          if (this.status === "ready") {
             const exitReason = `Reviewer process exited unexpectedly (code: ${code}, signal: ${signal})`;
             this.setStatus("failed", exitReason);
             this.baseUrl = null;
@@ -570,13 +590,12 @@ export class ReviewerProcessManager {
       // Wait for HTTP readiness with timeout
       const startTime = Date.now();
       let ready = false;
-      let earlyExit = false;
 
       while (Date.now() - startTime < this.readinessTimeoutMs) {
         if (!this.isAdmissionOpen(generation)) {
           break;
         }
-        if (child.exitCode !== null) {
+        if (earlyExit || child.exitCode !== null) {
           earlyExit = true;
           break;
         }
@@ -615,7 +634,9 @@ export class ReviewerProcessManager {
 
       if (earlyExit) {
         const recent = this.logs.getRecentLines().join("\n");
-        lastError = new Error(`Reviewer exited prematurely. Logs:\n${recent}`);
+        lastError = spawnState.error !== null
+          ? new Error(`Reviewer process failed to start: ${spawnState.error.message}`)
+          : new Error(`Reviewer exited prematurely. Logs:\n${recent}`);
       } else {
         lastError = new Error(`Reviewer failed readiness check within ${this.readinessTimeoutMs}ms on port ${port}.`);
       }

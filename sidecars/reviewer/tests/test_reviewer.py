@@ -894,10 +894,78 @@ def test_desktop_shutdown_endpoint_is_forbidden_without_managed_launch_setup(tmp
 def test_legacy_github_endpoints_are_disabled_by_default(tmp_path: Path) -> None:
     app = create_app(Settings(workspace=tmp_path))
     client = TestClient(app, base_url="http://127.0.0.1")
-    assert client.get("/").text.find('id="publication" hidden') >= 0
+    html = client.get("/").text
+    assert 'id="githubSettings" hidden' in html
+    assert 'id="publication" hidden' in html
+    assert "このPCのレビュー領域と Shelf の登録先を確認できます。" in html
+    assert "LEGACY_INDEX_HTML" not in html
+    assert "renderReview();let saved=false" not in html
+    assert "hasDirtyReview()&&!window.confirm('未保存の入力と OCR 領域の編集は破棄されます。読み順を変更しますか？')" in html
     assert client.get("/api/books/9784000000000/publication-preview").status_code == 404
     assert client.get(
         "/api/books/9784000000000/remote",
         params={"account": "a", "owner": "o", "repo": "r"},
     ).status_code == 404
+
+
+def test_main_set_github_token_reports_disabled_error_cleanly(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import sys
+
+    from marginalia_reviewer.__main__ import main
+
+    monkeypatch.setattr(sys, "argv", ["marginalia-reviewer", "--set-github-token", "acct"])
+    monkeypatch.delenv("MARGINALIA_ENABLE_LEGACY_GITHUB", raising=False)
+    with pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code == 2
+    assert "legacy GitHub publishing is disabled" in capsys.readouterr().err
+
+
+def test_run_ocr_returns_409_immediately_for_same_page_while_running(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bundle = tmp_path / "book.zip"
+    make_zip(bundle)
+    config = tmp_path / "ndlocr.json"
+    config.write_text("{}", encoding="utf-8")
+    started = threading.Event()
+    release = threading.Event()
+
+    class BlockingAdapter:
+        def __init__(self, config_path: Path, timeout: int) -> None:
+            pass
+
+        def recognize(self, image_path: Path, width: int, height: int, page_id: str):  # type: ignore[no-untyped-def]
+            started.set()
+            assert release.wait(timeout=5)
+            return [], {"engine": "test"}
+
+    monkeypatch.setattr(app_module, "NdlocrLiteAdapter", BlockingAdapter)
+    app = create_app(Settings(workspace=tmp_path / "workspace", ndlocr_config=config))
+    client = TestClient(app, base_url="http://127.0.0.1")
+    token = client.get("/api/session").json()["csrfToken"]
+    headers = {"X-CSRF-Token": token}
+    with bundle.open("rb") as source:
+        assert client.post("/api/import", headers=headers, files={"bundle": ("book.zip", source, "application/zip")}).status_code == 201
+    page_id = client.get("/api/pages").json()[0]["id"]
+    first_status: list[int] = []
+
+    def run_first() -> None:
+        with TestClient(app, base_url="http://127.0.0.1") as worker_client:
+            worker_client.cookies.set("marginalia_csrf", token)
+            first_status.append(worker_client.post(f"/api/pages/{page_id}/ocr", headers=headers).status_code)
+
+    thread = threading.Thread(target=run_first)
+    thread.start()
+    try:
+        assert started.wait(timeout=5)
+        assert client.post(f"/api/pages/{page_id}/ocr", headers=headers).status_code == 409
+    finally:
+        release.set()
+        thread.join(timeout=5)
+    assert first_status == [200]
+
+
 

@@ -145,4 +145,14 @@ describe("Reviewer Shelf IPC", () => {
       code: "invalid-request"
     });
   });
+
+  it("accepts null captureId while rejecting missing, empty, or non-string values", () => {
+    const withNull = normalizeReviewerSearchResponse({ results: [{ ...quotation, captureId: null }], total: 1 });
+    expect(withNull?.results[0]?.captureId).toBeNull();
+    const withoutCaptureId = { ...quotation } as Record<string, unknown>;
+    delete withoutCaptureId.captureId;
+    expect(normalizeReviewerSearchResponse({ results: [withoutCaptureId], total: 1 })).toBeNull();
+    expect(normalizeReviewerSearchResponse({ results: [{ ...quotation, captureId: "" }], total: 1 })).toBeNull();
+    expect(normalizeReviewerSearchResponse({ results: [{ ...quotation, captureId: 42 }], total: 1 })).toBeNull();
+  });
 });

@@ -184,10 +184,17 @@ def deskewed_point_to_page(layout: Layout, x: float, y: float) -> tuple[float, f
 # ---------------------------------------------------------------- image basics
 
 
+def load_original_rgb(source: Path | Image.Image) -> Image.Image:
+    """Return EXIF-transposed RGB image at original resolution, closing opened files."""
+    if isinstance(source, (str, Path)):
+        with Image.open(source) as opened:
+            return ImageOps.exif_transpose(opened).convert("RGB")
+    return ImageOps.exif_transpose(source).convert("RGB")
+
+
 def load_gray(source: Path | Image.Image) -> tuple[np.ndarray, float, Image.Image]:
     """Return (gray 0..1 at analysis size, scale = work/original, original RGB)."""
-    image = Image.open(source) if isinstance(source, (str, Path)) else source
-    image = ImageOps.exif_transpose(image).convert("RGB")
+    image = load_original_rgb(source)
     scale = WORK_LONG_SIDE / max(image.size)
     size = (max(1, round(image.width * scale)), max(1, round(image.height * scale)))
     small = image.convert("L").resize(size, Image.Resampling.LANCZOS)
@@ -795,7 +802,7 @@ def split_bands_with_offsets(
 ) -> list[tuple[Image.Image, tuple[int, int]]]:
     """Like ``split_bands``, with each crop's top-left corner in the deskewed image
     (see ``crop_box_to_page`` to map OCR boxes back onto the original page)."""
-    _, _, original = load_gray(source)
+    original = load_original_rgb(source)
     straight = _straight_original(original, layout)
     sw, sh = straight.size
     factor = sw / layout.work_size[0]  # analysis -> full resolution
@@ -877,7 +884,7 @@ def crop_box_to_page(
 
 def draw_overlay(source: Path | Image.Image, layout: Layout) -> Image.Image:
     """Deskewed analysis-size picture with the 段 drawn on it, for humans."""
-    _, _, original = load_gray(source)
+    original = load_original_rgb(source)
     straight = _straight_original(original, layout)
     picture = straight.resize((layout.work_size[0], layout.work_size[1])).convert("RGB")
     draw = ImageDraw.Draw(picture)
@@ -1069,14 +1076,16 @@ def recognize_page(
                                                                   "mode": "whole-page", "reason": f"split failed: {type(exc).__name__}"}}
         for number, (path, offset, size) in enumerate(prepared, 1):
             band_regions, band_provenance = recognize(path, size[0], size[1], f"{page_id}:band:{number}")
+            kept_texts: list[str] = []
             for region in band_regions:
                 mapped = crop_box_to_page(region, size, offset, layout)
                 if mapped["right"] <= mapped["left"] or mapped["bottom"] <= mapped["top"]:
                     continue
                 regions.append({**region, **mapped, "band": number})
-            texts = [str(r["text"]) for r in band_regions if str(r.get("text", "")).strip()]
+                if str(region.get("text", "")).strip():
+                    kept_texts.append(str(region["text"]))
             bands.append({"band": number, "offset": list(offset), "size": list(size), "provenance": band_provenance,
-                          "lineCount": len(texts), "text": "\n".join(texts)})
+                          "lineCount": len(kept_texts), "text": "\n".join(kept_texts)})
     first = bands[0]["provenance"] if bands else {}
     provenance = {key: value for key, value in first.items() if key != "raw"}
     provenance["raw"] = {"bands": [{"band": b["band"], "raw": b["provenance"].get("raw")} for b in bands]}

@@ -2,7 +2,7 @@ import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { KeyedSerialQueue, writeFileAtomic } from "./atomic-file";
+import { KeyedSerialQueue, fileQueueKey, renameWithRetry, writeFileAtomic, writeFileExclusive } from "./atomic-file";
 
 let base = "";
 beforeEach(async () => { base = await mkdtemp(path.join(os.tmpdir(), "maginalia-atomic-")); });
@@ -23,6 +23,27 @@ describe("writeFileAtomic", () => {
     await Promise.all(values.map((value) => writeFileAtomic(target, value)));
     expect(values).toContain(await readFile(target, "utf8"));
     expect(await readdir(base)).toEqual(["state.json"]);
+  });
+});
+
+describe("writeFileExclusive", () => {
+  it("creates once and leaves an existing file unchanged", async () => {
+    const target = path.join(base, "only-once.md");
+    expect(await writeFileExclusive(target, "first")).toBe("created");
+    expect(await writeFileExclusive(target, "second")).toBe("exists");
+    expect(await readFile(target, "utf8")).toBe("first");
+    expect(await readdir(base)).toEqual(["only-once.md"]);
+  });
+});
+
+describe("renameWithRetry and fileQueueKey", () => {
+  it("renames cleanly and normalizes relative path keys", async () => {
+    const from = path.join(base, "from.txt");
+    const to = path.join(base, "to.txt");
+    await writeFileAtomic(from, "hello");
+    await renameWithRetry(from, to);
+    expect(await readFile(to, "utf8")).toBe("hello");
+    expect(fileQueueKey(path.join(base, "sub", "..", "to.txt"))).toBe(fileQueueKey(to));
   });
 });
 

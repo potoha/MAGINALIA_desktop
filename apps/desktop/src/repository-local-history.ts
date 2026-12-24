@@ -18,6 +18,13 @@ import {
   type RepositoryFilesystemLimits,
 } from "./repository-filesystem.js";
 import { RepositoryFilesystemError } from "./repository-filesystem.js";
+import { renameWithRetry } from "./atomic-file.js";
+
+function areTestFaultInjectionsEnabled(): boolean {
+  if (!process.versions.electron) return true;
+  if (process.env.VITEST) return true;
+  return process.argv.some((arg) => arg.startsWith("--smoke"));
+}
 
 type ParseIdentity = typeof import("@maginalia/repository-core", { with: { "resolution-mode": "import" } })["parseIdentity"];
 type ParseFolderMarker = typeof import("@maginalia/repository-core", { with: { "resolution-mode": "import" } })["parseFolderMarkerText"];
@@ -507,6 +514,8 @@ function readIndexUInt16(bytes: Uint8Array, offset: number): number {
   return new DataView(bytes.buffer, bytes.byteOffset + offset, 2).getUint16(0, false);
 }
 
+const ALLOWED_INDEX_EXTENSIONS = new Set(["TREE", "EOIE", "IEOT", "UNTR", "FSMN", "LINK"]);
+
 function parseIndexEntries(bytes: Uint8Array): readonly ParsedIndexEntry[] {
   if (bytes.byteLength < 32) fail("unsupported-state", UNSUPPORTED_MESSAGE);
   const checksumOffset = bytes.byteLength - 20;
@@ -535,10 +544,17 @@ function parseIndexEntries(bytes: Uint8Array): readonly ParsedIndexEntry[] {
     const flags = readIndexUInt16(bytes, offset + 60);
     const stage = (flags >>> 12) & 0x3;
     const extended = (flags & 0x4000) !== 0;
-    if (!mode || stage !== 0 || extended || (flags & 0x8000) !== 0) {
+    if (!mode || stage !== 0 || (flags & 0x8000) !== 0 || (extended && version !== 3)) {
       fail("unsupported-state", UNSUPPORTED_MESSAGE);
     }
-    const nameStart = offset + 62;
+    const headerSize = extended ? 64 : 62;
+    if (extended) {
+      if (offset + headerSize > checksumOffset) fail("unsupported-state", UNSUPPORTED_MESSAGE);
+      const extendedFlags = readIndexUInt16(bytes, offset + 62);
+      // Reject intent-to-add / skip-worktree or unknown v3 flags instead of guessing semantics.
+      if (extendedFlags !== 0) fail("unsupported-state", UNSUPPORTED_MESSAGE);
+    }
+    const nameStart = offset + headerSize;
     let nameEnd = nameStart;
     while (nameEnd < checksumOffset && bytes[nameEnd] !== 0) nameEnd += 1;
     if (nameEnd >= checksumOffset) fail("unsupported-state", UNSUPPORTED_MESSAGE);
@@ -557,11 +573,21 @@ function parseIndexEntries(bytes: Uint8Array): readonly ParsedIndexEntry[] {
     seen.add(pathValue);
     const oid = Buffer.from(bytes.subarray(offset + 40, offset + 60)).toString("hex");
     if (!SHA1.test(oid)) fail("unsupported-state", UNSUPPORTED_MESSAGE);
-    const entrySize = 62 + (nameEnd - nameStart) + 1;
+    const entrySize = headerSize + (nameEnd - nameStart) + 1;
     const nextOffset = offset + ((entrySize + 7) & ~7);
     if (nextOffset <= offset || nextOffset > checksumOffset) fail("unsupported-state", UNSUPPORTED_MESSAGE);
     entries.push(Object.freeze({ path: pathValue, oid, mode, stage: 0 }));
     offset = nextOffset;
+  }
+  while (offset < checksumOffset) {
+    if (offset + 8 > checksumOffset) fail("unsupported-state", UNSUPPORTED_MESSAGE);
+    const signature = Buffer.from(bytes.subarray(offset, offset + 4)).toString("ascii");
+    const extensionSize = readIndexUInt32(bytes, offset + 4);
+    const nextExtensionOffset = offset + 8 + extensionSize;
+    if (!ALLOWED_INDEX_EXTENSIONS.has(signature) || nextExtensionOffset < offset + 8 || nextExtensionOffset > checksumOffset) {
+      fail("unsupported-state", UNSUPPORTED_MESSAGE);
+    }
+    offset = nextExtensionOffset;
   }
   return Object.freeze(entries);
 }
@@ -1534,8 +1560,11 @@ function maybeInterruptMaterialization(
   point: NonNullable<MaterializeHistoryOptions["testFailurePoint"]>,
   options?: MaterializeHistoryOptions,
 ): void {
-  const envPoint = process.env[MATERIALIZATION_INTERRUPT_ENV];
-  if (options?.testFailurePoint !== point && envPoint !== point) return;
+  if (options?.testFailurePoint !== point) {
+    if (!areTestFaultInjectionsEnabled()) return;
+    const envPoint = process.env[MATERIALIZATION_INTERRUPT_ENV];
+    if (envPoint !== point) return;
+  }
   delete process.env[MATERIALIZATION_INTERRUPT_ENV];
   throw new Error("Injected materialization interruption.");
 }
@@ -2490,6 +2519,7 @@ async function withSnapshotPublicationLocks<T>(
 function maybeInterruptSnapshot(
   point: "after-head-publication" | "after-index-removal" | "after-index-install" | "after-cleanup-old",
 ): void {
+  if (!areTestFaultInjectionsEnabled()) return;
   if (process.env[SNAPSHOT_INTERRUPT_ENV] !== point) return;
   delete process.env[SNAPSHOT_INTERRUPT_ENV];
   throw new Error("Injected snapshot interruption.");
@@ -2498,6 +2528,7 @@ function maybeInterruptSnapshot(
 async function maybePauseSnapshot(
   point: "before-publication" | "after-head-publication" | "after-index-publication",
 ): Promise<void> {
+  if (!areTestFaultInjectionsEnabled()) return;
   if (process.env[SNAPSHOT_PAUSE_ENV] !== point) return;
   process.env[SNAPSHOT_PAUSE_READY_ENV] = point;
   while (process.env[SNAPSHOT_RESUME_ENV] !== point) {
@@ -2509,6 +2540,7 @@ async function maybePauseSnapshot(
 }
 
 function maybeFailSnapshotHeadPublication(): void {
+  if (!areTestFaultInjectionsEnabled()) return;
   if (process.env[SNAPSHOT_HEAD_ENOSPC_ENV] !== "after-temporary-write") return;
   delete process.env[SNAPSHOT_HEAD_ENOSPC_ENV];
   const error = new Error("Injected snapshot publication failure.") as Error & { code?: string };
@@ -2517,6 +2549,7 @@ function maybeFailSnapshotHeadPublication(): void {
 }
 
 function maybeFailSnapshotRefRename(): void {
+  if (!areTestFaultInjectionsEnabled()) return;
   if (process.env[SNAPSHOT_REF_RENAME_FAILURE_ENV] !== "before-rename") return;
   delete process.env[SNAPSHOT_REF_RENAME_FAILURE_ENV];
   const error = new Error("Injected snapshot ref rename failure.") as Error & { code?: string };
@@ -2529,7 +2562,7 @@ async function publishMainHead(rootReal: string, journal: SnapshotJournal): Prom
   await writeDurableBytes(temporary, Buffer.from(`${journal.newHead}\n`, "utf8"));
   maybeFailSnapshotHeadPublication();
   maybeFailSnapshotRefRename();
-  await fs.rename(temporary, mainRefPath(rootReal));
+  await renameWithRetry(temporary, mainRefPath(rootReal));
   if (await resolveMainHeadWithoutValidation(rootReal) !== journal.newHead) {
     fail("changed", CHANGED_MESSAGE);
   }
@@ -2559,10 +2592,13 @@ async function publishSnapshotIndex(
     fail("unsupported-state", UNSUPPORTED_MESSAGE);
   }
   const indexPath = join(rootReal, ".git", "index");
-  await unlinkIfPresent(indexPath);
-  maybeInterruptSnapshot("after-index-removal");
   if (journal.newIndexPath) {
-    await fs.rename(snapshotArtifactPath(rootReal, journal.newIndexPath), indexPath);
+    // Keep the previous index in place until rename replaces it atomically (avoids missing-index window on Windows).
+    maybeInterruptSnapshot("after-index-removal");
+    await renameWithRetry(snapshotArtifactPath(rootReal, journal.newIndexPath), indexPath);
+  } else {
+    await unlinkIfPresent(indexPath);
+    maybeInterruptSnapshot("after-index-removal");
   }
   maybeInterruptSnapshot("after-index-install");
   const installed = await readIndexBytes(rootReal);
