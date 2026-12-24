@@ -261,6 +261,20 @@ button.exo-natural-location-step,
   font-size: 12px;
 }
 
+.exo-natural-status-count {
+  display: flex;
+  gap: 8px;
+}
+
+.exo-natural-status-count[hidden] {
+  display: none;
+}
+
+.exo-natural-status-count button[data-dim] {
+  color: var(--exo-chrome-text-muted);
+  font-style: italic;
+}
+
 .exo-natural-status-reset {
   margin-inline-start: auto;
 }

@@ -1,0 +1,29 @@
+/* Manuscript counter. Theme tokens only. */
+.manuscript-count { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); margin-inline-start: auto; }
+.manuscript-count[hidden] { display: none; }
+.manuscript-count button {
+  padding: 0.25rem 0.35rem;
+  border: 0;
+  color: var(--color-ink-muted);
+  background: none;
+  font-size: 0.85rem;
+}
+.manuscript-count button[data-dim] { opacity: 0.65; font-style: italic; }
+.manuscript-count-dialog { width: min(40rem, 94vw); }
+.manuscript-count-dialog h3 { margin: var(--space-3) 0 var(--space-1); font-size: var(--font-size-body); }
+.manuscript-count-dialog p { margin: var(--space-1) 0; }
+.manuscript-count-dialog .manuscript-count-note { margin: var(--space-3) 0; color: var(--color-ink-muted); }
+/* It has to be laid out and on screen, or Chromium stops drawing it and the engine never finishes. */
+.manuscript-count-frame {
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: -1;
+  width: 900px;
+  height: 700px;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+/* In the classic screen the line shares the row of view buttons: it moves below them before they are squeezed. */
+.document-presentation-controls { flex-wrap: wrap; }
+.document-presentation-controls button { white-space: nowrap; }

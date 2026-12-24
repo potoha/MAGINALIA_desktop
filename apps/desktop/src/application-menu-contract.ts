@@ -94,7 +94,7 @@ export const APPLICATION_MENU_MANIFEST = [
       { kind: "command", id: "maginalia.editor.toggleInlineCode", label: "インラインコード" },
       { kind: "command", id: "maginalia.editor.toggleBulletList", label: "箇条書き" },
       { kind: "command", id: "maginalia.editor.toggleNumberedList", label: "番号付きリスト" },
-      { kind: "command", id: "maginalia.editor.toggleBlockquote", label: "引用" },
+      { kind: "command", id: "maginalia.editor.toggleBlockquote", label: "字下げ（引用の段落）" },
       { kind: "separator" },
       { kind: "command", id: "maginalia.renderer.setHorizontal", label: "書き出しを横書きに" },
       { kind: "command", id: "maginalia.renderer.setVertical", label: "書き出しを縦書きに" }

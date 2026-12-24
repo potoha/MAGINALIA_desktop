@@ -2,7 +2,7 @@
 
 <!-- このファイルは生成物です。直接編集しないでください。再生成: node exo/natural/scripts/build-access-map.mjs -->
 
-natural の画面から、マウスだけで各機能に何回押せば届くか。**届かない機能: 0 件**（対象 202 件）。
+natural の画面から、マウスだけで各機能に何回押せば届くか。**届かない機能: 0 件**（対象 205 件）。
 
 - 「メニュー」の置き場所は、画面のメニューと「機能の一覧」パネルを作っている表（`packages/toolkit/src/functions.ts`）そのもの。推定ではない。
 - 回数は、メニュー名を押すところから数える。横に開く組は、組を押すのを 1 回と数える。
@@ -12,7 +12,7 @@ natural の画面から、マウスだけで各機能に何回押せば届くか
 
 | 数えたもの | 件数 |
 | --- | --- |
-| メニューと「機能の一覧」から届く | 188 |
+| メニューと「機能の一覧」から届く | 191 |
 | うち近道もある | 50 |
 | classic の画面だけのもの（natural では出さず、代わりがある） | 14 |
 | 引数が要る内部用（対象外） | 8 |
@@ -103,6 +103,7 @@ natural の画面から、マウスだけで各機能に何回押せば届くか
 | この画像を右に揃える | `maginalia.editor.alignImageRight` | 編集 → 画像の大きさと揃え（3） |  |
 | 画像の大きさを変える… | `maginalia.editor.setImageSize` | 編集 → 画像の大きさと揃え（3） |  |
 | この段落は字下げしない（切り替え） | `maginalia.authoring.toggleNoIndent` | 編集 → 書式（3） |  |
+| 見出し（押すたびにレベルを下げる） | `maginalia.editor.cycleHeading` | 編集 → 書式（3） |  |
 | 見出し 1 にする | `maginalia.editor.setHeading1` | 編集 → 書式（3） |  |
 | 見出し 2 にする | `maginalia.editor.setHeading2` | 編集 → 書式（3） |  |
 | 見出し 3 にする | `maginalia.editor.setHeading3` | 編集 → 書式（3） |  |
@@ -110,7 +111,7 @@ natural の画面から、マウスだけで各機能に何回押せば届くか
 | 見出し 5 にする | `maginalia.editor.setHeading5` | 編集 → 書式（3） |  |
 | 見出し 6 にする | `maginalia.editor.setHeading6` | 編集 → 書式（3） |  |
 | 本文にする | `maginalia.editor.setParagraph` | 編集 → 書式（3） |  |
-| 引用の段落 | `maginalia.editor.toggleBlockquote` | 編集 → 書式（3） |  |
+| 字下げ（引用の段落） | `maginalia.editor.toggleBlockquote` | 編集 → 書式（3） |  |
 | 太字 | `maginalia.editor.toggleBold` | 編集 → 書式（3） |  |
 | 箇条書き | `maginalia.editor.toggleBulletList` | 編集 → 書式（3） |  |
 | コード | `maginalia.editor.toggleInlineCode` | 編集 → 書式（3） |  |
@@ -140,7 +141,7 @@ natural の画面から、マウスだけで各機能に何回押せば届くか
 | （ママ）を付ける | `maginalia.authoring.insertSic` | 挿入（2） |  |
 | 〔 〕で補う | `maginalia.authoring.insertSupplement` | 挿入（2） |  |
 | 傍点を付ける・外す | `maginalia.authoring.toggleBouten` | 挿入（2） |  |
-| 退避・メモを切り替え（%%） | `maginalia.authoring.toggleRetreat` | 挿入（2） |  |
+| コメントにする・外す | `maginalia.authoring.toggleRetreat` | 挿入（2） |  |
 | 同期ブロックとして挿入 | `maginalia.explorer.insertSyncedBlock` | 挿入 → 引用と同期ブロック（3） | 「ファイル」の行を右クリック（2） |
 | Project の文書の一部を挿入… | `maginalia.project.insertExcerpt` | 挿入 → 引用と同期ブロック（3） | 「Project 内を探す」のボタン（1） |
 | この引用の誤りを直す… | `maginalia.quote.correctAtCursor` | 挿入 → 引用と同期ブロック（3） |  |
@@ -175,6 +176,8 @@ natural の画面から、マウスだけで各機能に何回押せば届くか
 | テーマを開く | `maginalia.theme.open` | 表示 → テーマと大きさ（3） |  |
 | 文字とボタンの大きさを切り替える | `natural.scale.toggle` | 表示 → テーマと大きさ（3） |  |
 | 画面の形を切り替える… | `exo.switch` | 表示 → 画面の形（3） |  |
+| ページ数を数える | `maginalia.manuscriptCount.countPages` | 表示 → 文字数とページ数（3） |  |
+| 文字数の内訳を見る | `maginalia.manuscriptCount.open` | 表示 → 文字数とページ数（3） |  |
 | 執筆の記録を消す… | `maginalia.writingStats.clear` | 表示 → 執筆の記録（3） |  |
 | 執筆の記録を見る | `maginalia.writingStats.open` | 表示 → 執筆の記録（3） | 「執筆の記録」のボタン（1） |
 | 称号を見る | `maginalia.writingStats.openTitles` | 表示 → 執筆の記録（3） | 「執筆の記録」のボタン（1） |

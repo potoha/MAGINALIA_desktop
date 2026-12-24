@@ -43,6 +43,14 @@
 - 受け入れ条件：`maginalia.authoring.insertSupplement`（〔 〕で補う）は選んだ文を〔 〕で囲み、選択が無ければ〔〕を入れて中にカーソルを置く。改行をまたぐ選択には入れない。`insertSic`（（ママ）を付ける）と `insertEmphasisNote`（（傍点引用者）を付ける）は選んだ文かカーソルの直後に付ける。すでに同じ印が直後にあれば二重に付けない。空行をまたぐ選択には入れない。パレットと、選択中の右クリック（記法とは別のグループ）に出る。
 - テスト：`features/insertion-ui/insertion-ui.test.ts`、`test/preflight-smoke.mjs`
 
+### IUI-07 見出しは押すたびに下がる（PO 2026-12-25）
+- 受け入れ条件：`maginalia.editor.cycleHeading` は、本文 → 見出し 1 → 2 … 6 → 本文 と替える。カーソルは同じ字の所に残り、1 回の元に戻すで 1 段戻る。ツールバー・浮いたリボン・右クリックの「見出し」がこれを呼ぶ。決まったレベルにするコマンド（`setHeading1`〜`6`）は残す。
+- テスト：`renderer/cycle-heading.test.ts`、`test/manuscript-count-smoke.mjs`
+
+### IUI-08 浮いたリボンの順番と名前（PO 2026-12-25）
+- 受け入れ条件：よく使うものから、見出し・注・（選択中は 太字・傍点）・字下げ・コメント・ルビ・画像・表の順に並び、入らない分は「ほか」に入る。戻す・やり直すは画面の上にいつもあるので最後。引用・リンク・画像の上では、そのものの操作が先頭。`>` は「字下げ」、`%%` は「コメント」と出す（原稿の記号は変えない）。
+- テスト：`shared/context-bar.test.ts`、`test/manuscript-count-smoke.mjs`
+
 ## 要確認
 - 右クリックのメニューで、コアのコマンドは英語の題のまま（D-IUI-03 の通り最後の刷新で日本語化）。
 - 実機（Windows・日本語 IME）は未確認。Linux の Electron スモーク 14/14 PASS。

@@ -64,6 +64,7 @@ const PLACES: readonly (readonly [string, MenuName, string])[] = [
   ["natural.scale", "表示", "テーマと大きさ"],
   ["maginalia.exo", "表示", "画面の形"],
   ["exo", "表示", "画面の形"],
+  ["maginalia.manuscriptCount", "表示", "文字数とページ数"],
   ["maginalia.writingStats", "表示", "執筆の記録"],
   ["natural.layout", "表示", "配置"],
   ["natural.functions", "ヘルプ", "使い方"],

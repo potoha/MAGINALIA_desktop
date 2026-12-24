@@ -5,8 +5,8 @@ export const SPECIAL_SYNTAX_COMMAND_CATEGORY = "執筆";
 export const SPECIAL_SYNTAX_COMMANDS = Object.freeze([
   {
     id: "maginalia.authoring.toggleRetreat",
-    title: "退避・メモを切り替え（%%）",
-    description: "段落を退避するか、選んだ範囲をメモ（%%…%%）にします。もう一度で元に戻します。退避とメモは書き出しに出ません。",
+    title: "コメントにする・外す",
+    description: "段落、または選んだ範囲を、自分用のコメントにします。もう一度で元に戻します。コメントは書き出しに出ません（原稿では %% の記法です）。",
     keywords: ["retreat", "memo", "comment", "%%", "退避", "メモ", "コメント"]
   },
   {

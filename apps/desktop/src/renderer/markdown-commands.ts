@@ -22,6 +22,44 @@ export function setBlockStyle(text: string, start: number, end: number, level: n
   return replaceRange(text, bounds.start, bounds.end, formatted);
 }
 
+export interface HeadingCycleEdit {
+  readonly range: { readonly start: number; readonly end: number };
+  readonly replacement: string;
+  /** The same caret or selection after the edit, so the next press works on the same lines. */
+  readonly selection: { readonly start: number; readonly end: number };
+}
+
+/** Body → heading 1 → 2 … 6 → body. The first line with text decides; blank lines between are left alone. */
+export function cycleHeading(text: string, start: number, end: number): HeadingCycleEdit {
+  // A BOM before the first line is not part of it.
+  const bom = text.startsWith("\uFEFF") ? 1 : 0;
+  const from = Math.max(bom, start === 0 ? 0 : text.lastIndexOf("\n", start - 1) + 1);
+  // A selection that ends at the head of a line does not include that line.
+  const last = end > start && text[end - 1] === "\n" ? end - 1 : end;
+  const after = text.indexOf("\n", Math.max(last, from));
+  const to = after < 0 ? text.length : after;
+  const lines = text.slice(from, to).split("\n");
+  const prefix = /^(#{1,6})(?:[ \t]+|(?=\r?$))/u;
+  const deciding = lines.find((line) => line.trim().length > 0) ?? "";
+  const level = ((prefix.exec(deciding)?.[1]!.length ?? 0) + 1) % 7;
+  const mark = level === 0 ? "" : `${"#".repeat(level)} `;
+  const move = (offset: number): number => {
+    let moved = offset;
+    let lineStart = from;
+    for (const line of lines) {
+      if (offset < lineStart) break;
+      if (lines.length === 1 || line.trim().length > 0) {
+        const old = prefix.exec(line)?.[0].length ?? 0;
+        moved += offset - lineStart < old ? mark.length - (offset - lineStart) : mark.length - old;
+      }
+      lineStart += line.length + 1;
+    }
+    return moved;
+  };
+  const replacement = lines.map((line) => (lines.length === 1 || line.trim().length > 0 ? `${mark}${line.replace(prefix, "")}` : line)).join("\n");
+  return { range: { start: from, end: to }, replacement, selection: { start: move(start), end: move(end) } };
+}
+
 export function toggleInline(text: string, start: number, end: number, token: "**" | "*" | "`"): MarkdownCommandResult {
   const selection = text.slice(start, end);
   if (selection.length === 0) return { text, changed: false };

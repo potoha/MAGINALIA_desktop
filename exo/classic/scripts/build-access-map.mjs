@@ -260,7 +260,8 @@ export function collectCommands(sources) {
     }
 
     // (3) rows `[ID_OR_CONST, "title", ...]` (loops that register several commands)
-    for (const match of text.matchAll(/\[\s*(?:(["'])(maginalia\.[A-Za-z0-9.-]+)\1|([A-Z][A-Z0-9_]*_COMMAND_ID))\s*,\s*(["'])((?:\\.|(?!\4)[^\\\n])*)\4/g)) {
+    // A list of ids is not an id with its title.
+    for (const match of text.matchAll(/\[\s*(?:(["'])(maginalia\.[A-Za-z0-9.-]+)\1|([A-Z][A-Z0-9_]*_COMMAND_ID))\s*,\s*(["'])(?!maginalia\.)((?:\\.|(?!\4)[^\\\n])*)\4/g)) {
       const id = match[2] ?? constants.get(match[3]);
       if (id !== undefined && ID_RE.test(id)) declare(file, text, match.index, id, { title: match[5], internal: false });
     }
