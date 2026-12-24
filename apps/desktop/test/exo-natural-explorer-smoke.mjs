@@ -5,7 +5,7 @@ import { access, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:f
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { acceptQuestions, electronExecutable, mainPath, desktopRoot, firstAppWindow } from "./electron-smoke-launcher.mjs";
+import { electronExecutable, mainPath, desktopRoot, firstAppWindow } from "./electron-smoke-launcher.mjs";
 
 const { _electron } = createRequire(import.meta.url)("playwright-core");
 let failed = 0;
@@ -42,11 +42,13 @@ const errors = [];
 const confirms = [];
 app.on("window", (window) => window.on("pageerror", (error) => errors.push(error.message)));
 page.on("pageerror", (error) => errors.push(error.message));
-const answerOn = async (target, label = "") => {
-  target.on("console", (message) => { if (message.text().startsWith("QUESTION ")) confirms.push(label + message.text().slice(9)); });
-  await acceptQuestions(target, { log: true });
-};
-await answerOn(page);
+/** Answers yes to the question shown in this window's page, and keeps its words. */
+async function answerYes(target, where = "") {
+  const question = target.locator("dialog.core-name-dialog[open]");
+  await question.waitFor();
+  confirms.push(`${where}${await question.innerText()}`);
+  await question.locator(".exo-switch-dialog-ok").click();
+}
 
 const exists = (...parts) => access(path.join(project, ...parts)).then(() => true, () => false);
 async function until(probe, ms = 8000) {
@@ -225,6 +227,7 @@ try {
   // ------------------------------------------------------------ S16: Recycle Bin
   await row("先行研究").focus();
   await page.keyboard.press("Delete");
+  await answerYes(page);
   check("S16 Delete moves a folder to the Recycle Bin after asking", await until(async () => !(await exists("資料", "先行研究"))) && confirms.at(-1)?.includes("ごみ箱から元に戻せます。") === true, confirms.at(-1)?.replace(/\n/gu, " "));
   check("S16b it is gone from the list", await until(async () => !(await rows()).includes("2:先行研究")));
 
@@ -237,7 +240,6 @@ try {
     })()
   ]);
   child.setDefaultTimeout(8000);
-  await answerOn(child, "child: ");
   const childFiles = child.locator('[data-panel="workspace"]');
   const childRow = (name) => childFiles.locator('[role="treeitem"]').filter({ has: child.locator(".exo-natural-row-label").getByText(name, { exact: true }) });
   await childRow("離れて決まる").waitFor();
@@ -249,6 +251,7 @@ try {
   check("in its own window: F2 renames", await until(() => exists("資料", "別の窓")));
   await childRow("別の窓").focus();
   await child.keyboard.press("Delete");
+  await answerYes(child, "child: ");
   check("in its own window: Delete asks there and works", await until(async () => !(await exists("資料", "別の窓"))) && confirms.at(-1)?.startsWith("child: ") === true, confirms.at(-1)?.replace(/\n/gu, " "));
   await shot("nex-6-window", child);
   await child.getByRole("button", { name: "メインのウィンドウに戻す" }).click();
