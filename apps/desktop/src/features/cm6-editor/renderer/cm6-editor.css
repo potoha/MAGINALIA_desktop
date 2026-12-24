@@ -19,11 +19,25 @@
 .maginalia-cm6 .cm-md-strike { text-decoration: line-through; }
 .maginalia-cm6 .cm-md-code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 0.9em; background: var(--color-surface-subtle); border-radius: 3px; }
 .maginalia-cm6 .cm-md-link { color: var(--color-accent); text-decoration: underline; }
-.maginalia-cm6 .cm-md-quote { border-inline-start: 3px solid var(--color-border-strong); color: var(--color-ink-blockquote); }
+/* Line start = CodeMirror's 6px + heading indent (outline-indent-extension.ts) + quotation indent. */
+.maginalia-cm6 .cm-content .cm-line { padding-inline-start: calc(6px + var(--mg-outline-indent, 0em) + var(--mg-quote-indent, 0em)); }
+/* Quotations are indented two characters, like the export (blockquote margin-inline: 2em). The rule sits inside the indent. */
+.maginalia-cm6 .cm-content .cm-line.cm-md-quote,
+.maginalia-cm6 .cm-content .cm-line.cm-mg-quote-line { --mg-quote-indent: 2em; position: relative; }
+.maginalia-cm6 .cm-content .cm-line.cm-md-quote::before,
+.maginalia-cm6 .cm-content .cm-line.cm-mg-quote-line::before { content: ""; position: absolute; top: 0; bottom: 0; inset-inline-start: calc(6px + var(--mg-outline-indent, 0em) + 0.7em); width: 3px; background: var(--color-border-strong); }
+.maginalia-cm6 .cm-md-quote { color: var(--color-ink-blockquote); }
 .maginalia-cm6 .cm-md-fence { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 0.9em; background: var(--color-surface-subtle); }
 .maginalia-cm6 .cm-md-bullet { display: inline-block; min-width: 1ch; color: var(--color-ink-muted, inherit); }
 .maginalia-cm6 .cm-md-list-mark { color: var(--color-ink-muted, inherit); }
 .maginalia-cm6 .cm-md-hr-rule { display: inline-block; width: 100%; height: 0; border-top: 1px solid var(--color-border-strong); vertical-align: middle; }
+/* Tables (EDT-13): drawn as a table while the cursor is elsewhere; a click opens the cell as Markdown text. */
+.maginalia-cm6 .cm-md-table-wrap { margin: 0.4em 0 0.4em 6px; overflow-x: auto; cursor: text; }
+.maginalia-cm6 .cm-md-table { border-collapse: collapse; font-size: 0.95em; line-height: 1.5; }
+.maginalia-cm6 .cm-md-table th, .maginalia-cm6 .cm-md-table td { border: 1px solid var(--color-border-strong); padding: 0.2em 0.6em; vertical-align: top; }
+.maginalia-cm6 .cm-md-table th { background: var(--color-surface-subtle); font-weight: 700; }
+.maginalia-cm6 .cm-md-table td:hover, .maginalia-cm6 .cm-md-table th:hover { outline: 1px solid var(--color-accent-border); outline-offset: -1px; }
+.maginalia-cm6 .cm-line.cm-md-table-source { background: var(--color-surface-subtle); }
 .maginalia-cm6 .cm-md-image { padding: 0 0.3em; border: 1px solid var(--color-border-strong); border-radius: 3px; font-size: 0.9em; color: var(--color-ink-muted, inherit); }
 .maginalia-cm6 .cm-mg-quote { background: var(--color-accent-surface); border-inline-start: 3px solid var(--color-accent-border); padding: 0 0.3em; border-radius: 3px; color: var(--color-ink-quote); }
 .maginalia-cm6 .cm-mg-quote[data-quote-state="unresolved"] { color: var(--color-danger); }
@@ -38,6 +52,7 @@
 .maginalia-cm6 .cm-mg-synced-open { flex: none; font: inherit; cursor: pointer; }
 .maginalia-cm6 .cm-mg-synced-body > .markdown-preview-document { max-width: none; }
 .maginalia-cm6 .cm-mg-synced-message { margin: 0; color: var(--color-alert-ink); }
+.maginalia-cm6 .cm-mg-no-indent { display: inline-block; margin-inline-end: 0.3em; padding: 0 0.35em; border: 1px dashed var(--color-border-strong); border-radius: 3px; font-size: 0.75em; line-height: 1.5; color: var(--color-ink-muted, inherit); vertical-align: 0.1em; }
 .maginalia-cm6 .cm-mg-retreat { color: var(--color-ink-faint); background: var(--color-surface-subtle); }
 .maginalia-cm6 .cm-mg-retreat-mark, .maginalia-cm6 .cm-mg-syntax-mark { color: var(--color-ink-placeholder); }
 .maginalia-cm6 .cm-mg-memo { color: var(--color-ink-faint); background: var(--color-surface-subtle); border-radius: 3px; }
@@ -55,3 +70,18 @@
   border-right: 1px solid var(--color-border-default);
   background: transparent;
 }
+
+/* EDT-16: the image itself, sized like the typesetting (percent of the line), with a drag handle at its corner. */
+.maginalia-cm6 .cm-md-image-frame { position: relative; display: inline-block; max-width: 100%; vertical-align: bottom; line-height: 0; text-indent: 0; cursor: default; }
+.maginalia-cm6 .cm-md-image-frame img { display: block; width: 100%; height: auto; }
+.maginalia-cm6 .cm-md-image-frame.natural img { width: auto; max-width: 100%; max-height: 60vh; }
+.maginalia-cm6 .cm-md-image-frame:hover, .maginalia-cm6 .cm-md-image-frame.dragging { outline: 1px solid var(--color-accent, #4a7bd0); }
+.maginalia-cm6 .cm-md-image-handle { position: absolute; right: -5px; bottom: -5px; width: 12px; height: 12px; border: 1px solid #fff; border-radius: 2px; background: var(--color-accent, #4a7bd0); cursor: nwse-resize; opacity: 0; touch-action: none; }
+.maginalia-cm6 .cm-md-image-frame.align-right .cm-md-image-handle { right: auto; left: -5px; cursor: nesw-resize; }
+.maginalia-cm6 .cm-md-image-frame:hover .cm-md-image-handle, .maginalia-cm6 .cm-md-image-frame.dragging .cm-md-image-handle { opacity: 1; }
+.maginalia-cm6 .cm-md-image-size { position: absolute; top: 4px; right: 4px; padding: 1px 6px; border-radius: 3px; background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 12px; line-height: 1.5; pointer-events: none; opacity: 0; }
+.maginalia-cm6 .cm-md-image-frame:hover .cm-md-image-size, .maginalia-cm6 .cm-md-image-frame.dragging .cm-md-image-size { opacity: 1; }
+.maginalia-cm6 .cm-mg-image-line { text-indent: 0; }
+.maginalia-cm6 .cm-mg-image-line.cm-mg-align-left { text-align: left; }
+.maginalia-cm6 .cm-mg-image-line.cm-mg-align-center { text-align: center; }
+.maginalia-cm6 .cm-mg-image-line.cm-mg-align-right { text-align: right; }

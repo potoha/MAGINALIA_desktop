@@ -163,7 +163,9 @@ try {
   const blocks = [];
   let length = 0;
   for (let index = 1; length < 200_000; index += 1) {
-    const block = index % 20 === 1 ? `## 第${index}節\n\n${paragraph}\n` : `${paragraph}${paragraph}\n`;
+    // Every 20 blocks a heading, and every 50 a small table (the table preview must not slow typing down, EDT-13).
+    const block = index % 50 === 25 ? `| 年 | 出来事 |\n|---|---|\n| ${index} | 表の行 |\n`
+      : index % 20 === 1 ? `## 第${index}節\n\n${paragraph}\n` : `${paragraph}${paragraph}\n`;
     blocks.push(block);
     length += block.length + 1;
   }

@@ -49,6 +49,7 @@ import { createLocalStorageRendererPreferenceStore, type WritingDirection } from
 import { createExportPresentationSettings, EXPORT_PAPER_SIZES } from "../export-presentation-settings";
 import { bindExportSettingControls, EXPORT_SETTING_IDS, registerExportPresentationSettings, type ExportPresentationPatch } from "./export-settings-registration";
 import { resolvePreviewMedia } from "./project-media";
+import { imageAlignEdit, isImageAlign, readImageAlignment, singleSourceEdit, type ImageAlign } from "../features/image-size/shared/image-align";
 import { buildExportPreview } from "../features/export-preview/shared/build-preview";
 import { ExportPreviewController } from "../features/export-preview/renderer/controller";
 import { ExportPreviewView } from "../features/export-preview/renderer/view";
@@ -90,6 +91,8 @@ import { createEditorSurface, registerCm6Editor } from "../features/cm6-editor/r
 import { createSyncedPreviewMap } from "../features/cm6-editor/renderer/synced-card";
 import { registerQuoteInsertion } from "../features/quote-insertion/renderer/register";
 import { registerInsertionUi } from "../features/insertion-ui/renderer/register";
+import { registerImageSize } from "../features/image-size/renderer/register";
+import { registerParagraphIndent } from "../features/paragraph-indent/renderer/register";
 import { registerPreflight } from "../features/preflight/renderer/register";
 import { registerNumberNotation } from "../features/number-notation/renderer/register";
 import { registerShelfCapture } from "../features/shelf-capture/renderer/register";
@@ -493,6 +496,14 @@ app.innerHTML = `
                 </select>
               </label>
               <label>Created<input id="properties-created" type="date"></label>
+              <label>画像の揃え（文書全体）
+                <select id="properties-image-align">
+                  <option value="">指定なし</option>
+                  <option value="left">左揃え</option>
+                  <option value="center">中央揃え</option>
+                  <option value="right">右揃え</option>
+                </select>
+              </label>
               <button id="properties-apply" data-command-id="maginalia.document.applyProperties" type="submit" disabled>Apply</button>
               <button id="properties-reload" data-command-id="maginalia.document.reloadProperties" type="button" disabled>Reload Properties</button>
             </form>
@@ -798,6 +809,8 @@ const propertiesAuthor = requiredElement<HTMLInputElement>("#properties-author")
 const propertiesTags = requiredElement<HTMLTextAreaElement>("#properties-tags");
 const propertiesType = requiredElement<HTMLSelectElement>("#properties-type");
 const propertiesCreated = requiredElement<HTMLInputElement>("#properties-created");
+// EDT-16: the document's image alignment lives in the front matter like the other properties (one image: right-click).
+const propertiesImageAlign = requiredElement<HTMLSelectElement>("#properties-image-align");
 const propertiesApply = requiredElement<HTMLButtonElement>("#properties-apply");
 const propertiesReload = requiredElement<HTMLButtonElement>("#properties-reload");
 const propertiesStatus = requiredElement<HTMLElement>("#properties-status");
@@ -1095,6 +1108,7 @@ type PropertiesFormTarget = PropertiesTarget & {
   readonly fileName: string;
   readonly state: DocumentPropertiesState;
   readonly initial: DocumentProperties;
+  readonly initialImageAlign: ImageAlign | null;
   readonly stale: boolean;
 };
 
@@ -1111,11 +1125,16 @@ function activeProperties(): DocumentProperties {
   };
 }
 
+function activeImageAlign(): ImageAlign | null {
+  return isImageAlign(propertiesImageAlign.value) ? propertiesImageAlign.value : null;
+}
+
 function propertiesFormIsDirty(): boolean {
   const target = propertiesFormTarget;
   if (target === null || target.state.kind !== "ready") return false;
   const current = activeProperties();
-  return current.title !== target.initial.title
+  return activeImageAlign() !== target.initialImageAlign
+    || current.title !== target.initial.title
     || current.author !== target.initial.author
     || current.type !== target.initial.type
     || current.created !== target.initial.created
@@ -1137,7 +1156,7 @@ function propertiesFormIsValid(): boolean {
 function updatePropertiesFormAvailability(): void {
   const target = propertiesFormTarget;
   const editable = target?.state.kind === "ready" && !target.stale;
-  for (const element of [propertiesTitle, propertiesAuthor, propertiesTags, propertiesType, propertiesCreated]) element.disabled = !editable;
+  for (const element of [propertiesTitle, propertiesAuthor, propertiesTags, propertiesType, propertiesCreated, propertiesImageAlign]) element.disabled = !editable;
   const bodyOption = propertiesType.querySelector<HTMLOptionElement>('option[value="body"]');
   if (bodyOption) bodyOption.disabled = !editable || isLooseWorkdeskDocument();
   propertiesApply.disabled = !editable || !propertiesFormIsValid() || !propertiesFormIsDirty();
@@ -1163,6 +1182,7 @@ function refreshPropertiesPanel(): void {
     propertiesTags.value = "";
     propertiesType.value = "other";
     propertiesCreated.value = "";
+    propertiesImageAlign.value = "";
     propertiesStatus.textContent = "Open a document to edit its properties.";
     propertiesError.hidden = true;
     updatePropertiesFormAvailability();
@@ -1175,6 +1195,7 @@ function refreshPropertiesPanel(): void {
     fileName: current.displayName,
     state,
     initial: state.kind === "ready" ? state.properties : { title: "", author: "", tags: [], type: "other", created: "" },
+    initialImageAlign: state.kind === "ready" ? readImageAlignment(current.currentText).fallback : null,
     stale: false
   };
   propertiesDocumentName.textContent = current.displayName;
@@ -1184,6 +1205,7 @@ function refreshPropertiesPanel(): void {
     propertiesTags.value = state.properties.tags.join("\n");
     propertiesType.value = state.properties.type;
     propertiesCreated.value = state.properties.created;
+    propertiesImageAlign.value = readImageAlignment(current.currentText).fallback ?? "";
     propertiesStatus.textContent = "Edit supported document properties, then apply them to this Markdown file.";
     propertiesError.hidden = true;
   } else {
@@ -1192,6 +1214,7 @@ function refreshPropertiesPanel(): void {
     propertiesTags.value = "";
     propertiesType.value = "other";
     propertiesCreated.value = "";
+    propertiesImageAlign.value = "";
     propertiesStatus.textContent = "Structured properties are unavailable for this document.";
     propertiesError.textContent = state.message;
     propertiesError.hidden = false;
@@ -1809,23 +1832,30 @@ commandRegistry.register({
     refreshPropertiesPanel();
     return;
   }
-  const result = applyDocumentProperties(current.currentText, target.fileName, activeProperties(), { allowBody: !isLooseWorkdeskDocument() });
-  if (result.kind === "invalid") {
-    propertiesError.textContent = result.message;
+  const propertiesResult = applyDocumentProperties(current.currentText, target.fileName, activeProperties(), { allowBody: !isLooseWorkdeskDocument() });
+  if (propertiesResult.kind === "invalid") {
+    propertiesError.textContent = propertiesResult.message;
     propertiesError.hidden = false;
     updatePropertiesFormAvailability();
     updateCommandContext();
     return;
   }
-  if (result.kind === "unchanged") return;
+  // EDT-16: the image alignment goes into the same front matter, in the same single edit (one undo).
+  const afterProperties = propertiesResult.kind === "applied"
+    ? `${current.currentText.slice(0, propertiesResult.edit.start)}${propertiesResult.edit.replacement}${current.currentText.slice(propertiesResult.edit.end)}`
+    : current.currentText;
+  const alignEdit = activeImageAlign() === readImageAlignment(afterProperties).fallback ? null : imageAlignEdit(afterProperties, null, activeImageAlign());
+  const finalText = alignEdit === null ? afterProperties : `${afterProperties.slice(0, alignEdit.start)}${alignEdit.replacement}${afterProperties.slice(alignEdit.end)}`;
+  const result = singleSourceEdit(current.currentText, finalText);
+  if (result === null) return;
   const applied = (() => {
     applyingProperties = true;
     try {
       return controller.applySourceEdit({
         documentId: target.documentId,
         revision: target.revision,
-        range: { start: result.edit.start, end: result.edit.end },
-        replacement: result.edit.replacement
+        range: { start: result.start, end: result.end },
+        replacement: result.replacement
       });
     } finally {
       applyingProperties = false;
@@ -1837,7 +1867,7 @@ commandRegistry.register({
     propertiesError.hidden = false;
     return;
   }
-  projectController?.updateActiveFileMetadata(target.documentId, { title: result.properties.title, documentType: result.properties.type });
+  projectController?.updateActiveFileMetadata(target.documentId, { title: propertiesResult.properties.title, documentType: propertiesResult.properties.type });
 });
 commandRegistry.register({
   id: "maginalia.document.reloadProperties",
@@ -1959,7 +1989,7 @@ propertiesForm.addEventListener("submit", (event) => {
   void executeCommand("maginalia.document.applyProperties");
 });
 propertiesReload.addEventListener("click", () => void executeCommand("maginalia.document.reloadProperties"));
-for (const field of [propertiesTitle, propertiesAuthor, propertiesTags, propertiesType, propertiesCreated]) {
+for (const field of [propertiesTitle, propertiesAuthor, propertiesTags, propertiesType, propertiesCreated, propertiesImageAlign]) {
   field.addEventListener("input", () => {
     propertiesError.hidden = true;
     updatePropertiesFormAvailability();
@@ -2626,6 +2656,8 @@ for (const contribution of [
 registerSpecialSyntax({ commandRegistry, contextMenuRegistry, writing: controller });
 // 0.2.8 (#160): the toolbar entries (core ids kept, Japanese labels, grouped) live in the insertion UI.
 registerInsertionUi({ document, commandRegistry, contextMenuRegistry, utilityBar, writing: controller });
+registerImageSize({ document, commandRegistry, contextMenuRegistry, writing: controller });
+registerParagraphIndent({ commandRegistry, contextMenuRegistry, writing: controller });
 registerNumberNotation({ document, commandRegistry, contextMenuRegistry, writing: controller });
 registerQuoteInsertion({
   document,
@@ -2845,6 +2877,16 @@ cm6Registration = registerCm6Editor({
     }
     : null,
   subscribeSyncedTrigger: (listener) => controller.onSessionChange(listener),
+  // EDT-16: the editor draws images from the open Project (same asset check as the Preview pane).
+  resolveMedia: typeof window.maginalia.resolveProjectAsset === "function"
+    ? async (target) => {
+      const projectId = projectController?.getState().project?.projectId;
+      if (projectId === undefined) return null;
+      const asset = await window.maginalia.resolveProjectAsset({ projectId, relativePath: target });
+      return asset.kind === "resolved" && asset.assetKind === "image" ? asset.dataUrl : null;
+    }
+    : null,
+  subscribeMediaTrigger: (listener) => controller.onSessionChange(listener),
   subscribeResolveTrigger: (listener) => { quoteResolveListeners.add(listener); return () => { quoteResolveListeners.delete(listener); }; },
   reportStatus: ({ level, message }) => { if (level !== "info") documentStatus.dataset.state = "error"; documentStatus.textContent = message; }
 });

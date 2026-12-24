@@ -27,6 +27,7 @@
 | `maginalia.authoring.insertSic` | （ママ）を付ける | 右クリックメニュー（editor.selection）（2） | Menu →「執筆」→ ボタン（3） | 届く（既存） |
 | `maginalia.authoring.insertSupplement` | 〔 〕で補う | 右クリックメニュー（editor.selection）（2） | Menu →「執筆」→ ボタン（3） | 届く（既存） |
 | `maginalia.authoring.toHalfWidth` | 選択範囲を半角にする | ユーティリティバー「半角」（1）<br>右クリックメニュー（editor.selection）（2） | Menu →「執筆」→ ボタン（3） | 届く（既存） |
+| `maginalia.authoring.toggleNoIndent` | この段落は字下げしない（切り替え） | なし | Menu →「執筆」→ ボタン（3） | 届く（機能一覧のみ） |
 | `maginalia.authoring.toggleRetreat` | 退避・メモを切り替え（%%） | ユーティリティバー「%%」（1）<br>右クリックメニュー（editor.caret）（2）<br>右クリックメニュー（editor.selection）（2） | Menu →「執筆」→ ボタン（3） | 届く（既存） |
 | `maginalia.bibliography.addManual` | 参考文献を手で追加… | なし | Menu →「参考文献」→ ボタン（3） | 届く（機能一覧のみ） |
 | `maginalia.bibliography.check` | 参考文献の不足を確かめる | なし | Menu →「参考文献」→ ボタン（3） | 届く（機能一覧のみ） |
@@ -48,6 +49,10 @@
 | `maginalia.document.preflight` | 書き出し前のチェック | なし | Menu →「書き出し」→ ボタン（3） | 届く（機能一覧のみ） |
 | `maginalia.document.reloadProperties` | Reload Properties | 画面のボタン「Reload Properties」（1）<br>画面のボタン／行の操作（1） | Menu →「Document」→ ボタン（3） | 届く（既存） |
 | `maginalia.document.save` | Save Document | 画面のボタン「Save」（1）<br>画面のボタン／行の操作（1）<br>アプリケーションメニュー「ファイル」>「保存」（2） | Menu →「文書」→ ボタン（3） | 届く（既存） |
+| `maginalia.editor.alignImageCenter` | この画像を中央に揃える | 右クリックメニュー（editor.media）（2） | Menu →「執筆」→ ボタン（3） | 届く（既存） |
+| `maginalia.editor.alignImageDefault` | この画像の揃えを文書の設定に戻す | 右クリックメニュー（editor.media）（2） | Menu →「執筆」→ ボタン（3） | 届く（既存） |
+| `maginalia.editor.alignImageLeft` | この画像を左に揃える | 右クリックメニュー（editor.media）（2） | Menu →「執筆」→ ボタン（3） | 届く（既存） |
+| `maginalia.editor.alignImageRight` | この画像を右に揃える | 右クリックメニュー（editor.media）（2） | Menu →「執筆」→ ボタン（3） | 届く（既存） |
 | `maginalia.editor.findInDocument` | 本文内を検索 | アプリケーションメニュー「編集」>「本文内を検索」（2） | Menu →「編集」→ ボタン（3） | 届く（既存） |
 | `maginalia.editor.importImage` | Import Image | ユーティリティバー「画像」（1）<br>アプリケーションメニュー「挿入」>「画像を挿入…」（2）<br>右クリックメニュー（editor.caret）（2）<br>右クリックメニュー（editor.media）（2） | Menu →「Editor」→ ボタン（3） | 届く（既存） |
 | `maginalia.editor.insertExternalLink` | Insert External Link | ユーティリティバー「リンク」（1）<br>アプリケーションメニュー「挿入」>「外部リンクを挿入」（2）<br>右クリックメニュー（editor.caret）（2）<br>右クリックメニュー（editor.link.external）（2）<br>右クリックメニュー（editor.link.internal）（2）<br>右クリックメニュー（editor.selection）（2） | Menu →「編集」→ ボタン（3） | 届く（既存） |
@@ -62,6 +67,7 @@
 | `maginalia.editor.setHeading4` | （動的生成） | アプリケーションメニュー「書式」>「見出し 4」（2） | Menu →「編集」→ ボタン（3） | 届く（既存） |
 | `maginalia.editor.setHeading5` | （動的生成） | アプリケーションメニュー「書式」>「見出し 5」（2） | Menu →「編集」→ ボタン（3） | 届く（既存） |
 | `maginalia.editor.setHeading6` | （動的生成） | アプリケーションメニュー「書式」>「見出し 6」（2） | Menu →「編集」→ ボタン（3） | 届く（既存） |
+| `maginalia.editor.setImageSize` | 画像の大きさを変える… | なし | Menu →「執筆」→ ボタン（3） | 届く（機能一覧のみ） |
 | `maginalia.editor.setParagraph` | Set Paragraph | ユーティリティバー「本文」（1）<br>アプリケーションメニュー「書式」>「段落」（2）<br>右クリックメニュー（editor.caret）（2） | Menu →「編集」→ ボタン（3） | 届く（既存） |
 | `maginalia.editor.toggleBlockquote` | Toggle Blockquote | ユーティリティバー「＞」（1）<br>アプリケーションメニュー「書式」>「引用」（2）<br>右クリックメニュー（editor.caret）（2）<br>右クリックメニュー（editor.selection）（2） | Menu →「編集」→ ボタン（3） | 届く（既存） |
 | `maginalia.editor.toggleBold` | Toggle Bold | ユーティリティバー「太字」（1）<br>アプリケーションメニュー「書式」>「太字」（2）<br>右クリックメニュー（editor.selection）（2） | Menu →「編集」→ ボタン（3） | 届く（既存） |
@@ -187,9 +193,9 @@
 
 | 項目 | 件数 |
 | --- | --- |
-| 総数（public コマンド、静的 id） | 163 |
-| 既存のマウス入口で届く | 92 |
-| 機能一覧で初めて届く | 71 |
+| 総数（public コマンド、静的 id） | 169 |
+| 既存のマウス入口で届く | 96 |
+| 機能一覧で初めて届く | 73 |
 | 届かない | 0 |
 | （参考）登録宣言を検出できず入口のみで拾った id | 0 |
 | （参考）internal で対象外 | 5 |
@@ -202,9 +208,9 @@
 | パターン | タイトルの形 | 宣言位置 |
 | --- | --- | --- |
 | `maginalia.editor.setHeading${heading}` | Set Heading ${heading} | apps/desktop/src/renderer/core-commands.ts:35 |
-| `maginalia.explorer.new${documentType[0]!.toUpperCase()}${documentType.slice(1)}` | 新しい${({ body: "本文", memo: "メモ", draft: "下書き", other: "その他の文書" } as const)[documentType]} | apps/desktop/src/renderer/main.ts:2347 |
+| `maginalia.explorer.new${documentType[0]!.toUpperCase()}${documentType.slice(1)}` | 新しい${({ body: "本文", memo: "メモ", draft: "下書き", other: "その他の文書" } as const)[documentType]} | apps/desktop/src/renderer/main.ts:2377 |
 | `maginalia.view.show.${view.id}` | Show ${view.title} | apps/desktop/src/renderer/workbench-commands.ts:42 |
-| `maginalia.workdesk.new${documentType[0]!.toUpperCase()}${documentType.slice(1)}` | New Research Table ${documentType} | apps/desktop/src/renderer/main.ts:2432 |
+| `maginalia.workdesk.new${documentType[0]!.toUpperCase()}${documentType.slice(1)}` | New Research Table ${documentType} | apps/desktop/src/renderer/main.ts:2462 |
 | `maginalia.theme.use-<name>` | テーマごとに動的生成 | `apps/desktop/src/features/theme/manifest.ts`（`builtinThemeCommandId`） |
 | MOD が登録するコマンド | MOD の宣言による | `apps/desktop/src/renderer/mod-contribution-bridge.ts`（origin `mod`） |
 
@@ -220,7 +226,7 @@ MOD の登録コマンドは、MOD を読み込むたびに registry へ出入�
 | `maginalia.link.openExternal` | Open External Link | `apps/desktop/src/renderer/link-commands.ts:111` |
 | `maginalia.link.openInTab` | Open Internal Link in Tab | `apps/desktop/src/renderer/link-commands.ts:81` |
 | `maginalia.shelf.selectResult` | Shelf の結果を選択 | `apps/desktop/src/renderer/search-commands.ts:49` |
-| `maginalia.workdesk.removeProject` | Remove Project from Research Table | `apps/desktop/src/renderer/main.ts:2231` |
+| `maginalia.workdesk.removeProject` | Remove Project from Research Table | `apps/desktop/src/renderer/main.ts:2261` |
 
 ## 6. 届かない機能
 
@@ -242,8 +248,8 @@ MOD の登録コマンドは、MOD を読み込むたびに registry へ出入�
 - `maginalia.editor.live-preview`（`apps/desktop/src/features/cm6-editor/manifest.ts:8`）
 - `maginalia.editor.outline-indent`（`apps/desktop/src/features/cm6-editor/manifest.ts:9`）
 - `maginalia.editor.preferences.v1`（`apps/desktop/src/features/cm6-editor/shared/editor-preferences.ts:15`）
-- `maginalia.explorer.collapsedSections`（`apps/desktop/src/renderer/main.ts:3186`）
-- `maginalia.explorer.showAllFiles`（`apps/desktop/src/renderer/main.ts:3184`）
+- `maginalia.explorer.collapsedSections`（`apps/desktop/src/renderer/main.ts:3228`）
+- `maginalia.explorer.showAllFiles`（`apps/desktop/src/renderer/main.ts:3226`）
 - `maginalia.export.body-font`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:117`）
 - `maginalia.export.citation-notation`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:120`）
 - `maginalia.export.columns`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:133`）

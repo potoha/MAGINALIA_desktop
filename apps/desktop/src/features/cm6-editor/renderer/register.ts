@@ -9,6 +9,7 @@ import { CM6_EDITOR_CATEGORY, CM6_EDITOR_COMMANDS, CM6_EDITOR_SETTINGS, CM6_EDIT
 import { createEditorPreferenceStore, type EditorPreferenceStore, type EditorPreferences } from "../shared/editor-preferences";
 import { CodeMirrorMarkdownSurface } from "./cm6-surface";
 import type { QuotePreviewMap, SyncedPreviewMap } from "./live-preview";
+import { MediaPreviewResolver } from "./media-preview";
 import { QuotePreviewResolver } from "./quote-preview";
 import { SyncedPreviewResolver } from "./synced-preview";
 import { SwitchableWritingSurface, type EditorEngine, type EngineSurface } from "./switchable-surface";
@@ -56,6 +57,10 @@ export interface RegisterCm6EditorDeps {
   readonly subscribeText: (listener: () => void) => () => void;
   /** Fires when quotation answers may have changed (Shelf refresh, Refresh References, Private Shelf switch): resolve again. */
   readonly subscribeResolveTrigger?: (listener: () => void) => () => void;
+  /** EDT-16: the image file of a reference as a data URL, or null when the open Project cannot show it. */
+  readonly resolveMedia?: ((target: string) => Promise<string | null>) | null;
+  /** Fires when the open Project changed, so the shown images may be another Project's. */
+  readonly subscribeMediaTrigger?: (listener: () => void) => () => void;
   readonly reportStatus: (notice: { level: "info" | "warning" | "error"; message: string }) => void;
 }
 
@@ -83,6 +88,12 @@ export function registerCm6Editor(deps: RegisterCm6EditorDeps): Cm6EditorRegistr
     apply: (map) => codeMirror()?.setSyncedPreview(map)
   });
 
+  const mediaResolver = new MediaPreviewResolver({
+    getText: () => (codeMirror() === null ? null : surface.getText()),
+    resolve: deps.resolveMedia ?? null,
+    apply: (map) => codeMirror()?.setMediaPreview(map)
+  });
+
   const update = (patch: Partial<Omit<EditorPreferences, "version">>): void => {
     const next = { ...store.load(), ...patch };
     if (!store.save(next)) throw new Error("エディタの設定を保存できませんでした。保存先の空き容量とアクセス権を確認してください。");
@@ -90,6 +101,7 @@ export function registerCm6Editor(deps: RegisterCm6EditorDeps): Cm6EditorRegistr
       surface.setEngine(patch.engine);
       resolver.schedule(true);
       syncedResolver.schedule(true);
+      mediaResolver.schedule(true);
     }
     if (patch.livePreview !== undefined) codeMirror()?.setLivePreview(patch.livePreview);
     if (patch.outlineIndent !== undefined) codeMirror()?.setOutlineIndent(patch.outlineIndent);
@@ -157,9 +169,10 @@ export function registerCm6Editor(deps: RegisterCm6EditorDeps): Cm6EditorRegistr
       keywords: command.keywords
     }, handlers[command.id]!));
   }
-  disposers.push(deps.subscribeText(() => { resolver.schedule(); syncedResolver.schedule(); }));
+  disposers.push(deps.subscribeText(() => { resolver.schedule(); syncedResolver.schedule(); mediaResolver.schedule(); }));
   // A swapped document raises no text change; resolve again so it never stays on the bare placeholder.
-  disposers.push(surface.onDocumentReplaced(() => { resolver.schedule(true); syncedResolver.schedule(true); }));
+  disposers.push(surface.onDocumentReplaced(() => { resolver.schedule(true); syncedResolver.schedule(true); mediaResolver.schedule(true); }));
+  disposers.push(deps.subscribeMediaTrigger?.(() => mediaResolver.schedule(true)) ?? (() => undefined));
   disposers.push(deps.subscribeSyncedTrigger?.(() => syncedResolver.schedule(true)) ?? (() => undefined));
   disposers.push(deps.subscribeResolveTrigger?.(() => resolver.schedule(true)) ?? (() => undefined));
   disposers.push(surface.onEngineChange((engine: EditorEngine) => {
@@ -168,6 +181,7 @@ export function registerCm6Editor(deps: RegisterCm6EditorDeps): Cm6EditorRegistr
   }));
   resolver.schedule(true);
   syncedResolver.schedule(true);
+  mediaResolver.schedule(true);
   return {
     setSourceView(enabled: boolean): void {
       sourceView = enabled;
@@ -176,6 +190,7 @@ export function registerCm6Editor(deps: RegisterCm6EditorDeps): Cm6EditorRegistr
     dispose(): void {
       resolver.dispose();
       syncedResolver.dispose();
+      mediaResolver.dispose();
       for (const dispose of disposers.splice(0).reverse()) dispose();
     }
   };
