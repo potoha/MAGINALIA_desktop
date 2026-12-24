@@ -163,6 +163,33 @@ try {
   check("ASCII ( is auto-paired", ascii.endsWith("「愛う」()"), JSON.stringify(ascii.slice(-12)));
   await page.keyboard.press("Backspace");
 
+  // Tab indents and keeps the focus; Shift+Tab during and after it stays inside; Escape then Tab leaves (keyboard users).
+  const inEditor = () => page.evaluate(() => document.activeElement?.closest(".maginalia-cm6 .cm-content") !== null);
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("T");
+  const tabbed = await save();
+  check("Tab inserts spaces at the caret and typing stays in the manuscript", tabbed.endsWith("「愛う」  T") && await inEditor(), JSON.stringify(tabbed.slice(-12)));
+  for (let index = 0; index < 3; index += 1) await page.keyboard.press("Backspace");
+  await page.keyboard.press("Shift+Tab");
+  check("Shift+Tab on an unindented line keeps the focus", await inEditor());
+  await cdp.send("Input.imeSetComposition", { text: "か", selectionStart: 1, selectionEnd: 1 });
+  await page.waitForTimeout(100);
+  // A real IME reports its keys as keyCode 229 while composing.
+  await cdp.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 229 });
+  await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+  await cdp.send("Input.insertText", { text: "課" });
+  await page.waitForTimeout(200);
+  const composed = await save();
+  check("Tab during an IME composition does not indent", composed.endsWith("「愛う」課"), JSON.stringify(composed.slice(-12)));
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Escape");
+  // The first stop can be a Synced Block card or its button inside the manuscript; plain Tab goes on from there.
+  let steps = 0;
+  do { await page.keyboard.press("Tab"); steps += 1; } while (steps < 5 && await inEditor());
+  check("Escape then Tab moves the focus out of the editor", !(await inEditor()) && (await save()).endsWith("「愛う」"), `${steps} Tab`);
+  await content.click();
+  await page.keyboard.press("Control+End");
+
   // %% toggle with the default shortcut on the current paragraph.
   await page.keyboard.press("Control+Shift+Digit5");
   await page.waitForTimeout(200);

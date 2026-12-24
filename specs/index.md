@@ -170,6 +170,7 @@
 | EDT-09 | 既定のエディタを CodeMirror に（0.2.6、仮置き） | specs/cm6-editor.md | 実装済み |
 | EDT-10 | ライブプレビューの箇条書き・区切り線・画像 | specs/cm6-editor.md | 実装済み |
 | EDT-11 | 既定にする前の確認（解決済みの引用・検索・長文の入力遅延） | specs/cm6-editor.md | 実装済み |
+| EDT-12 | Tab での字下げ | specs/cm6-editor.md | 実装済み |
 | QIN-01 | QuoteRef v2（文中・一部） | specs/quote-insertion.md | 実装済み |
 | QIN-02 | 一部の引用の文（中略・前略・後略、変わったら未解決） | specs/quote-insertion.md | 実装済み |
 | QIN-03 | 文中に挿入と、文中／段落の切り替え | specs/quote-insertion.md | 実装済み |

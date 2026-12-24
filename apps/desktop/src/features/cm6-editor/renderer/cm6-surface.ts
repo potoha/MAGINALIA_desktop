@@ -17,6 +17,7 @@ import { detectLineEnding, posToText, textToPos, type LineEnding } from "../shar
 import { japanesePairs, simulateCommittedComposition } from "./japanese-pairs-extension";
 import { livePreview, quotePreviewField, setQuotePreviewEffect, setSyncedPreviewEffect, syncedPreviewField, type QuotePreviewMap, type SyncedPreviewMap } from "./live-preview";
 import { outlineIndent } from "./outline-indent-extension";
+import { tabIndentKeymap } from "./tab-indent";
 
 /** Text a person typed or deleted in one edit (0.2.14, #76). Never the document itself. */
 export interface UserEdit {
@@ -108,7 +109,8 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
       keymap.of([
         ...closeBracketsKeymap,
         ...standardKeymap,
-        ...searchKeymap.filter((binding) => binding.key !== undefined && SEARCH_KEYS.has(binding.key))
+        ...searchKeymap.filter((binding) => binding.key !== undefined && SEARCH_KEYS.has(binding.key)),
+        ...tabIndentKeymap
       ]),
       placeholder("ここに書きます"),
       quotePreviewField,
@@ -117,7 +119,7 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
       this.outlineCompartment.of(outlineIndent(this.options.outlineIndent && !this.sourceView)),
       this.sourceCompartment.of(sourceViewExtensions(this.sourceView)),
       EditorView.editorAttributes.of({ class: "maginalia-cm6" }),
-      EditorView.contentAttributes.of({ "aria-label": "Markdown エディタ（CodeMirror）", spellcheck: "false" }),
+      EditorView.contentAttributes.of({ "aria-label": "Markdown エディタ（CodeMirror）", "aria-description": "Tab で字下げします。Esc のあとに Tab でエディタの外へ移ります。", spellcheck: "false" }),
       EditorView.updateListener.of((update) => {
         if (update.docChanged && !this.suppressChange && this.userEditListeners.size > 0) this.collectUserEdits(update.transactions);
         if (this.compositionBase !== null && !update.view.composing) this.flushComposition(update.state.doc.toString());

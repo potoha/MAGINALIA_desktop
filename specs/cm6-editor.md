@@ -60,6 +60,10 @@
 - 受け入れ条件：Ctrl+F・Ctrl+H（既存のコマンド）で CodeMirror の検索パネルが開く。元に戻す・やり直しは既存のコマンド（Ctrl+Z・Ctrl+Y／Ctrl+Shift+Z）で動く。キーの割り当て変更は従来どおり。
 - テスト：Electron スモーク（元に戻す）。検索パネルは 0.2.6 の EDT-11 で確認。
 
+### EDT-12 Tab での字下げ（#72）
+- 受け入れ条件：リストの行では Tab で 1 段深く、Shift+Tab で 1 段浅くする（幅は行頭の記号に合わせ、`- ` は 2、`1. ` は 3）。複数行を選ぶとまとめて字下げする。ほかの行では、カーソル位置に半角空白 2 つを入れる。IME の変換中の Tab には反応しない。Esc のあと 2 秒以内の Tab で字下げせずにフォーカスを移す（原稿に同期ブロックのカードがあれば、先にそこで止まる）。
+- テスト：`renderer/tab-indent.test.ts`、Electron スモーク `test/editor-cm6-smoke.mjs`。
+
 ### EDT-08 独立モジュール
 - 受け入れ条件：Electron・Node を読み込まない。shared は DOM・エディタに依存しない。`renderer/main.ts` の追加は登録の呼び出しだけ（＋キー処理でエディタ内と判定するセレクタに `.maginalia-cm6` を追加）。
 - テスト：`features/cm6-editor/boundary.test.ts`
@@ -77,7 +81,7 @@
 - テスト：Electron スモーク `test/editor-cm6-default-smoke.mjs`（`npm run smoke:editor-default`）。このコンテナ（Linux）で 13/13 PASS、中央値 約 19ms・p95 約 32ms。Windows 実機の体感は 0.2.6 の実機ノートで確認。
 
 ## 既知の制限
-- Monaco にはあって CodeMirror の画面にまだ無い操作（#72 の撤去時に両方を動かして確認）：Tab での字下げ（今は Tab でフォーカスがエディタの外へ移る）、Alt+クリックの複数カーソル、Shift+Alt+ドラッグの矩形選択、検索の「選択範囲だけ」「大文字小文字を保って置換」と一致件数の表示。
+- Monaco にはあって CodeMirror の画面にまだ無い操作（#72 の撤去時に両方を動かして確認）：Alt+クリックの複数カーソル、Shift+Alt+ドラッグの矩形選択、検索の「選択範囲だけ」「大文字小文字を保って置換」と一致件数の表示。
 - 縦書き編集（D-EDT-05）。
 - 表はライブプレビューでも Markdown のまま（表の見た目の編集は従来の Preview）。画像は 0.2.6 から札（🖼 説明）で、画像そのものは出さない。
 - 旧来の Preview（Edit／Preview の切り替え）は残る。CodeMirror でも Preview に切り替えられる。
