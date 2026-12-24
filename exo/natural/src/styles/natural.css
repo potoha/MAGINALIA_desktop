@@ -184,6 +184,11 @@ button.exo-natural-location-step,
   text-overflow: ellipsis;
 }
 
+.exo-natural-statusbar .exo-natural-status-notice:not([hidden]) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .exo-natural-contextbar {
   position: fixed;
   z-index: 20;
@@ -358,4 +363,71 @@ button.exo-natural-location-step:focus-visible {
 
 .exo-natural-export > [slot="label-only"] {
   color: var(--color-on-emphasis);
+}
+
+/* 配置: the list in the settings and the dialogs. Inherits the colours of where it is shown. */
+.exo-natural-layouts-actions,
+.exo-natural-layouts-row,
+.exo-natural-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.exo-natural-layouts-actions {
+  margin: 8px 0;
+}
+
+.exo-natural-layouts-list {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.exo-natural-layouts-row {
+  padding: 6px 0;
+  border-top: 1px solid var(--exo-panel-border);
+}
+
+.exo-natural-layouts-name {
+  flex: 1 1 160px;
+  overflow-wrap: anywhere;
+}
+
+.exo-natural-layout-button {
+  min-height: var(--exo-target-min);
+  padding: 0 12px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--exo-radius-button);
+  background: var(--color-surface-input);
+  color: inherit;
+  font: inherit;
+}
+
+.exo-natural-dialog {
+  box-sizing: border-box;
+  width: min(640px, 90vw);
+  max-height: 85vh;
+  overflow: auto;
+  padding: 20px;
+  border: 1px solid var(--exo-panel-border);
+  border-radius: var(--exo-radius-field);
+  background: var(--exo-panel-bg);
+  color: var(--exo-chrome-text);
+}
+
+.exo-natural-dialog-title {
+  margin: 0 0 12px;
+  font-size: 1.1em;
+}
+
+.exo-natural-dialog-field {
+  display: grid;
+  gap: 4px;
+}
+
+.exo-natural-dialog-actions {
+  justify-content: flex-end;
+  margin-top: 16px;
 }

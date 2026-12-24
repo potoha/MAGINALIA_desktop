@@ -9,7 +9,7 @@
  * Design: docs/design/ui-exo-layers.md §4 and docs/design/exo-natural.md §3.
  */
 
-export const EXO_PROTOCOL_VERSION = "1.1";
+export const EXO_PROTOCOL_VERSION = "1.2";
 
 /** The exo that ship with the app. Installed exo (userData/exo/<id>) are out of scope for 1.0. */
 export const EXO_IDS = ["classic", "natural", "rescue"] as const;
@@ -208,6 +208,15 @@ export type ExoDialogDeclaration =
 
 export type ExoDialogResult = { readonly kind: "confirm"; readonly confirmed: boolean };
 
+/** 1.2: a section the exo adds to core's settings panel while it is active. */
+export interface ExoSettingsSection {
+  readonly id: string;
+  /** Shown in the list on the left and as the heading. */
+  readonly label: string;
+  /** Called each time the settings panel is made; the disposer when it goes away. */
+  mount(host: HTMLElement): ExoDisposer;
+}
+
 /** Thrown (or used as a rejection) by a toolkit entry this core cannot serve yet. */
 export class ExoUnsupportedError extends Error {
   public readonly feature: string;
@@ -227,9 +236,32 @@ export interface ExoToolkit {
   /** The one command palette every exo can reach. */
   openPalette(): void;
   showDialog(declaration: ExoDialogDeclaration): Promise<ExoDialogResult>;
+  /** 1.2: shown the next time the settings are opened. */
+  addSettingsSection(section: ExoSettingsSection): ExoDisposer;
 }
 
 // ----------------------------------------------------------------- storage
+
+/** 1.2: where an exo's files live. Core turns this into a folder; an exo never names a path. */
+export type ExoStorageScope = "project" | "app";
+
+/** `projectId` is the opaque id from `currentProject()`, so a late write still goes to the Project it was made for. */
+export type ExoStorageLocation =
+  | { readonly scope: "project"; readonly projectId: string }
+  | { readonly scope: "app" };
+
+export type ExoFileReadResult =
+  | { readonly kind: "ok"; readonly text: string }
+  | { readonly kind: "missing" }
+  | { readonly kind: "no-project" }
+  | { readonly kind: "error"; readonly message: string };
+
+/** 1.2: a file the person picks in the system dialog. `extension` has no leading dot and ends with "json". */
+export interface ExoUserFileRequest {
+  readonly title: string;
+  readonly extension: string;
+}
+export type ExoFileExportResult = "saved" | "cancelled" | "failed";
 
 /** A small key-value store private to one exo. Values are JSON. Core decides where it lives. */
 export interface ExoStorage {
@@ -237,6 +269,28 @@ export interface ExoStorage {
   /** Returns false when the value could not be stored. Never throws. */
   set(key: string, value: unknown): boolean;
   remove(key: string): void;
+  /** 1.2: opaque id of the open Project, or null (Workdesk home or nothing open). */
+  currentProject(): string | null;
+  /** 1.2: fires when `currentProject()` changed. */
+  onDidChangeProject(listener: (projectId: string | null) => void): ExoDisposer;
+  /**
+   * 1.2: text files private to this exo, in the Project (`scope: "project"`) or in the application's data.
+   * `name` is a plain file name ("layout.json": lower case, digits, "-", ending ".json"). None of these throws.
+   */
+  readFile(location: ExoStorageLocation, name: string): Promise<ExoFileReadResult>;
+  /** False when the file could not be written. */
+  writeFile(location: ExoStorageLocation, name: string, text: string): Promise<boolean>;
+  /** Renames a file that cannot be used to `<name>.broken-<date>.json`, keeping it. False when it could not. */
+  quarantineFile(location: ExoStorageLocation, name: string): Promise<boolean>;
+  /**
+   * 1.2: core calls this and waits (for a few seconds at most) before the window closes or the app quits, so a
+   * delayed save is not lost. A failure does not keep the window open.
+   */
+  onFlushRequest(flush: () => Promise<void>): ExoDisposer;
+  /** 1.2: writes text to a file the person picks. The exo never learns where. */
+  exportFile(request: ExoUserFileRequest & { readonly fileName: string; readonly text: string }): Promise<ExoFileExportResult>;
+  /** 1.2: reads a file the person picks. */
+  importFile(request: ExoUserFileRequest): Promise<ExoFileReadResult | { readonly kind: "cancelled" }>;
 }
 
 // ------------------------------------------------------------------- theme

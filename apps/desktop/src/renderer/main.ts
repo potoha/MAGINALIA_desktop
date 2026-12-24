@@ -61,8 +61,9 @@ import { CommandRegistry, type CommandArgs } from "./command-registry";
 import { mountFunctionIndexView } from "../../../../exo/classic/src/index";
 import "./exo-host.css";
 import type { SelectableExoId } from "@maginalia/exo-protocol";
-import { createDocumentThemeSource, createExoHost, moveEditorInto, panelsFromViews } from "./exo-host";
+import { createDocumentThemeSource, createExoFlushRegistry, createExoHost, moveEditorInto, panelsFromViews } from "./exo-host";
 import { createExoUiState, type ExoUiController } from "./exo-ui-state";
+import type { PanelCategoryProvider } from "../features/settings-panel/renderer/panel/category-provider";
 import { localDay, streak, summarize } from "../features/writing-stats/shared/stats";
 import type { ExoId } from "@maginalia/exo-protocol";
 import {
@@ -1882,6 +1883,10 @@ const startupExo: SelectableExoId = readActiveExo(safeLocalStorage());
 applyExoScale(document, readExoScale(safeLocalStorage()));
 /** The exo actually showing. The stored choice until `startExo` (end of this module) says what really started; used by `exo.switch`. */
 let runningExo: ExoId = startupExo;
+/** Delayed saves of the running exo (natural's layout), finished before the window closes. */
+const exoFlushes = createExoFlushRegistry();
+/** Sections the running exo adds to the settings panel (natural's 配置). Read when the panel is made. */
+const exoSettingsSections: PanelCategoryProvider[] = [];
 /** One host per exo, so each exo's storage is namespaced by its own id. */
 function buildExoHost(exoId: ExoId) {
   return createExoHost({
@@ -1907,6 +1912,29 @@ function buildExoHost(exoId: ExoId) {
     ...(exoId === "natural" && exoUi !== undefined ? { ui: exoUi } : {}),
     listPanels: () => panelsFromViews(WORKBENCH_VIEW_MANIFEST),
     storage: safeLocalStorage(),
+    files: window.maginalia.exoStorage,
+    flushes: exoFlushes,
+    addSettingsSection: (section) => {
+      const provider: PanelCategoryProvider = {
+        id: `exo-${exoId}-${section.id}`,
+        label: section.label,
+        mount: ({ container }) => ({ dispose: section.mount(container) })
+      };
+      exoSettingsSections.push(provider);
+      return () => {
+        const index = exoSettingsSections.indexOf(provider);
+        if (index >= 0) exoSettingsSections.splice(index, 1);
+      };
+    },
+    project: {
+      // The Workdesk home is not a Project: its screen is kept with the application.
+      current: () => {
+        const projectId = projectController?.getState().project?.projectId ?? null;
+        return projectId === activeWorkdeskRootDocumentId() ? null : projectId;
+      },
+      // The ui state fires after every context update, which is where the open Project changes.
+      onDidChange: (listener) => exoUi?.onDidChange(listener) ?? (() => undefined)
+    },
     ...createDocumentThemeSource(document),
     confirm: (message) => window.confirm(message)
   });
@@ -1983,7 +2011,7 @@ async function runExoSwitch(target: SelectableExoId, alreadyStored: boolean): Pr
       running: runningExo,
       alreadyStored,
       confirm: (message) => window.confirm(message),
-      flush: () => flushAllAutosave(),
+      flush: async () => { await exoFlushes.run(); return flushAllAutosave(); },
       persist: async (id) => {
         // Through the registry so the user settings file mirrors it (a bare localStorage write would be reset by the next hydrate).
         if (settingsRegistry.setValue(ACTIVE_EXO_SETTING_ID, id).kind !== "updated") return false;
@@ -2763,7 +2791,7 @@ const modManager = registerModManager({
   reportStatus: ({ level, message }) => { if (level === "error") documentStatus.dataset.state = "error"; documentStatus.textContent = message; }
 });
 const settingsPanel = registerSettingsPanel({
-  extraCategories: [themeFeature.category, exportPresetsFeature.category],
+  get extraCategories() { return [themeFeature.category, ...exoSettingsSections, exportPresetsFeature.category]; },
   document,
   commandRegistry,
   settingsRegistry,
@@ -3271,7 +3299,10 @@ async function flushAllAutosave(): Promise<boolean> {
 // Main process shutdown uses this subscription as an explicit awaitable
 // handshake. No beforeunload/unload save is attempted.
 const removeAutosaveFlushRequest = window.maginalia.onAutosaveFlushRequest?.(
-  () => flushAllAutosave()
+  async () => {
+    await exoFlushes.run();
+    return flushAllAutosave();
+  }
 );
 
 let modController: ModController | undefined;

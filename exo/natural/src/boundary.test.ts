@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const EXO_ROOT = path.resolve(HERE, "..");
 const SRC = HERE;
-const IMPORT_RE = /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)["']([^"']+)["']/g;
+const IMPORT_RE = /(?:\bfrom\s*|(?<!\.)\bimport\s*\(?\s*|\brequire\s*\(\s*)["']([^"']+)["']/g;
 
 /**
  * natural may import only: packages/exo-protocol (and packages/toolkit once it exists), dockview-core,

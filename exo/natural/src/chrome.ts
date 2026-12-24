@@ -1,6 +1,7 @@
 /** Header, footer and the floating context bar. Everything here calls commands; nothing is implemented here. */
 import type { ExoCommandArgs, ExoProtocol } from "@maginalia/exo-protocol";
 import type { NaturalDock } from "./dock";
+import type { LayoutController } from "./layout/controller";
 import { INPUT_BAR_ARIA_LABEL, INPUT_BAR_LABEL, PALETTE_COMMAND_ID, paletteShortcutText } from "./input-bar";
 import { MENU_NAMES, menuFor } from "./menus";
 import type { PanelRegion } from "./panels";
@@ -14,7 +15,7 @@ const PANES: readonly (readonly [PanelRegion, string, string])[] = [
   ["bottom", "下ペイン", "natural.pane.toggleBottom"]
 ];
 
-export interface Chrome { readonly header: HTMLElement; readonly footer: HTMLElement; readonly contextBar: HTMLElement; readonly execute: Run; bind(dock: NaturalDock): void; update(): void; dispose(): void }
+export interface Chrome { readonly header: HTMLElement; readonly footer: HTMLElement; readonly contextBar: HTMLElement; readonly execute: Run; notify(message: string, action?: { readonly label: string; readonly run: () => void }): void; bind(dock: NaturalDock, layouts: LayoutController): void; update(): void; dispose(): void }
 
 export function createChrome(exo: ExoProtocol, doc: Document): Chrome {
   // What went wrong with the last command; empty (and hidden) after one that worked.
@@ -28,6 +29,7 @@ export function createChrome(exo: ExoProtocol, doc: Document): Chrome {
   });
   const run = (command: string, args?: ExoCommandArgs): void => { void execute(command, args); };
   let dock: NaturalDock | null = null;
+  let layouts: LayoutController | null = null;
 
   // ------------------------------------------------------------ header
   const header = el(doc, "header", "exo-natural-topbar");
@@ -67,7 +69,15 @@ export function createChrome(exo: ExoProtocol, doc: Document): Chrome {
   const shelf = button(doc, "", () => dock?.show("library"), { className: "exo-natural-status-shelf", tag: "button" });
   const attention = button(doc, "", () => dock?.show("references"), { className: "exo-natural-status-attention", tag: "button" });
   const reset = button(doc, "配置を初期に戻す", () => run("natural.layout.reset"), { className: "exo-natural-status-reset", tag: "button" });
-  footer.append(status, count, shelf, attention, problem, reset);
+  // What natural itself has to say once (a layout that could not be read); stays until pressed.
+  const hideNotice = (): void => { notice.hidden = true; noticeAction.hidden = true; };
+  let runNoticeAction: () => void = () => undefined;
+  const notice = button(doc, "", hideNotice, { className: "exo-natural-status-notice", tag: "button" });
+  const noticeAction = button(doc, "", () => { hideNotice(); runNoticeAction(); }, { className: "exo-natural-status-notice-action", tag: "button" });
+  noticeAction.hidden = true;
+  notice.setAttribute("aria-live", "polite");
+  notice.hidden = true;
+  footer.append(status, count, shelf, attention, problem, notice, noticeAction, reset);
 
   // ------------------------------------------------------------ context bar
   const contextBar = el(doc, "div", "exo-natural-contextbar");
@@ -122,7 +132,19 @@ export function createChrome(exo: ExoProtocol, doc: Document): Chrome {
       run: () => run(dock!.isOpen(panel.id) ? "natural.panel.close" : "natural.panel.show", { panel: panel.id })
     }));
     const panes = PANES.map(([region, label, command], index): MenuEntry => ({ label, checked: dock!.paneVisible(region), divider: index === 0, run: () => run(command) }));
-    return [...panels, ...panes, { label: "配置を初期に戻す", divider: true, run: () => run("natural.layout.reset") }];
+    const children: MenuEntry[] = [
+      ...(layouts?.list() ?? []).map((entry, index, all): MenuEntry => ({
+        label: entry.name, checked: entry.current, divider: index > 0 && all[index - 1]!.bundled && !entry.bundled,
+        run: () => run("natural.layout.switch", { layout: entry.name })
+      })),
+      { label: "今の配置を保存…", divider: true, run: () => run("natural.layout.save") },
+      { label: "今の配置を既定にする", run: () => run("natural.layout.makeDefault") },
+      { label: "JSON で書き出す…", run: () => run("natural.layout.export") },
+      { label: "JSON から読み込む…", run: () => run("natural.layout.import") },
+      { label: "配置を管理…", run: () => run("natural.layout.manage") },
+      { label: "配置を初期に戻す", divider: true, run: () => run("natural.layout.reset") }
+    ];
+    return [...panels, ...panes, { label: "配置", divider: true, children }];
   }
 
   function updateMenus(): void {
@@ -131,7 +153,8 @@ export function createChrome(exo: ExoProtocol, doc: Document): Chrome {
     for (const { name, menu } of menus) {
       const entries: MenuEntry[] = name === "表示" ? viewMenu() : [];
       commands
-        .filter((entry) => menuFor(entry.category) === name)
+        // The layout commands are together under 配置.
+        .filter((entry) => menuFor(entry.category) === name && !entry.id.startsWith("natural.layout."))
         .sort((left, right) => (left.category ?? "").localeCompare(right.category ?? ""))
         .forEach((entry, index, all) => entries.push({
           label: entry.title,
@@ -182,12 +205,23 @@ export function createChrome(exo: ExoProtocol, doc: Document): Chrome {
   const reposition = (): void => updateBar();
   view?.addEventListener("resize", reposition);
   let offDock: () => void = () => undefined;
+  let offLayouts: () => void = () => undefined;
 
   return {
     header, footer, contextBar, execute,
-    bind(next) {
+    notify(message, action) {
+      notice.textContent = `${message}（押すと消えます）`;
+      notice.title = message;
+      notice.hidden = false;
+      runNoticeAction = action?.run ?? (() => undefined);
+      noticeAction.textContent = action?.label ?? "";
+      noticeAction.hidden = action === undefined;
+    },
+    bind(next, nextLayouts) {
       dock = next;
+      layouts = nextLayouts;
       offDock = next.onDidChange(update);
+      offLayouts = nextLayouts.onDidChange(update);
       update();
     },
     update,
@@ -195,6 +229,7 @@ export function createChrome(exo: ExoProtocol, doc: Document): Chrome {
       offCommands();
       offContext();
       offDock();
+      offLayouts();
       view?.removeEventListener("resize", reposition);
     }
   };

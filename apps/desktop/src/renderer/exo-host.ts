@@ -18,15 +18,20 @@ import {
   type ExoDialogDeclaration,
   type ExoDialogResult,
   type ExoDisposer,
+  type ExoFileExportResult,
+  type ExoFileReadResult,
   type ExoId,
   type ExoPanelSlot,
+  type ExoSettingsSection,
   type ExoProtocol,
   type ExoSlotId,
   type ExoSlots,
   type ExoStorage,
+  type ExoStorageLocation,
   type ExoTheme,
   type ExoThemeInfo,
   type ExoToolkit,
+  type ExoUserFileRequest,
   type ExoUiState,
   type ExoWindows
 } from "@maginalia/exo-protocol";
@@ -38,6 +43,48 @@ export interface ExoStorageBacking {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
   removeItem(key: string): void;
+}
+
+/** Core's side of the exo file storage (preload `window.maginalia.exoStorage`). */
+export interface ExoFileBacking {
+  read(request: ExoFileRequest): Promise<ExoFileReadResult>;
+  write(request: ExoFileRequest & { readonly text: string }): Promise<{ readonly ok: boolean }>;
+  quarantine(request: ExoFileRequest): Promise<{ readonly ok: boolean }>;
+  exportFile(request: ExoUserFileRequest & { readonly fileName: string; readonly text: string }): Promise<ExoFileExportResult>;
+  importFile(request: ExoUserFileRequest): Promise<ExoFileReadResult | { readonly kind: "cancelled" }>;
+}
+export interface ExoFileRequest { readonly exoId: ExoId; readonly location: ExoStorageLocation; readonly name: string }
+
+/** The open Project as an opaque id. `onDidChange` may fire more often than the id changes. */
+export interface ExoProjectSource {
+  readonly current: () => string | null;
+  readonly onDidChange: (listener: () => void) => ExoDisposer;
+}
+
+/** Delayed saves of the exo, run when core is about to close the window. */
+export interface ExoFlushRegistry {
+  add(flush: () => Promise<void>): ExoDisposer;
+  /** Never rejects, and gives up after `timeoutMs` so an exo cannot hold the window open. */
+  run(timeoutMs?: number): Promise<void>;
+}
+
+export function createExoFlushRegistry(): ExoFlushRegistry {
+  const flushes = new Set<() => Promise<void>>();
+  return {
+    add(flush) {
+      flushes.add(flush);
+      return () => { flushes.delete(flush); };
+    },
+    async run(timeoutMs = 3000) {
+      if (flushes.size === 0) return;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([
+        Promise.allSettled([...flushes].map(async (flush) => flush())),
+        new Promise<void>((resolve) => { timer = setTimeout(resolve, timeoutMs); })
+      ]);
+      clearTimeout(timer);
+    }
+  };
 }
 
 export interface ExoHostDeps {
@@ -56,6 +103,14 @@ export interface ExoHostDeps {
   readonly onDidChangePanels?: (listener: () => void) => ExoDisposer;
   /** Where exo-private data lives. A null backing makes `set` return false and `get` return undefined. */
   readonly storage: ExoStorageBacking | null;
+  /** Omitted: file reads report an error and writes return false. */
+  readonly files?: ExoFileBacking;
+  /** Omitted: no Project is ever open. */
+  readonly project?: ExoProjectSource;
+  /** Omitted: `onFlushRequest` is never called. */
+  readonly flushes?: ExoFlushRegistry;
+  /** Omitted: `addSettingsSection` does nothing. */
+  readonly addSettingsSection?: (section: ExoSettingsSection) => ExoDisposer;
   readonly getTheme: () => ExoThemeInfo;
   readonly onDidChangeTheme: (listener: (theme: ExoThemeInfo) => void) => ExoDisposer;
   /** Synchronous yes/no question (main passes window.confirm). */
@@ -185,6 +240,7 @@ function createToolkit(deps: ExoHostDeps): ExoToolkit {
     mountPreview: () => { throw new ExoUnsupportedError("toolkit.mountPreview"); },
     mountServiceView: () => { throw new ExoUnsupportedError("toolkit.mountServiceView"); },
     openPalette: () => deps.openPalette(),
+    addSettingsSection: (section) => deps.addSettingsSection?.(section) ?? NOOP_DISPOSER,
     showDialog(declaration: ExoDialogDeclaration): Promise<ExoDialogResult> {
       if (declaration.kind !== "confirm") {
         return Promise.reject(new ExoUnsupportedError("toolkit.showDialog"));
@@ -207,7 +263,7 @@ function createToolkit(deps: ExoHostDeps): ExoToolkit {
 export const EXO_STORAGE_PREFIX = "maginalia.exo.";
 
 /** Key layout: `maginalia.exo.<exoId>.storage.v1.<key>`. Values are JSON. Never throws. */
-export function createExoStorage(exoId: ExoId, backing: ExoStorageBacking | null): ExoStorage {
+export function createExoStorage(exoId: ExoId, backing: ExoStorageBacking | null, files?: ExoFileBacking, project?: ExoProjectSource, flushes?: ExoFlushRegistry): ExoStorage {
   const fullKey = (key: string): string => `${EXO_STORAGE_PREFIX}${exoId}.storage.v1.${key}`;
   return {
     get<T = unknown>(key: string): T | undefined {
@@ -233,6 +289,35 @@ export function createExoStorage(exoId: ExoId, backing: ExoStorageBacking | null
     },
     remove(key: string): void {
       try { backing?.removeItem(fullKey(key)); } catch { /* best effort */ }
+    },
+    currentProject: () => project?.current() ?? null,
+    onDidChangeProject(listener) {
+      if (project === undefined) return NOOP_DISPOSER;
+      let last = project.current();
+      return project.onDidChange(() => {
+        const next = project.current();
+        if (next === last) return;
+        last = next;
+        listener(next);
+      });
+    },
+    async readFile(location, name) {
+      const failed: ExoFileReadResult = { kind: "error", message: "画面の保存ファイルを読み込めませんでした。" };
+      try { return await files?.read({ exoId, location, name }) ?? failed; } catch { return failed; }
+    },
+    async writeFile(location, name, text) {
+      try { return (await files?.write({ exoId, location, name, text }))?.ok === true; } catch { return false; }
+    },
+    async quarantineFile(location, name) {
+      try { return (await files?.quarantine({ exoId, location, name }))?.ok === true; } catch { return false; }
+    },
+    onFlushRequest: (flush) => flushes?.add(flush) ?? NOOP_DISPOSER,
+    async exportFile(request) {
+      try { return await files?.exportFile(request) ?? "failed"; } catch { return "failed"; }
+    },
+    async importFile(request) {
+      const failed: ExoFileReadResult = { kind: "error", message: "ファイルを読み込めませんでした。" };
+      try { return await files?.importFile(request) ?? failed; } catch { return failed; }
     }
   };
 }
@@ -297,7 +382,7 @@ export function createExoHost(deps: ExoHostDeps): ExoProtocol {
     state: { context: createContextKeys(deps.contextKeys), ui: deps.ui ?? EMPTY_UI },
     slots: createSlots(deps),
     toolkit: createToolkit(deps),
-    storage: createExoStorage(deps.exoId, deps.storage),
+    storage: createExoStorage(deps.exoId, deps.storage, deps.files, deps.project, deps.flushes),
     theme: createTheme(deps),
     windows: createUnsupportedWindows()
   });

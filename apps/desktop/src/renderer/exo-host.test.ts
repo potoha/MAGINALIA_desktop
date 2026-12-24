@@ -4,6 +4,7 @@ import { buildFunctionIndex, type FunctionIndexSource } from "../../../../exo/cl
 import { ContextKeyService } from "./command-context";
 import { CommandRegistry } from "./command-registry";
 import {
+  createExoFlushRegistry,
   createExoHost,
   createExoStorage,
   createUnsupportedWindows,
@@ -378,5 +379,54 @@ describe("moveEditorInto", () => {
     last.appendChild(editor);
     moveEditorInto(editor, new FakeNode("host"))();
     expect(names(last)).toEqual(["a", "editor"]);
+  });
+});
+
+describe("exo host: files and the open Project", () => {
+  it("adds the exo id, reports a change only when the Project changes, and never throws", async () => {
+    const calls: unknown[] = [];
+    let current: string | null = "a";
+    const listeners = new Set<() => void>();
+    const { host } = setup({
+      files: {
+        read: async (request) => { calls.push(request); return { kind: "missing" }; },
+        write: async () => { throw new Error("ipc"); },
+        quarantine: async () => ({ ok: true }),
+        exportFile: async () => { throw new Error("ipc"); },
+        importFile: async () => ({ kind: "cancelled" })
+      },
+      project: { current: () => current, onDidChange: (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; } }
+    });
+    const seen: (string | null)[] = [];
+    host.storage.onDidChangeProject((id) => seen.push(id));
+    for (const next of ["a", "b", "b", null]) { current = next; for (const listener of listeners) listener(); }
+    expect(seen).toEqual(["b", null]);
+    expect(await host.storage.readFile({ scope: "app" }, "layout.json")).toEqual({ kind: "missing" });
+    expect(calls).toEqual([{ exoId: "natural", location: { scope: "app" }, name: "layout.json" }]);
+    expect(await host.storage.writeFile({ scope: "app" }, "layout.json", "x")).toBe(false);
+    expect(await host.storage.quarantineFile({ scope: "app" }, "layout.json")).toBe(true);
+    expect(await host.storage.exportFile({ title: "t", extension: "json", fileName: "x", text: "{}" })).toBe("failed");
+    expect(await host.storage.importFile({ title: "t", extension: "json" })).toEqual({ kind: "cancelled" });
+  });
+
+  it("finishes the exo's delayed saves before closing, without ever blocking it", async () => {
+    const flushes = createExoFlushRegistry();
+    const { host } = setup({ flushes });
+    const done: string[] = [];
+    host.storage.onFlushRequest(async () => { done.push("saved"); });
+    host.storage.onFlushRequest(async () => { throw new Error("disk full"); });
+    const off = host.storage.onFlushRequest(async () => { done.push("removed"); });
+    off();
+    await flushes.run();
+    expect(done).toEqual(["saved"]);
+    host.storage.onFlushRequest(() => new Promise<void>(() => undefined));
+    await flushes.run(5);
+  });
+
+  it("without files or a Project source", async () => {
+    const { host } = setup();
+    expect(host.storage.currentProject()).toBeNull();
+    expect((await host.storage.readFile({ scope: "app" }, "layout.json")).kind).toBe("error");
+    expect(await host.storage.writeFile({ scope: "app" }, "layout.json", "x")).toBe(false);
   });
 });

@@ -2,6 +2,9 @@ import type { ExoDeactivate, ExoModule, ExoProtocol } from "@maginalia/exo-proto
 import { createChrome } from "./chrome";
 import { registerNaturalCommands } from "./commands";
 import { createNaturalDock } from "./dock";
+import { createLayoutController } from "./layout/controller";
+import { askText, mountLayoutManager, openLayoutManager } from "./layout/manager";
+import { createLayoutPersistence } from "./layout/persistence";
 import { SCALE_ATTRIBUTE, colorForScheme, readScale } from "./scale";
 import type { NaturalSpTheme } from "./spectrum";
 import "./styles/tokens.css";
@@ -75,8 +78,59 @@ export const natural: ExoModule = {
       const dock = createNaturalDock(exo, doc, dockHost, overlay, chrome.execute);
       // Disposing the dock hands the editor back to core.
       disposers.push(() => dock.dispose());
-      disposers.push(registerNaturalCommands(exo, doc, overlay, dock));
-      chrome.bind(dock);
+      // The arrangement is kept with the open Project (design 6).
+      const layouts = createLayoutPersistence({
+        storage: exo.storage,
+        dock: {
+          capture: dock.capture,
+          apply: dock.apply,
+          reset: dock.reset,
+          panelIds: () => dock.definitions().map((entry) => entry.id),
+          // Sash drags change sizes only, which the dock reports as a layout change.
+          onDidChange(listener) {
+            const off = dock.onDidChange(listener);
+            const layout = dock.api.onDidLayoutChange(listener);
+            return () => { off(); layout.dispose(); };
+          }
+        },
+        notify: chrome.notify,
+        scale: () => readScale(doc),
+        onDidApply: () => layoutActions.changed()
+      });
+      const layoutActions = createLayoutController({
+        storage: exo.storage,
+        persistence: layouts,
+        size: () => ({ width: dock.api.width, height: dock.api.height }),
+        notify: chrome.notify,
+        confirm: async (title, message) => (await exo.toolkit.showDialog({ kind: "confirm", title, message })).confirmed
+      });
+      const screens = {
+        async save(): Promise<void> {
+          const current = layoutActions.list().find((entry) => entry.current && !entry.bundled)?.name ?? "";
+          const name = await askText(doc, overlay, "今の配置を保存", "配置の名前", current, "保存する");
+          if (name !== null) await layoutActions.save(name);
+        },
+        async rename(from: string): Promise<void> {
+          const name = await askText(doc, overlay, "配置の名前を変える", "新しい名前", from, "変える");
+          if (name !== null) await layoutActions.rename(from, name);
+        }
+      };
+      const managerActions = { save: () => { void screens.save(); }, rename: (name: string) => { void screens.rename(name); } };
+      disposers.push(registerNaturalCommands(exo, doc, overlay, dock, layoutActions, {
+        save: managerActions.save,
+        manage: () => openLayoutManager(doc, overlay, layoutActions, managerActions)
+      }));
+      disposers.push(exo.toolkit.addSettingsSection({
+        id: "layout",
+        label: "配置",
+        mount: (host) => mountLayoutManager(doc, host, layoutActions, managerActions)
+      }));
+      chrome.bind(dock, layoutActions);
+      void layoutActions.start().catch((error: unknown) => console.warn("natural: layouts", error));
+      disposers.push(() => layouts.dispose());
+      // A change made just before closing is still written.
+      disposers.push(exo.storage.onFlushRequest(() => layouts.flush()));
+      void layouts.start().catch((error: unknown) => console.warn("natural: layout", error));
     } catch (error: unknown) {
       takeDown();
       throw error;
