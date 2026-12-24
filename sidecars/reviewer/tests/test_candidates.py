@@ -61,6 +61,9 @@ def test_ocr_orientation_auto_detects_columns_and_does_not_default_unknown_to_ho
     assert ocr_transcription([], "UNKNOWN") == ""
     assert resolve_ocr_orientation("AUTO", "HORIZONTAL", vertical_regions) == "HORIZONTAL"
     assert resolve_ocr_orientation("VERTICAL", "HORIZONTAL", horizontal_regions) == "VERTICAL"
+    assert resolve_ocr_orientation("AUTO", None, vertical_regions, "HORIZONTAL") == "HORIZONTAL"
+    assert resolve_ocr_orientation("AUTO", "VERTICAL", horizontal_regions, "HORIZONTAL") == "VERTICAL"
+    assert resolve_ocr_orientation("HORIZONTAL", "VERTICAL", vertical_regions, "VERTICAL") == "HORIZONTAL"
 
 
 # ---------------------------------------------------------------- ORQ-07: breaks in the full-page transcription

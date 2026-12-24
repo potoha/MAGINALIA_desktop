@@ -19,7 +19,7 @@ export interface SearchShelfRequest {
 
 export interface ReviewerQuotation {
   readonly annotationId: string;
-  readonly captureId: string;
+  readonly captureId: string | null;
   readonly pageId: string;
   readonly sourcePageId: string | null;
   readonly isbn13: string | null;
@@ -173,10 +173,14 @@ function copyQuotation(value: unknown): ReviewerQuotation | null {
   const requiredString = (key: string): string | null =>
     typeof value[key] === "string" && value[key].length > 0 ? value[key] as string : null;
   const annotationId = requiredString("annotationId");
-  const captureId = requiredString("captureId");
+  const captureId = value.captureId === null
+    ? null
+    : typeof value.captureId === "string" && value.captureId.length > 0
+      ? value.captureId
+      : undefined;
   const pageId = requiredString("pageId");
   const quote = requiredString("quote");
-  if (annotationId === null || captureId === null || pageId === null || quote === null) return null;
+  if (annotationId === null || captureId === undefined || pageId === null || quote === null) return null;
   const pageLabel = typeof value.pageLabel === "string" ? value.pageLabel : "";
   const comment = typeof value.comment === "string" ? value.comment : "";
   const reviewState = typeof value.reviewState === "string" ? value.reviewState : "";

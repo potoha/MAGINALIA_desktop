@@ -347,4 +347,27 @@ describe("Reviewer to Private Shelf sync adapter", () => {
     expect(result).toMatchObject({ kind: "completed", materialized: 1, unchanged: 0, conflicts: 0 });
     expect(await readdir(booksDirectory)).toEqual(["existing.yaml"]);
   });
+
+  it("accepts null captureId while rejecting missing, empty, or non-string values", async () => {
+    const nullRow: Record<string, unknown> = { ...reviewerRow("annotation-null", "null capture"), captureId: null };
+    const materialize = vi.fn(async () => fakeMaterialization({ materialized: 1 }));
+    const okSync = createReviewerShelfSyncAdapter({
+      ...adapterOptions([page([nullRow as unknown as ReturnType<typeof reviewerRow>], 1, 0, 2)]),
+      lookupMetadata: async () => ({ status: "not-found" as const }),
+      materialize
+    });
+    await expect(okSync("unused")).resolves.toMatchObject({ kind: "completed", materialized: 1 });
+
+    for (const badCaptureId of [undefined, "", 123]) {
+      const badRow: Record<string, unknown> = { ...nullRow };
+      if (badCaptureId === undefined) delete badRow.captureId;
+      else badRow.captureId = badCaptureId;
+      const badSync = createReviewerShelfSyncAdapter({
+        ...adapterOptions([page([badRow as unknown as ReturnType<typeof reviewerRow>], 1, 0, 2)]),
+        lookupMetadata: async () => ({ status: "not-found" as const }),
+        materialize
+      });
+      await expect(badSync("unused")).resolves.toMatchObject({ kind: "error", error: { code: "reviewer-invalid-response" } });
+    }
+  });
 });

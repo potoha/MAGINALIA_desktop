@@ -70,6 +70,10 @@ class PageRotationConflict(Exception):
     """The page is in a state (APPROVED/RUNNING) that cannot be rotated."""
 
 
+class PageApprovalConflict(Exception):
+    """The page or capture cannot be approved in its current state."""
+
+
 def _derived_get_date(created_at: object, local_tz: tzinfo | None = None) -> str | None:
     """Format a package ``createdAt`` as the 12-digit ``YYYYMMDD0000`` acquisition date (local day).
 
@@ -439,13 +443,36 @@ class Workspace:
             )
             return result.rowcount > 0
 
+    def get_page_ocr_raw(self, page_id: str) -> tuple[Any, Any] | None:
+        """Read stored OCR JSON columns for a live page, tolerating malformed JSON."""
+        with self.connect() as db:
+            row = db.execute(
+                "SELECT ocr_regions_json, ocr_provenance_json FROM pages WHERE id=? AND " + live_page_sql("pages"),
+                (page_id,),
+            ).fetchone()
+        if row is None:
+            return None
+
+        def parse_optional_json(raw: Any) -> Any:
+            if not isinstance(raw, str) or not raw:
+                return None
+            try:
+                return json.loads(raw)
+            except (TypeError, json.JSONDecodeError):
+                return None
+
+        return parse_optional_json(row["ocr_regions_json"]), parse_optional_json(row["ocr_provenance_json"])
+
     def get_page(self, page_id: str) -> dict[str, Any] | None:
         with self.connect() as db:
             page = db.execute(
                 """SELECT pages.*, books.isbn13, books.title, books.title_source, books.authors_json, books.orientation,
-                          imports.package_id, imports.manifest_json, imports.id AS import_id
+                          imports.package_id, imports.manifest_json, imports.id AS import_id,
+                          supplements.source_kind AS supplement_kind, supplements.get_date AS supplement_date
                    FROM pages JOIN books ON books.id=pages.book_id
-                   JOIN imports ON imports.id=books.import_id WHERE pages.id=? AND """ + live_page_sql("pages"),
+                   JOIN imports ON imports.id=books.import_id
+                   LEFT JOIN import_provenance_supplements AS supplements ON supplements.import_id=imports.id
+                   WHERE pages.id=? AND """ + live_page_sql("pages"),
                 (page_id,),
             ).fetchone()
             if page is None:
@@ -459,6 +486,9 @@ class Workspace:
         result = dict(page)
         result.pop("deleted_at_ms", None)
         result.pop("original_image_path", None)  # absolute machine path: never exposed
+        supplement_kind = result.pop("supplement_kind", None)
+        supplement_date = result.pop("supplement_date", None)
+        supplement = (supplement_kind, supplement_date) if supplement_kind and supplement_date else None
         result["import_counts"] = {
             "pages": import_counts["pages"],
             "annotations": import_counts["annotations"],
@@ -471,7 +501,11 @@ class Workspace:
         )
         book_orientation = result.get("orientation") if result.get("orientation") in {"VERTICAL", "HORIZONTAL"} else None
         override = str(result.get("ocr_orientation_override") or "AUTO")
-        page_orientation = resolve_ocr_orientation(override, book_orientation, result["ocr_regions"])
+        page_layout = result["ocr_provenance"].get("layout") if isinstance(result["ocr_provenance"], dict) else None
+        page_layout_orientation = page_layout.get("orientation") if isinstance(page_layout, dict) else None
+        page_orientation = resolve_ocr_orientation(
+            override, book_orientation, result["ocr_regions"], page_layout_orientation
+        )
         result["page_ocr_orientation"] = page_orientation
         result["page_ocr_transcription"] = ocr_transcription(result["ocr_regions"], page_orientation, breaks=True)
         # ORQ-09: the same text with one OCR line per row; the browser picks which of the two to show.
@@ -480,7 +514,7 @@ class Workspace:
         )
         result["page_ocr_columns"] = ocr_columns(result["ocr_regions"], page_orientation)
         result["authors"] = json.loads(result.pop("authors_json"))
-        result["source_provenance"] = _manifest_provenance(result.pop("manifest_json", None))
+        result["source_provenance"] = _manifest_provenance(result.pop("manifest_json", None), supplement)
         result["annotations"] = []
         candidate_regions = result["ocr_regions"] or result["mobile_ocr_regions"]
         for row in annotations:
@@ -496,10 +530,16 @@ class Workspace:
                 # from any full-page OCR boxes it happens to intersect.
                 capture_ocr = json.loads(annotation.pop("capture_ocr_json") or "{}")
                 annotation["capture_ocr"] = capture_ocr or None
+                capture_provenance = capture_ocr.get("provenance") if isinstance(capture_ocr, dict) else None
+                capture_layout = capture_provenance.get("layout") if isinstance(capture_provenance, dict) else None
+                capture_layout_orientation = (
+                    capture_layout.get("orientation") if isinstance(capture_layout, dict) else None
+                )
                 capture_orientation = resolve_ocr_orientation(
                     override,
                     book_orientation,
                     capture_ocr.get("regions", []) if isinstance(capture_ocr, dict) else [],
+                    capture_layout_orientation,
                 )
                 annotation["capture_ocr_orientation"] = capture_orientation
                 capture_regions = capture_ocr.get("regions", []) if isinstance(capture_ocr, dict) else []
@@ -537,13 +577,15 @@ class Workspace:
         regions: list[dict[str, Any]],
         provenance: dict[str, Any],
         capture_ocr: dict[str, dict[str, Any]] | None = None,
-    ) -> None:
+    ) -> bool:
         with self.connect() as db:
-            db.execute(
+            page_result = db.execute(
                 "UPDATE pages SET ocr_regions_json=?, ocr_provenance_json=?, status='NEEDS_REVIEW', "
                 "error_summary=NULL, updated_at=? WHERE id=? AND status='RUNNING'",
                 (json.dumps(regions, ensure_ascii=False), json.dumps(provenance), now_iso(), page_id),
             )
+            if page_result.rowcount != 1:
+                return False
             db.execute(
                 "UPDATE annotations SET capture_ocr_json='{}' "
                 "WHERE page_id=? AND selected_region_json IS NOT NULL AND merged_into_id IS NULL "
@@ -555,6 +597,7 @@ class Workspace:
                     "UPDATE annotations SET capture_ocr_json=? WHERE id=? AND page_id=? AND selected_region_json IS NOT NULL AND merged_into_id IS NULL AND deleted_at_ms IS NULL",
                     (json.dumps(evidence, ensure_ascii=False), annotation_id, page_id),
                 )
+            return True
 
     def update_ocr_regions(self, page_id: str, regions: list[dict[str, Any]]) -> bool:
         with self.connect() as db:
@@ -698,6 +741,14 @@ class Workspace:
             ).fetchone()
             if annotation is None or annotation["selected_region_json"] is None:
                 return False
+            page = db.execute(
+                "SELECT status FROM pages WHERE id=? AND " + live_page_sql("pages"),
+                (annotation["page_id"],),
+            ).fetchone()
+            if page is None:
+                return False
+            if page["status"] == "RUNNING":
+                raise PageApprovalConflict("OCR 実行中のため承認できません")
             if not str(annotation["highlight_quote"]).strip() or not str(annotation["page_label"]).strip():
                 raise ValueError("quote and page label are required")
             result = db.execute(
@@ -720,15 +771,21 @@ class Workspace:
 
     def approve_page(self, page_id: str, reviewed_at_ms: int) -> bool:
         with self.connect() as db:
+            page = db.execute(
+                "SELECT status FROM pages WHERE id=? AND " + live_page_sql("pages"),
+                (page_id,),
+            ).fetchone()
+            if page is None:
+                return False
             annotations = db.execute(
                 "SELECT highlight_quote, page_label, chapter_label, selected_region_json FROM annotations "
                 "WHERE page_id=? AND merged_into_id IS NULL AND deleted_at_ms IS NULL",
                 (page_id,),
             ).fetchall()
+            if any(annotation["selected_region_json"] is not None for annotation in annotations):
+                raise PageApprovalConflict("capture pages must be approved per capture")
             for annotation in annotations:
-                required = ("highlight_quote", "page_label")
-                if annotation["selected_region_json"] is None:
-                    required += ("chapter_label",)
+                required = ("highlight_quote", "page_label", "chapter_label")
                 if not all(str(annotation[field]).strip() for field in required):
                     raise ValueError("quote and page label are required; legacy annotations also require chapter label")
             result = db.execute(
