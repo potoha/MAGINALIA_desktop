@@ -153,8 +153,10 @@
 /*
  * Tab titles must stay readable (and draggable) in a narrow pane: panel tabs have no 閉じる of their own (it is in
  * 操作 and the 表示 menu), and of the document tabs only the selected one offers it.
+ * With no document open there is nothing to close.
  */
 .exo-natural-tab[data-tab-panel]:not([data-tab-panel^="doc:"]) .exo-natural-tab-close,
+.exo-natural-tab[data-tab-panel="doc:none"] .exo-natural-tab-close,
 .dv-tab.dv-inactive-tab .exo-natural-tab-close {
   display: none;
 }
@@ -400,7 +402,15 @@ button.exo-natural-location-step:focus-visible {
   outline-offset: -2px;
 }
 
-/* Tabs (tab.ts). The selected tab is underlined 2px in the accent color; dockview marks it with .dv-active-tab. */
+/*
+ * Tabs (tab.ts). The selected tab is underlined 2px in the accent color; dockview marks it with .dv-active-tab.
+ * dockview pads its wrapper (4px 8px). natural's tab fills the strip instead: with the padding it hung 4px below the
+ * strip, which cut the underline off.
+ */
+.exo-natural-theme .dv-tabs-container > .dv-tab {
+  padding: 0;
+}
+
 .exo-natural-tab {
   box-sizing: border-box;
   display: flex;
@@ -408,7 +418,7 @@ button.exo-natural-location-step:focus-visible {
   gap: 4px;
   height: 100%;
   min-height: var(--exo-target-min);
-  padding: 0 8px;
+  padding: 0 16px;
   border-bottom: 2px solid transparent;
   font-family: var(--exo-font-ui);
   white-space: nowrap;
