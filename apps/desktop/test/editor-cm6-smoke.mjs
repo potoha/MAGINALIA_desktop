@@ -104,7 +104,7 @@ try {
   check("link shows its label only", (await page.locator(".cm-md-link").first().innerText()) === "リンク" && !(await content.innerText()).includes("https://example.com"));
   const ruby = page.locator("ruby.cm-mg-ruby");
   check("ruby rendered (mono ruby)", await ruby.count() === 1 && await ruby.locator("rt").count() === 2);
-  check("note call shown for ^[_…]", (await page.locator(".cm-mg-note-call").first().innerText()) === "脚注");
+  check("note call shown for ^[_…]", (await page.locator(".cm-mg-note-call").first().innerText()) === "脚注1");
   check("QuoteRef shown as one widget", await page.locator(".cm-mg-quote").count() === 1);
   // 0.2.16: a Synced Block marker that fills its line is a block card, not just the label. Outside a Project (this smoke opens one
   // file) it cannot resolve, so it must say so; the marker text itself stays untouched (the round trip below).

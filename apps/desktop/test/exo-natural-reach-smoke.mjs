@@ -176,7 +176,7 @@ try {
   await answer({ title: "卒業論文" });
   await page.waitForTimeout(1500);
   check("新しい Project makes and opens it", await until(async () => (await page.locator(".exo-natural-location").innerText()).includes("卒業論文")), (await footer()).replace(/\n/gu, " "));
-  await panel("workspace").getByRole("button", { name: "Workdesk へ戻る" }).click();
+  await panel("workspace").getByRole("button", { name: "Research Table に戻る" }).click();
   check("the Workdesk lists its Projects", await until(() => row("workspace", "卒業論文").isVisible()));
   await shot("reach-workdesk");
   await row("workspace", "卒業論文").click();
