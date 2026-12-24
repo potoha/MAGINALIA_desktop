@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { ContextKeyService } from "./command-context";
 import { CommandRegistry } from "./command-registry";
-import { changedPart, registerCoreCommands } from "./core-commands";
+import { registerCoreCommands } from "./core-commands";
+import { changedPart } from "./markdown-commands";
 
 function register(actions: {
   readonly refreshReferences?: () => void | Promise<void>;

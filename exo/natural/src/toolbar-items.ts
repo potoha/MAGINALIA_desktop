@@ -19,6 +19,7 @@ const tool = (label: string, command: string, icon: string, more: Pick<ToolItem,
 const list = (label: string, icon: string, menu: readonly ToolEntry[]): ToolItem => ({ label, icon, menu });
 
 export const TOOL_GROUPS: readonly (readonly ToolItem[])[] = [
+  [tool("書式を消す", "maginalia.editor.clearFormatting", "erase")],
   [
     tool("見出し 2", "maginalia.editor.setHeading2", "mg-h2"),
     tool("見出し 3", "maginalia.editor.setHeading3", "mg-h3"),
@@ -47,7 +48,10 @@ export const TOOL_GROUPS: readonly (readonly ToolItem[])[] = [
   [
     tool("太字", "maginalia.editor.toggleBold", "text-bold"),
     tool("強調（横書きは斜体、縦書きは傍点）", "maginalia.editor.toggleItalic", "text-italic"),
-    tool("傍点", "maginalia.authoring.toggleBouten", "mg-bouten")
+    tool("傍点", "maginalia.authoring.toggleBouten", "mg-bouten"),
+    tool("打ち消し線", "maginalia.editor.toggleStrikethrough", "text-strikethrough"),
+    tool("下線", "maginalia.editor.toggleUnderline", "text-underline"),
+    tool("ハイライト", "maginalia.editor.toggleHighlight", "text-highlight")
   ],
   [
     list("引用者の記号", "mg-brackets", [
@@ -71,7 +75,9 @@ export const TOOL_GROUPS: readonly (readonly ToolItem[])[] = [
     tool("リンク…", "maginalia.editor.insertExternalLink", "link"),
     tool("箇条書き", "maginalia.editor.toggleBulletList", "list-bulleted", { menu: [
       entry("箇条書き", "maginalia.editor.toggleBulletList", "list-bulleted"),
-      entry("番号付きの箇条書き", "maginalia.editor.toggleNumberedList", "list-numbered")
+      entry("番号付きの箇条書き", "maginalia.editor.toggleNumberedList", "list-numbered"),
+      entry("チェックリスト", "maginalia.editor.toggleChecklist", "check-box"),
+      entry("区切り線", "maginalia.editor.insertHorizontalRule", "mg-rule")
     ] })
   ],
   [

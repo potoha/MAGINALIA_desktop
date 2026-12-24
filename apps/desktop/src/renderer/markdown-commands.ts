@@ -83,3 +83,21 @@ export function insertLink(text: string, start: number, end: number, type: "inte
     : `[${label}](${target?.trim() || "https://"})`;
   return replaceRange(text, start, end, replacement);
 }
+
+/**
+ * The part of `after` that differs, and where the caret or the selection goes: a caret stays at its character, and a
+ * selection keeps what it held with the marks put around it, so the same command again takes them off.
+ */
+export function changedPart(before: string, after: string, selection: { readonly start: number; readonly end: number }) {
+  let start = 0;
+  while (start < before.length && start < after.length && before[start] === after[start]) start += 1;
+  let tail = 0;
+  while (tail < before.length - start && tail < after.length - start && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail += 1;
+  const from = Math.min(start, selection.start);
+  const end = Math.max(from, selection.end + after.length - before.length);
+  return {
+    range: { start, end: before.length - tail },
+    replacement: after.slice(start, after.length - tail),
+    selection: { start: selection.start === selection.end ? end : from, end }
+  };
+}

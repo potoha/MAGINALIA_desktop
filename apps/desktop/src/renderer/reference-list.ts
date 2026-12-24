@@ -192,7 +192,7 @@ function normalizeExternalText(value: unknown): string {
 }
 
 function escapeMarkdown(value: string): string {
-  return value.replace(/[\\`*_[\]{}()#+.!|>]/gu, "\\$&");
+  return value.replace(/[\\`*_[\]{}()#+.!|>~<]|=(?==)|(?<==)=/gu, "\\$&");
 }
 
 function sourceLines(sources: readonly Source[], eol: string): string {

@@ -5,6 +5,7 @@
  *   a line `%%memo%%` retreats a range (no closing `%%` = to the end of the paragraph).
  * - Note `^[body]`: `^["body]` is a head note, `^[_body]` a foot note, a doubled prefix is a literal character.
  * - Emphasis dots `《《body》》` (#174): 傍点 in every writing mode; the body has no 《 》 and no line break.
+ * - Marks (NTB-03): `~~deleted~~`, `<u>underlined</u>`, `==highlighted==`, each inside one line.
  * - Ruby `(base)[ruby]`: the reverse of a link. `|` separates mono ruby (`(漢字)[かん|じ]`).
  *
  * Front matter, fenced code, code spans, HTML comments (MAGINALIA markers), Markdown links and bare URLs are
@@ -24,6 +25,7 @@ export type SpecialSyntaxSpan =
     readonly literalPrefix: boolean;
   }
   | { readonly kind: "bouten"; readonly from: number; readonly to: number; readonly bodyFrom: number; readonly bodyTo: number }
+  | { readonly kind: "mark"; readonly mark: TextMark; readonly from: number; readonly to: number; readonly bodyFrom: number; readonly bodyTo: number }
   | {
     readonly kind: "ruby";
     readonly from: number;
@@ -36,6 +38,13 @@ export type SpecialSyntaxSpan =
     readonly rubyFrom: number;
     readonly rubyTo: number;
   };
+
+export type TextMark = "strike" | "underline" | "highlight";
+export const TEXT_MARKS: Readonly<Record<TextMark, { readonly open: string; readonly close: string }>> = Object.freeze({
+  strike: { open: "~~", close: "~~" },
+  underline: { open: "<u>", close: "</u>" },
+  highlight: { open: "==", close: "==" }
+});
 
 interface Range { readonly from: number; readonly to: number }
 
@@ -320,6 +329,15 @@ function parseInline(
         continue;
       }
     }
+    if (char === "~" || char === "=" || char === "<") {
+      const mark = parseMark(text, index, to, exclusions);
+      if (mark !== null) {
+        spans.push(mark);
+        parseInline(text, mark.bodyFrom, mark.bodyTo, exclusions, spans, allowRetreat);
+        index = mark.to;
+        continue;
+      }
+    }
     if (char === "(") {
       const ruby = parseRuby(text, index, to, exclusions);
       if (ruby !== null) {
@@ -330,6 +348,32 @@ function parseInline(
     }
     index += 1;
   }
+}
+
+/** `a == b` and `x==1 && y==2` stay text: a mark stands against its words, and `==` not between two ASCII words. */
+function parseMark(text: string, open: number, to: number, exclusions: readonly Range[]): Extract<SpecialSyntaxSpan, { kind: "mark" }> | null {
+  const mark: TextMark = text[open] === "~" ? "strike" : text[open] === "=" ? "highlight" : "underline";
+  const marks = TEXT_MARKS[mark];
+  if (!text.startsWith(marks.open, open)) return null;
+  const bodyFrom = open + marks.open.length;
+  const sign = mark === "underline" ? "" : marks.open[0]!;
+  if (sign !== "" && (text[bodyFrom] === sign || text[open - 1] === sign || /\s/u.test(text[bodyFrom] ?? " "))) return null;
+  if (mark === "highlight" && /[A-Za-z0-9_)\]]/u.test(text[open - 1] ?? " ") && /[A-Za-z0-9_("'-]/u.test(text[bodyFrom] ?? " ")) return null;
+  for (let index = bodyFrom; index < to && text[index] !== "\n" && text[index] !== "\r";) {
+    const excluded = insideAny(exclusions, index);
+    if (excluded !== undefined) { index = excluded.to; continue; }
+    if (text[index] === "\\") { index += 2; continue; }
+    if (index > bodyFrom && text.startsWith(marks.close, index)) {
+      if (sign === "") return { kind: "mark", mark, from: open, to: index + marks.close.length, bodyFrom, bodyTo: index };
+      let run = marks.close.length;
+      while (text[index + run] === sign) run += 1;
+      if (run === marks.close.length && !/\s/u.test(text[index - 1]!)) return { kind: "mark", mark, from: open, to: index + run, bodyFrom, bodyTo: index };
+      index += run;
+      continue;
+    }
+    index += 1;
+  }
+  return null;
 }
 
 function parseRuby(text: string, open: number, to: number, exclusions: readonly Range[]): SpecialSyntaxSpan | null {
@@ -377,6 +421,11 @@ export function parseSpecialSyntax(text: string): SpecialSyntaxSpan[] {
   return spans.sort((left, right) => left.from - right.from || right.to - left.to);
 }
 
+/** The paragraphs outside front matter and fenced code, with what stays literal inside each. For the text commands. */
+export function syntaxParagraphs(text: string): readonly { readonly from: number; readonly to: number; readonly literal: readonly Range[] }[] {
+  return blocks(text).paragraphs.map((paragraph) => ({ ...paragraph, literal: inlineExclusions(text, paragraph.from, paragraph.to) }));
+}
+
 /** The text of a note body with a doubled literal prefix collapsed. */
 export function noteBody(text: string, span: Extract<SpecialSyntaxSpan, { kind: "note" }>): string {
   return text.slice(span.bodyFrom, span.bodyTo);
@@ -417,17 +466,18 @@ export function stripRetreatForExport(text: string): string {
  * ruby becomes `親（るび）`, 傍点 a span with the character style "Bouten". Retreat must already be stripped.
  */
 export function prepareSpecialSyntaxForPandoc(text: string): string {
-  const spans = parseSpecialSyntax(text).filter((span) => span.kind === "note" || span.kind === "ruby" || span.kind === "bouten");
+  const spans = parseSpecialSyntax(text).filter((span) => span.kind === "note" || span.kind === "ruby" || span.kind === "bouten" || span.kind === "mark");
   return rewrite(text, spans, (span, inner) => {
     if (span.kind === "ruby") return `${span.base}（${span.ruby.join("")}）`;
     if (span.kind === "note") return `^[${inner}]`;
     if (span.kind === "bouten") return `[${inner}]{custom-style="Bouten"}`;
+    if (span.kind === "mark") return span.mark === "strike" ? `~~${inner}~~` : `[${inner}]{.${span.mark === "underline" ? "underline" : "mark"}}`;
     return text.slice(span.from, span.to);
   });
 }
 
 /**
- * Rewrite nested note/ruby/bouten spans from the inside out. `inner` is the already rewritten note or bouten body.
+ * Rewrite nested spans from the inside out. `inner` is the already rewritten body of a note, 傍点 or a mark.
  */
 export function rewrite(
   text: string,
@@ -443,7 +493,7 @@ export function rewrite(
   for (const span of top.sort((left, right) => left.from - right.from)) {
     if (span.from < cursor) continue;
     output += text.slice(cursor, span.from);
-    const inner = span.kind === "note" || span.kind === "bouten"
+    const inner = span.kind === "note" || span.kind === "bouten" || span.kind === "mark"
       ? rewrite(text, spans.filter((other) => other !== span), render, span.bodyFrom, span.bodyTo)
       : "";
     output += render(span, inner);

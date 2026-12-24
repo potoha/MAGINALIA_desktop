@@ -6,9 +6,10 @@ import { MORE_ENTRIES, TOOL_COMMANDS, TOOL_GROUPS, TOOL_ICONS, overflowFrom } fr
 describe("the manuscript toolbar", () => {
   it("stands in the agreed order", () => {
     expect(TOOL_GROUPS.map((group) => group.map((item) => item.label.replace(/[（…].*$/u, "")))).toEqual([
+      ["書式を消す"],
       ["見出し 2", "見出し 3", "見出し"],
       ["コメント", "ルビ", "注"],
-      ["太字", "強調", "傍点"],
+      ["太字", "強調", "傍点", "打ち消し線", "下線", "ハイライト"],
       ["引用者の記号"],
       ["字下げ", "本棚と Project をまとめて探す"],
       ["表", "画像", "リンク", "箇条書き"],
@@ -19,6 +20,7 @@ describe("the manuscript toolbar", () => {
   it("has the notes in one list, the era conversion in the toolbox, and no undo, colour or 横書き／縦書き", () => {
     const list = (label: string) => TOOL_GROUPS.flat().find((item) => item.label === label)?.menu?.map((entry) => entry.label);
     expect(list("注")).toEqual(["注", "脚注", "頭注", "注番号を入れて本文を書く"]);
+    expect(list("箇条書き")).toEqual(["箇条書き", "番号付きの箇条書き", "チェックリスト", "区切り線"]);
     expect(list("道具箱")).toContain("和暦・西暦の換算…");
     expect(TOOL_COMMANDS.filter((id) => /undo|redo|color|setHorizontal|setVertical/iu.test(id))).toEqual([]);
     expect(MORE_ENTRIES.length).toBeGreaterThan(0);

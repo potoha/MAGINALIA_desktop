@@ -97,6 +97,45 @@ try {
   await page.keyboard.press("Escape");
   check("Escape closes the list and returns to the manuscript", await popup.count() === 0 && await inEditor());
 
+  // The formats (NTB-03): on, off again, and one undo each.
+  const original = await source();
+  for (const [name, made] of [[/^打ち消し線/u, "~~途中の文~~"], [/^下線/u, "<u>途中の文</u>"], [/^ハイライト/u, "==途中の文=="]]) {
+    await select("途中の文");
+    await tool(name).click();
+    await page.waitForTimeout(300);
+    const on = await source();
+    await tool(name).click();
+    await page.waitForTimeout(300);
+    const off = await source();
+    await page.keyboard.press("Control+z");
+    await page.waitForTimeout(200);
+    const back = await source();
+    await page.keyboard.press("Control+z");
+    await page.waitForTimeout(200);
+    check(`${made} goes on and off, one undo each`, on === original.replace("途中の文", made) && off === original && back === on && await source() === original, JSON.stringify([on, off, back, await source()]));
+  }
+  await select("途中の文");
+  await tool(/^太字/u).click(); await page.waitForTimeout(200);
+  await tool(/^ハイライト/u).click(); await page.waitForTimeout(200);
+  const both = await source();
+  await tool("書式を消す").click();
+  await page.waitForTimeout(300);
+  check("書式を消す takes off the marks and leaves the words", both.includes("==**途中の文**==") && await source() === original, JSON.stringify([both, await source()]));
+  for (let press = 0; press < 3; press += 1) { await page.keyboard.press("Control+z"); await page.waitForTimeout(200); }
+  const fromList = async (name) => { await tool("箇条書きの一覧").click(); await page.waitForTimeout(400); await popup.locator("sp-menu-item", { hasText: name }).click(); await page.waitForTimeout(400); };
+  await line("途中の文").click();
+  await page.keyboard.press("End");
+  await fromList("区切り線");
+  await page.keyboard.type("終わり");
+  await fromList("チェックリスト");
+  check("区切り線 has blank lines around it, and チェックリスト marks the line", (await source()).includes("途中の文\n\n---\n\n- [ ] 終わり"), await source());
+  await line("一つ目の段落").click();
+  await page.waitForTimeout(400);
+  check("the writing view shows the box and the rule (and the one that opens the properties)", await editor.locator(".cm-md-task").count() === 1 && await editor.locator(".cm-md-hr-rule").count() === 2);
+  await shot("formats");
+  for (let press = 0; press < 8 && await source() !== original; press += 1) { await page.keyboard.press("Control+z"); await page.waitForTimeout(200); }
+  check("undo returns to the start", await source() === original, await source());
+
   // The table window.
   const table = page.locator(".exo-natural-table-window");
   const fields = () => table.locator("input").evaluateAll((items) => items.map((item) => item.value));
@@ -134,7 +173,7 @@ try {
   check("End goes to ほか", await page.evaluate(() => document.activeElement?.getAttribute("aria-label")) === "ほか");
   await page.keyboard.press("Home");
   await page.keyboard.press("ArrowRight");
-  check("the arrows go from button to button", (await page.evaluate(() => document.activeElement?.getAttribute("aria-label")))?.startsWith("見出し 3") === true);
+  check("the arrows go from button to button", (await page.evaluate(() => document.activeElement?.getAttribute("aria-label")))?.startsWith("見出し 2") === true);
   check("the row is one stop of Tab", await bar.locator('.exo-natural-tool[tabindex="0"]').count() === 1);
   await line("途中の文").click();
   await page.keyboard.press("End");

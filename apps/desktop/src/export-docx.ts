@@ -267,7 +267,7 @@ function assertInlineExportable(value: string, images: ExportImageAssets): void 
 }
 
 function assertBlockExportable(block: ExportDocumentBlock, images: ExportImageAssets): void {
-  if (block.kind === "metadata" || block.kind === "raw" || block.kind === "code") return;
+  if (block.kind === "metadata" || block.kind === "raw" || block.kind === "code" || block.kind === "rule") return;
   if (block.kind === "table") {
     if (block.table === undefined) throw new Error("DOCX export received a table block without its Export Document Model projection.");
     for (const cell of block.table.header) assertInlineExportable(cell, images);
@@ -461,6 +461,8 @@ function markdownWithDocxImages(
   const alignment = metadata === undefined ? NO_IMAGE_ALIGNMENT : readImageAlignment(metadata.markdown);
   return model.blocks.map((block) => {
     if (block.kind === "metadata" || block.kind === "raw" || block.kind === "code") return block.markdown;
+    // Pandoc reads `---` under front matter or beside text as something else.
+    if (block.kind === "rule") return "\n***\n\n";
     if (block.kind === "paragraph" && !startsWithNoIndent(block.markdown)) {
       const aligned = imageAlignDocxParagraph(block.markdown, alignment);
       if (aligned !== null) return rewriteInlineImages(aligned, images, resources);

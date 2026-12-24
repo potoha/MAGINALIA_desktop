@@ -39,6 +39,16 @@ describe("special syntax in the PDF HTML", () => {
     expect(render("***両方*** と *斜**太**体*\n")).toContain("<strong><em>両方</em></strong> と <em>斜<strong>太</strong>体</em>");
   });
 
+  it("prints strike, underline, highlight, check boxes and rules; everything else stays text", () => {
+    for (const vertical of [false, true]) {
+      expect(render("~~消~~と<u>下(線)[せん]</u>と==**色**==\n", vertical)).toContain("<del>消</del>と<u>下<ruby>線<rt>せん</rt></ruby></u>と<mark><strong>色</strong></mark></p>");
+    }
+    expect(render("- [ ] まだ\n- [x] ==済み==\n- 普通\n")).toContain('<li class="task">☐ まだ</li><li class="task">☑ <mark>済み</mark></li><li>普通</li>');
+    expect(render("前\n\n---\n\n後\n\n***\n")).toMatch(/<p[^>]*>前<\/p>\s*<hr>\s*<p[^>]*>後<\/p>\s*<hr>/u);
+    expect(render("| ==甲== |\n| --- |\n| ~~乙~~ |\n")).toMatch(/<mark>甲<\/mark>[\s\S]*<del>乙<\/del>/u);
+    expect(render("a == b == c と x==1 && y==2 と `==c==` と <b>x</b> と \\=\\=d\\=\\=\n")).toContain(">a == b == c と x==1 &amp;&amp; y==2 と <code>==c==</code> と &lt;b&gt;x&lt;/b&gt; と ==d==</p>");
+  });
+
   it("sets 傍点 on horizontal and vertical pages alike", () => {
     expect(render("《《傍点<b>》》\n")).toContain('<em class="bouten">傍点&lt;b&gt;</em>');
     expect(render("《《傍点》》\n")).toContain(".bouten { font-style: normal; text-emphasis: filled dot; }");

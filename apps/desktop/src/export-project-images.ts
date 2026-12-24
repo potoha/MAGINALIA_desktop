@@ -25,7 +25,7 @@ const UNSUPPORTED_IMAGE_SYNTAX = /!\s*\[|<\s*\/?\s*(?:img|picture|svg|image|sour
 const SAFE_IMAGE_DATA_URL = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]+={0,2})$/u;
 
 function inlineSourceForBlock(block: ExportDocumentBlock): readonly string[] {
-  if (block.kind === "metadata" || block.kind === "raw" || block.kind === "code") return [];
+  if (block.kind === "metadata" || block.kind === "raw" || block.kind === "code" || block.kind === "rule") return [];
   const content = block.markdown.replace(/\r?\n$/u, "");
   if (block.kind === "heading") {
     const line = content.split(/\r?\n/u, 1)[0] ?? "";

@@ -16,6 +16,7 @@ const GLYPHS: Readonly<Record<string, Glyph>> = {
   "mg-quote": { path: "M4 12V3.5h5.5M16 8v8.5h-5.5" },
   "mg-indent": { path: "M3 4h14M9.5 8h7.5M9.5 12h7.5M3 16h14M3 7.5 5.8 10 3 12.5" },
   "mg-outdent": { path: "M3 4h14M9.5 8h7.5M9.5 12h7.5M3 16h14M5.8 7.5 3 10l2.8 2.5" },
+  "mg-rule": { path: "M2.5 10h15", fill: "M4 4h12v1.5H4zM4 14.5h12V16H4z" },
   "mg-half-width": { path: "M3 3.5v13M17 3.5v13M6 10h8M8 7.5 6 10l2 2.5M12 7.5l2 2.5-2 2.5" },
   "mg-link-page": { path: "M11 2.5H4v15h12V7.5zM11 2.5v5h5M7 12.5h5.5M10.5 10.5l2 2-2 2" },
   "mg-memo": { path: "M10.5 16.5h-8v-13h15v6M6 7.5h8M6 11h4.5M15 12v6M12 15h6" },

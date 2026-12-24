@@ -252,6 +252,18 @@ class BulletWidget extends WidgetType {
   }
 }
 
+class TaskWidget extends WidgetType {
+  public constructor(private readonly checked: boolean) { super(); }
+  public override eq(other: TaskWidget): boolean { return other.checked === this.checked; }
+  public toDOM(): HTMLElement {
+    const element = document.createElement("span");
+    element.className = "cm-md-task";
+    element.textContent = this.checked ? "☑" : "☐";
+    element.setAttribute("aria-label", this.checked ? "済み" : "まだ");
+    return element;
+  }
+}
+
 class RuleWidget extends WidgetType {
   public override eq(): boolean { return true; }
   public toDOM(): HTMLElement {
@@ -297,11 +309,11 @@ function buildMarkdown(state: EditorState, visibleRanges: readonly { readonly fr
           }
           return;
         }
-        if (name === "Emphasis" || name === "StrongEmphasis" || name === "InlineCode" || name === "Strikethrough") {
-          const className = name === "Emphasis" ? "cm-md-em" : name === "StrongEmphasis" ? "cm-md-strong" : name === "InlineCode" ? "cm-md-code" : "cm-md-strike";
+        if (name === "Emphasis" || name === "StrongEmphasis" || name === "InlineCode") {
+          const className = name === "Emphasis" ? "cm-md-em" : name === "StrongEmphasis" ? "cm-md-strong" : "cm-md-code";
           out.push(Decoration.mark({ class: className }).range(node.from, node.to));
           if (!selectionTouches(state, node.from, node.to)) {
-            const markName = name === "InlineCode" ? "CodeMark" : name === "Strikethrough" ? "StrikethroughMark" : "EmphasisMark";
+            const markName = name === "InlineCode" ? "CodeMark" : "EmphasisMark";
             for (const mark of node.node.getChildren(markName)) if (noNewline(state, mark.from, mark.to)) out.push(hidden.range(mark.from, mark.to));
           }
           return name === "InlineCode" ? false : undefined;
@@ -322,6 +334,11 @@ function buildMarkdown(state: EditorState, visibleRanges: readonly { readonly fr
         }
         if (name === "ListMark") {
           const list = node.node.parent?.parent;
+          const task = node.node.parent?.getChild("Task")?.getChild("TaskMarker");
+          if (task && !selectionTouches(state, node.from, task.to) && noNewline(state, node.from, task.to)) {
+            out.push(Decoration.replace({ widget: new TaskWidget(/x/iu.test(state.doc.sliceString(task.from, task.to))) }).range(node.from, task.to));
+            return false;
+          }
           if (list?.name === "BulletList" && !selectionTouches(state, node.from, node.to) && noNewline(state, node.from, node.to)) {
             let depth = 0;
             for (let parent = list.parent; parent !== null; parent = parent.parent) if (parent.name === "BulletList" || parent.name === "OrderedList") depth += 1;
@@ -432,8 +449,8 @@ function buildSpecial(state: EditorState, spans: readonly SpecialSyntaxSpan[], n
         out.push(Decoration.mark({ class: "cm-mg-syntax-mark" }).range(span.from, span.bodyFrom));
         out.push(Decoration.mark({ class: "cm-mg-syntax-mark" }).range(span.bodyTo, span.to));
       }
-    } else if (span.kind === "bouten") {
-      out.push(Decoration.mark({ class: "cm-mg-bouten" }).range(span.bodyFrom, span.bodyTo));
+    } else if (span.kind === "bouten" || span.kind === "mark") {
+      out.push(Decoration.mark({ class: span.kind === "bouten" ? "cm-mg-bouten" : `cm-md-${span.mark}` }).range(span.bodyFrom, span.bodyTo));
       const marks = selectionTouches(state, span.from, span.to) ? Decoration.mark({ class: "cm-mg-syntax-mark" }) : hidden;
       out.push(marks.range(span.from, span.bodyFrom), marks.range(span.bodyTo, span.to));
     } else if (span.kind === "ruby") {

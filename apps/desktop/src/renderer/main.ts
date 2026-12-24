@@ -120,6 +120,7 @@ import { registerExportPresets } from "../features/export-presets/renderer/regis
 import { registerKnowledge } from "../features/knowledge/renderer/register";
 import { registerModManager } from "../features/mod-manager/renderer/register";
 import { registerSpecialSyntax } from "../features/special-syntax/renderer/register";
+import { registerTextFormat } from "../features/text-format/renderer/register";
 import { createEditorSurface, registerCm6Editor } from "../features/cm6-editor/renderer/register";
 import { createSyncedPreviewMap } from "../features/cm6-editor/renderer/synced-card";
 import { registerQuoteInsertion } from "../features/quote-insertion/renderer/register";
@@ -3191,6 +3192,7 @@ for (const contribution of [
   { id: "core.menu.media.image", location: "editor.media", command: "maginalia.editor.importImage", group: "media", order: 10 }
 ] as const) contextMenuRegistry.register(contribution);
 registerSpecialSyntax({ commandRegistry, contextMenuRegistry, writing: controller });
+registerTextFormat({ commandRegistry, writing: controller });
 // 0.2.8 (#160): the toolbar entries (core ids kept, Japanese labels, grouped) live in the insertion UI.
 registerInsertionUi({ document, commandRegistry, contextMenuRegistry, utilityBar, writing: controller });
 registerImageSize({ document, commandRegistry, contextMenuRegistry, writing: controller });

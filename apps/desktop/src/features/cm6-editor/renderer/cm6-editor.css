@@ -28,6 +28,9 @@
 .maginalia-cm6 .cm-md-em { font-style: italic; }
 .maginalia-cm6 .cm-md-strong { font-weight: 700; }
 .maginalia-cm6 .cm-md-strike { text-decoration: line-through; }
+.maginalia-cm6 .cm-md-underline { text-decoration: underline; }
+.maginalia-cm6 .cm-md-highlight { background: var(--color-highlight); }
+.maginalia-cm6 .cm-md-task { margin-inline-end: 0.1em; }
 .maginalia-cm6 .cm-md-code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 0.9em; background: var(--color-surface-subtle); border-radius: 3px; }
 .maginalia-cm6 .cm-md-link { color: var(--color-accent); text-decoration: underline; }
 /* Line start = CodeMirror's 6px + heading indent (outline-indent-extension.ts) + quotation indent. */

@@ -2,7 +2,7 @@
 
 <!-- このファイルは生成物です。直接編集しないでください。再生成: node exo/natural/scripts/build-access-map.mjs -->
 
-natural の画面から、マウスだけで各機能に何回押せば届くか。**届かない機能: 0 件**（対象 205 件）。
+natural の画面から、マウスだけで各機能に何回押せば届くか。**届かない機能: 0 件**（対象 211 件）。
 
 - 「メニュー」の置き場所は、画面のメニューと「機能の一覧」パネルを作っている表（`packages/toolkit/src/functions.ts`）そのもの。推定ではない。
 - 回数は、メニュー名を押すところから数える。横に開く組は、組を押すのを 1 回と数える。
@@ -12,8 +12,8 @@ natural の画面から、マウスだけで各機能に何回押せば届くか
 
 | 数えたもの | 件数 |
 | --- | --- |
-| メニューと「機能の一覧」から届く | 191 |
-| うち近道もある | 84 |
+| メニューと「機能の一覧」から届く | 197 |
+| うち近道もある | 90 |
 | classic の画面だけのもの（natural では出さず、代わりがある） | 14 |
 | 引数が要る内部用（対象外） | 8 |
 | 届かない | 0 |
@@ -103,6 +103,7 @@ natural の画面から、マウスだけで各機能に何回押せば届くか
 | この画像を右に揃える | `maginalia.editor.alignImageRight` | 編集 → 画像の大きさと揃え（3） |  |
 | 画像の大きさを変える… | `maginalia.editor.setImageSize` | 編集 → 画像の大きさと揃え（3） |  |
 | この段落は字下げしない（切り替え） | `maginalia.authoring.toggleNoIndent` | 編集 → 書式（3） | 原稿のツールバーの一覧（2） |
+| 書式を消す | `maginalia.editor.clearFormatting` | 編集 → 書式（3） | 原稿のツールバー（1） |
 | 見出し（押すたびにレベルを下げる） | `maginalia.editor.cycleHeading` | 編集 → 書式（3） | 原稿のツールバー（1） |
 | 見出し 1 にする | `maginalia.editor.setHeading1` | 編集 → 書式（3） | 原稿のツールバーの一覧（2） |
 | 見出し 2 にする | `maginalia.editor.setHeading2` | 編集 → 書式（3） | 原稿のツールバー（1）<br>原稿のツールバーの一覧（2） |
@@ -114,9 +115,13 @@ natural の画面から、マウスだけで各機能に何回押せば届くか
 | 字下げ（引用の段落） | `maginalia.editor.toggleBlockquote` | 編集 → 書式（3） | 原稿のツールバー（1）<br>原稿のツールバーの一覧（2） |
 | 太字 | `maginalia.editor.toggleBold` | 編集 → 書式（3） | 原稿のツールバー（1） |
 | 箇条書き | `maginalia.editor.toggleBulletList` | 編集 → 書式（3） | 原稿のツールバー（1）<br>原稿のツールバーの一覧（2） |
+| チェックリストにする・外す | `maginalia.editor.toggleChecklist` | 編集 → 書式（3） | 原稿のツールバーの一覧（2） |
+| ハイライトを付ける・外す | `maginalia.editor.toggleHighlight` | 編集 → 書式（3） | 原稿のツールバー（1） |
 | コード | `maginalia.editor.toggleInlineCode` | 編集 → 書式（3） |  |
 | 斜体 | `maginalia.editor.toggleItalic` | 編集 → 書式（3） | 原稿のツールバー（1） |
 | 番号付きの箇条書き | `maginalia.editor.toggleNumberedList` | 編集 → 書式（3） | 原稿のツールバーの一覧（2） |
+| 打ち消し線を付ける・外す | `maginalia.editor.toggleStrikethrough` | 編集 → 書式（3） | 原稿のツールバー（1） |
+| 下線を付ける・外す | `maginalia.editor.toggleUnderline` | 編集 → 書式（3） | 原稿のツールバー（1） |
 | 右に列を足す | `maginalia.table.addColumnAfter` | 編集 → 表（3） |  |
 | 左に列を足す | `maginalia.table.addColumnBefore` | 編集 → 表（3） |  |
 | 上に行を足す | `maginalia.table.addRowAbove` | 編集 → 表（3） |  |
@@ -154,6 +159,7 @@ natural の画面から、マウスだけで各機能に何回押せば届くか
 | 同期ブロックの元の文書を開く | `maginalia.syncedBlock.openSource` | 挿入 → 引用と同期ブロック（3） |  |
 | 画像を入れる… | `maginalia.editor.importImage` | 挿入 → 画像・リンク・表（3） | 原稿のツールバー（1） |
 | 外部へのリンクを入れる | `maginalia.editor.insertExternalLink` | 挿入 → 画像・リンク・表（3） | 原稿のツールバー（1） |
+| 区切り線を入れる | `maginalia.editor.insertHorizontalRule` | 挿入 → 画像・リンク・表（3） | 原稿のツールバーの一覧（2） |
 | 文書へのリンクを入れる | `maginalia.editor.insertInternalLink` | 挿入 → 画像・リンク・表（3） | 原稿のツールバーの一覧（2） |
 | 表を入れる | `maginalia.editor.insertTable` | 挿入 → 画像・リンク・表（3） | 原稿のツールバー（1） |
 | 参考文献を手で追加… | `maginalia.bibliography.addManual` | 挿入 → 出典と参考文献（3） |  |

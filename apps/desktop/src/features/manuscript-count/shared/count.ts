@@ -4,7 +4,7 @@
  *
  * One character is one grapheme cluster, as in the writing record; white space and line breaks are not counted.
  * Counted: text, list items, table cells, the shown part of a link, ruby bases, code, and the quotations shown (with
- * their 「」 when inside a sentence). Kept apart: notes. Not counted: front matter, comments (`%%` and HTML), Markdown
+ * their 「」 when inside a sentence). Kept apart: notes. Not counted: front matter, check boxes and rules, comments (`%%` and HTML), Markdown
  * marks, images, ruby readings, citations and the generated reference list.
  *
  * It reads the text through the same steps as the export (retreat → numbered notes → document model → inline nodes),
@@ -13,7 +13,7 @@
 import { createExportDocumentModel } from "../../../renderer/export-document-model";
 import { inlineSourceOfCell, parseMarkdownInlines, type MarkdownInline } from "../../../renderer/markdown-inline";
 import { isMarkdownFenceClosing, openingMarkdownFence, parseMarkdownHeading } from "../../../renderer/markdown-fence";
-import { parseMarkdownListItem } from "../../../renderer/markdown-structure";
+import { parseMarkdownListItem, parseTaskItem } from "../../../renderer/markdown-structure";
 import { stripDerivedReferenceList } from "../../../renderer/reference-list";
 import { startsWithNoIndent, stripNoIndent } from "../../paragraph-indent/shared/no-indent";
 import { inlineNumberedNotes } from "../../special-syntax/shared/numbered-notes";
@@ -101,7 +101,7 @@ function shownText(nodes: readonly MarkdownInline[]): string {
 /** What a reader sees of one block; the bodies of its notes are handed to `note`. */
 function readInline(source: string, note: (body: string) => void): string {
   const value = source.replace(ASIDE, " ");
-  const spans = parseSpecialSyntax(value).filter((span) => span.kind === "ruby" || span.kind === "note" || span.kind === "bouten");
+  const spans = parseSpecialSyntax(value).filter((span) => span.kind === "ruby" || span.kind === "note" || span.kind === "bouten" || span.kind === "mark");
   if (spans.length === 0 || spans.length > ASIDE_LIMIT) return shownText(parseMarkdownInlines(value));
   const aside: string[] = [];
   const rest = rewrite(value, spans, (span) => {
@@ -109,7 +109,7 @@ function readInline(source: string, note: (body: string) => void): string {
       note(readInline(value.slice(span.bodyFrom, span.bodyTo), note));
       return "";
     }
-    aside.push(span.kind === "ruby" ? readInline(span.base, note) : span.kind === "bouten" ? readInline(value.slice(span.bodyFrom, span.bodyTo), note) : "");
+    aside.push(span.kind === "ruby" ? readInline(span.base, note) : span.kind === "bouten" || span.kind === "mark" ? readInline(value.slice(span.bodyFrom, span.bodyTo), note) : "");
     return String.fromCharCode(ASIDE_BASE + aside.length - 1);
   });
   return shownText(parseMarkdownInlines(rest)).replace(ASIDE, (char) => aside[char.charCodeAt(0) - ASIDE_BASE] ?? "");
@@ -146,7 +146,7 @@ export function countManuscriptText(markdown: string): ManuscriptTextCount {
   };
 
   for (const block of createExportDocumentModel(marked).blocks) {
-    if (block.kind === "metadata" || block.kind === "raw") continue;
+    if (block.kind === "metadata" || block.kind === "raw" || block.kind === "rule") continue;
     if (block.kind === "heading") {
       const line = block.markdown.replace(/^\uFEFF/u, "").replace(/\r?\n$/u, "");
       add(readInline(parseMarkdownHeading(line)?.content ?? line, takeNote));
@@ -167,7 +167,10 @@ export function countManuscriptText(markdown: string): ManuscriptTextCount {
     } else if (block.kind === "table") {
       for (const cells of block.table === undefined ? [] : [block.table.header, ...block.table.rows]) add(cells.map((cell) => readInline(inlineSourceOfCell(cell), takeNote)).join(""));
     } else {
-      for (const line of block.markdown.split(/\r?\n/u)) add(readInline(parseMarkdownListItem(line)?.content ?? line, takeNote));
+      for (const line of block.markdown.split(/\r?\n/u)) {
+        const content = parseMarkdownListItem(line)?.content ?? line;
+        add(readInline(parseTaskItem(content)?.content ?? content, takeNote));
+      }
     }
   }
   return { body, notes, blocks, quoteRefs: markers.map((marker, index) => ({ marker, display: displayOf(marker), inNote: inNotes.has(index) })) };

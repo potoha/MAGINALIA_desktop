@@ -146,6 +146,22 @@ describe("Pandoc DOCX adapter", () => {
     expect(document).not.toMatch(/&lt;&lt;|《《/u);
   });
 
+  pandocIt("writes strike, underline, highlight, check boxes and rules as Word formatting", async () => {
+    const { output } = await fixture();
+    await writeDocxWithPandoc(output, model("---\ntitle: 題\n---\n---\n\n~~消~~と<u>下線</u>と==**色**==、a == b と `==c==`\n\n---\n\n- [ ] まだ\n- [x] 済み\n"), createExportPresentationSettings(), pandoc!);
+    const document = strFromU8(unzipSync(await readFile(output))["word/document.xml"]!);
+    const run = (text: string): string => new RegExp(`<w:r>(?:(?!</w:r>)[\\s\\S])*>${text}</w:t>`, "u").exec(document)?.[0] ?? "";
+    expect(run("消")).toContain("<w:strike");
+    expect(run("下線")).toContain("<w:u ");
+    expect(run("色")).toMatch(/<w:b\s*\/>[\s\S]*<w:highlight/u);
+    expect(run("==c==")).toContain("VerbatimChar");
+    expect(document.replace(/<[^>]+>/gu, "")).toContain("a == b");
+    expect(document.match(/o:hr="t"/gu)).toHaveLength(2);
+    expect(document).toContain("☐");
+    expect(document).toContain("☒");
+    expect(document).not.toMatch(/~~|&lt;u&gt;/u);
+  });
+
   pandocIt("maps every paper size to its intended dimensions and respects orientation", async () => {
     const { output } = await fixture();
     const dimensions = {
