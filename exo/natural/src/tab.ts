@@ -5,7 +5,8 @@ export const TAB_COMPONENT = "natural.tab";
 export const TAB_CLOSE_LABEL = "閉じる";
 
 /**
- * natural's tab: the panel title plus a close button that says what it does in words (no icon-only control).
+ * natural's tab: the panel title plus a close button. The button shows a × (Product Owner, 2026-12-25) and says 閉じる in
+ * its tooltip and its accessible name.
  * The selected tab gets a 2px underline in --exo-accent (styled through dockview's `.dv-active-tab` wrapper class,
  * which dockview toggles itself). Pure DOM; no state beyond the title.
  */
@@ -26,7 +27,8 @@ export class NaturalTab implements ITabRenderer {
     this.close = doc.createElement("button");
     this.close.type = "button";
     this.close.className = "exo-natural-tab-close";
-    this.close.textContent = TAB_CLOSE_LABEL;
+    this.close.title = TAB_CLOSE_LABEL;
+    this.close.append(cross(doc));
     // Keep the click and the pointer-down from starting a tab drag or re-selecting the tab.
     this.close.addEventListener("pointerdown", (event) => event.stopPropagation());
     this.close.addEventListener("click", (event) => {
@@ -65,4 +67,15 @@ export class NaturalTab implements ITabRenderer {
     this.title.title = title;
     this.close.setAttribute("aria-label", `${title}を${TAB_CLOSE_LABEL}`);
   }
+}
+
+function cross(doc: Document): SVGSVGElement {
+  const namespace = "http://www.w3.org/2000/svg";
+  const icon = doc.createElementNS(namespace, "svg");
+  icon.setAttribute("viewBox", "0 0 10 10");
+  icon.setAttribute("aria-hidden", "true");
+  const line = doc.createElementNS(namespace, "path");
+  line.setAttribute("d", "M1 1 9 9M9 1 1 9");
+  icon.append(line);
+  return icon;
 }

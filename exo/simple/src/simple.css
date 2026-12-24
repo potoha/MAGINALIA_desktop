@@ -60,6 +60,17 @@
 .exo-simple-steps,
 .exo-simple-header-side { display: flex; flex-wrap: wrap; gap: 8px; }
 
+.exo-simple-steps { align-items: center; }
+
+/* The app's mark, before the steps. The name stands in the window's own title bar. Core picks the image that fits the theme. */
+.exo-simple-steps::before {
+  content: "";
+  flex: none;
+  width: 28px;
+  height: 28px;
+  background: var(--brand-mark-image) center / contain no-repeat;
+}
+
 .exo-simple-step {
   display: flex;
   gap: 8px;

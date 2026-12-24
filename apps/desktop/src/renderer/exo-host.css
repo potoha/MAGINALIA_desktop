@@ -105,6 +105,15 @@ body:has(.command-palette:not([hidden])) .exo-natural-topbar {
   -webkit-app-region: no-drag;
 }
 
+.core-title-strip::before {
+  content: "";
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-inline-end: 8px;
+  background: var(--brand-mark-image) center / contain no-repeat;
+}
+
 .core-title-strip {
   position: fixed;
   z-index: 10;

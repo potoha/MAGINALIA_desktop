@@ -212,7 +212,8 @@ installed α1 profile.
   favicon, workbench header mark) and `assets/splash.png` (text-free wordmark:
   splash, first-run screen, marker-stroke source). `build-brand-assets.mjs`
   derives `dist/branding/maginalia.ico` (transparent, square, 6% margin) and
-  `dist/branding/logo-mark.png` (128 px) from them.
+  `dist/branding/logo-mark.png` (128 px) from them, and `logo-mark-dark.png`
+  with light brackets for dark themes. Screens draw `var(--brand-mark-image)`.
 - Splash text is rendered over the text-free art in Jost Bold (OFL-1.1, bundled
   in `apps/desktop/assets/fonts/jost/` with `PROVENANCE.txt`; embedded as a data
   URL; no network). Layout variables in `brand-progress.ts`: `--text-left`

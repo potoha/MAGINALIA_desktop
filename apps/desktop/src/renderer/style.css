@@ -45,13 +45,20 @@ body {
   display: none;
 }
 
+:root {
+  --brand-mark-image: var(--brand-mark-light);
+}
+
+:root[data-theme-scheme="dark"] {
+  --brand-mark-image: var(--brand-mark-dark);
+}
+
 .brand-mark {
   display: block;
   flex: 0 0 auto;
   height: 1.65rem;
-  width: auto;
   aspect-ratio: 1 / 1;
-  object-fit: contain;
+  background: var(--brand-mark-image) center / contain no-repeat;
 }
 
 .eyebrow {
