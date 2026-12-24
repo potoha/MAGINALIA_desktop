@@ -1,4 +1,4 @@
-"""Generate docs/handoff/after-211-human-notes.ipynb: the Windows check of what was added after the combined check (#212-#215,
+"""Generate docs/handoff/after-211-human-notes.ipynb: the Windows check of what was added after the combined check (#212-#216,
 and the logo and the × that joined #211 after its notebook was pinned).
 
 Run:  python docs/handoff/build_after_211_note.py
@@ -12,7 +12,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE / "after-211-human-notes.ipynb"
-TARGET = subprocess.run(["git", "rev-parse", "73773a3"], cwd=HERE, capture_output=True, text=True, check=True).stdout.strip()
+TARGET = subprocess.run(["git", "rev-parse", "429df4e"], cwd=HERE, capture_output=True, text=True, check=True).stdout.strip()
 OLD_TARGET = "3d2d3e87179d118b114639e5444768ba7592692e"
 OLD = ["".join(cell["source"]) for cell in json.loads((HERE / "combined-check-human-notes.ipynb").read_text(encoding="utf-8"))["cells"]]
 
@@ -62,7 +62,7 @@ md(f"""
 前の「まとめ実機確認」(版 `3d2d3e8`) のあとに増えた分だけを、この 1 冊で確かめます (版 `{TARGET[:7]}`)。
 
 - ロゴと、原稿のタブの × (#211 に後から入れたもの)
-- 履歴 (#212)、ツールバーと文字数 (#213)、注のまとめ (#214)、ファイル一覧 (#215)
+- 履歴 (#212)、ツールバーと文字数 (#213)、注のまとめ (#214)、ファイル一覧 (#215)、入力の速さ (#216)
 
 **上から 1 セルずつ実行してください (「すべて実行」はしない)。**
 
@@ -75,7 +75,7 @@ md(f"""
 ## 必要なもの
 Git、Node.js 20 以上、Python 3.11 以上。2 章で Word を使います (無ければ飛ばせます)。
 """)
-reuse(1, (OLD_TARGET, TARGET), ('BRANCH = "claude/project-thread-v4x9hf"', 'BRANCH = "claude/project-thread-45woyc"'),
+reuse(1, (OLD_TARGET, TARGET), ('BRANCH = "claude/project-thread-v4x9hf"', 'BRANCH = "claude/project-thread-r1xgsx"'),
       ('os.environ.get("MAG_CHECK_DIR")', 'os.environ.get("MAG_AFTER211_DIR")'), ('f"mag-check-{TARGET[:7]}"', 'f"mag-after211-{TARGET[:7]}"'),
       ('Path(r"E:\\mag-check")', 'Path(r"E:\\mag-after211")'),
       ('"combined-check-result.json"', '"after-211-result.json"'), ('f"combined-check-result.{', 'f"after-211-result.{'), ('"note": "combined check"', '"note": "after 211"'))
@@ -83,7 +83,7 @@ md(OLD[2])
 reuse(3)
 reuse(4)
 reuse(5)
-reuse(6, ("単体テストを全部実行する (#205 の確認を兼ねる)。Linux では 2,544 件成功", "単体テストを全部実行する。Linux では 2,644 件成功"))
+reuse(6, ("単体テストを全部実行する (#205 の確認を兼ねる)。Linux では 2,544 件成功", "単体テストを全部実行する。Linux では 2,645 件成功"))
 md("""
 ### スモーク (アプリを自動で動かす確認)
 
@@ -92,10 +92,10 @@ md("""
 smoke = OLD[9]
 start, end = smoke.index("def smoke("), smoke.index("for name in (")
 code("""
-# 何をするか: スモーク。履歴、書式のボタンと取り消し、ツールバー、文字数、注、書き出しのプレビュー、ファイル一覧 (natural とクラシック)、タブの ×、シンプル。
+# 何をするか: スモーク。履歴、書式のボタンと取り消し、ツールバー、文字数、注、書き出しのプレビュー、ファイル一覧 (natural とクラシック)、タブの ×、シンプル、MOD。
 # 戻し方: 不要 (自前の一時データで動く)。
 """ + smoke[start:end] + """for name in ("document-history-smoke", "document-history-formats-smoke", "exo-natural-toolbar-smoke", "manuscript-count-smoke", "notes-smoke",
-             "export-preview-smoke", "exo-natural-explorer-smoke", "explorer-smoke", "exo-natural-dock-smoke", "exo-simple-smoke"):
+             "export-preview-smoke", "exo-natural-explorer-smoke", "explorer-smoke", "exo-natural-dock-smoke", "exo-simple-smoke", "mod-manager-smoke"):
     smoke(name)
 """)
 md("""
@@ -130,9 +130,11 @@ def make_sample(root):
         "第二章.md": "# 第二章\\n\\n第二章の本文です。\\n\\n[[memo.md]]\\n",
         "memo.md": "# メモ\\n\\nメモの本文です。\\n",
         "資料/抜き書き.md": "# 抜き書き\\n\\n抜き書きの本文です。\\n",
+        "長い原稿.md": "# 長い原稿\\n\\n" + "\\n\\n".join(f"{i + 1} 番目の段落。{'長い原稿でも、打った字がすぐ出るかを確かめるための文章です。' * 7}" for i in range(100)) + "\\n",
         "集計.csv": "年,件数\\n1868,1\\n"}
     for name, text in files.items():
         (project / name).write_text(text, encoding="utf-8", newline="\\n")
+    shutil.copytree(REPO / "mods" / "dev.maginalia.example-hooks", root / "userData" / "mods" / "dev.maginalia.example-hooks")  # 見本の MOD
 
 
 ''' + opening)
@@ -155,7 +157,7 @@ section("2. 注・仕上がり・文字数", "1 章で付けた下線・打ち�
     ("O5", "#214 #213", "Word", "「書き出す ▾」から Word (DOCX) を作り、Word で開く", "O1 と同じ注の並びと書式が、Word でも正しい"),
 ])
 section("3. 履歴 (取り消し・前の状態)", "`本稿.md` と `第二章.md` を使います。「↶」「↷」は、上の帯にある取り消し・やり直しのボタンです。", [
-    ("H1", "#212", "タブを替えても続く", "`本稿.md` に日本語で 3 回に分けて書く。`第二章.md` のタブへ行って戻り、Ctrl+Z を 3 回、Ctrl+Y を 3 回", "`本稿.md` の続きから、書いたまとまりごとに戻り、進む。書いている間に引っかかりを感じない"),
+    ("H1", "#212", "タブを替えても続く", "`本稿.md` に日本語で 3 回に分けて書く。`第二章.md` のタブへ行って戻り、Ctrl+Z を 3 回、Ctrl+Y を 3 回", "`本稿.md` の続きから、書いたまとまりごとに戻り、進む"),
     ("H2", "#212 #213", "書式と取り消し", "太字、見出し、表、「行を結合」を 1 回ずつ使い、「↶」を 4 回、「↷」を 4 回押す", "1 回で 1 つずつ戻り、同じ順に進む"),
     ("H3", "#212", "開き直しても続く", "**アプリを開き直し**、`本稿.md` を開いて「↶」を 5 回、「↷」を 5 回押す", "閉じる前に書いた所と書式が、1 つずつ戻り、進む"),
     ("H4", "#212", "全部消しても戻せる", "Ctrl+A で全部選んで消し、5 秒待つ。「ファイル ▾」→「この文書の前の状態を見る…」で「大きく消す前」を選び、「この状態に戻す」。そのあと Ctrl+Z、Ctrl+Y", "消した本文が戻る。Ctrl+Z で戻したことが取り消され、Ctrl+Y でまた本文に戻る"),
@@ -181,7 +183,14 @@ print(*sorted(inside), sep="\\n")
 kept = [p for folder in root.rglob("document-history") if folder.is_dir() for p in folder.rglob("*") if p.is_file()]
 record("history_place", "PASS" if kept and not extra else "FAIL", f"履歴 {len(kept)} ファイル、{sum(p.stat().st_size for p in kept) / 1024:.0f} KB (アプリのデータの中)。Project の中の余計なもの: {extra or 'なし'}")
 ''')
-section("5. ほかの画面", "「表示 ▾」→「画面の形」→「画面の形を切り替える…」で切り替えます。", [
+section("5. 入力の速さとボタン", "ふつうに使うつもりで、待たされる感じが無いかを見ます。", [
+    ("S1", "#216", "長い原稿で打つ", "`長い原稿.md` (約 2 万字) を開き、まん中あたりに、日本語入力で 1 分ほど続けて書く", "打った字がすぐ出る。遅れて、あとからまとめて出てこない"),
+    ("S2", "#216", "選ぶとすぐ使える", "文を選び、選択を外す。3 回くり返しながら、ツールバーの太字を見る", "選ぶとすぐ濃くなり、外すとすぐ薄くなる"),
+    ("S3", "#216", "文書が無いとき", "原稿のタブを全部閉じ、「書き出す ▾」を開く。`本稿.md` を開いて、もう一度「書き出す ▾」を開く", "文書が無い間は「PDF にする」「Word（DOCX）にする」などが薄くて押せず、文書を開くと押せる"),
+    ("S4", "#216", "MOD の有効・無効", "「ファイル ▾」→「MOD」→「MOD の一覧と管理…」で「MOD の作り方の見本」を無効にする。Ctrl+Shift+P で「囲む」と打つ。有効に戻して、もう一度", "無効の間は「選択範囲を「」で囲む（MOD の見本）」が出ず、有効にするとすぐ出る"),
+    ("S5", "#216", "別の窓のボタン", "右の「本棚」の「操作 ▾」→「別のウィンドウで開く（このパネルだけ）」。その窓で「思想」をさがし、引用を 1 つ選ぶ。メインで原稿のタブを全部閉じ、また `本稿.md` を開く。最後にその窓の × を押す", "「選んだ引用を挿入」が、引用を選ぶと使え、文書を閉じると薄くなり、開くとまた使える"),
+])
+section("6. ほかの画面", "「表示 ▾」→「画面の形」→「画面の形を切り替える…」で切り替えます。", [
     ("K1", "#211 #213 #212", "クラシック", "クラシックにし、上のロゴと、原稿の上の文字数の行を見る。1 行書き、別の文書へ行って戻り、Ctrl+Z", "ロゴと字数が見える。書いた行が取り消せる"),
     ("K2", "#211 #212", "シンプル", "シンプルにし、上のロゴを見る。原稿に 1 行書いて「取り消す」。最後はナチュラルに戻す", "ロゴが見える。書いた行が取り消せる。戻しても原稿はそのまま"),
     ("Z", "全体", "ほかに気づいたこと", "ここまでで気づいたことを書く", "変なところがなければ PASS"),
