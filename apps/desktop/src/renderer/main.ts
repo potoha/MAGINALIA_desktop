@@ -68,7 +68,8 @@ import { createDocumentThemeSource, createExoFlushRegistry, createExoHost, moveE
 import { createExoUiState, type ExoUiController } from "./exo-ui-state";
 import { openNameDialog, type NameDialogRequest } from "./name-dialog";
 import type { PanelCategoryProvider } from "../features/settings-panel/renderer/panel/category-provider";
-import { localDay, streak, summarize } from "../features/writing-stats/shared/stats";
+import { recordPanelRows } from "../features/writing-stats/shared/achievements";
+import { localDay } from "../features/writing-stats/shared/stats";
 import type { ExoId } from "@maginalia/exo-protocol";
 import {
   ACTIVE_EXO_SETTING_CATEGORY,
@@ -1893,13 +1894,7 @@ exoUi = createExoUiState({
   },
   writingRecord: () => {
     const store = createWritingStatsStore(window.localStorage);
-    const stats = store.get();
-    const day = localDay(new Date());
-    const total = summarize(stats, day, day);
-    return [
-      { label: "今日書いた字数", value: `${total.typed} 字` },
-      { label: "続けて書いた日数", value: `${streak(stats, day)} 日` }
-    ];
+    return recordPanelRows(store.get(), store.prefs(), localDay(new Date()));
   },
   mods: modViews,
   history: () => controller.editHistory(),

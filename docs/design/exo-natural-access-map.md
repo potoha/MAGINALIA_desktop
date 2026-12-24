@@ -2,7 +2,7 @@
 
 <!-- このファイルは生成物です。直接編集しないでください。再生成: node exo/natural/scripts/build-access-map.mjs -->
 
-natural の画面から、マウスだけで各機能に何回押せば届くか。**届かない機能: 0 件**（対象 191 件）。
+natural の画面から、マウスだけで各機能に何回押せば届くか。**届かない機能: 0 件**（対象 193 件）。
 
 - 「メニュー」の置き場所は、画面のメニューと「機能の一覧」パネルを作っている表（`exo/natural/src/functions.ts`）そのもの。推定ではない。
 - 回数は、メニュー名を押すところから数える。横に開く組は、組を押すのを 1 回と数える。
@@ -12,8 +12,8 @@ natural の画面から、マウスだけで各機能に何回押せば届くか
 
 | 数えたもの | 件数 |
 | --- | --- |
-| メニューと「機能の一覧」から届く | 177 |
-| うち近道もある | 49 |
+| メニューと「機能の一覧」から届く | 179 |
+| うち近道もある | 50 |
 | classic の画面だけのもの（natural では出さず、代わりがある） | 14 |
 | 引数が要る内部用（対象外） | 8 |
 | 届かない | 0 |
@@ -168,7 +168,9 @@ natural の画面から、マウスだけで各機能に何回押せば届くか
 | 画面の形を切り替える… | `exo.switch` | 表示 → 画面の形（3） |  |
 | 執筆の記録を消す… | `maginalia.writingStats.clear` | 表示 → 執筆の記録（3） |  |
 | 執筆の記録を見る | `maginalia.writingStats.open` | 表示 → 執筆の記録（3） | 「執筆の記録」のボタン（1） |
+| 称号を見る | `maginalia.writingStats.openTitles` | 表示 → 執筆の記録（3） | 「執筆の記録」のボタン（1） |
 | 執筆の記録をオン・オフ | `maginalia.writingStats.toggle` | 表示 → 執筆の記録（3） |  |
+| 称号を得たときの知らせをオン・オフ | `maginalia.writingStats.toggleNotices` | 表示 → 執筆の記録（3） |  |
 | 執筆の記録の称号を表示・非表示 | `maginalia.writingStats.toggleTitles` | 表示 → 執筆の記録（3） |  |
 | 配置を JSON で書き出す… | `natural.layout.export` | 表示 → 配置（3） |  |
 | 配置を JSON から読み込む… | `natural.layout.import` | 表示 → 配置（3） |  |

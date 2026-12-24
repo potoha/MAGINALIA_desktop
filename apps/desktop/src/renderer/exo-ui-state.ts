@@ -213,7 +213,7 @@ export function panelContent(sources: ExoUiSources, id: string): ExoPanelContent
       return {
         ...(record === null ? { message: "執筆の記録は使えません。" } : {}),
         rows: pairs(record ?? []),
-        actions: [act("くわしく見る", "maginalia.writingStats.open")]
+        actions: [act("くわしく見る", "maginalia.writingStats.open"), act("称号を見る", "maginalia.writingStats.openTitles")]
       };
     }
     case "intake":

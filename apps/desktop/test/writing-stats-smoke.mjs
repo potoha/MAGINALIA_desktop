@@ -78,6 +78,7 @@ try {
     await palette("執筆の記録を見る");
     const dialog = page.locator("dialog.writing-stats-dialog");
     await dialog.waitFor({ timeout: 5_000 });
+    await dialog.getByRole("tab", { name: "表" }).click();
     const cells = await dialog.locator('tr[data-period="今日"] td').allInnerTexts();
     await page.keyboard.press("Escape");
     await page.waitForTimeout(300);
@@ -92,7 +93,7 @@ try {
   check("the Project and the manuscript open", await openManuscript());
   const hit = await palette("記録");
   check("palette finds 執筆の記録を見る", hit.includes("執筆の記録を見る"), JSON.stringify(hit.slice(0, 80)));
-  check("a fresh record is empty", JSON.stringify(await today()) === JSON.stringify([0, 0, 0, 0]));
+  check("a fresh record is empty", JSON.stringify(await today()) === JSON.stringify([0, 0, 0, 0, 0, 0]));
 
   await page.locator(".cm-line", { hasText: "本文の段落" }).click();
   await page.keyboard.press("End");
@@ -120,15 +121,47 @@ try {
   await page.waitForTimeout(400);
   counts = await today();
   check("a successful export is counted", counts[3] === 1, JSON.stringify(counts));
-  const dialogText = await (async () => { await palette("執筆の記録を見る"); const text = await page.locator("dialog.writing-stats-dialog").innerText(); await page.keyboard.press("Escape"); return text; })();
-  check("the view shows the calendar and the titles with their rules", await page.evaluate(() => true) && dialogText.includes("称号") && dialogText.includes("はじめての書き出し（はじめて書き出した）"), JSON.stringify(dialogText.slice(0, 200)));
+  const notice = page.locator(".writing-stats-notice");
+  await palette("称号を見る");
+  const view = page.locator("dialog.writing-stats-dialog");
+  await view.waitFor({ timeout: 5_000 });
+  const firstExport = view.locator('li[data-id="exported-1"]');
+  check("称号を見る opens the titles, with the rule and the day of a reached one", await firstExport.getAttribute("data-reached") === "true" && /はじめて書き出した[\s\S]*\d+年\d+月\d+日/u.test(await firstExport.innerText()), JSON.stringify(await firstExport.innerText()));
+  const covered = view.locator('li[data-id="hidden-return"]');
+  const before = await covered.innerText();
+  await covered.getByRole("button", { name: "条件を見る" }).click();
+  check("a hidden title shows its rule when asked", !before.includes("おかえりなさい") && (await covered.innerText()).includes("14 日以上"), JSON.stringify(before));
+  await firstExport.getByRole("button", { name: /掲げる/u }).click();
+  check("a reached title can be displayed", (await view.locator(".writing-stats-showcase").innerText()).includes("はじめての書き出し"));
+  await view.getByRole("tab", { name: "概要" }).click();
+  check("the overview has the figures and the calendar", (await view.innerText()).includes("手で書いた字数") && await view.locator(".writing-stats-calendar .writing-stats-day").count() > 360);
+  await page.keyboard.press("ArrowRight");
+  check("the arrow keys move between the views", await view.getByRole("tab", { name: "グラフ" }).getAttribute("aria-selected") === "true" && await view.locator(".writing-stats-slot").count() === 30 + 24);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(300);
+
+  // Pasting 1,000 characters reaches 「はじめの千字」; the notice comes without taking the caret.
+  await page.locator(".cm-line", { hasText: "本文の段落" }).click();
+  await page.keyboard.press("End");
+  await app.evaluate(({ clipboard }) => clipboard.writeText("あ".repeat(1000)));
+  await page.keyboard.press("Control+V");
+  await notice.waitFor({ timeout: 8_000 });
+  const noticeText = await notice.innerText();
+  check("reaching a title shows a notice and the caret stays in the manuscript", noticeText.includes("はじめの千字") && await page.evaluate(() => document.activeElement?.classList.contains("cm-content") ?? false), JSON.stringify(noticeText));
+  if (shotsDir) await page.screenshot({ path: path.join(shotsDir, "notice.png") });
+  await notice.waitFor({ state: "detached", timeout: 10_000 });
+  counts = await today();
+  check("pasted text is counted apart", counts[0] === 1005 && counts[4] === 1000 && counts[5] === 5, JSON.stringify(counts));
+  await page.locator(".cm-line", { hasText: "本文の段落" }).click();
+  await page.keyboard.press("Control+Z");
+  await page.waitForTimeout(300);
 
   await palette("執筆の記録をオン・オフ");
   await page.locator(".cm-line", { hasText: "本文の段落" }).click();
   await page.keyboard.press("End");
   await page.keyboard.type("xyz");
   counts = await today();
-  check("nothing is recorded while recording is off", counts[0] === 5, JSON.stringify(counts));
+  check("nothing is recorded while recording is off", counts[0] === 1005, JSON.stringify(counts));
   await palette("執筆の記録をオン・オフ");
   await page.keyboard.press("Control+S");
   await page.waitForTimeout(600);
@@ -136,13 +169,16 @@ try {
   await app.close();
   page = await launch();
   counts = await today();
-  check("the record survives a restart", counts[0] === 5 && counts[1] === 1 && counts[3] === 1, JSON.stringify(counts));
+  check("the record survives a restart", counts[0] === 1005 && counts[1] === 1 && counts[3] === 1, JSON.stringify(counts));
+  await palette("称号を見る");
+  check("the displayed title survives a restart", (await page.locator(".writing-stats-showcase").innerText()).includes("はじめての書き出し"));
+  await page.keyboard.press("Escape");
   await palette("執筆の記録を消す");
   const confirm = page.locator("dialog.writing-stats-confirm");
   await confirm.waitFor({ timeout: 15_000 });
   await confirm.locator(".writing-stats-clear-yes").click();
   await page.waitForTimeout(300);
-  check("clearing empties the record", JSON.stringify(await today()) === JSON.stringify([0, 0, 0, 0]));
+  check("clearing empties the record", JSON.stringify(await today()) === JSON.stringify([0, 0, 0, 0, 0, 0]));
   const text = await readFile(manuscript, "utf8");
   check("the manuscript keeps exactly what the editor saved (the record never touches it)", text === "# 本稿\n\n本文の段落。xyz\n", JSON.stringify(text));
 } catch (error) {
