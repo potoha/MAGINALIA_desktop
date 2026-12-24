@@ -5,7 +5,7 @@ import { imageAlignFor, imageOnlyTargets, NO_IMAGE_ALIGNMENT, readImageAlignment
 import { startsWithNoIndent, stripNoIndent } from "../../paragraph-indent/shared/no-indent";
 import { isMarkdownFenceClosing, openingMarkdownFence, parseMarkdownHeading } from "../../../renderer/markdown-fence";
 import { parseMarkdownListItem, parseTaskItem } from "../../../renderer/markdown-structure";
-import { collectNotes } from "../../special-syntax/shared/note-section";
+import { collectNotes, fillNoteCalls } from "../../special-syntax/shared/note-section";
 import { parseSpecialSyntax, rewrite } from "../../special-syntax/shared/special-syntax";
 import type { ExportDocumentBlock, ExportDocumentModel, ExportDocumentTable } from "../../../renderer/export-document-model";
 import { EXPORT_FONT_STACKS, type ExportPresentationSettings, type ExportPaperSize } from "../../../export-presentation-settings";
@@ -116,13 +116,9 @@ function inline(value: string, images: ExportImageAssets): string {
   return plainInline(source, images).replace(/[\uE000-\uF8FF]/gu, (char) => rendered[char.charCodeAt(0) - PLACEHOLDER_BASE] ?? "");
 }
 
-/** Noncharacters stand for the call of a collected note until the escaped HTML of the whole body exists. */
-const noteCallMark = (number: number): string => `\uFDD0${number}\uFDD1`;
 const noteLabel = (number: number | string): string => `注<span class="note-number">${number}</span>`;
-
-function fillNoteCalls(body: string): string {
-  return body.replace(/\uFDD0(\d+)\uFDD1/gu, (_mark, number: string) => `<sup class="note-call" id="note-call-${number}"><a href="#note-${number}">${noteLabel(number)}</a></sup>`);
-}
+/** Not a link: Chromium would name its target in the PDF after the temporary file, with this computer's path in it. */
+const noteCallHtml = (number: string): string => `<sup class="note-call">${noteLabel(number)}</sup>`;
 
 const SHORT_TABLE_CELL_LENGTH = 6;
 
@@ -156,7 +152,7 @@ function blockHtml(block: ExportDocumentBlock, images: ExportImageAssets, alignm
   if (block.kind === "metadata" || block.kind === "raw") return "";
   if (block.kind === "rule") return "<hr>";
   if (block.kind === "note") {
-    return `<p class="note-item" id="note-${block.noteNumber}"><span class="note-label">${noteLabel(block.noteNumber!)}</span>${inline(block.markdown.replace(/\r?\n$/u, ""), images)}</p>`;
+    return `<p class="note-item"><span class="note-label">${noteLabel(block.noteNumber!)}</span>${inline(block.markdown.replace(/\r?\n$/u, ""), images)}</p>`;
   }
   if (block.kind === "heading") {
     const line = block.markdown.replace(/\r?\n$/u, "");
@@ -205,7 +201,7 @@ export function renderExportDocumentHtml(
   settings: ExportPresentationSettings,
   images: ExportImageAssets = new Map()
 ): string {
-  const model = collectNotes(source, settings, noteCallMark);
+  const model = collectNotes(source, settings);
   assertExportImagesResolved(model, images);
   const header = settings.header;
   const headerCss = [
@@ -216,7 +212,7 @@ export function renderExportDocumentHtml(
   ].join("\n");
   const metadata = model.blocks.find((block) => block.kind === "metadata");
   const alignment = metadata === undefined ? NO_IMAGE_ALIGNMENT : readImageAlignment(metadata.markdown);
-  const body = fillNoteCalls(model.blocks.map((block) => blockHtml(block, images, alignment)).join("\n"));
+  const body = fillNoteCalls(model.blocks.map((block) => blockHtml(block, images, alignment)).join("\n"), noteCallHtml);
   const [shortHeight, longHeight] = PAGE_DIMENSIONS[settings.paperSize];
   const pageHeight = settings.orientation === "portrait" ? longHeight : shortHeight;
   const { margins } = settings;
@@ -257,7 +253,6 @@ th { background: #eee; }
 td img, th img { max-inline-size: 100%; }
 .footnote { float: footnote; font-size: 0.8em; line-height: 1.5; text-indent: 0; }
 .note-call { font-size: 0.65em; font-style: normal; font-weight: normal; line-height: 0; white-space: nowrap; text-emphasis: none; }
-.note-call a { color: inherit; text-decoration: none; }
 .note-item { font-size: 0.9em; margin-block: 0 0.3em; margin-inline: 0; padding-inline-start: 3em; text-indent: -3em; white-space: pre-wrap; }
 .note-label { display: inline-block; min-inline-size: 3em; text-indent: 0; }
 ${vertical ? ".note-number { text-combine-upright: all; }\n" : ""}ruby rt { font-size: 0.5em; }

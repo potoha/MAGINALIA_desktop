@@ -254,7 +254,7 @@ function registerExtendedExportSettings(
   registry.register({
     id: EXPORT_SETTING_IDS.notePlacement,
     title: "注の書式：置き場所",
-    description: "文中に書いた注（^[…]）と番号の注を、仕上がりのどこに置くかを選びます。「注」の見出しは自動で作り、原稿は変えません。脚注（^[_…]）と頭注（^[\"…]）は、いつもページの下に置きます。",
+    description: "書いた注を仕上がりのどこに置くかを選びます。「注」の見出しは自動で作ります。脚注と頭注は、いつもページの下です。",
     type: "enum",
     options: EXPORT_NOTE_PLACEMENTS,
     defaultValue: DEFAULT_EXPORT_PRESENTATION_SETTINGS.notePlacement,
@@ -266,7 +266,7 @@ function registerExtendedExportSettings(
   registry.register({
     id: EXPORT_SETTING_IDS.noteSectionLevel,
     title: "注の書式：まとめる見出しレベル",
-    description: "置き場所が「セクションごとにまとめる」のとき、どの見出しの区切りごとに「注」を作るかを選びます。選んだレベルより大きな見出しでも区切ります。",
+    description: "「セクションごとにまとめる」のとき、どの見出しの区切りごとに「注」を作るかを選びます。",
     type: "enum",
     options: EXPORT_NOTE_SECTION_LEVELS.map(String),
     defaultValue: String(DEFAULT_EXPORT_PRESENTATION_SETTINGS.noteSectionLevel),

@@ -76,9 +76,9 @@ describe("live preview: note numbers and 傍点 (#174)", () => {
   const chips = (doc: string, cursor?: number): string[] => list(livePreviewDecorationsForTest(stateOf(doc, cursor)))
     .map((item) => (item.decoration.spec.widget as { label?: string } | undefined)?.label).filter((label): label is string => label !== undefined);
 
-  it("numbers inline and numbered notes together, and marks an unwritten body", () => {
+  it("numbers inline and numbered notes together, page notes apart, and marks an unwritten body", () => {
     const doc = "あ^[一]い[^x]う^[_三][^y]\n\n[^x]: 二\n[^y]: \n\n末尾";
-    expect(chips(doc)).toEqual(["注1", "注2", "脚注3", "注2", "[^y] の本文がまだありません"]);
+    expect(chips(doc)).toEqual(["注1", "注2", "脚注1", "注2", "[^y] の本文がまだありません"]);
   });
   it("shows the label itself where the cursor is", () => {
     expect(chips("い[^x]\n\n[^x]: 二\n\n末尾", 3)).toEqual(["注1"]);

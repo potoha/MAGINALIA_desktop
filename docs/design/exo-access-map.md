@@ -230,9 +230,9 @@
 | パターン | タイトルの形 | 宣言位置 |
 | --- | --- | --- |
 | `maginalia.editor.setHeading${heading}` | Set Heading ${heading} | apps/desktop/src/renderer/core-commands.ts:55 |
-| `maginalia.explorer.new${documentType[0]!.toUpperCase()}${documentType.slice(1)}` | 新しい${({ body: "本文", memo: "メモ", draft: "下書き", other: "その他の文書" } as const)[documentType]} | apps/desktop/src/renderer/main.ts:2861 |
+| `maginalia.explorer.new${documentType[0]!.toUpperCase()}${documentType.slice(1)}` | 新しい${({ body: "本文", memo: "メモ", draft: "下書き", other: "その他の文書" } as const)[documentType]} | apps/desktop/src/renderer/main.ts:2862 |
 | `maginalia.view.show.${view.id}` | Show ${view.title} | apps/desktop/src/renderer/workbench-commands.ts:42 |
-| `maginalia.workdesk.new${documentType[0]!.toUpperCase()}${documentType.slice(1)}` | New Research Table ${documentType} | apps/desktop/src/renderer/main.ts:2978 |
+| `maginalia.workdesk.new${documentType[0]!.toUpperCase()}${documentType.slice(1)}` | New Research Table ${documentType} | apps/desktop/src/renderer/main.ts:2979 |
 | `maginalia.theme.use-<name>` | テーマごとに動的生成 | `apps/desktop/src/features/theme/manifest.ts`（`builtinThemeCommandId`） |
 | MOD が登録するコマンド | MOD の宣言による | `apps/desktop/src/renderer/mod-contribution-bridge.ts`（origin `mod`） |
 
@@ -246,12 +246,12 @@ MOD の登録コマンドは、MOD を読み込むたびに registry へ出入�
 | --- | --- | --- |
 | `maginalia.document.activate` | タブを切り替える | `apps/desktop/src/renderer/document-tab-commands.ts:38` |
 | `maginalia.editor.revealLine` | 指定した行へ移動 | `apps/desktop/src/renderer/main.ts:1827` |
-| `maginalia.explorer.select` | ファイルやフォルダーを選ぶ | `apps/desktop/src/renderer/main.ts:2919` |
+| `maginalia.explorer.select` | ファイルやフォルダーを選ぶ | `apps/desktop/src/renderer/main.ts:2920` |
 | `maginalia.link.openExternal` | Open External Link | `apps/desktop/src/renderer/link-commands.ts:111` |
 | `maginalia.link.openInTab` | Open Internal Link in Tab | `apps/desktop/src/renderer/link-commands.ts:81` |
-| `maginalia.repository.history.select` | 保存した版を選ぶ | `apps/desktop/src/renderer/main.ts:6035` |
+| `maginalia.repository.history.select` | 保存した版を選ぶ | `apps/desktop/src/renderer/main.ts:6037` |
 | `maginalia.shelf.selectResult` | Shelf の結果を選択 | `apps/desktop/src/renderer/search-commands.ts:49` |
-| `maginalia.workdesk.removeProject` | Remove Project from Research Table | `apps/desktop/src/renderer/main.ts:2732` |
+| `maginalia.workdesk.removeProject` | Remove Project from Research Table | `apps/desktop/src/renderer/main.ts:2733` |
 
 ## 6. 届かない機能
 
@@ -263,10 +263,10 @@ MOD の登録コマンドは、MOD を読み込むたびに registry へ出入�
 
 ## 8. 未分類の id 候補
 
-`apps/desktop/src` の `maginalia.<区分>.<名前>` 形式の文字列リテラルのうち、registry 宣言・入口・動的パターン・command-readings のいずれにも分類されなかったもの: **40 件**。検出の目安であり、0 でなくても異常とは限らない（コマンド以外の識別子を含む）。
+`apps/desktop/src` の `maginalia.<区分>.<名前>` 形式の文字列リテラルのうち、registry 宣言・入口・動的パターン・command-readings のいずれにも分類されなかったもの: **42 件**。検出の目安であり、0 でなくても異常とは限らない（コマンド以外の識別子を含む）。
 
 - `maginalia.collector.experimental.v1`（`apps/desktop/src/collector-native-host-core.ts:10`）
-- `maginalia.core.export`（`apps/desktop/src/renderer/export-settings-registration.ts:66`）
+- `maginalia.core.export`（`apps/desktop/src/renderer/export-settings-registration.ts:72`）
 - `maginalia.core.settings-panel`（`apps/desktop/src/features/settings-panel/manifest.ts:33`）
 - `maginalia.editor.cm6`（`apps/desktop/src/features/cm6-editor/manifest.ts:2`）
 - `maginalia.editor.live-preview`（`apps/desktop/src/features/cm6-editor/manifest.ts:7`）
@@ -274,25 +274,27 @@ MOD の登録コマンドは、MOD を読み込むたびに registry へ出入�
 - `maginalia.editor.preferences.v1`（`apps/desktop/src/features/cm6-editor/shared/editor-preferences.ts:12`）
 - `maginalia.exo.active.v1`（`apps/desktop/src/renderer/exo-selection.ts:14`）
 - `maginalia.exo.scale.v1`（`apps/desktop/src/renderer/exo-scale.ts:14`）
-- `maginalia.explorer.collapsedSections`（`apps/desktop/src/renderer/main.ts:3824`）
-- `maginalia.explorer.showAllFiles`（`apps/desktop/src/renderer/main.ts:3822`）
+- `maginalia.explorer.collapsedSections`（`apps/desktop/src/renderer/main.ts:3826`）
+- `maginalia.explorer.showAllFiles`（`apps/desktop/src/renderer/main.ts:3824`）
 - `maginalia.export.body-font`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:119`）
 - `maginalia.export.citation-notation`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:122`）
-- `maginalia.export.columns`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:136`）
-- `maginalia.export.font-size`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:134`）
-- `maginalia.export.header-center`（`apps/desktop/src/renderer/export-settings-registration.ts:20`）
-- `maginalia.export.header-left`（`apps/desktop/src/renderer/export-settings-registration.ts:19`）
-- `maginalia.export.header-right`（`apps/desktop/src/renderer/export-settings-registration.ts:21`）
+- `maginalia.export.columns`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:138`）
+- `maginalia.export.font-size`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:136`）
+- `maginalia.export.header-center`（`apps/desktop/src/renderer/export-settings-registration.ts:22`）
+- `maginalia.export.header-left`（`apps/desktop/src/renderer/export-settings-registration.ts:21`）
+- `maginalia.export.header-right`（`apps/desktop/src/renderer/export-settings-registration.ts:23`）
 - `maginalia.export.heading-font`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:120`）
-- `maginalia.export.line-height`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:135`）
-- `maginalia.export.margin-bottom`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:132`）
-- `maginalia.export.margin-left`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:133`）
-- `maginalia.export.margin-right`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:131`）
-- `maginalia.export.margin-top`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:130`）
+- `maginalia.export.line-height`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:137`）
+- `maginalia.export.margin-bottom`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:134`）
+- `maginalia.export.margin-left`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:135`）
+- `maginalia.export.margin-right`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:133`）
+- `maginalia.export.margin-top`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:132`）
+- `maginalia.export.note-placement`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:123`）
+- `maginalia.export.note-section-level`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:124`）
 - `maginalia.export.orientation`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:118`）
-- `maginalia.export.page-number`（`apps/desktop/src/renderer/export-settings-registration.ts:22`）
-- `maginalia.export.paper-size`（`apps/desktop/src/renderer/export-settings-registration.ts:16`）
-- `maginalia.export.paragraph-indent`（`apps/desktop/src/renderer/export-settings-registration.ts:18`）
+- `maginalia.export.page-number`（`apps/desktop/src/renderer/export-settings-registration.ts:24`）
+- `maginalia.export.paper-size`（`apps/desktop/src/renderer/export-settings-registration.ts:18`）
+- `maginalia.export.paragraph-indent`（`apps/desktop/src/renderer/export-settings-registration.ts:20`）
 - `maginalia.export.writing-mode`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:121`）
 - `maginalia.keybindings.v1`（`apps/desktop/src/features/settings-panel/renderer/keybind-io/legacy-keybindings.ts:5`）
 - `maginalia.mod.json`（`apps/desktop/src/mod-host.ts:31`）

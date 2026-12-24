@@ -26,8 +26,18 @@ describe("ExportPresentationSettings", () => {
       lineHeight: 1.7,
       writingMode: "horizontal",
       columns: 1,
-      citationNotation: "author-date"
+      citationNotation: "author-date",
+      notePlacement: "end",
+      noteSectionLevel: 2
     });
+  });
+
+  it("accepts the three places of the notes and heading levels 1 to 6 (SYN-12)", () => {
+    expect(createExportPresentationSettings({ notePlacement: "section", noteSectionLevel: 6 })).toMatchObject({ notePlacement: "section", noteSectionLevel: 6 });
+    expect(() => createExportPresentationSettings({ notePlacement: "margin" })).toThrow(RangeError);
+    for (const noteSectionLevel of [0, 7, "2"]) expect(() => createExportPresentationSettings({ noteSectionLevel })).toThrow(RangeError);
+    expect(isExportPresentationSettings({ ...DEFAULT_EXPORT_PRESENTATION_SETTINGS, notePlacement: undefined, noteSectionLevel: undefined })).toBe(true);
+    expect(isExportPresentationSettings({ ...DEFAULT_EXPORT_PRESENTATION_SETTINGS, noteSectionLevel: 7 })).toBe(false);
   });
 
   it("accepts vertical writing and 1 to 3 columns only (EXP-10, EXP-11)", () => {

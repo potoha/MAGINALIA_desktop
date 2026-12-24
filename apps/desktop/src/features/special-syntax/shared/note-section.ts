@@ -61,11 +61,19 @@ function placeNotes(blocks: readonly ExportDocumentBlock[], notes: readonly Note
   ];
 }
 
-/** `call` writes the mark that stays in the sentence. The numbers run through the whole document. */
+/**
+ * What stays in the sentence: two noncharacters around the number, which no notation and no escaping touches. The writer
+ * replaces them at the very end (`fillNoteCalls`), because `^注1^` or `[注1]{…}` next to other notation would be misread.
+ */
+const callMark = (number: number): string => `\uFDD0${number}\uFDD1`;
+export function fillNoteCalls(output: string, write: (number: string) => string): string {
+  return output.replace(/\uFDD0(\d+)\uFDD1/gu, (_mark, number: string) => write(number));
+}
+
+/** Move the notes to where the settings put them. The numbers never restart. */
 export function collectNotes(
   model: ExportDocumentModel,
-  settings: Pick<ExportPresentationSettings, "notePlacement" | "noteSectionLevel">,
-  call: (number: number) => string
+  settings: Pick<ExportPresentationSettings, "notePlacement" | "noteSectionLevel">
 ): ExportDocumentModel {
   if (settings.notePlacement === "page") return model;
   let count = 0;
@@ -76,7 +84,8 @@ export function collectNotes(
       const body = text.slice(span.bodyFrom, span.bodyTo);
       // List items and table cells are read one by one: what crosses them is not a note.
       return !(kind === "list" && /[\r\n]/u.test(body)) && !(kind === "table" && /[\r\n]|(?<!\\)\|/u.test(body));
-    });
+      // A note inside a note is taken when its own note is.
+    }).filter((span, _index, list) => !list.some((other) => other !== span && other.from <= span.from && other.to >= span.to));
     if (spans.length === 0) return text;
     return rewrite(text, spans, (span) => {
       if (span.kind !== "note") return "";
@@ -86,7 +95,7 @@ export function collectNotes(
       const at = into.push({ kind: "note", noteNumber: number, markdown: "" }) - 1;
       const plain = kind === "blockquote" ? body.replace(/(\r?\n) {0,3}> ?/gu, "$1") : body;
       into[at] = { kind: "note", noteNumber: number, markdown: `${take(plain, "paragraph", into).trim()}\n` };
-      return call(number);
+      return callMark(number);
     });
   };
 

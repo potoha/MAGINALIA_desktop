@@ -98,6 +98,8 @@ describe("against what is really exported", () => {
       const built = await buildExportPreview({ documentId: "d", revision: 0, currentText: text, settings: DEFAULT_EXPORT_PRESENTATION_SETTINGS }, { resolveReferences: resolve as never, resolveImage: async () => null });
       expect(built.issues).toEqual([]);
       const printed = built.html.slice(built.html.indexOf("<body>") + 6, built.html.indexOf("</body>"))
+        // The writer wrote neither the calls nor the 注 section's heading; its entries count as notes (SYN-12).
+        .replace(/<sup class="note-call"[^>]*>.*?<\/sup>/gu, "").replace(/<h\d>注<\/h\d>|<p class="note-item"[^>]*>.*?<\/p>/gu, "")
         .replace(/<span class="footnote[^>]*>.*?<\/span>/gu, "").replace(/<rt>.*?<\/rt>/gu, "")
         .replace(/<h2>参考文献<\/h2>[\s\S]*$/u, "").replace(/<[^>]+>/gu, "")
         .replace(/&lt;/gu, "<").replace(/&gt;/gu, ">").replace(/&amp;/gu, "&")
