@@ -10,7 +10,7 @@ export type EditorEngine = "monaco" | "codemirror";
 export interface EngineSurface extends WritingSurface {
   dispose(): void;
   /** 0.2.14 (#76): text a person typed or deleted (CodeMirror only; Monaco does not report it). */
-  onUserEdit?(listener: (edit: { readonly inserted: string; readonly deleted: string }) => void): () => void;
+  onUserEdit?(listener: (edit: { readonly inserted: string; readonly deleted: string; readonly pasted?: boolean }) => void): () => void;
   appendTextForSmoke?(text: string): void;
   setCursorToEndForSmoke?(): void;
 }
@@ -25,7 +25,7 @@ export class SwitchableWritingSurface implements WritingSurface {
   private readonly selectionListeners = new Set<(range: WritingTextRange) => void>();
   private readonly engineListeners = new Set<(engine: EditorEngine) => void>();
   private readonly replaceListeners = new Set<() => void>();
-  private readonly userEditListeners = new Set<(edit: { readonly inserted: string; readonly deleted: string }) => void>();
+  private readonly userEditListeners = new Set<(edit: { readonly inserted: string; readonly deleted: string; readonly pasted?: boolean }) => void>();
   private unsubscribe: (() => void)[] = [];
 
   public constructor(private readonly host: HTMLElement, private readonly factory: EngineFactory, engine: EditorEngine) {
@@ -109,7 +109,7 @@ export class SwitchableWritingSurface implements WritingSurface {
     return () => this.selectionListeners.delete(listener);
   }
   /** 0.2.14 (#76): kept across engine switches, like the other listeners. */
-  public onUserEdit(listener: (edit: { readonly inserted: string; readonly deleted: string }) => void): () => void {
+  public onUserEdit(listener: (edit: { readonly inserted: string; readonly deleted: string; readonly pasted?: boolean }) => void): () => void {
     this.userEditListeners.add(listener);
     return () => this.userEditListeners.delete(listener);
   }

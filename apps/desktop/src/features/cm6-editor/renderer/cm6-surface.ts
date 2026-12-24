@@ -22,6 +22,8 @@ import { outlineIndent } from "./outline-indent-extension";
 export interface UserEdit {
   readonly inserted: string;
   readonly deleted: string;
+  /** The inserted text was pasted, or dropped from elsewhere, instead of typed. */
+  readonly pasted?: boolean;
 }
 
 /**
@@ -156,7 +158,8 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
         deleted += tr.startState.doc.sliceString(fromA, toA);
         inserted += text.toString();
       });
-      this.emitUserEdit({ inserted, deleted });
+      const pasted = tr.isUserEvent("input.paste") || tr.isUserEvent("input.drop");
+      this.emitUserEdit({ inserted, deleted, ...(pasted ? { pasted } : {}) });
     }
   }
 

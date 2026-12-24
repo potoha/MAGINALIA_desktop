@@ -188,6 +188,8 @@ export const COMMAND_READINGS: Readonly<Record<string, readonly string[]>> = Obj
   "maginalia.writingStats.open": ["しっぴつのきろくをみる", "しっぴつ", "きろく"],
   "maginalia.writingStats.toggle": ["しっぴつのきろくをおん・おふ", "しっぴつ", "きろく"],
   "maginalia.writingStats.toggleTitles": ["しっぴつのきろくのしょうごうをひょうじ・ひひょうじ", "しょうごう"],
+  "maginalia.writingStats.openTitles": ["しょうごうをみる", "しょうごう", "じっせき"],
+  "maginalia.writingStats.toggleNotices": ["しょうごうをえたときのしらせをおん・おふ", "しょうごう", "しらせ"],
   "maginalia.writingStats.clear": ["しっぴつのきろくをけす", "しっぴつ", "きろく"],
   // Collector
   "maginalia.collector.setup": ["これくたーれんけいをせってい", "これくたー"],

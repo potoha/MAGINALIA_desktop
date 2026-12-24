@@ -9,8 +9,15 @@ import { EMPTY_WRITING_STATS, parseWritingStats, serializeWritingStats, type Wri
 export const WRITING_STATS_KEY = "maginalia.writingStats.v1";
 export const WRITING_STATS_PREFS_KEY = "maginalia.writingStats.prefs.v1";
 
-export interface WritingStatsPrefs { readonly enabled: boolean; readonly titles: boolean }
-const DEFAULT_PREFS: WritingStatsPrefs = Object.freeze({ enabled: true, titles: true });
+export interface WritingStatsPrefs {
+  readonly enabled: boolean;
+  readonly titles: boolean;
+  /** Show a short notice when a title is reached. */
+  readonly notices: boolean;
+  /** Id of the reached title the person displays. */
+  readonly showcase: string | null;
+}
+const DEFAULT_PREFS: WritingStatsPrefs = Object.freeze({ enabled: true, titles: true, notices: true, showcase: null });
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -23,6 +30,8 @@ export interface WritingStatsStore {
   update(change: (stats: WritingStats) => WritingStats): void;
   flush(): void;
   clear(): void;
+  /** Called after new counts were settled (the same batching as the writes), never on each key. */
+  onSettled(listener: () => void): () => void;
   prefs(): WritingStatsPrefs;
   setPrefs(prefs: WritingStatsPrefs): void;
   /** A broken record was set aside when loading. */
@@ -45,12 +54,18 @@ export function createWritingStatsStore(storage: StorageLike, options: { readonl
       }
     }
   } catch { recovered = true; }
+  const readPrefs = (value: Partial<WritingStatsPrefs>): WritingStatsPrefs => Object.freeze({
+    enabled: value.enabled !== false,
+    titles: value.titles !== false,
+    notices: value.notices !== false,
+    showcase: typeof value.showcase === "string" ? value.showcase : null
+  });
+  const settled = new Set<() => void>();
   let prefs = DEFAULT_PREFS;
   try {
     const raw = storage.getItem(WRITING_STATS_PREFS_KEY);
     if (raw !== null) {
-      const value = JSON.parse(raw) as Partial<WritingStatsPrefs>;
-      prefs = Object.freeze({ enabled: value.enabled !== false, titles: value.titles !== false });
+      prefs = readPrefs(JSON.parse(raw) as Partial<WritingStatsPrefs>);
     }
   } catch { /* defaults */ }
   let dirty = false;
@@ -61,6 +76,7 @@ export function createWritingStatsStore(storage: StorageLike, options: { readonl
     if (!dirty) return;
     dirty = false;
     try { storage.setItem(WRITING_STATS_KEY, serializeWritingStats(stats)); } catch { /* full storage: the next write tries again */ dirty = true; }
+    for (const listener of [...settled]) listener();
   }
   return {
     get: () => stats,
@@ -78,9 +94,13 @@ export function createWritingStatsStore(storage: StorageLike, options: { readonl
       dirty = false;
       try { storage.removeItem(WRITING_STATS_KEY); } catch { /* nothing more to do */ }
     },
+    onSettled(listener) {
+      settled.add(listener);
+      return () => { settled.delete(listener); };
+    },
     prefs: () => prefs,
     setPrefs(next) {
-      prefs = Object.freeze({ enabled: next.enabled, titles: next.titles });
+      prefs = readPrefs(next);
       try { storage.setItem(WRITING_STATS_PREFS_KEY, JSON.stringify(prefs)); } catch { /* stays for this session */ }
     },
     get recovered() { return recovered; }
