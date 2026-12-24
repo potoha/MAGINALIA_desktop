@@ -534,3 +534,21 @@ def test_ui_combine_submits_ids_captured_at_open_and_blocks_close_while_busy() -
     assert "combineSpent" in INDEX_HTML and "![422].includes(error?.status)" in INDEX_HTML
     assert "addEventListener('cancel',event=>{if(combineBusy)event.preventDefault()})" in INDEX_HTML
     assert "{if(!combineBusy)closeCombineDialog()}" in INDEX_HTML
+
+
+def test_page_of_annotation_follows_combine_and_trash(tmp_path: Path) -> None:
+    """The Desktop opens the Reviewer at one quotation (REV-59)."""
+    client, headers, ids = three_pages(tmp_path)
+    found = client.get(f"/api/annotations/{ids['c13']}/page")
+    assert found.status_code == 200
+    page = client.get(f"/api/pages/{found.json()['pageId']}").json()
+    assert ids["c13"] in [item["id"] for item in page["annotations"]]
+
+    combined = client.post("/api/captures/combine", headers=headers, json={"ids": [ids["c12"], ids["c13"]]}).json()
+    assert client.get(f"/api/annotations/{combined['id']}/page").json() == {"pageId": combined["pageId"]}
+    assert client.get(f"/api/annotations/{ids['c13']}/page").status_code == 404
+
+    deleted = client.request("DELETE", f"/api/annotations/{ids['c14']}", headers=headers, json={"confirmApproved": False})
+    assert deleted.status_code == 200
+    assert client.get(f"/api/annotations/{ids['c14']}/page").status_code == 404
+    assert client.get("/api/annotations/unknown/page").status_code == 404

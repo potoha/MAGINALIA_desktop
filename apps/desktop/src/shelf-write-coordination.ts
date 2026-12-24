@@ -40,6 +40,7 @@ import {
   isInsideDirectory,
   listShelfRecordFiles,
   matchShelfBook,
+  matchShelfBookWithoutLocator,
   publishShelfFileNoReplace,
   readExistingShelfBooks,
   readShelfDirectoryConfig,
@@ -1144,7 +1145,14 @@ export interface ShelfQuoteWriteRequest {
   readonly expectedShelfId: string;
   readonly coordinationRoot: string;
   readonly quote: string;
-  readonly url: string;
+  /** Required unless `allowMissingUrl` is set. */
+  readonly url?: string;
+  /**
+   * A quotation the writer adds in the Desktop may come from a source without a URL (a handout, a
+   * book); it is then stored as `bookwithoutisbn` and needs a title. The Collector never sets this:
+   * what it sends always has a URL (D-SHC-02).
+   */
+  readonly allowMissingUrl?: boolean;
   readonly getDate: string;
   readonly title?: string;
   readonly authors?: readonly string[];
@@ -1588,7 +1596,7 @@ function requireString(value: unknown, label: string): string {
 
 function validateQuoteRequest(request: ShelfQuoteWriteRequest): {
   readonly quote: string;
-  readonly url: string;
+  readonly url?: string;
   readonly getDate: string;
   readonly title?: string;
   readonly authors?: readonly string[];
@@ -1599,15 +1607,22 @@ function validateQuoteRequest(request: ShelfQuoteWriteRequest): {
   }
   const quote = requireString(request.quote, "quote");
   if (quote.trim().length === 0) fail("shelf-write-invalid-request", "The quote must not be blank.");
-  const url = requireString(request.url, "url");
-  let parsed: URL;
-  try { parsed = new URL(url); } catch { fail("shelf-write-invalid-request", "The source URL is invalid."); }
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    fail("shelf-write-invalid-request", "The source URL must be http or https.");
+  const url = request.url === undefined && request.allowMissingUrl === true
+    ? undefined
+    : requireString(request.url, "url");
+  if (url !== undefined) {
+    let parsed: URL;
+    try { parsed = new URL(url); } catch { fail("shelf-write-invalid-request", "The source URL is invalid."); }
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      fail("shelf-write-invalid-request", "The source URL must be http or https.");
+    }
   }
   const getDate = requireString(request.getDate, "get.date");
   if (!GET_DATE_PATTERN.test(getDate)) fail("shelf-write-invalid-request", "get.date must be YYYYMMDDHHMM.");
   const title = request.title === undefined ? undefined : requireString(request.title, "title");
+  if (url === undefined && title === undefined) {
+    fail("shelf-write-invalid-request", "A source without a URL needs a title.");
+  }
   let authors: readonly string[] | undefined;
   if (request.authors !== undefined) {
     if (!Array.isArray(request.authors) || request.authors.some((author) => typeof author !== "string" || author.length === 0)) {
@@ -1619,7 +1634,7 @@ function validateQuoteRequest(request: ShelfQuoteWriteRequest): {
     ? undefined
     : requireString(request.comment, "comment");
   return Object.freeze({
-    quote, url, getDate,
+    quote, ...(url === undefined ? {} : { url }), getDate,
     ...(title === undefined ? {} : { title }),
     ...(authors === undefined ? {} : { authors }),
     ...(comment === undefined ? {} : { comment })
@@ -1634,9 +1649,9 @@ function buildBook(
     type: "book",
     version: "0.4",
     id,
-    source: Object.freeze({ kind: "website" }),
+    source: Object.freeze({ kind: content.url === undefined ? "bookwithoutisbn" : "website" }),
     get: Object.freeze({ date: content.getDate }),
-    url: content.url,
+    ...(content.url === undefined ? {} : { url: content.url }),
     ...(content.title === undefined ? {} : { title: content.title }),
     ...(content.authors === undefined ? {} : { authors: content.authors })
   });
@@ -1652,10 +1667,10 @@ function buildAnnotation(
     type: "annotation" as const,
     version: "0.4" as const,
     id,
-    source: Object.freeze({ id: book.id, kind: "website" as const }),
+    source: Object.freeze({ id: book.id, kind: book.source.kind }),
     get: Object.freeze({ date: content.getDate }),
     quote: content.quote,
-    url: content.url
+    ...(content.url === undefined ? {} : { url: content.url })
   };
   if (content.comment === undefined) return Object.freeze(base);
   return Object.freeze(commentField === "comment"
@@ -1664,7 +1679,7 @@ function buildAnnotation(
 }
 
 /**
- * Idempotent cross-process Collector web-quote write.
+ * Idempotent cross-process write of a Collector web quote or a quote added in the Desktop.
  *
  * Order of durable effects:
  *   1. lease (cross-process exclusion, Shelf-scoped)
@@ -1752,10 +1767,9 @@ export async function commitShelfQuote(request: ShelfQuoteWriteRequest): Promise
     const stagedBook = journal === undefined
       ? undefined
       : books.find((book) => book.id === journal.bookId);
-    const match = matchShelfBook(
-      { sourceKind: "website", url: content.url, sourceFiles: [] },
-      books
-    );
+    const match = content.url === undefined
+      ? matchShelfBookWithoutLocator({ title: content.title!, authors: content.authors ?? [] }, books)
+      : matchShelfBook({ sourceKind: "website", url: content.url, sourceFiles: [] }, books);
     if (match.kind === "conflict") {
       await announceMutation();
       await writeJournalRecord(layout, {

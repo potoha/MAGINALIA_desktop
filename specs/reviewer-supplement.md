@@ -87,12 +87,12 @@
   追記（レビュー反映）：
   - 上書きの条件：マーカー（`deviceMetadata.maginaliaReviewer`）に `valueDigest`（書いた `source.kind` と `get.date` のハッシュ）を持たせ、現在値が一致するときだけ上書きする。一致しない、または `valueDigest` が無い（この項目を足す前に書かれた記録）ときは `supplement-conflict` で、何も書かない。`digest` の式と schema 2・3 の記録は変えていない。
   - 更新は、置き換えの直前に排他の保持（`lease.assertHeld()`）と Shelf のレイアウトの検査（`assertShelfWriteLayoutCurrent`）を行う。rename が EPERM・EBUSY・EACCES で失敗したときは短く再試行し、それでも失敗したら `conflict` にして同期全体は落とさない。
-  - ジャーナルの付け替え：何かを書く前に、ジャーナルが今記録している `annotationDigest`（利用者がメモを直していれば、同期開始時のファイルの値とは別）を読み、新しい値へ置き換える（`updateCommittedShelfAnnotationDigest`）。この段が失敗したら何も書かず `conflict`。ネイティブ調整の下でジャーナルが無い、または committed の v2 でないときも、何も書かず `conflict`。付け替えの後の Book・注釈の置き換えが拒否される、または例外（容量不足、I/O エラー）になったときは、読んだ元の値へ条件付き（今のジャーナルの値が付け替えた値のときだけ）で戻して `conflict` にし、同期は止めない。戻しに失敗したときは、`requestId` だけを含むログ（`MAGINALIA_REVIEWER_SUPPLEMENT_JOURNAL_RESTORE_FAILED`。本文とパスは含めない）を出し、次の同期がジャーナルの現在の値から付け替え直す。排他の保持またはレイアウトの検査に失敗したときは同期を止める。何も書かずに止まるのは最初のガード（付け替えの前）だけで、付け替えの後に排他を失うと、ジャーナルが新しい値のまま残りうる。
-  - 付け替えのあとでプロセスが落ちた場合の自動復旧（PO 決定 2026-12-02）：付け替えるとき、ジャーナルに「これから置き換える注釈ファイルの digest」を `previousAnnotationDigest`（任意項目。committed の Reviewer のジャーナルにだけ許す。旧版が書いたジャーナルも読める）として残す。ジャーナルの古い値ではなくファイルの digest なので、利用者が直した注釈でも、連続して落ちても、ディスクの注釈は `annotationDigest` か `previousAnnotationDigest` のどちらかに一致する。置き換えが成功したら `previousAnnotationDigest` は消す。置き換えが拒否・失敗して戻すときは、`annotationDigest` を元の値に戻し、`previousAnnotationDigest` は「書くはずだった新しいファイル」の digest にする（実は置き換えが成功していた場合の受け入れ先）。排他の放棄や復旧マーカーで行う復旧確認（`assessShelfWriteRecoveryState`）は、committed の受領記録について、注釈がどちらかに一致すれば受け入れる。`previousAnnotationDigest` に一致したときは食い違いとして検出し、`MAGINALIA_SHELF_JOURNAL_DIGEST_DIVERGED`（`requestId` だけ。本文とパスは含めない）をエラーログに出し、結果の `divergedRequestIds` に入れる。Shelf への書き込み全体（Collector を含む）は止めない。次の同期が補足をもう一度適用して収束する。どちらにも一致しない（利用者の編集の可能性がある）ときは従来どおり `shelf-write-receipt-missing` で止まり、何も書き換えない。
+  - ジャーナルの付け替え：何かを書く前に、ジャーナルが今記録している `annotationDigest`（利用者がメモを直していれば、同期開始時のファイルの値とは別）を読み、新しい値へ置き換える（`updateCommittedShelfAnnotationDigest`）。この段が失敗したら何も書かず `conflict`。ネイティブ調整の下でジャーナルが無い、または committed の v2 でないときも、何も書かず `conflict`。付け替えの後の Book・注釈の置き換えが拒否される、または例外（容量不足、I/O エラー）になったときは、読んだ元の値へ条件付き（今のジャーナルの値が付け替えた値のときだけ）で戻して `conflict` にし、同期は止めない。戻しに失敗したときは、`requestId` だけを含むログ（`MAGINALIA_SHELF_ANNOTATION_JOURNAL_RESTORE_FAILED`。本文とパスは含めない）を出し、次の同期がジャーナルの現在の値から付け替え直す。排他の保持またはレイアウトの検査に失敗したときは同期を止める。何も書かずに止まるのは最初のガード（付け替えの前）だけで、付け替えの後に排他を失うと、ジャーナルが新しい値のまま残りうる。
+  - 付け替えのあとでプロセスが落ちた場合の自動復旧（PO 決定 2026-12-02）：付け替えるとき、ジャーナルに「これから置き換える注釈ファイルの digest」を `previousAnnotationDigest`（任意項目。committed のジャーナルにだけ許す。旧版が書いたジャーナルも読める）として残す。ジャーナルの古い値ではなくファイルの digest なので、利用者が直した注釈でも、連続して落ちても、ディスクの注釈は `annotationDigest` か `previousAnnotationDigest` のどちらかに一致する。置き換えが成功したら `previousAnnotationDigest` は消す。置き換えが拒否・失敗して戻すときは、`annotationDigest` を元の値に戻し、`previousAnnotationDigest` は「書くはずだった新しいファイル」の digest にする（実は置き換えが成功していた場合の受け入れ先）。排他の放棄や復旧マーカーで行う復旧確認（`assessShelfWriteRecoveryState`）は、committed の受領記録について、注釈がどちらかに一致すれば受け入れる。`previousAnnotationDigest` に一致したときは食い違いとして検出し、`MAGINALIA_SHELF_JOURNAL_DIGEST_DIVERGED`（`requestId` だけ。本文とパスは含めない）をエラーログに出し、結果の `divergedRequestIds` に入れる。Shelf への書き込み全体（Collector を含む）は止めない。次の同期が補足をもう一度適用して収束する。どちらにも一致しない（利用者の編集の可能性がある）ときは従来どおり `shelf-write-receipt-missing` で止まり、何も書き換えない。
   - 確認したこと：native テストで、`shelf-native-mutex` の `acquireShelfMutex` だけを「放棄された排他」を返すものに差し替え、実際の `commitShelfQuoteWithNativeLock`（Collector の書き込み）を通した。復旧確認が走り、食い違いを検出して、書き込みが成功し、排他が解放されることを確認している。OS の本物の排他（放棄の検出）と 2 プロセスは NOT VERIFIED。
   - 既知の制約：旧版の Desktop や Host に戻すと、`previousAnnotationDigest` を持つジャーナルを読めず（未知の項目として）、fail-closed で止まる。新版で一度復旧確認を通して、次の同期で収束させてから戻すこと。補足が成功したあとは項目を消すので、通常は残らない。
   - 既知の制約：復旧中の記録の元の暫定値（`derivedGetDate`）は、検索のたびにローカルのタイムゾーンで再計算される。復旧の途中でタイムゾーンを変えると、暫定値の版と補足値の版のどちらもジャーナルに合わず、復旧が止まりうる（元のタイムゾーンへ戻すと復旧できる）。変種を再試行した最初の失敗は、ログ（`MAGINALIA_REVIEWER_SUPPLEMENT_VARIANT_RETRY`、エラーコードだけ）と、最後のエラーの `cause` に残す。
-  - 既知事項：ジャーナルの更新に失敗した場合の戻しは条件付き（期待値と一致するときだけ）で、戻せなかったときは `MAGINALIA_REVIEWER_SUPPLEMENT_JOURNAL_RESTORE_FAILED` を出す。Book は、ジャーナルの付け替えより後に書くため、クラッシュ後に Book だけ新しい値で残りうる（次の同期が同じ補足なら収束する。別の補足が先に届くと、REV-49 の `valueDigest` の制約で `supplement-conflict` が続きうる）。
+  - 既知事項：ジャーナルの更新に失敗した場合の戻しは条件付き（期待値と一致するときだけ）で、戻せなかったときは `MAGINALIA_SHELF_ANNOTATION_JOURNAL_RESTORE_FAILED` を出す。Book は、ジャーナルの付け替えより後に書くため、クラッシュ後に Book だけ新しい値で残りうる（次の同期が同じ補足なら収束する。別の補足が先に届くと、REV-49 の `valueDigest` の制約で `supplement-conflict` が続きうる）。
   - 既知の制約：Book を書き換えたあと、再同期の前に別の補足が届くと、`valueDigest` の不一致で `supplement-conflict` が続きうる（Book を先に書く旧い順序でも同じ）。補足をもとの値に戻すか、Shelf の Book を手で直すまで続く。
   - 既知の制約：`valueDigest` を持たない暫定の記録（この項目を足す前に書かれたもの）は、補足が `supplement-conflict` になり続ける（自動では直らない）。`booksComplete` は厳しく、v0.4 でない Book など検証できない Book が混在していると、Book は書き換えない（注釈だけ更新できるか、種類の食い違いなら `supplement-conflict`）。
 
@@ -107,12 +107,31 @@
   - 満たさないときは Book を変えない。種類が同じなら注釈だけ更新し、違えば `supplement-conflict`。ジャーナルのない経路では Book を書き換えない。
   - 既知の制約：兄弟の注釈が承認から外れているなど、今回の同期に含まれないと、その Book は暫定の値のまま残る。
 
-### REV-50 本文が変わっていれば書き換えない
-- 受け入れ条件：`stableDigest` が一致しない（本文やコメントが変わっている）とき、結果は `conflict` で、ファイルを書き換えない。
+### REV-50 出所が変わっていれば書き換えない
+- 受け入れ条件：REV-58 の訂正を適用したあとも `stableDigest` が一致しない（ISBN・URL・元の資料が変わっている、または本文が Reviewer と Shelf の両方で別々に直されている）とき、結果は `conflict` で、ファイルを書き換えない。
 - 関連コード：reviewer-shelf-materializer.ts（`applyProvenanceSupplement`。保存された `stableDigest` と候補の値が違うときは対象外）
-- テスト：reviewer-shelf-materializer.test.ts（コメントが変わっていると `conflict` で、Book も注釈も書き換えない）
-- 状態：検証済み（最終チェック 2026-12-04、Opus 判定、HEAD da9e4ed）
+- テスト：reviewer-shelf-materializer.test.ts（ISBN が変わっていると `conflict` で、Book も注釈も書き換えない）
+- 状態：実装済み（2026-12-04 に検証済みとした条件は「本文やコメントが変わっていれば `conflict`」。2026-12-24 に PO の指示で、本文の訂正は REV-58 で届けるように変えた）
 - 備考：`stableDigest` は sidecar の入力から作る。Shelf 上でユーザーが直した項目は、`stableDigest` の判定には使わず、書き換えもしない（ただし `source.kind` と `get.date` は `valueDigest` で守る。REV-48 の備考）。補足済みから派生に戻す更新はしない。
+
+### REV-58 Reviewer で直した引用を、Shelf の同じ引用へ届ける
+- 受け入れ条件：
+  - 承認済みの引用の本文・ページ・コメントを Reviewer で直して承認し直すと、次の同期で、Shelf の同じ `ann:` ID の注釈が新しい内容になる。注釈は増えず、Book は変わらない。原稿の引用は ID を指しているので、そのまま新しい内容になる。
+  - 流れは Reviewer → Shelf の一方通行。Shelf から Reviewer へは書き戻さない（PO 決定 2026-12-24）。
+  - 項目ごとに、前回 Reviewer から書いた値と比べる。Reviewer だけが直した項目は置き換える。Shelf だけで直した項目は残す。両方で別々に直した項目が 1 つでもあれば `conflict` で、何も書かない。
+  - 両方で同じ内容に直してあるときは、食い違いにせず受け入れる。`conflict` になった引用は、Reviewer の本文を Shelf と同じにすれば解ける。
+  - ISBN・URL・元の資料が変わったときは従来どおり `conflict`。
+  - 書き込みは REV-48・51 と同じ保護の下で行う（排他、レイアウトの検査、読んだ内容と一致するときだけの置き換え、ジャーナルの付け替えと復元、途中で落ちたときの次の同期での収束）。
+- 関連コード：reviewer-shelf-materializer.ts（`applyReviewerCorrection`、`lastWrittenText`）、reviewer-shelf-reconciliation.ts（`reviewerCandidateDigests`）、shelf-annotation-replace.ts（`replaceShelfAnnotationUnderJournal`。補足・訂正・SHC-07 で共通）
+- テスト：reviewer-shelf-materializer.test.ts と reviewer-shelf-supplement-native.test.ts の「correction made in the Reviewer (REV-58)」
+- 状態：実装済み
+- 備考：前回書いた本文そのものは保存しておらず、ハッシュ（`digest`）だけがある。今の Shelf の値と今の Reviewer の値の組み合わせからハッシュが一致するものを探し、前回の値を割り出す（両方が直した項目は一致しないので `conflict` になる）。直した注釈の目印には `corrected: true` を付ける（元のジャーナルの要求の値とは合わなくなるため、再同期は Shelf のファイルの目印で「変更なし」と判定する）。同期の結果に `corrected` の件数を足した。OS の本物の排他での確認は NOT VERIFIED。
+
+### REV-59 原稿や本棚から、Reviewer のその引用を開く
+- 受け入れ条件：Reviewer から来た引用で「この引用の誤りを直す…」（SHC-07）を実行すると、Reviewer が開き、その引用の確認画面が出る。Reviewer がすでに開いていれば、その画面に移る。保存していない入力があるときは、従来どおり確認してから移る。Reviewer の記録に無い（ゴミ箱に入れた、別の PC で取り込んだ、結合された）ときは、見つからないことを画面に出す。
+- 関連コード：reviewer-view-controller.ts（`open(annotationId)`。URL の `#annotation=` だけを変え、行き先のサーバーは選べない）、sidecars/reviewer の app.py（`GET /api/annotations/{id}/page`）、db.py（`page_of_annotation`）、ui.py（`openLinkedAnnotation`）
+- テスト：reviewer-view-controller.test.ts、sidecars/reviewer/tests/test_combine.py::test_page_of_annotation_follows_combine_and_trash、apps/desktop/test/quote-correction-smoke.mjs（実 Electron と実 sidecar、Linux）
+- 状態：実装済み
 
 ### REV-51 途中で失敗しても、再実行で収束する
 - 受け入れ条件：補足の適用が途中で失敗したあとにもう一度同期したとき、重複も欠落もなく、すべての注釈が補足済みになる。
