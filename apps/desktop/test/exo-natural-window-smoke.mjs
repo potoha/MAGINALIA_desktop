@@ -6,7 +6,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { electronExecutable, mainPath, desktopRoot } from "./electron-smoke-launcher.mjs";
+import { electronExecutable, mainPath, desktopRoot, firstAppWindow } from "./electron-smoke-launcher.mjs";
 
 const require = createRequire(import.meta.url);
 const { _electron } = require("playwright-core");
@@ -34,7 +34,7 @@ async function launch() {
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
   app = await _electron.launch({ executablePath: electronExecutable, cwd: desktopRoot, env, args: [`--user-data-dir=${profile}`, mainPath] });
-  page = await app.firstWindow();
+  page = await firstAppWindow(app);
   watch(page, "main");
   app.on("window", (child) => watch(child, "child"));
   mainPid = await app.evaluate(() => process.pid);
@@ -598,7 +598,7 @@ async function panelScenarios(project, other) {
   await page.waitForTimeout(500);
   const item = page.locator('sp-action-menu[label="表示"] > sp-menu-item', { hasText: "本棚" }).first();
   check("表示 lists the panel in a window as open, without a copy in the dock", (await item.textContent()).startsWith("✓") && await page.locator('[data-tab-panel="library"]').count() === 0, await item.textContent());
-  check("表示 offers to bring every window back", await page.locator('sp-action-menu[label="表示"] > sp-menu-item', { hasText: "別ウィンドウを全部メインに戻す" }).count() === 1);
+  check("表示 offers to bring every window back", await page.locator('sp-action-menu[label="表示"] sp-menu[slot="submenu"] > sp-menu-item', { hasText: "別ウィンドウを全部メインに戻す" }).count() === 1);
   await page.keyboard.press("Escape");
 
   await onPanels(child, "close");

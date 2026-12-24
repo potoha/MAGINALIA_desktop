@@ -15,7 +15,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { electronExecutable, mainPath, desktopRoot, repositoryRoot } from "./electron-smoke-launcher.mjs";
+import { electronExecutable, mainPath, desktopRoot, repositoryRoot, firstAppWindow } from "./electron-smoke-launcher.mjs";
 
 const require = createRequire(import.meta.url);
 function loadPlaywright() {
@@ -181,7 +181,7 @@ try {
   for (let attempt = 1; attempt <= 2 && page === undefined; attempt += 1) {
     app = await _electron.launch({ executablePath: electronExecutable, cwd: desktopRoot, env: childEnv, args: [`--user-data-dir=${profile}`, mainPath] });
     try {
-      const candidate = await app.firstWindow();
+      const candidate = await firstAppWindow(app);
       await candidate.waitForSelector("#workbench", { state: "attached", timeout: 60_000 });
       page = candidate;
     } catch (error) {

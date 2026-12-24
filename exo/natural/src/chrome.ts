@@ -3,7 +3,9 @@ import type { ExoCommandArgs, ExoProtocol } from "@maginalia/exo-protocol";
 import type { NaturalDock } from "./dock";
 import type { LayoutController } from "./layout/controller";
 import { INPUT_BAR_ARIA_LABEL, INPUT_BAR_LABEL, PALETTE_COMMAND_ID, paletteShortcutText } from "./input-bar";
-import { MENU_NAMES, menuFor } from "./menus";
+import { MENU_NAMES, functionGroups, type FunctionGroup } from "./functions";
+import { wordsForCommand, wordsForSaveState } from "./words";
+import { iconElement, iconForCommand, iconForGroup, iconForView } from "./icons";
 import type { PanelRegion } from "./panels";
 import { createRunner, disabledCommands, type Run } from "./run";
 import { actionMenu, button, el, type MenuEntry } from "./ui";
@@ -78,7 +80,11 @@ export function createChrome(exo: ExoProtocol, doc: Document): Chrome {
   noticeAction.hidden = true;
   notice.setAttribute("aria-live", "polite");
   notice.hidden = true;
-  footer.append(status, count, shelf, attention, problem, notice, noticeAction, reset);
+  // The last problem or result core reported beside its own lists.
+  const report = el(doc, "span", "exo-natural-status-report");
+  report.setAttribute("role", "status");
+  report.hidden = true;
+  footer.append(status, count, shelf, attention, problem, report, notice, noticeAction, reset);
 
   // ------------------------------------------------------------ context bar
   const contextBar = el(doc, "div", "exo-natural-contextbar");
@@ -90,7 +96,7 @@ export function createChrome(exo: ExoProtocol, doc: Document): Chrome {
     const disabled = disabledCommands(exo);
     const panelActions = dock?.focusedPanelActions() ?? null;
     if (panelActions === null) return exo.state.ui.contextBar().map((entry) => ({ ...entry, disabled: disabled.has(entry.command) }));
-    const known = new Map(exo.commands.list({ includeDisabled: true, includeInternal: true }).map((entry) => [entry.id, entry.title]));
+    const known = new Map(exo.commands.list({ includeDisabled: true, includeInternal: true }).map((entry) => [entry.id, wordsForCommand(entry.id, entry.title)]));
     return panelActions.flatMap((id) => known.has(id) ? [{ label: known.get(id)!, command: id, disabled: disabled.has(id) }] : []);
   }
 
@@ -115,6 +121,12 @@ export function createChrome(exo: ExoProtocol, doc: Document): Chrome {
       barSignature = signature;
       const shown = entries.slice(0, limit).map((entry) => {
         const item = button(doc, entry.label, () => run(entry.command, entry.args));
+        const icon = iconForCommand(entry.command);
+        if (icon !== undefined) {
+          const picture = iconElement(doc, icon);
+          picture.setAttribute("slot", "icon");
+          item.append(picture);
+        }
         item.setAttribute("size", "s");
         item.setAttribute("data-command", entry.command);
         item.toggleAttribute("disabled", entry.disabled);
@@ -135,10 +147,15 @@ export function createChrome(exo: ExoProtocol, doc: Document): Chrome {
   }
 
   // ------------------------------------------------------------ menus
+  const icon = (name: string | undefined): { icon?: string } => (name === undefined ? {} : { icon: name });
+  const commandEntries = (group: FunctionGroup): MenuEntry[] => group.entries.map((entry) => ({
+    label: entry.title, disabled: entry.disabled, command: entry.id, ...icon(iconForCommand(entry.id)), run: () => run(entry.id)
+  }));
   function viewMenu(): MenuEntry[] {
     if (dock === null) return [];
     const panels = dock.definitions().map((panel): MenuEntry => ({
       label: panel.title,
+      ...icon(iconForView(panel.id)),
       checked: dock!.isOpen(panel.id),
       run: () => run(dock!.isOpen(panel.id) ? "natural.panel.close" : "natural.panel.show", { panel: panel.id })
     }));
@@ -148,31 +165,28 @@ export function createChrome(exo: ExoProtocol, doc: Document): Chrome {
         label: entry.name, checked: entry.current, divider: index > 0 && all[index - 1]!.bundled && !entry.bundled,
         run: () => run("natural.layout.switch", { layout: entry.name })
       })),
-      { label: "今の配置を保存…", divider: true, run: () => run("natural.layout.save") },
-      { label: "今の配置を既定にする", run: () => run("natural.layout.makeDefault") },
-      { label: "JSON で書き出す…", run: () => run("natural.layout.export") },
-      { label: "JSON から読み込む…", run: () => run("natural.layout.import") },
-      { label: "配置を管理…", run: () => run("natural.layout.manage") },
-      { label: "配置を初期に戻す", divider: true, run: () => run("natural.layout.reset") }
+      { label: "今の配置を保存…", divider: true, command: "natural.layout.save", run: () => run("natural.layout.save") },
+      { label: "今の配置を既定にする", command: "natural.layout.makeDefault", run: () => run("natural.layout.makeDefault") },
+      { label: "JSON で書き出す…", command: "natural.layout.export", run: () => run("natural.layout.export") },
+      { label: "JSON から読み込む…", command: "natural.layout.import", run: () => run("natural.layout.import") },
+      { label: "配置を管理…", command: "natural.layout.manage", run: () => run("natural.layout.manage") },
+      { label: "配置を元に戻す", divider: true, command: "natural.layout.undo", run: () => run("natural.layout.undo") },
+      { label: "配置を初期に戻す", command: "natural.layout.reset", run: () => run("natural.layout.reset") }
     ];
-    return [...panels, ...panes, { label: "配置", divider: true, children }];
+    return [...panels, ...panes, { label: "配置", ...icon(iconForGroup("配置")), divider: true, children }];
   }
 
   function updateMenus(): void {
-    const commands = exo.commands.list({ includeDisabled: true });
-    const enabled = new Set(exo.commands.list().map((entry) => entry.id));
+    const groups = functionGroups(exo, wordsForCommand);
     for (const { name, menu } of menus) {
       const entries: MenuEntry[] = name === "表示" ? viewMenu() : [];
-      commands
-        // The layout commands are together under 配置.
-        .filter((entry) => menuFor(entry.category) === name && !entry.id.startsWith("natural.layout."))
-        .sort((left, right) => (left.category ?? "").localeCompare(right.category ?? ""))
-        .forEach((entry, index, all) => entries.push({
-          label: entry.title,
-          disabled: !enabled.has(entry.id),
-          divider: index === 0 ? entries.length > 0 : all[index - 1]!.category !== entry.category,
-          run: () => run(entry.id)
-        }));
+      // The layout commands are together under 配置. A menu shows its first group directly, the others to the side.
+      groups.filter((group) => group.menu === name && group.group !== "配置").forEach((group, index) => {
+        const inner = commandEntries(group);
+        const added: MenuEntry[] = entries.length === 0 ? inner : [{ label: group.group, ...icon(iconForGroup(group.group)), children: inner }];
+        if (index <= 1 && entries.length > 0) added[0] = { ...added[0]!, divider: true };
+        entries.push(...added);
+      });
       menu.set(entries);
     }
   }
@@ -201,10 +215,13 @@ export function createChrome(exo: ExoProtocol, doc: Document): Chrome {
       }));
     }
     snapshot.location.forEach((step, index) => location.children[index]?.toggleAttribute("disabled", step.action !== undefined && disabled.has(step.action.command)));
-    status.textContent = snapshot.saveStatus;
+    status.textContent = wordsForSaveState(snapshot.saveStatus);
     count.textContent = snapshot.manuscriptCount ?? "";
     count.hidden = snapshot.manuscriptCount === undefined;
     shelf.textContent = `本棚: ${snapshot.shelfName}`;
+    report.textContent = snapshot.notice ?? "";
+    report.title = snapshot.notice ?? "";
+    report.hidden = (snapshot.notice ?? "") === "";
     attention.textContent = `確認が要る: ${snapshot.attentionCount} 件`;
     updateMenus();
     updateBar();

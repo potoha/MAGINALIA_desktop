@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { electronExecutable, mainPath, desktopRoot } from "./electron-smoke-launcher.mjs";
+import { electronExecutable, mainPath, desktopRoot, firstAppWindow } from "./electron-smoke-launcher.mjs";
 
 const require = createRequire(import.meta.url);
 const { _electron } = require("playwright-core");
@@ -27,7 +27,7 @@ try {
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
   app = await _electron.launch({ executablePath: electronExecutable, cwd: desktopRoot, env, args: [`--user-data-dir=${profile}`, mainPath] });
-  const page = await app.firstWindow();
+  const page = await firstAppWindow(app);
   const errors = globalThis.__errors = [];
   page.on("console", (message) => { if (message.type() === "error" || /natural/.test(message.text())) errors.push(message.text()); });
   page.on("pageerror", (error) => errors.push(error.message));

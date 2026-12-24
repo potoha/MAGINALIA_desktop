@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { electronExecutable, mainPath, desktopRoot } from "./electron-smoke-launcher.mjs";
+import { electronExecutable, mainPath, desktopRoot, firstAppWindow } from "./electron-smoke-launcher.mjs";
 
 const require = createRequire(import.meta.url);
 const { _electron } = require("playwright-core");
@@ -25,7 +25,7 @@ async function launch() {
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
   app = await _electron.launch({ executablePath: electronExecutable, cwd: desktopRoot, env, args: [`--user-data-dir=${profile}`, mainPath] });
-  page = await app.firstWindow();
+  page = await firstAppWindow(app);
   page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("dialog", (dialog) => { void dialog.accept().catch(() => undefined); });

@@ -17,6 +17,20 @@ export const electronExecutable = path.join(
 );
 export const mainPath = path.join(desktopRoot, "dist", "main", "main.js");
 
+/**
+ * The first window that is the app itself. When the start is slow the progress window (a `data:` page) opens before
+ * it and closes again, so Playwright's own `firstWindow()` may return that one.
+ */
+export async function firstAppWindow(app) {
+  const isApp = (page) => page.url().includes("index.html");
+  for (let waited = 0; waited < 60_000; waited += 100) {
+    const found = app.windows().find(isApp);
+    if (found !== undefined) return found;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  throw new Error(`The app window did not open: ${app.windows().map((page) => page.url().slice(0, 80)).join(", ") || "no window"}`);
+}
+
 function formatExit(code, signal) {
   return code === null ? `signal ${signal ?? "unknown"}` : `exit ${code}`;
 }

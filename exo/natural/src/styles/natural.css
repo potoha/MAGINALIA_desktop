@@ -265,7 +265,8 @@ button.exo-natural-location-step,
   margin-inline-start: auto;
 }
 
-.exo-natural-status-problem {
+.exo-natural-status-problem,
+.exo-natural-status-report {
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -378,6 +379,40 @@ button.exo-natural-row:hover,
   background: var(--color-selection);
 }
 
+/* 機能の一覧: a group opens to its functions. */
+.exo-natural-functions-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--exo-target-min);
+  cursor: pointer;
+}
+
+.exo-natural-functions-group::before {
+  content: "▸";
+}
+
+.exo-natural-functions[open] > .exo-natural-functions-group::before {
+  content: "▾";
+}
+
+.exo-natural-functions .exo-natural-function {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  padding-inline-start: 22px;
+}
+
+.exo-natural-row:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.exo-natural-icon {
+  flex: none;
+}
+
 .exo-natural-row-detail {
   font-size: 12px;
   color: var(--exo-chrome-text-muted);
@@ -397,6 +432,7 @@ button.exo-natural-row:hover,
 .exo-natural-statusbar button:focus-visible,
 .exo-natural-row:focus-visible,
 .exo-natural-search:focus-visible,
+.exo-natural-functions-group:focus-visible,
 button.exo-natural-location-step:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: -2px;

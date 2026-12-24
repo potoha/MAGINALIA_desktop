@@ -16,7 +16,7 @@ import { clampLayout, dropMissingPanels, fillDocuments, paneRegions, paneShares,
 import { BUNDLED_LAYOUTS, bundledDock } from "./layout/bundled";
 import { isDocumentSlot, sanitizeDock } from "./layout/format";
 import { DOCUMENT_COMPONENT as DOCUMENT, PANEL_COMPONENT as PANEL, type DockLayout } from "./layout/types";
-import { createPanelView, panelDefinitions, type NaturalPanelDefinition, type PanelInstance, type PanelRegion } from "./panels";
+import { createPanelView, panelContent, panelDefinitions, type NaturalPanelDefinition, type PanelInstance, type PanelRegion } from "./panels";
 import type { Destination, PaneSection } from "./windows/return-place";
 import { MAX_SIDE_SECTIONS, canDrop, firstLeaf, maxBottomHeight, regionOf, splitTree, type Box, type DropPosition, type Region, type SplitTree, type Verdict } from "./rules";
 import { disabledCommands, type Run } from "./run";
@@ -68,7 +68,7 @@ export interface NaturalDock {
 export function createNaturalDock(exo: ExoProtocol, doc: Document, host: HTMLElement, overlay: HTMLElement, execute: Run): NaturalDock {
   const run = (command: string, args?: Record<string, string>): void => { void execute(command, args); };
   const runAction = (action: ExoAction): void => run(action.command, action.args);
-  const drawPanel = (view: PanelInstance, id: string): void => view.update(exo.state.ui.panel(id), disabledCommands(exo));
+  const drawPanel = (view: PanelInstance, id: string): void => view.update(panelContent(exo, id), disabledCommands(exo));
   const listeners = new Set<() => void>();
   const changed = (): void => { for (const listener of listeners) listener(); };
 
@@ -107,7 +107,7 @@ export function createNaturalDock(exo: ExoProtocol, doc: Document, host: HTMLEle
     }
   }
   class PanelContent implements IContentRenderer {
-    private readonly view = createPanelView(doc, runAction);
+    private readonly view = createPanelView(doc, (action) => execute(action.command, action.args), () => disabledCommands(exo));
     public readonly element = this.view.element;
     private id = "";
     public init(parameters: GroupPanelPartInitParameters): void {

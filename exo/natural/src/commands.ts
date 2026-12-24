@@ -2,7 +2,7 @@
 import type { ExoCommandArgs, ExoDisposer, ExoProtocol } from "@maginalia/exo-protocol";
 import type { NaturalDock } from "./dock";
 import type { LayoutController } from "./layout/controller";
-import type { PanelRegion } from "./panels";
+import { FUNCTIONS_PANEL_ID, type PanelRegion } from "./panels";
 import type { PanelWindowsController } from "./windows/panel-windows";
 import { popupMenu, type MenuEntry } from "./ui";
 
@@ -28,6 +28,7 @@ export const NATURAL_COMMANDS = [
   { id: "natural.layout.makeDefault", title: "今の配置を既定にする" },
   { id: "natural.layout.export", title: "配置を JSON で書き出す…" },
   { id: "natural.layout.import", title: "配置を JSON から読み込む…" },
+  { id: "natural.functions.show", title: "機能の一覧を開く" },
   { id: "natural.focusPanel", title: "パネルへ移動する" },
   { id: "natural.pane.toggleLeft", title: "左ペインを表示・非表示" },
   { id: "natural.pane.toggleRight", title: "右ペインを表示・非表示" },
@@ -89,6 +90,7 @@ export function registerNaturalCommands(exo: ExoProtocol, doc: Document, overlay
     "natural.layout.makeDefault": () => layouts.makeDefault(),
     "natural.layout.export": (args) => layouts.exportLayout(args?.layout),
     "natural.layout.import": (args) => layouts.importLayout(args?.to === "list" ? "list" : "screen"),
+    "natural.functions.show": () => dock.show(FUNCTIONS_PANEL_ID),
     "natural.focusPanel": (args) => { if (args?.panel === undefined) choosePanel("移動するパネル", true, dock.show); else dock.show(args.panel); },
     "natural.pane.toggleLeft": () => dock.togglePane("left"),
     "natural.pane.toggleRight": () => dock.togglePane("right"),
