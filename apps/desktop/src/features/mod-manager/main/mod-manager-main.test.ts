@@ -238,3 +238,54 @@ describe("install confirmation text", () => {
     expect(describeInstallConfirmation({ manifest: { ...MANIFEST, apiVersion: 1, permissions: undefined }, replacing: "0.0.1" }).detail).toContain("なし（コマンドの追加だけ）");
   });
 });
+
+describe("MOD hardening regressions", () => {
+  it("rejects Windows reserved device names and ASCII control characters in package paths", () => {
+    expect(safePackagePath("CON")).toBeNull();
+    expect(safePackagePath("sub/NUL.txt")).toBeNull();
+    expect(safePackagePath("COM1.js")).toBeNull();
+    expect(safePackagePath("bad\u0007name.js")).toBeNull();
+    expect(safePackagePath("bad\u001fname.js")).toBeNull();
+    expect(safePackagePath("dist/index.js")).toEqual(["dist", "index.js"]);
+  });
+
+  it("rejects an oversized manifest and a ZIP whose actual inflated bytes exceed 64 MB", async () => {
+    await withRoot(async (root) => {
+      const folder = path.join(root, "big-manifest");
+      await writeModFolder(folder, { ...MANIFEST, description: "a".repeat(300 * 1024) });
+      const bigResult = await stageFolder(folder, path.join(root, "stage-big-manifest"));
+      expect(bigResult.kind).toBe("invalid");
+
+      const bombZip = path.join(root, "bomb.zip");
+      const bytes = zipSync({
+        "maginalia.mod.json": strToU8(JSON.stringify(MANIFEST)),
+        "dist/index.js": strToU8("export function activate() {}\n"),
+        "payload.bin": new Uint8Array(65 * 1024 * 1024)
+      }, { level: 9 });
+      await writeFile(bombZip, bytes);
+      const bombResult = await stageZip(bombZip, path.join(root, "stage-bomb"));
+      expect(bombResult).toMatchObject({ kind: "invalid", message: expect.stringContaining("64 MB") });
+    });
+  });
+
+  it("stops a running MOD worker before removing or replacing its folder", async () => {
+    await withRoot(async (userData) => {
+      await writeModFolder(path.join(userData, "mods", "dev.example.poetry"));
+      const { host, state } = fakeHost(userData);
+      const order: string[] = [];
+      const hostWithStop = {
+        ...host,
+        stopMod: async (modId: string) => { order.push(`stop:${modId}`); }
+      };
+      await hostWithStop.reload();
+      const ui: ModManagerUi = {
+        ...scriptedUi(null).ui,
+        trash: async () => { order.push("trash"); }
+      };
+      const handlers = createModManagerHandlers({ userDataPath: userData, host: hostWithStop, ui, state });
+      const removed = await handlers.remove(EVENT, { modId: "dev.example.poetry" });
+      expect(removed).toMatchObject({ kind: "done" });
+      expect(order).toEqual(["stop:dev.example.poetry", "trash"]);
+    });
+  });
+});

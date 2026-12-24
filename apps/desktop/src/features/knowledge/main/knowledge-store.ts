@@ -12,8 +12,8 @@
  * - Search state is derived from the stored documents in memory and rebuilt whenever they change (no database).
  */
 import { createHash, randomUUID } from "node:crypto";
-import { KeyedSerialQueue } from "../../../atomic-file";
-import { mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { KeyedSerialQueue, fileQueueKey, renameWithRetry } from "../../../atomic-file";
+import { mkdir, open, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
   KNOWLEDGE_RELATIVE_ROOT,
@@ -216,7 +216,7 @@ export function createKnowledgeStore(projectRoot: string, options: KnowledgeStor
    */
   // Review M-7: an import and an OCR re-run of the same document publish one at a time.
   function publish(id: string, document: NormalizedDocument, output: AdapterOutput, original: string, bytes: Uint8Array, mode: "new" | "set-aside-broken" | "replace-valid"): Promise<boolean> {
-    return KNOWLEDGE_PUBLISH.run(path.join(root, id), () => publishNow(id, document, output, original, bytes, mode));
+    return KNOWLEDGE_PUBLISH.run(fileQueueKey(path.join(root, id)), () => publishNow(id, document, output, original, bytes, mode));
   }
 
   async function publishNow(id: string, document: NormalizedDocument, output: AdapterOutput, original: string, bytes: Uint8Array, mode: "new" | "set-aside-broken" | "replace-valid"): Promise<boolean> {
@@ -228,15 +228,15 @@ export function createKnowledgeStore(projectRoot: string, options: KnowledgeStor
       await writeExclusive(path.join(staging, original), bytes);
       for (const asset of output.assets) await writeExclusive(path.join(staging, "assets", asset.name), asset.bytes);
       await writeExclusive(path.join(staging, "document.json"), `${JSON.stringify(document, null, 2)}\n`);
-      if (mode === "set-aside-broken") await rename(target, `${target}.corrupt-${stamp(now())}-${randomUUID().slice(0, 8)}`);
+      if (mode === "set-aside-broken") await renameWithRetry(target, `${target}.corrupt-${stamp(now())}-${randomUUID().slice(0, 8)}`);
       if (mode === "replace-valid") {
         aside = path.join(root, `.previous-${id}-${randomUUID().slice(0, 8)}`);
-        await rename(target, aside);
+        await renameWithRetry(target, aside);
       }
       try {
-        await rename(staging, target);
+        await renameWithRetry(staging, target);
       } catch (error) {
-        if (aside !== null) await rename(aside, target).catch(() => undefined);
+        if (aside !== null) await renameWithRetry(aside, target).catch(() => undefined);
         aside = null;
         throw error;
       }

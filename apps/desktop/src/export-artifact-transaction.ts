@@ -1,6 +1,7 @@
-import { copyFile, rename, rm, stat } from "node:fs/promises";
+import { copyFile, rm, stat } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import * as path from "node:path";
+import { renameWithRetry } from "./atomic-file";
 
 export interface StagedArtifactFileSystem {
   copyFile(source: string, destination: string, mode?: number): Promise<void>;
@@ -9,7 +10,7 @@ export interface StagedArtifactFileSystem {
   stat(target: string): Promise<{ isFile(): boolean }>;
 }
 
-const defaultFileSystem: StagedArtifactFileSystem = { copyFile, rename, rm, stat };
+const defaultFileSystem: StagedArtifactFileSystem = { copyFile, rename: renameWithRetry, rm, stat };
 
 /**
  * Replace a user-selected artifact only after it has been generated and

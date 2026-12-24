@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { lstat, mkdir, open, realpath, rename, unlink } from "node:fs/promises";
+import { lstat, mkdir, open, realpath, unlink } from "node:fs/promises";
 import * as path from "node:path";
 import { TextDecoder } from "node:util";
+import { renameWithRetry } from "./atomic-file.js";
 import type { SecureShelfBindingPersistenceAdapter } from "./shelf-binding.js";
 
 const BINDING_DIRECTORY = "integration";
@@ -188,7 +189,7 @@ export function createShelfBindingFileStore(
         // claiming protection against a malicious same-user filesystem writer.
         await assertExistingDirectoryChain(directory);
         if ((await readBoundedBinding(file)) !== current) throw new Error("The Shelf binding changed during its update.");
-        await rename(temporary, file);
+        await renameWithRetry(temporary, file);
         created = false;
       } finally {
         if (created) await unlink(temporary).catch((error: unknown) => { if (!isMissing(error)) throw error; });

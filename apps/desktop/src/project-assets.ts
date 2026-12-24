@@ -1,6 +1,7 @@
-import { lstat, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, realpath } from "node:fs/promises";
 import * as path from "node:path";
 import sharp from "sharp";
+import { writeFileExclusive } from "./atomic-file";
 import type { DocumentWorkspaceService } from "./document-workspace";
 
 export type ProjectAssetKind = "image" | "video";
@@ -95,13 +96,9 @@ async function writeCollisionSafeAsset(
   // would leave a race in which another process could be overwritten.
   for (let counter = 0; counter < 10_000; counter += 1) {
     const name = counter === 0 ? `${stem}${extension}` : `${stem}-${counter}${extension}`;
-    try {
-      await writeFile(path.join(directory, name), contents, { flag: "wx" });
-      return name;
-    } catch (error: unknown) {
-      if ((error as { code?: unknown }).code === "EEXIST") continue;
-      throw error;
-    }
+    const outcome = await writeFileExclusive(path.join(directory, name), contents);
+    if (outcome === "exists") continue;
+    return name;
   }
   throw new Error("No safe asset filename is available.");
 }

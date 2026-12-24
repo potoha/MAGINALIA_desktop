@@ -1,6 +1,7 @@
 import * as crypto from "node:crypto";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
+import { renameWithRetry } from "./atomic-file.js";
 
 const ENGINE = "NDLOCR-Lite";
 const VERSION = "1.3.1";
@@ -214,7 +215,7 @@ async function writeConfigAtomically(
     }
     await beforeCommit?.();
     if (replace) {
-      await fs.rename(temporaryPath, configPath);
+      await renameWithRetry(temporaryPath, configPath);
     } else {
       // Hard-link creation is exclusive and atomic on the same volume. It
       // prevents a file that appeared after inspection from being overwritten.

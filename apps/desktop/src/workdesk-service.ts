@@ -3,7 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import * as path from "node:path";
 import type { FolderMarker, RepositoryIdentity } from "@maginalia/repository-core" with { "resolution-mode": "import" };
 import { assertSafeRoot, readIdentity } from "./repository-filesystem.js";
-import { writeFileAtomic } from "./atomic-file.js";
+import { writeFileAtomic, writeFileExclusive } from "./atomic-file.js";
 import { createFolderMarker, FolderMarkerError, inspectFolderMarkers, repositoryIdentityFromMarker, resolveFolderMarker } from "./folder-identity.js";
 
 type RepositoryCore = typeof import("@maginalia/repository-core", { with: { "resolution-mode": "import" } });
@@ -12,31 +12,6 @@ let repositoryCorePromise: Promise<RepositoryCore> | undefined;
 function loadRepositoryCore(): Promise<RepositoryCore> {
   repositoryCorePromise ??= import("@maginalia/repository-core");
   return repositoryCorePromise;
-}
-
-async function writeUtf8Exclusive(destination: string, contents: string): Promise<boolean> {
-  const temporary = `${destination}.${randomUUID()}.tmp`;
-  let handle: Awaited<ReturnType<typeof fs.open>> | undefined;
-  try {
-    handle = await fs.open(temporary, "wx", 0o644);
-    await handle.writeFile(contents, "utf8");
-    await handle.sync();
-    await handle.close();
-    handle = undefined;
-    try {
-      await fs.link(temporary, destination);
-      return true;
-    } catch (error: unknown) {
-      const code = error !== null && typeof error === "object" && "code" in error
-        ? (error as { readonly code?: unknown }).code
-        : undefined;
-      if (code === "EEXIST") return false;
-      throw error;
-    }
-  } finally {
-    await handle?.close().catch(() => undefined);
-    await fs.unlink(temporary).catch(() => undefined);
-  }
 }
 
 /**
@@ -478,14 +453,7 @@ export class FileWorkdeskPathStore {
       const code = error instanceof Error && "code" in error ? (error as { code?: unknown }).code : undefined;
       if (code !== "ENOENT") throw error;
     }
-    const temporary = `${this.filePath}.${process.pid}.${randomUUID()}.tmp`;
-    await fs.writeFile(temporary, `${JSON.stringify(checked)}\n`, { encoding: "utf8", flag: "wx" });
-    try {
-      await fs.rename(temporary, this.filePath);
-    } catch (error) {
-      await fs.unlink(temporary).catch(() => undefined);
-      throw error;
-    }
+    await writeFileAtomic(this.filePath, `${JSON.stringify(checked)}\n`);
   }
 }
 
@@ -784,7 +752,7 @@ export class WorkdeskService {
           }
         }
         const destination = path.join(current, segments.at(-1)!);
-        const created = await writeUtf8Exclusive(destination, contents);
+        const created = (await writeFileExclusive(destination, contents)) === "created";
         if (!created) {
           const existing = await fs.lstat(destination);
           if (!existing.isFile() || existing.isSymbolicLink()) throw new Error("The Research Table template path is unsafe.");
@@ -1068,7 +1036,7 @@ export class WorkdeskService {
     const canonicalProjectsRoot = await fs.realpath(projectsRoot);
     const canonicalRoot = await fs.realpath(childRoot);
     if (!samePath(canonicalProjectsRoot, projectsRoot) || !isWithin(workdesk.canonicalRoot, canonicalProjectsRoot)
-      || path.dirname(canonicalRoot) !== canonicalProjectsRoot || !isWithin(canonicalProjectsRoot, canonicalRoot)) {
+      || !samePath(path.dirname(canonicalRoot), canonicalProjectsRoot) || !isWithin(canonicalProjectsRoot, canonicalRoot)) {
       throw new WorkdeskBoundaryError("not-child-project", "A Research Table child Project must be directly inside projects.");
     }
     let resolved: Awaited<ReturnType<typeof resolveFolderMarker>>;
@@ -1442,15 +1410,7 @@ export class WorkdeskService {
     }
     const directory = path.join(workdesk.canonicalRoot, ".maginalia");
     const indexPath = path.join(directory, "workdesk-projects.json");
-    await fs.mkdir(directory, { recursive: true });
-    const temporary = `${indexPath}.${process.pid}.${randomUUID()}.tmp`;
-    await fs.writeFile(temporary, bytes, { flag: "wx" });
-    try {
-      await fs.rename(temporary, indexPath);
-    } catch (error) {
-      await fs.unlink(temporary).catch(() => undefined);
-      throw error;
-    }
+    await writeFileAtomic(indexPath, bytes);
   }
 
   private async restorePortableIndexSnapshot(
@@ -1467,10 +1427,7 @@ export class WorkdeskService {
       throw new Error("the Research Table Project list changed after registration; it was not overwritten");
     }
     if (previous.bytes) {
-      const temporary = `${indexPath}.${process.pid}.${randomUUID()}.rollback.tmp`;
-      await fs.writeFile(temporary, previous.bytes, { flag: "wx" });
-      try { await fs.rename(temporary, indexPath); }
-      catch (error) { await fs.unlink(temporary).catch(() => undefined); throw error; }
+      await writeFileAtomic(indexPath, previous.bytes);
     } else {
       await fs.unlink(indexPath);
       if (!previous.directoryExisted) await fs.rmdir(directory).catch(() => undefined);

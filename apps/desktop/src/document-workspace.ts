@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import type { Dirent } from "node:fs";
-import { lstat, mkdir, readdir, realpath, rename, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readdir, realpath, rename } from "node:fs/promises";
 import * as path from "node:path";
+import { writeFileExclusive } from "./atomic-file";
 
 export interface DocumentSummary {
   readonly documentId: string;
@@ -479,7 +480,8 @@ export class DocumentWorkspaceService {
         if (!parent || !await this.revalidateExplorerPath(root.canonicalRoot, parent.canonicalPath, true)) return EXPLORER_ENTRY_UNAVAILABLE;
         parentPath = parent.canonicalPath;
       }
-      if (record.kind === "folder" && (parentPath === record.canonicalPath || parentPath.startsWith(`${record.canonicalPath}${path.sep}`))) {
+      const compare = (value: string): string => process.platform === "win32" ? value.toLowerCase() : value;
+      if (record.kind === "folder" && (compare(parentPath) === compare(record.canonicalPath) || compare(parentPath).startsWith(`${compare(record.canonicalPath)}${path.sep}`))) {
         return { kind: "error", code: "entry-move-failed", message: "A folder cannot be moved into itself." };
       }
       let normalizedName = name.trim();
@@ -765,7 +767,7 @@ export class DocumentWorkspaceService {
 
     try {
       if (await this.hasNameCollision(parent.canonicalPath, normalizedName)) return MANUSCRIPT_EXISTS;
-      await writeFile(candidatePath, contents, { encoding: "utf8", flag: "wx" });
+      if ((await writeFileExclusive(candidatePath, contents)) === "exists") return MANUSCRIPT_EXISTS;
     } catch (error: unknown) {
       if (errorCode(error) === "EEXIST") return MANUSCRIPT_EXISTS;
       return MANUSCRIPT_CREATE_FAILED;
