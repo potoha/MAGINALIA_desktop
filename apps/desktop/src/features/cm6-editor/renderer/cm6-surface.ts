@@ -20,6 +20,7 @@ import { mediaPreviewField, setMediaPreviewEffect, type MediaPreviewMap } from "
 import { livePreview, quotePreviewField, setQuotePreviewEffect, setSyncedPreviewEffect, syncedPreviewField, type QuotePreviewMap, type SyncedPreviewMap } from "./live-preview";
 import { numberedNoteTyping } from "./numbered-note-typing";
 import { outlineIndent } from "./outline-indent-extension";
+import { createSearchPanel, searchPhrases } from "./search-panel";
 import { tabIndentKeymap } from "./tab-indent";
 
 /** Text a person typed or deleted in one edit (0.2.14, #76). Never the document itself. */
@@ -115,7 +116,8 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
       EditorState.languageData.of(() => [{ closeBrackets: { brackets: [...ASCII_PAIRS] } }]),
       this.pairsCompartment.of(japanesePairs()),
       numberedNoteTyping(),
-      search({ top: true }),
+      search({ top: true, createPanel: createSearchPanel }),
+      searchPhrases,
       keymap.of([
         ...closeBracketsKeymap,
         ...standardKeymap,
