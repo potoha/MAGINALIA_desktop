@@ -92,6 +92,8 @@ export const ATTACH_TIMEOUT_MS = 10_000;
 /** How long after its page went away a window without a closed notice is looked at. */
 export const PAGE_GONE_MS = 500;
 export const TEARDOWN_QUIET_MS = 15_000;
+/** How long opening a work window again waits for the previous one to be reported gone. */
+export const CLOSING_MS = 5_000;
 /** App-wide (exo.storage), never part of a Project's layout. */
 export const BOUNDS_KEY = "window-bounds";
 /** Last bounds of a panel window, by the id of its first panel; the most recently used are kept. */
@@ -129,6 +131,7 @@ export function createWindowManager(exo: ExoProtocol, global: ExoChildHostGlobal
   const entries = new Map<string, Entry>();
   /** Ids whose window core has not reported gone yet: a new window must not take one. */
   const closing = new Set<string>();
+  const closeWaiters = new Map<string, () => void>();
   const panelListeners = new Set<() => void>();
   let handlers: PanelWindowHandlers | null = null;
   const quietly = (action: Promise<unknown>): void => { void action.catch((error: unknown) => console.warn("natural: window", error)); };
@@ -171,6 +174,20 @@ export function createWindowManager(exo: ExoProtocol, global: ExoChildHostGlobal
     remove(entry);
     closing.add(entry.id);
     quietly(exo.windows.close(entry.id));
+  }
+
+  /**
+   * A work window has a fixed id. Opened while its previous window is still closing (a slow PC), core would only bring
+   * the closing one forward, and nothing would be left once it is gone.
+   */
+  async function untilClosed(id: string): Promise<void> {
+    await new Promise<void>((resolve) => {
+      const earlier = closeWaiters.get(id);
+      const done = (): void => { clearTimeout(timer); closeWaiters.delete(id); earlier?.(); resolve(); };
+      // No notice comes for a window that was never made.
+      const timer = setTimeout(() => { closing.delete(id); done(); }, CLOSING_MS);
+      closeWaiters.set(id, done);
+    });
   }
 
   const panelsChanged = (): void => { for (const listener of [...panelListeners]) listener(); };
@@ -329,7 +346,10 @@ export function createWindowManager(exo: ExoProtocol, global: ExoChildHostGlobal
   }
   const offClose = exo.windows.onDidClose((id) => {
     // The notice for a window the manager closed itself.
-    if (closing.delete(id)) return;
+    if (closing.delete(id)) {
+      closeWaiters.get(id)?.();
+      return;
+    }
     const entry = entries.get(id);
     if (entry !== undefined) lose(entry);
   });
@@ -351,6 +371,10 @@ export function createWindowManager(exo: ExoProtocol, global: ExoChildHostGlobal
   return {
     ...panelWindows,
     async open(view) {
+      if (closing.has(workId(view))) {
+        await untilClosed(workId(view));
+        if (disposed) return false;
+      }
       const existing = entries.get(workId(view));
       const entry = existing ?? create(workId(view), view, null, asBounds(storedBounds()[workId(view)]));
       const ok = entry.mounted || await entry.ready;

@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { electronExecutable, mainPath, desktopRoot, firstAppWindow } from "./electron-smoke-launcher.mjs";
+import { acceptQuestions, electronExecutable, mainPath, desktopRoot, firstAppWindow } from "./electron-smoke-launcher.mjs";
 
 const require = createRequire(import.meta.url);
 const { _electron } = require("playwright-core");
@@ -31,7 +31,7 @@ try {
   const errors = globalThis.__errors = [];
   page.on("console", (message) => { if (message.type() === "error" || /natural/.test(message.text())) errors.push(message.text()); });
   page.on("pageerror", (error) => errors.push(error.message));
-  page.on("dialog", (dialog) => { void dialog.accept().catch(() => undefined); });
+  await acceptQuestions(page);
   await page.waitForSelector("#workbench", { state: "attached", timeout: 60_000 });
   await app.evaluate(({ dialog, BrowserWindow }, picked) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [picked] });
@@ -53,11 +53,12 @@ try {
   check("header, footer and the dock are shown", await page.locator(".exo-natural-topbar").isVisible() && await page.locator(".exo-natural-statusbar").isVisible());
   check("panels of the default layout are open", (await panel("workspace").count()) === 1 && (await panel("library").count()) === 1);
 
-  // The 2px underline is the tab's bottom border: a tab taller than its strip has it cut off.
+  // The 2px underline is the tab's bottom border: a tab taller than its strip has it cut off. With a fractional display
+  // scale (125 %) Chromium rounds a border down to whole device pixels, so 2px may read as 1.6px.
   const cutTabs = () => page.evaluate(() => [...document.querySelectorAll(".exo-natural .dv-active-tab .exo-natural-tab")].filter((element) => {
     const strip = element.closest(".dv-tabs-and-actions-container").getBoundingClientRect();
     const box = element.getBoundingClientRect();
-    return box.top < strip.top - 0.5 || box.bottom > strip.bottom + 0.5 || Number.parseFloat(getComputedStyle(element).borderBottomWidth) < 2;
+    return box.top < strip.top - 0.5 || box.bottom > strip.bottom + 0.5 || Number.parseFloat(getComputedStyle(element).borderBottomWidth) < 2 - 1 / devicePixelRatio;
   }).map((element) => element.dataset.tabPanel));
   check("the underline of every selected tab is inside its strip", (await cutTabs()).length === 0, JSON.stringify(await cutTabs()));
   await page.evaluate(() => document.documentElement.setAttribute("data-exo-scale", "large"));

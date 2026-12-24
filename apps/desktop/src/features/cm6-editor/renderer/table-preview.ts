@@ -2,7 +2,7 @@
  * Markdown tables in the CodeMirror live preview (EDT-13, 2026-12-21). Display only: the document text is never changed.
  *
  * While the cursor and the selection are outside a table, the whole table (header row to last row) is replaced by one
- * read-only `<table>` widget. Clicking a cell puts the cursor at that cell's text, so the table opens as Markdown again
+ * read-only `<table>` widget. Clicking a cell, with either button, puts the cursor at that cell's text, so the table opens as Markdown again
  * and the table row/column commands (which work on the table at the caret) keep working. The table boundaries come from
  * `collectMarkdownTables`, the same rule the export uses, so only what the export turns into a table is shown as one.
  *
@@ -95,7 +95,8 @@ export class TableWidget extends WidgetType {
       if (neighbour instanceof HTMLElement && neighbour.classList.contains("cm-line")) wrap.style.marginInlineStart = getComputedStyle(neighbour).paddingInlineStart;
     });
     wrap.addEventListener("mousedown", (event) => {
-      if (event.button !== 0) return;
+      // The right button too: the menu's row and column commands work on the table at the caret.
+      if (event.button !== 0 && event.button !== 2) return;
       event.preventDefault();
       const cell = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-cell-pos]") : null;
       const pos = cell === null ? this.range.from : Number(cell.dataset.cellPos);

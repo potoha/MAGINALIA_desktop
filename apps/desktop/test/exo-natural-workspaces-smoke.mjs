@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { electronExecutable, mainPath, desktopRoot, firstAppWindow } from "./electron-smoke-launcher.mjs";
+import { acceptQuestions, electronExecutable, mainPath, desktopRoot, firstAppWindow } from "./electron-smoke-launcher.mjs";
 
 const require = createRequire(import.meta.url);
 const { _electron } = require("playwright-core");
@@ -28,12 +28,12 @@ async function launch() {
   page.setDefaultTimeout(10_000);
   page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
   page.on("pageerror", (error) => errors.push(error.message));
-  page.on("dialog", (dialog) => { void dialog.accept().catch(() => undefined); });
+  await acceptQuestions(page);
   // The settings are a window of their own in natural: watch it like the main one.
   app.on("window", (child) => {
     child.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
     child.on("pageerror", (error) => errors.push(error.message));
-    child.on("dialog", (dialog) => { void dialog.accept().catch(() => undefined); });
+    void acceptQuestions(child);
   });
   let stderr = "";
   const child = app.process();

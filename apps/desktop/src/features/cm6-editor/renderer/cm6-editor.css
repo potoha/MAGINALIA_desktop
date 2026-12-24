@@ -17,7 +17,14 @@
 .maginalia-cm6 .cm-scroller { font-family: var(--preview-font-body, "Yu Mincho", "YuMincho", "Hiragino Mincho ProN", "Noto Serif CJK JP", serif); line-height: var(--preview-line-height, 1.8); padding: 16px 0; }
 .maginalia-cm6 .cm-content { padding: 0 24px; max-width: var(--preview-max-width, none); caret-color: var(--color-ink-primary); }
 .maginalia-cm6 .cm-cursor { border-left-color: var(--color-ink-primary); }
-.maginalia-cm6 .cm-selectionBackground, .maginalia-cm6.cm-focused .cm-selectionBackground { background: var(--color-selection); }
+/* The selection: dark themes turn it round (accent behind, paper colour for the text), so it stays readable. CodeMirror's
+ * own rule for the focused editor is a fixed light violet with a high specificity, hence the long selector. The text
+ * paints its background too: a line with a background of its own (table, code) covers CodeMirror's selection layer. */
+.maginalia-cm6 { --mg-selection-bg: var(--color-selection); --mg-selection-ink: currentColor; }
+:root[data-theme-scheme="dark"] .maginalia-cm6 { --mg-selection-bg: var(--color-accent); --mg-selection-ink: var(--color-canvas); }
+.maginalia-cm6.cm-editor .cm-scroller > .cm-selectionLayer.cm-selectionLayer .cm-selectionBackground.cm-selectionBackground { background: var(--mg-selection-bg); }
+.maginalia-cm6.cm-editor .cm-content .cm-line.cm-line::selection,
+.maginalia-cm6.cm-editor .cm-content .cm-line.cm-line ::selection { background-color: var(--mg-selection-bg) !important; color: var(--mg-selection-ink); }
 .maginalia-cm6 .cm-placeholder { color: var(--color-ink-placeholder); }
 .maginalia-cm6 .cm-panels { background: var(--color-surface); color: var(--color-ink-primary); border-color: var(--color-border-default); }
 .maginalia-cm6 .cm-searchMatch { background: var(--color-highlight); }
