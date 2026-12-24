@@ -128,6 +128,7 @@ import { registerParagraphIndent } from "../features/paragraph-indent/renderer/r
 import { registerPreflight } from "../features/preflight/renderer/register";
 import { registerNumberNotation } from "../features/number-notation/renderer/register";
 import { registerShelfCapture } from "../features/shelf-capture/renderer/register";
+import { registerDocumentHistory } from "../features/document-history/renderer/register";
 import { registerQuoteCorrection } from "../features/quote-correction/renderer/register";
 import { registerProjectExcerpt } from "../features/project-excerpt/renderer/register";
 import { registerCitationUses } from "../features/citation-uses/renderer/register";
@@ -3204,6 +3205,15 @@ registerShelfCapture({
   writing: controller,
   api: () => window.maginalia.shelfCapture ?? null,
   refreshShelf: () => { void executeCommand("maginalia.shelf.refresh"); }
+});
+// #64: earlier states of the open document, kept on this PC by the main process at every save.
+registerDocumentHistory({
+  document,
+  commandRegistry,
+  writing: controller,
+  api: () => window.maginalia.documentHistory ?? null,
+  save: async (documentId) => ["saved", "clean"].includes((await autosaveCoordinator.flushDocument(documentId)).kind),
+  reportStatus: ({ level, message }) => { documentStatus.dataset.state = level === "error" ? "error" : "saved"; documentStatus.textContent = message; }
 });
 registerQuoteCorrection({
   document,

@@ -21,6 +21,19 @@ interface MarkdownSession {
   /** Main-process-only Project association used to authorize Project assets during export. */
   projectId?: string;
   savedText: string;
+  /** When `savedText` was written: the file's own time when it was opened, then the time of each save. */
+  savedAt: number;
+}
+
+/**
+ * Told what a save is about to replace, before the file is written (document history, #64). It cannot stop a save.
+ * Paths are the normalized real paths sessions are keyed by.
+ */
+export interface MarkdownSaveObserver {
+  beforeSave(documentPath: string, previousText: string, previousSavedAt: number, nextText: string): Promise<void>;
+  saved(documentPath: string, text: string, savedAt: number): void;
+  /** The file no longer holds what the app last read or saved. */
+  replacedOutside(documentPath: string, text: string, savedAt: number): Promise<void>;
 }
 
 /** Main-process-only identity and path for an owner-bound Markdown session. */
@@ -35,6 +48,7 @@ export interface MarkdownSessionInfo {
 interface ReadMarkdownSuccess {
   readonly kind: "read";
   readonly text: string;
+  readonly modifiedAt: number;
 }
 
 type ReadMarkdownResult = ReadMarkdownSuccess | MarkdownFailure;
@@ -123,7 +137,7 @@ async function readMarkdown(filePath: string): Promise<ReadMarkdownResult> {
   }
 
   if (bytes.byteLength > MAX_MARKDOWN_BYTES) return FILE_TOO_LARGE;
-  return { kind: "read", text: bytes.toString("utf8") };
+  return { kind: "read", text: bytes.toString("utf8"), modifiedAt: fileStats.mtimeMs };
 }
 
 /**
@@ -132,7 +146,7 @@ async function readMarkdown(filePath: string): Promise<ReadMarkdownResult> {
  * the real path, case-folded where the file system is case-insensitive, so the
  * same file never gets two sessions with separate save baselines.
  */
-async function sessionKeyForPath(filePath: string): Promise<string> {
+export async function sessionKeyForPath(filePath: string): Promise<string> {
   let resolved: string;
   try {
     resolved = await realpath(filePath);
@@ -157,6 +171,8 @@ export class MarkdownFileService {
   private readonly sessions = new Map<string, MarkdownSession>();
   private owners = new Map<object, Map<string, MarkdownSession>>();
   private readonly saveQueues = new Map<string, Promise<SaveMarkdownResult>>();
+
+  public constructor(private readonly observer?: MarkdownSaveObserver) {}
 
   public async openForOwner(owner: object, filePath: string, projectId?: string): Promise<OpenMarkdownResult> {
     if (!isMarkdownPath(filePath)) return INVALID_EXTENSION;
@@ -200,6 +216,8 @@ export class MarkdownFileService {
       };
     }
 
+    if (existing !== undefined) await this.observer?.replacedOutside(key, existing.savedText, existing.savedAt);
+
     const session: MarkdownSession = {
       sessionId: randomUUID(),
       owner,
@@ -207,7 +225,8 @@ export class MarkdownFileService {
       key,
       displayName: path.basename(filePath),
       ...(projectId === undefined ? {} : { projectId }),
-      savedText: readResult.text
+      savedText: readResult.text,
+      savedAt: readResult.modifiedAt
     };
     ownerSessions.set(key, session);
     this.sessions.set(session.sessionId, session);
@@ -248,6 +267,13 @@ export class MarkdownFileService {
       filePath: session.filePath,
       ...(session.projectId === undefined ? {} : { projectId: session.projectId })
     });
+  }
+
+  /** What the document's file holds as far as the app knows, for keeping it before a restore. */
+  public getSavedStateForOwner(owner: object, sessionId: string): { readonly documentPath: string; readonly text: string; readonly savedAt: number } | null {
+    const session = this.sessions.get(sessionId);
+    if (session === undefined || session.owner !== owner) return null;
+    return Object.freeze({ documentPath: session.key, text: session.savedText, savedAt: session.savedAt });
   }
 
   /**
@@ -294,11 +320,13 @@ export class MarkdownFileService {
   private async performSave(session: MarkdownSession, request: SaveMarkdownRequest): Promise<SaveMarkdownResult> {
     if (Buffer.byteLength(request.text, "utf8") > MAX_MARKDOWN_BYTES) return CONTENT_TOO_LARGE;
 
+    await this.observer?.beforeSave(session.key, session.savedText, session.savedAt, request.text);
     const current = await readMarkdown(session.filePath);
     if (current.kind === "error") {
       return current;
     }
     if (current.text !== session.savedText) {
+      await this.observer?.replacedOutside(session.key, session.savedText, session.savedAt);
       return EXTERNAL_CHANGE;
     }
 
@@ -311,6 +339,8 @@ export class MarkdownFileService {
     }
 
     session.savedText = request.text;
+    session.savedAt = Date.now();
+    this.observer?.saved(session.key, session.savedText, session.savedAt);
     return {
       kind: "saved",
       sessionId: session.sessionId,

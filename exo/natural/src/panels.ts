@@ -24,7 +24,7 @@ const AREA: Readonly<Record<string, PanelRegion>> = {
 const CONTEXT: Readonly<Record<string, readonly string[]>> = {
   workspace: ["maginalia.explorer.newBody", "maginalia.explorer.newMemo", "maginalia.explorer.newFolder", "maginalia.explorer.rename", "maginalia.explorer.delete", "maginalia.explorer.insertSyncedBlock", "maginalia.project.open", "maginalia.workdesk.return"],
   search: ["maginalia.project.insertExcerpt"],
-  history: ["maginalia.repository.history.record", "maginalia.repository.history.openCopy", "maginalia.repository.history.refresh"],
+  history: ["maginalia.documentHistory.open", "maginalia.repository.history.record", "maginalia.repository.history.openCopy", "maginalia.repository.history.refresh"],
   library: ["maginalia.shelf.insertSelectedQuote", "maginalia.shelf.refresh", "maginalia.shelf.openReviewer"],
   references: ["maginalia.references.refresh", "maginalia.document.preflight"],
   properties: ["maginalia.renderer.showSource"],

@@ -218,6 +218,7 @@ import { createBibliographyPreloadApi, type BibliographyPreloadApi } from "./fea
 import { createLibraryIndexPreloadApi, type LibraryIndexPreloadApi } from "./features/library-index/shared/preload-api";
 import { createKnowledgePreloadApi, type KnowledgePreloadApi } from "./features/knowledge/shared/preload-api";
 import { createModManagerPreloadApi, type ModManagerPreloadApi } from "./features/mod-manager/shared/preload-api";
+import { createDocumentHistoryPreloadApi, type DocumentHistoryPreloadApi } from "./features/document-history/shared/preload-api";
 import { createQuoteCorrectionPreloadApi, type QuoteCorrectionPreloadApi } from "./features/quote-correction/shared/preload-api";
 import { createShelfCapturePreloadApi, type ShelfCapturePreloadApi } from "./features/shelf-capture/shared/preload-api";
 
@@ -542,6 +543,7 @@ export type CompleteMarkdownPreloadApi = MarkdownPreloadApi & {
   modManager: ModManagerPreloadApi;
   shelfCapture: ShelfCapturePreloadApi;
   quoteCorrection: QuoteCorrectionPreloadApi;
+  documentHistory: DocumentHistoryPreloadApi;
   bibliography: BibliographyPreloadApi;
   libraryIndex: LibraryIndexPreloadApi;
 };
@@ -735,6 +737,7 @@ export function createMarkdownPreloadApi(
     modManager: createModManagerPreloadApi(invoke),
     shelfCapture: createShelfCapturePreloadApi(invoke),
     quoteCorrection: createQuoteCorrectionPreloadApi(invoke),
+    documentHistory: createDocumentHistoryPreloadApi(invoke),
     bibliography: createBibliographyPreloadApi(invoke),
     libraryIndex: createLibraryIndexPreloadApi(invoke),
   };

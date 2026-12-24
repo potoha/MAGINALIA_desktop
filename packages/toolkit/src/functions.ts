@@ -18,6 +18,7 @@ const PLACES: readonly (readonly [string, MenuName, string])[] = [
   ["maginalia.document.preflight", "ファイル", "書き出し"],
   ["maginalia.document.activate*", "表示", "タブ"],
   ["maginalia.document", "ファイル", "文書"],
+  ["maginalia.documentHistory", "ファイル", "文書"],
   ["maginalia.workbench.showQuickOpen", "ファイル", "文書"],
   ["maginalia.authoring.insertNote", "挿入", "注・ルビ"],
   ["maginalia.explorer.insertSyncedBlock", "挿入", "引用と同期ブロック"],

@@ -173,7 +173,8 @@ export function panelContent(sources: ExoUiSources, id: string): ExoPanelContent
     }
     case "history": {
       const repository = sources.repository();
-      if (repository === null) return { message: "保存した版は、この環境では使えません。", rows: [], actions: [] };
+      const earlier = active === undefined ? [] : [act("この文書の前の状態を見る…", "maginalia.documentHistory.open")];
+      if (repository === null) return { message: "保存した版は、この環境では使えません。", rows: [], actions: earlier };
       return {
         message: repository.error ?? (repository.ready
           ? repository.versions.length === 0 ? "版はまだありません。「今の状態を版として残す」で作れます。" : `「${repository.name}」の版です。選んで、写しとして開けます。`
@@ -183,6 +184,7 @@ export function panelContent(sources: ExoUiSources, id: string): ExoPanelContent
           action: act("この版を選ぶ", "maginalia.repository.history.select", { historyId: version.id })
         })),
         actions: [
+          ...earlier,
           act("今の状態を版として残す", "maginalia.repository.history.record"),
           act("選んだ版の写しを開く", "maginalia.repository.history.openCopy"),
           act("一覧を読み直す", "maginalia.repository.history.refresh"),
