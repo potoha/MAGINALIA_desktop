@@ -5,7 +5,8 @@ const REASON_LABELS: Readonly<Record<DocumentHistoryReason, string>> = Object.fr
   auto: "",
   cut: "大きく消す前",
   outside: "ほかのアプリで変わる前",
-  restore: "前の状態に戻す前"
+  restore: "前の状態に戻す前",
+  branch: "取り消して書き直す前"
 });
 
 export interface HistoryRow { readonly id: string; readonly time: string; readonly detail: string }

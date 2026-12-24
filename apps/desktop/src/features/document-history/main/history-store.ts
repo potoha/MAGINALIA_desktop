@@ -4,6 +4,7 @@
  *
  *   <root>/<hash of the document's path>/document.json          which document this is
  *   <root>/<hash of the document's path>/<time>-<reason>-<characters>-<hash>.md.gz
+ *   <root>/<hash of the document's path>/undo.json.gz           its undo and redo steps (#74)
  *
  * The file name says everything the list needs, so there is no index that could break. All work runs one at a time.
  */
@@ -14,13 +15,15 @@ import { promisify } from "node:util";
 import { gunzip, gzip } from "node:zlib";
 import { writeFileAtomic } from "../../../atomic-file";
 import type { DocumentHistoryEntry, DocumentHistoryReason } from "../shared/ipc-contract";
-import { statesOverLimit, statesToThin, TOTAL_LIMIT_BYTES } from "../shared/policy";
+import { MAX_SNAPSHOT_LENGTH } from "../shared/undo-snapshot";
+import { KEEP_UNDO_MS, statesOverLimit, statesToThin, TOTAL_LIMIT_BYTES } from "../shared/policy";
 
 const pack = promisify(gzip);
 const unpack = promisify(gunzip);
-const ENTRY_ID = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(\d{3})Z-(auto|cut|outside|restore)-(\d{1,8})-([0-9a-f]{16})$/u;
+const ENTRY_ID = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(\d{3})Z-(auto|cut|outside|restore|branch)-(\d{1,8})-([0-9a-f]{16})$/u;
 const DOCUMENT_DIRECTORY = /^[0-9a-f]{32}$/u;
 const DOCUMENT_FILE = "document.json";
+const UNDO_FILE = "undo.json.gz";
 const SUFFIX = ".md.gz";
 const MAX_TEXT_BYTES = 16 * 1024 * 1024;
 const SWEEP_INTERVAL_MS = 60 * 60 * 1000;
@@ -94,17 +97,17 @@ export class HistoryStore {
     });
   }
 
-  /** Keeps one state, under the time it was saved. The same text twice in a row is kept once. */
+  /**
+   * Keeps one state, under the time it was saved. The same text twice in a row is kept once,
+   * and a branch only when its end is not kept yet.
+   */
   public keep(documentPath: string, text: string, savedAt: number, reason: DocumentHistoryReason): Promise<void> {
     return this.serial(async () => {
       const directory = this.directoryOf(documentPath);
-      if (!(await exists(path.join(directory, DOCUMENT_FILE)))) {
-        await this.adoptMoved(documentPath, directory);
-        await this.writeRecord(directory, documentPath);
-      }
+      await this.prepare(documentPath, directory);
       const hash = digest(text).slice(0, 16);
-      const newest = (await this.states(directory))[0];
-      if (newest !== undefined && newest.hash === hash) return;
+      const states = await this.states(directory);
+      if (states[0]?.hash === hash || (reason === "branch" && states.some((state) => state.hash === hash))) return;
       const time = Math.min(savedAt, this.now());
       const id = `${new Date(time).toISOString().replace(/[-:.]/gu, "")}-${reason}-${countCharacters(text)}-${hash}`;
       await writeFileAtomic(path.join(directory, `${id}${SUFFIX}`), await pack(Buffer.from(text, "utf8")));
@@ -113,6 +116,24 @@ export class HistoryStore {
         // Behind the caller: a save never waits for tidying.
         void this.sweep().catch(() => undefined);
       }
+    });
+  }
+
+  /** The undo steps last written, or null when there are none (or they cannot be read). */
+  public readUndo(documentPath: string): Promise<string | null> {
+    return this.serial(async () => {
+      const directory = this.directoryOf(documentPath);
+      if (!(await exists(directory))) await this.adoptMoved(documentPath, directory);
+      const packed = await readFile(path.join(directory, UNDO_FILE)).catch(() => null);
+      return packed === null ? null : (await unpack(packed, { maxOutputLength: MAX_SNAPSHOT_LENGTH * 4 })).toString("utf8");
+    });
+  }
+
+  public writeUndo(documentPath: string, snapshot: string): Promise<void> {
+    return this.serial(async () => {
+      const directory = this.directoryOf(documentPath);
+      await this.prepare(documentPath, directory);
+      await writeFileAtomic(path.join(directory, UNDO_FILE), await pack(Buffer.from(snapshot, "utf8")));
     });
   }
 
@@ -133,9 +154,13 @@ export class HistoryStore {
   public sweep(): Promise<void> {
     return this.serial(async () => {
       const now = this.now();
+      let undoBytes = 0;
       const kept: { at: number; bytes: number; document: string; file: string }[] = [];
       for (const name of await this.documentDirectories()) {
         const directory = path.join(this.options.root, name);
+        const undo = await lstat(path.join(directory, UNDO_FILE)).catch(() => null);
+        if (undo !== null && now - undo.mtimeMs >= KEEP_UNDO_MS) await rm(path.join(directory, UNDO_FILE), { force: true });
+        else undoBytes += undo?.size ?? 0;
         const states = (await this.states(directory)).map((state) => ({ at: state.time, reason: state.reason, file: path.join(directory, `${state.id}${SUFFIX}`) }));
         const thinned = new Set(statesToThin(states, now));
         for (const state of thinned) await rm(state.file, { force: true });
@@ -145,7 +170,7 @@ export class HistoryStore {
           kept.push({ at: state.at, bytes, document: name, file: state.file });
         }
       }
-      for (const state of statesOverLimit(kept, this.options.limitBytes ?? TOTAL_LIMIT_BYTES)) await rm(state.file, { force: true });
+      for (const state of statesOverLimit(kept, Math.max(0, (this.options.limitBytes ?? TOTAL_LIMIT_BYTES) - undoBytes))) await rm(state.file, { force: true });
     });
   }
 
@@ -188,6 +213,12 @@ export class HistoryStore {
     return found;
   }
 
+  private async prepare(documentPath: string, directory: string): Promise<void> {
+    if (await exists(path.join(directory, DOCUMENT_FILE))) return;
+    await this.adoptMoved(documentPath, directory);
+    await this.writeRecord(directory, documentPath);
+  }
+
   private async writeRecord(directory: string, documentPath: string): Promise<void> {
     await mkdir(directory, { recursive: true });
     const home = await this.options.findHome?.(documentPath).catch(() => null) ?? null;
@@ -199,9 +230,9 @@ export class HistoryStore {
   private async takeOver(source: string, documentPath: string, how: "move" | "copy"): Promise<void> {
     const target = this.directoryOf(documentPath);
     await this.writeRecord(target, documentPath);
-    for (const state of await this.states(source)) {
-      await (how === "move" ? rename : copyFile)(path.join(source, `${state.id}${SUFFIX}`), path.join(target, `${state.id}${SUFFIX}`));
-    }
+    const names = (await this.states(source)).map((state) => `${state.id}${SUFFIX}`);
+    if (await exists(path.join(source, UNDO_FILE))) names.push(UNDO_FILE);
+    for (const name of names) await (how === "move" ? rename : copyFile)(path.join(source, name), path.join(target, name));
     if (how === "move") await rm(path.join(source, DOCUMENT_FILE), { force: true });
   }
 

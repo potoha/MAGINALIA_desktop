@@ -1,6 +1,7 @@
 // Real Electron smoke for the earlier states of a document (#64), in natural and with the mouse for everything but typing:
 // the manuscript is wiped, found again under ファイル → この文書の前の状態を見る…, restored, the restore taken back, and
-// all of it still there after a restart and after a rename. No `.git` appears in the Project.
+// all of it still there after a restart and after a rename. Undo and redo (#74) belong to each document: they are there
+// again after a change of tab and after a restart, and the end of a branch left by writing on after undo is kept. No `.git` appears in the Project.
 // SHOTS=<folder> writes pictures. Usage: npm run build && node test/document-history-smoke.mjs
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -18,6 +19,7 @@ const manuscript = path.join(project, "本稿.md");
 const first = `# 本稿\n\n${"鴎外の日記を読む。".repeat(40)}\n\n漱石の手紙と比べる。\n`;
 await mkdir(project);
 await writeFile(manuscript, first, "utf8");
+await writeFile(path.join(project, "別稿.md"), "# 別稿\n\n別の本文。\n", "utf8");
 const profile = path.join(root, "profile");
 await mkdir(profile);
 await writeFile(path.join(profile, "first-run-setup.json"), '{"schemaVersion":1,"stage":"complete"}', "utf8");
@@ -55,6 +57,7 @@ async function start() {
     native.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
   }, project);
   await page.waitForTimeout(1000);
+  await page.locator('.exo-natural [data-panel="workspace"]').getByRole("button", { name: "Project を開く" }).click();
 }
 async function openHistory() {
   const menu = page.locator('.exo-natural sp-action-menu[label="ファイル"]');
@@ -66,7 +69,6 @@ async function openHistory() {
 
 try {
   await start();
-  await page.locator('.exo-natural [data-panel="workspace"]').getByRole("button", { name: "Project を開く" }).click();
   await row("本稿.md").click();
   await until(async () => (await editor().innerText()).includes("鴎外"));
 
@@ -111,9 +113,6 @@ try {
   await app.close();
 
   await start();
-  if (!(await until(() => row("改稿.md").isVisible(), 4000))) {
-    await page.locator('.exo-natural [data-panel="workspace"]').getByRole("button", { name: "Project を開く" }).click();
-  }
   await row("改稿.md").click();
   await until(async () => (await editor().innerText()).includes("鴎外"));
   await openHistory();
@@ -121,6 +120,63 @@ try {
   check("after a rename and a restart the states are still there", later.some((text) => text.includes("大きく消す前")) && later.length >= 3, JSON.stringify(later));
   await page.keyboard.press("Escape");
   check("Esc closes it and changes nothing", await dialog().count() === 0 && (await onDisk(path.join(project, "改稿.md"))).includes("add"));
+  const renamed = path.join(project, "改稿.md");
+  const type = async (text) => { await editor().click(); await page.keyboard.press("Control+End"); await page.keyboard.type(text); };
+  const steps = async (name, times) => {
+    for (let index = 0; index < times; index += 1) await page.locator(`.exo-natural-${name}`).click({ timeout: 2000 }).catch(() => undefined);
+  };
+  await type("KEPT");
+  await until(async () => (await onDisk(renamed)).includes("KEPT"));
+  await page.waitForTimeout(700);
+  await page.keyboard.type("UNDONE");
+  await until(async () => (await onDisk(renamed)).includes("UNDONE"));
+  await steps("undo", 1);
+  await until(async () => !(await onDisk(renamed)).includes("UNDONE"));
+
+  await row("別稿.md").click();
+  await until(async () => (await editor().innerText()).includes("別の本文"));
+  await steps("undo", 1);
+  await page.waitForTimeout(300);
+  check("undo in another document does not touch it with these steps", (await editor().innerText()).includes("別の本文") && !(await editor().innerText()).includes("鴎外"));
+  await row("改稿.md").click();
+  await until(async () => (await editor().innerText()).includes("KEPT"));
+  await steps("redo", 1);
+  check("after a change of tab, redo still works", await until(async () => (await onDisk(renamed)).includes("KEPTUNDONE")));
+  await steps("undo", 1);
+  await until(async () => !(await onDisk(renamed)).includes("UNDONE"));
+  await app.close();
+
+  await start();
+  await row("改稿.md").click();
+  await until(async () => (await editor().innerText()).includes("KEPT"));
+  await page.waitForTimeout(500);
+  await steps("redo", 1);
+  check("after a restart, redo still works", await until(async () => (await onDisk(renamed)).includes("KEPTUNDONE")));
+  await steps("undo", 2);
+  check("after a restart, undo still works, step by step", await until(async () => !(await onDisk(renamed)).includes("KEPT")) && (await onDisk(renamed)).includes("add"));
+  await app.close();
+
+  await writeFile(renamed, (await onDisk(renamed)).replace("add", "added elsewhere"), "utf8");
+  await start();
+  await row("改稿.md").click();
+  await until(async () => (await editor().innerText()).includes("added elsewhere"));
+  await page.waitForTimeout(500);
+  check("a file changed by another program is shown as it is on disk", (await editor().innerText()).includes("added elsewhere"));
+  await steps("undo", 1);
+  check("and the change is one more undo step", await until(async () => (await onDisk(renamed)).includes("add") && !(await onDisk(renamed)).includes("elsewhere")));
+
+  await type("a branch that is long enough to miss");
+  await until(async () => (await onDisk(renamed)).includes("enough to miss"));
+  await steps("undo", 1);
+  await until(async () => !(await onDisk(renamed)).includes("enough to miss"));
+  await type("other");
+  await until(async () => (await onDisk(renamed)).includes("other"));
+  await openHistory();
+  await shot("history-branch");
+  const branch = entries().filter({ hasText: "取り消して書き直す前" }).first();
+  await branch.click();
+  check("the end of the abandoned branch is in the list", await until(async () => (await dialog().locator(".document-history-preview").innerText()).includes("enough to miss")));
+  await page.keyboard.press("Escape");
   const inside = await readdir(project, { recursive: true });
   check("nothing but the manuscript was written into the Project", !inside.some((entry) => entry.includes(".git") || entry.includes(".gz")), inside.join(" "));
   check("no error in the window", errors.length === 0, errors.join(" / "));

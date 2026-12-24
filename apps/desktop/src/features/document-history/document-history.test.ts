@@ -210,6 +210,21 @@ describe("keeping and going back", () => {
     expect(await store.read(after, (await store.list(after))[0]!.id)).toBe("本文");
   });
 
+  it("keeps undo steps beside the states, takes them along, and lets them go after 30 days", async () => {
+    const { store } = make();
+    expect(await store.readUndo(file)).toBeNull();
+    await store.writeUndo(file, "手順");
+    const moved = path.join(base, "改稿.md");
+    await store.moved(file, moved);
+    expect(await store.readUndo(file)).toBeNull();
+    expect(await store.readUndo(moved)).toBe("手順");
+    await store.sweep();
+    expect(await store.readUndo(moved)).toBe("手順");
+    now += 31 * DAY;
+    await store.sweep();
+    expect(await store.readUndo(moved)).toBeNull();
+  });
+
   it("holds the size limit over all documents", async () => {
     const { store } = make({ limitBytes: 3000 });
     const noise = (): string => Array.from({ length: 1000 }, () => String.fromCharCode(0x4e00 + Math.floor(Math.random() * 20000))).join("");

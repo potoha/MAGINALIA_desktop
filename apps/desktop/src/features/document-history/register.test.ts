@@ -23,7 +23,10 @@ function setup(options: { saves?: boolean[]; kept?: Awaited<ReturnType<DocumentH
     api: () => ({
       list: async () => { order.push("list"); return { kind: "listed", entries: [], failing: false }; },
       read: async () => ({ kind: "read", text: "前" }),
-      keepCurrent: async () => { order.push("keep"); return options.kept ?? { kind: "kept" }; }
+      keepCurrent: async () => { order.push("keep"); return options.kept ?? { kind: "kept" }; },
+      keepBranch: async () => undefined,
+      readUndo: async () => null,
+      writeUndo: async () => undefined
     }),
     save: async () => { order.push("save"); return saves.shift() ?? true; },
     reportStatus: ({ level }) => notices.push(level)

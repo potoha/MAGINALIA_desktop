@@ -16,6 +16,8 @@ export const KEEP_INTERVAL_MS = 3 * MINUTE;
 export const LARGE_CUT_CHARACTERS = 200;
 export const KEEP_ALL_MS = DAY;
 export const KEEP_HOURLY_MS = 30 * DAY;
+/** Undo steps of a document nobody wrote in for this long are let go; its kept states stay. */
+export const KEEP_UNDO_MS = 30 * DAY;
 /** Compressed size of everything kept on this PC, over all documents. */
 export const TOTAL_LIMIT_BYTES = 200 * 1024 * 1024;
 
@@ -54,7 +56,7 @@ export interface KeptState {
 
 /**
  * The states of one document that thinning lets go: everything of the last day stays, then the last one of each
- * hour for 30 days, then the last one of each day. States kept before a large cut or a restore stay 30 days.
+ * hour for 30 days, then the last one of each day. States kept for a reason of their own stay 30 days.
  */
 export function statesToThin<T extends KeptState>(states: readonly T[], now: number): readonly T[] {
   const buckets = new Set<string>();

@@ -130,6 +130,7 @@ import { registerPreflight } from "../features/preflight/renderer/register";
 import { registerNumberNotation } from "../features/number-notation/renderer/register";
 import { registerShelfCapture } from "../features/shelf-capture/renderer/register";
 import { registerDocumentHistory } from "../features/document-history/renderer/register";
+import { createUndoKeeper } from "../features/document-history/renderer/undo-keeper";
 import { registerQuoteCorrection } from "../features/quote-correction/renderer/register";
 import { registerProjectExcerpt } from "../features/project-excerpt/renderer/register";
 import { registerCitationUses } from "../features/citation-uses/renderer/register";
@@ -1161,6 +1162,10 @@ const controller = new WritingController({
 
 const autosaveCoordinator = new AutosaveCoordinator({ writing: controller });
 controller.setAutosaveCoordinator(autosaveCoordinator);
+// #74: undo and redo per document, over a change of tab and over a restart.
+const undoKeeper = createUndoKeeper({ surface: editorSurface.surface, api: () => window.maginalia.documentHistory ?? null, onLoaded: () => exoUi?.changed() });
+controller.setSurfaceDocumentObserver(undoKeeper);
+autosaveCoordinator.onStatusChange(({ documentId, status }) => { if (status.kind === "saved") undoKeeper.saved(documentId); });
 
 type PropertiesFormTarget = PropertiesTarget & {
   readonly fileName: string;
@@ -3540,6 +3545,7 @@ editorContainer.addEventListener("drop", (event) => {
 
 async function flushAllAutosave(): Promise<boolean> {
   const results = await autosaveCoordinator.flushAll();
+  await undoKeeper.persist();
   return results.every((result) => result.kind === "saved" || result.kind === "clean");
 }
 

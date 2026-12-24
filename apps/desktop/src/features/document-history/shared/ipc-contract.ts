@@ -1,16 +1,20 @@
 /**
  * Document history IPC contract (#64). The renderer names a document by its opaque session and a kept state by
- * the ID the list gave it. No paths cross IPC, and the renderer cannot write or delete a kept state.
+ * the ID the list gave it. No paths cross IPC. The renderer can add the end of an abandoned branch and replace the
+ * undo steps of its own document; it cannot change or delete a kept state.
  */
 export const DOCUMENT_HISTORY_LIST_CHANNEL = "maginalia:document-history:list";
 export const DOCUMENT_HISTORY_READ_CHANNEL = "maginalia:document-history:read";
 export const DOCUMENT_HISTORY_KEEP_CURRENT_CHANNEL = "maginalia:document-history:keep-current";
+export const DOCUMENT_HISTORY_KEEP_BRANCH_CHANNEL = "maginalia:document-history:keep-branch";
+export const DOCUMENT_HISTORY_READ_UNDO_CHANNEL = "maginalia:document-history:read-undo";
+export const DOCUMENT_HISTORY_WRITE_UNDO_CHANNEL = "maginalia:document-history:write-undo";
 
 /**
  * Why a state was kept: the regular interval, a large part about to disappear, another program having changed the
- * file, or a restore about to replace it.
+ * file, a restore about to replace it, or the end of the steps that were undone before writing on (#74).
  */
-export type DocumentHistoryReason = "auto" | "cut" | "outside" | "restore";
+export type DocumentHistoryReason = "auto" | "cut" | "outside" | "restore" | "branch";
 
 export interface DocumentHistoryEntry {
   readonly id: string;
@@ -38,4 +42,14 @@ export type DocumentHistoryKeepResult = { readonly kind: "kept" } | DocumentHist
 export interface DocumentHistoryReadRequest {
   readonly sessionId: string;
   readonly entryId: string;
+}
+
+export interface DocumentHistoryBranchRequest {
+  readonly sessionId: string;
+  readonly text: string;
+}
+
+export interface DocumentHistoryUndoRequest {
+  readonly sessionId: string;
+  readonly snapshot: string;
 }

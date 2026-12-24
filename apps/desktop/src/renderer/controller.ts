@@ -46,6 +46,14 @@ export interface WritingSurface {
   findReplace?(): void;
 }
 
+/** Told when the surface changes from one document to another (undo steps per document, #74). */
+export interface SurfaceDocumentObserver {
+  /** The surface still holds this document. */
+  leave(documentId: DocumentId): void;
+  /** The surface holds this document now. */
+  enter(documentId: DocumentId): void;
+}
+
 export type WritingTextLineEnding = "\n" | "\r\n" | "\r";
 
 /** UTF-16 offsets shared by Writing Core and the editor adapter. */
@@ -152,6 +160,9 @@ export class WritingController {
   private readonly autosaveStatuses = new Map<DocumentId, AutosaveStatus>();
   private nextSaveId = 1;
   private replacingSurface = false;
+  /** The document whose text (and undo steps) the surface holds. */
+  private surfaceDocumentId: DocumentId | null = null;
+  private surfaceObserver: SurfaceDocumentObserver | undefined;
   private errorMessage: string | undefined;
   private readonly documentChangeListeners = new Set<WritingDocumentChangeListener>();
   private readonly sessionChangeListeners = new Set<(change: DocumentSessionChange) => void>();
@@ -183,6 +194,10 @@ export class WritingController {
   public hasUnsavedChanges(): boolean {
     const current = this.getActiveSession();
     return current !== null && isDirty(current);
+  }
+
+  public setSurfaceDocumentObserver(observer: SurfaceDocumentObserver): void {
+    this.surfaceObserver = observer;
   }
 
   public getSessionStore(): DocumentSessionStore {
@@ -695,12 +710,7 @@ export class WritingController {
       this.saveErrors.delete(active);
     }
     this.setActiveDocumentId(null);
-    this.replacingSurface = true;
-    try {
-      this.surface.replaceDocument("");
-    } finally {
-      this.replacingSurface = false;
-    }
+    this.replaceSurfaceForActiveSession(false);
     this.render();
     this.notifyDocumentChange();
   }
@@ -715,12 +725,7 @@ export class WritingController {
       this.store.removeSession(session.documentId);
     }
     this.setActiveDocumentId(null);
-    this.replacingSurface = true;
-    try {
-      this.surface.replaceDocument("");
-    } finally {
-      this.replacingSurface = false;
-    }
+    this.replaceSurfaceForActiveSession(false);
     this.render();
     this.notifyDocumentChange();
   }
@@ -837,7 +842,12 @@ export class WritingController {
   private replaceSurfaceForActiveSession(focus: boolean): void {
     const session = this.getActiveSession();
     const nextText = session?.currentText ?? "";
-    if (this.surface.getText() !== nextText) {
+    const nextId = session?.documentId ?? null;
+    const previousId = this.surfaceDocumentId;
+    const changed = nextId !== previousId;
+    if (changed && previousId !== null) this.surfaceObserver?.leave(previousId);
+    // Another document gets a fresh surface even when both hold the same text: undo must not cross documents.
+    if (changed || this.surface.getText() !== nextText) {
       this.replacingSurface = true;
       try {
         this.surface.replaceDocument(nextText);
@@ -845,6 +855,8 @@ export class WritingController {
         this.replacingSurface = false;
       }
     }
+    this.surfaceDocumentId = nextId;
+    if (changed && nextId !== null) this.surfaceObserver?.enter(nextId);
     if (focus) this.surface.focus();
   }
 

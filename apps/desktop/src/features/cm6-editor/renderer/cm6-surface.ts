@@ -4,15 +4,16 @@
  * revision-checked edits through `applyEdit`, and one undo step per applied edit.
  */
 import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
-import { history, isolateHistory, redo, redoDepth, undo, undoDepth } from "@codemirror/commands";
+import { history, historyField, isolateHistory, redo, redoDepth, undo, undoDepth } from "@codemirror/commands";
 import { standardKeymap } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { indentUnit } from "@codemirror/language";
 import { openSearchPanel, search, searchKeymap } from "@codemirror/search";
-import { Compartment, EditorSelection, EditorState, type Extension, type Text, type Transaction } from "@codemirror/state";
+import { Compartment, EditorSelection, EditorState, type Extension, type Text, Transaction } from "@codemirror/state";
 import { drawSelection, EditorView, keymap, lineNumbers, placeholder } from "@codemirror/view";
 import type { WritingSurface, WritingTextLineEnding, WritingTextRange } from "../../../renderer/controller";
 import { ASCII_PAIRS } from "../shared/japanese-pairs";
+import type { UndoSnapshot } from "../../document-history/shared/undo-snapshot";
 import { detectLineEnding, posToText, textToPos, type LineEnding } from "../shared/offsets";
 import { japanesePairs, simulateCommittedComposition } from "./japanese-pairs-extension";
 import { mediaPreviewField, setMediaPreviewEffect, type MediaPreviewMap } from "./image-preview";
@@ -54,6 +55,9 @@ export interface CodeMirrorSurfaceOptions {
   readonly outlineIndent: boolean;
 }
 
+/** Undo steps kept per document (#74); CodeMirror's own default is 100. */
+const UNDO_STEPS = 2_000;
+
 const SEARCH_KEYS = new Set(["Escape", "F3", "Shift-F3", "Enter", "Shift-Enter"]);
 
 function lineStarts(doc: Text): number[] {
@@ -78,6 +82,7 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
   private readonly selectionListeners = new Set<(range: WritingTextRange) => void>();
   private readonly userEditListeners = new Set<(edit: UserEdit) => void>();
   private readonly replaceListeners = new Set<() => void>();
+  private readonly branchListeners = new Set<(tip: string, base: string) => void>();
   /** 0.2.14 (#76): the document before an IME composition started, flushed as one edit when it ends. */
   private compositionBase: string | null = null;
   private readonly livePreviewCompartment = new Compartment();
@@ -99,7 +104,7 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
 
   private extensions(): Extension[] {
     return [
-      history(),
+      history({ minDepth: UNDO_STEPS }),
       drawSelection(),
       EditorView.lineWrapping,
       indentUnit.of("  "),
@@ -127,6 +132,7 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
       EditorView.updateListener.of((update) => {
         if (update.docChanged && !this.suppressChange && this.userEditListeners.size > 0) this.collectUserEdits(update.transactions);
         if (this.compositionBase !== null && !update.view.composing) this.flushComposition(update.state.doc.toString());
+        if (update.docChanged && !this.suppressChange) this.noticeBranch(update.transactions);
         if (update.docChanged) {
           this.starts = lineStarts(update.state.doc);
           if (!this.suppressChange) {
@@ -198,13 +204,91 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
     const synced = this.view.state.field(syncedPreviewField, false);
     const media = this.view.state.field(mediaPreviewField, false);
     this.view.setState(this.createState(text));
+    this.keepPreviews(quotes, synced, media);
+    for (const listener of this.replaceListeners) listener();
+  }
+
+  private keepPreviews(quotes: QuotePreviewMap | undefined, synced: SyncedPreviewMap | undefined, media: MediaPreviewMap | undefined): void {
     const effects = [
       ...(quotes !== undefined && quotes.size > 0 ? [setQuotePreviewEffect.of(quotes)] : []),
       ...(synced !== undefined && synced.size > 0 ? [setSyncedPreviewEffect.of(synced)] : []),
       ...(media !== undefined && media.size > 0 ? [setMediaPreviewEffect.of(media)] : [])
     ];
     if (effects.length > 0) this.view.dispatch({ effects });
-    for (const listener of this.replaceListeners) listener();
+  }
+
+  /** The undo and redo steps with the text they belong to, or null when there are none. */
+  public takeUndo(): UndoSnapshot | null {
+    const { state } = this.view;
+    if (undoDepth(state) === 0 && redoDepth(state) === 0) return null;
+    const { history: steps } = state.toJSON({ history: historyField }) as { history: UndoSnapshot["history"] };
+    return { text: state.doc.toString(), history: steps };
+  }
+
+  /**
+   * Puts undo steps back under the text on the screen, which stays as it is. When the file changed since (another
+   * program, or the app ended before the steps were written), the difference becomes one more undo step.
+   */
+  public restoreUndo(snapshot: UndoSnapshot): boolean {
+    if (this.view.composing) return false;
+    const before = this.view.state;
+    let state: EditorState;
+    try {
+      state = EditorState.fromJSON(
+        { doc: snapshot.text, selection: EditorSelection.single(0).toJSON(), history: snapshot.history },
+        { extensions: this.extensions() },
+        { history: historyField }
+      );
+      const text = before.doc.toString();
+      const kept = state.doc.toString();
+      if (kept !== text) {
+        const { inserted, deleted } = textDifference(kept, text);
+        let from = 0;
+        while (from < kept.length && from < text.length && kept.charCodeAt(from) === text.charCodeAt(from)) from += 1;
+        state = state.update({ changes: { from, to: from + deleted.length, insert: inserted }, annotations: isolateHistory.of("full"), filter: false }).state;
+        if (state.doc.toString() !== text) return false;
+      }
+      state = state.update({ selection: before.selection, annotations: Transaction.addToHistory.of(false), filter: false }).state;
+    } catch {
+      return false;
+    }
+    const scroll = this.view.scrollSnapshot();
+    this.view.setState(state);
+    this.starts = lineStarts(state.doc);
+    this.keepPreviews(before.field(quotePreviewField, false), before.field(syncedPreviewField, false), before.field(mediaPreviewField, false));
+    this.view.dispatch({ effects: scroll });
+    return true;
+  }
+
+  /** Writing on after undoing drops the redo steps (#74): tells the text they led to, and the text written on from. */
+  public onBranchLeft(listener: (tip: string, base: string) => void): () => void {
+    this.branchListeners.add(listener);
+    return () => this.branchListeners.delete(listener);
+  }
+
+  private noticeBranch(transactions: readonly Transaction[]): void {
+    if (this.branchListeners.size === 0) return;
+    const leaving = transactions.find((tr) => tr.docChanged && !tr.isUserEvent("undo") && !tr.isUserEvent("redo") && redoDepth(tr.startState) > 0);
+    if (leaving === undefined) return;
+    const { startState } = leaving;
+    // Off the keystroke, and in a bare state: nothing of the editor is run again.
+    setTimeout(() => {
+      const { history: steps } = startState.toJSON({ history: historyField }) as { history: UndoSnapshot["history"] };
+      const base = startState.doc.toString();
+      let state = EditorState.fromJSON(
+        { doc: base, selection: startState.selection.toJSON(), history: { done: [], undone: steps.undone } },
+        { extensions: [history({ minDepth: UNDO_STEPS })] },
+        { history: historyField }
+      );
+      while (redoDepth(state) > 0 && redo({ state, dispatch: (tr) => { state = tr.state; } })) { /* one step further */ }
+      const tip = this.toFileText(state.doc.toString());
+      for (const listener of this.branchListeners) listener(tip, this.toFileText(base));
+    }, 0);
+  }
+
+  private toFileText(body: string): string {
+    const text = this.eol === "\n" ? body : body.replace(/\n/gu, this.eol);
+    return this.bom ? `\uFEFF${text}` : text;
   }
 
   /** The whole document was swapped (reload from disk, discard changes, session switch); no change event fires for it. */
