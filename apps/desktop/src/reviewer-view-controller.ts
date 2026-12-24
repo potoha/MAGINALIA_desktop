@@ -39,6 +39,8 @@ export interface ReviewerWindowOpenDetails {
 
 export interface ReviewerViewWebContents {
   on(event: "will-navigate", listener: (event: ReviewerNavigationEvent, url: string) => void): unknown;
+  on(event: "will-redirect", listener: (event: ReviewerNavigationEvent, url: string) => void): unknown;
+  on(event: "will-attach-webview", listener: (event: ReviewerNavigationEvent) => void): unknown;
   setWindowOpenHandler(handler: (details: ReviewerWindowOpenDetails) => { action: "deny" }): void;
 }
 
@@ -114,7 +116,9 @@ export function isManagedReviewerNavigation(target: string, origin: URL): boolea
  */
 export class ReviewerViewController {
   private host: ReviewerViewHost | undefined;
+  private activeOrigin: URL | undefined;
   private opening: Promise<ReviewerViewOpenResult> | undefined;
+  private openGeneration = 0;
 
   public constructor(private readonly options: ReviewerViewControllerOptions) {}
 
@@ -144,8 +148,25 @@ export class ReviewerViewController {
     return this.host !== undefined && !this.host.isDestroyed() && this.host.webContents === sender;
   }
 
+  /** Defense in depth: verify sender, top frame, and current managed Reviewer origin. */
+  public ownsMainFrame(
+    sender: object,
+    frame: { readonly url: string } | null | undefined,
+    mainFrame: object | undefined
+  ): boolean {
+    return this.ownsWebContents(sender)
+      && frame !== null
+      && frame !== undefined
+      && mainFrame !== undefined
+      && frame === mainFrame
+      && this.activeOrigin !== undefined
+      && isManagedReviewerNavigation(frame.url, this.activeOrigin);
+  }
+
   /** Detach the service View and reveal the unchanged central editor surface. */
   public close(): ReviewerViewCloseResult {
+    this.openGeneration += 1;
+    this.activeOrigin = undefined;
     const host = this.host;
     if (host === undefined || host.isDestroyed()) return { kind: "not-open" };
     this.host = undefined;
@@ -162,12 +183,14 @@ export class ReviewerViewController {
   }
 
   private async openFresh(): Promise<ReviewerViewOpenResult> {
+    const generation = ++this.openGeneration;
     let origin: URL;
     try {
       origin = getManagedReviewerOrigin(await this.options.getManagedReviewerBaseUrl());
     } catch {
       return unavailableReviewerView();
     }
+    if (generation !== this.openGeneration) return unavailableReviewerView();
 
     let host: ReviewerViewHost;
     try {
@@ -184,11 +207,12 @@ export class ReviewerViewController {
       return unavailableReviewerView();
     }
 
-    if (host.isDestroyed()) {
+    if (generation !== this.openGeneration || host.isDestroyed()) {
       host.dispose();
       return unavailableReviewerView();
     }
     this.host = host;
+    this.activeOrigin = origin;
     host.attach();
     host.focus();
     return { kind: "opened", viewId: REVIEWER_VIEW_ID };
@@ -197,6 +221,12 @@ export class ReviewerViewController {
   private installNavigationGuards(host: ReviewerViewHost, origin: URL): void {
     host.webContents.on("will-navigate", (event, target) => {
       if (!isManagedReviewerNavigation(target, origin)) event.preventDefault();
+    });
+    host.webContents.on("will-redirect", (event, target) => {
+      if (!isManagedReviewerNavigation(target, origin)) event.preventDefault();
+    });
+    host.webContents.on("will-attach-webview", (event) => {
+      event.preventDefault();
     });
     // The Reviewer is a bounded service view, not a Browser. External links
     // must be handled by an explicit main-process command, never window.open.

@@ -287,25 +287,26 @@ if (!hasSingleInstanceLock) {
   // process. The first process remains the sole owner of the app data root.
   app.quit();
 } else {
-const quickSmokeMode = process.argv.includes("--smoke");
-const brandProgressSmoke = process.argv.includes("--brand-progress-smoke");
-const firstRunSmoke = process.argv.includes("--first-run-smoke");
-const firstRunRestoreSmoke = process.argv.includes("--first-run-restore-smoke");
-const settingsSmokeRequested = process.argv.includes("--smoke-settings") || process.argv.includes("--smoke-settings-restore");
-const settingsSmokeRestore = process.argv.includes("--smoke-settings-restore");
-const writingSmoke = parseWritingSmokeMode(process.argv);
-const editorSmoke = parseEditorSmokeMode(process.argv);
-const workspaceSmoke = parseWorkspaceSmokeMode(process.argv);
-const quotationSmoke = parseQuotationSmokeMode(process.argv);
-const projectSmoke = parseProjectSmokeMode(process.argv);
-const repositorySmoke = parseRepositorySmokeMode(process.argv);
-const shelfSmoke = parseShelfSmokeMode(process.argv);
-const d5Smoke = parseD5SmokeMode(process.argv);
-const exportSmoke = parseExportSmokeMode(process.argv);
-const gSmoke = parseGSmokeMode(process.argv);
-const hSmoke = parseHSmokeMode(process.argv);
-const h5Smoke = parseH5SmokeMode(process.argv);
-const workdeskPersistenceSmoke = parseWorkdeskPersistenceSmokeMode(process.argv);
+const smokeArgv = app.isPackaged ? [] : process.argv;
+const quickSmokeMode = smokeArgv.includes("--smoke");
+const brandProgressSmoke = smokeArgv.includes("--brand-progress-smoke");
+const firstRunSmoke = smokeArgv.includes("--first-run-smoke");
+const firstRunRestoreSmoke = smokeArgv.includes("--first-run-restore-smoke");
+const settingsSmokeRequested = smokeArgv.includes("--smoke-settings") || smokeArgv.includes("--smoke-settings-restore");
+const settingsSmokeRestore = smokeArgv.includes("--smoke-settings-restore");
+const writingSmoke = parseWritingSmokeMode(smokeArgv);
+const editorSmoke = parseEditorSmokeMode(smokeArgv);
+const workspaceSmoke = parseWorkspaceSmokeMode(smokeArgv);
+const quotationSmoke = parseQuotationSmokeMode(smokeArgv);
+const projectSmoke = parseProjectSmokeMode(smokeArgv);
+const repositorySmoke = parseRepositorySmokeMode(smokeArgv);
+const shelfSmoke = parseShelfSmokeMode(smokeArgv);
+const d5Smoke = parseD5SmokeMode(smokeArgv);
+const exportSmoke = parseExportSmokeMode(smokeArgv);
+const gSmoke = parseGSmokeMode(smokeArgv);
+const hSmoke = parseHSmokeMode(smokeArgv);
+const h5Smoke = parseH5SmokeMode(smokeArgv);
+const workdeskPersistenceSmoke = parseWorkdeskPersistenceSmokeMode(smokeArgv);
 let workdeskPersistencePickerInvocationCount = 0;
 let hSmokePickerInvocationCount = 0;
 let hSmokeProjectPickerInvocationCount = 0;
@@ -642,10 +643,10 @@ const rendererPrivateShelfHandlers = createRendererPrivateShelfHandlers({
 });
 const reviewerShelfSettingsHandlers = createReviewerShelfSettingsHandlers({
   ownsReviewerWebContents: (sender) => getReviewerViewController().ownsWebContents(sender),
-  // Defense in depth: the request must come from the Reviewer view's top frame, not a child frame.
+  // Defense in depth: the request must come from the Reviewer view's top frame on its managed origin.
   isOwnedReviewerFrame: (event) => {
     const { senderFrame, sender } = event as unknown as IpcMainInvokeEvent;
-    return senderFrame != null && senderFrame === (sender as WebContents).mainFrame;
+    return getReviewerViewController().ownsMainFrame(sender, senderFrame, (sender as WebContents).mainFrame);
   },
   getStatus: async () => {
     const owner = getLiveMainWindowWebContents();
@@ -1079,7 +1080,7 @@ let reviewerApprovalMaterialization: Promise<void> = Promise.resolve();
 function handleReviewerCaptureApproved(event: Electron.IpcMainEvent, annotationId: unknown): void {
   if (typeof annotationId !== "string"
     || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu.test(annotationId)
-    || !getReviewerViewController().ownsWebContents(event.sender)) return;
+    || !getReviewerViewController().ownsMainFrame(event.sender, event.senderFrame, event.sender.mainFrame)) return;
   reviewerApprovalMaterialization = reviewerApprovalMaterialization.then(async () => {
     const owner = mainWindow?.webContents;
     if (owner === undefined || owner.isDestroyed()) {
@@ -1140,10 +1141,18 @@ function createIsolatedPdfWindow(): BrowserWindow {
       webSecurity: true,
     },
   });
+  const isCurrentPdfHostUrl = (destination: string): boolean => {
+    const current = window.webContents.getURL();
+    return current.length > 0 && destination === current;
+  };
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event, destination) => {
-    if (!destination.startsWith("file:")) event.preventDefault();
+    if (!isCurrentPdfHostUrl(destination)) event.preventDefault();
   });
+  window.webContents.on("will-redirect", (event, destination) => {
+    if (!isCurrentPdfHostUrl(destination)) event.preventDefault();
+  });
+  window.webContents.on("will-attach-webview", (event) => event.preventDefault());
   window.webContents.session.webRequest.onBeforeRequest(
     { urls: ["http://*/*", "https://*/*", "ws://*/*", "wss://*/*"] },
     (_details, callback) => callback({ cancel: true }),
@@ -1366,6 +1375,8 @@ function isTrustedMainWindowEvent(event: Electron.IpcMainInvokeEvent): boolean {
 }
 
 /** `ipcMain.handle` for main-window channels, with the sender check applied to every request. */
+const featureIpcDisposers: Array<() => void> = [];
+const registeredFeatureChannels = new Set<string>();
 const mainWindowIpc = {
   handle(channel: string, listener: (event: Electron.IpcMainInvokeEvent, ...args: any[]) => unknown): void {
     ipcMain.handle(channel, (event, ...args: unknown[]) => {
@@ -1374,6 +1385,19 @@ const mainWindowIpc = {
       }
       return listener(event, ...args);
     });
+  },
+  removeHandler(channel: string): void {
+    ipcMain.removeHandler(channel);
+  }
+};
+const featureWindowIpc = {
+  handle(channel: string, listener: (event: Electron.IpcMainInvokeEvent, ...args: any[]) => unknown): void {
+    registeredFeatureChannels.add(channel);
+    mainWindowIpc.handle(channel, listener);
+  },
+  removeHandler(channel: string): void {
+    registeredFeatureChannels.delete(channel);
+    mainWindowIpc.removeHandler(channel);
   }
 };
 
@@ -1809,8 +1833,8 @@ function registerMarkdownIpc(): void {
   mainWindowIpc.handle(SEARCH_SHELF_CHANNEL, shelfHandlers.searchShelf);
   mainWindowIpc.handle(REFRESH_SHELF_CHANNEL, shelfHandlers.refreshShelf);
   mainWindowIpc.handle(CHANGE_PRIVATE_SHELF_CHANNEL, rendererPrivateShelfHandlers.changePrivateShelf);
-  mainWindowIpc.handle(REVIEWER_SHELF_STATUS_CHANNEL, reviewerShelfSettingsHandlers.getShelfStatus);
-  mainWindowIpc.handle(REVIEWER_SHELF_CHANGE_CHANNEL, reviewerShelfSettingsHandlers.requestShelfChange);
+  ipcMain.handle(REVIEWER_SHELF_STATUS_CHANNEL, reviewerShelfSettingsHandlers.getShelfStatus);
+  ipcMain.handle(REVIEWER_SHELF_CHANGE_CHANNEL, reviewerShelfSettingsHandlers.requestShelfChange);
   mainWindowIpc.handle(OPEN_REVIEWER_VIEW_CHANNEL, () => getReviewerViewController().open());
   mainWindowIpc.handle(CLOSE_REVIEWER_VIEW_CHANNEL, () => getReviewerViewController().close());
   mainWindowIpc.handle(SET_REVIEWER_VIEW_BOUNDS_CHANNEL, (event, bounds: unknown) => {
@@ -1836,13 +1860,13 @@ function registerMarkdownIpc(): void {
   mainWindowIpc.handle(OPEN_REPOSITORY_HISTORY_CHANNEL, repositoryHandlers.openRepositoryHistory);
   mainWindowIpc.handle(OPEN_REPOSITORY_DOCUMENT_CHANNEL, repositoryHandlers.openRepositoryDocument);
   mainWindowIpc.handle(USE_REPOSITORY_SHELF_CHANNEL, repositoryHandlers.useRepositoryShelf);
-  registerSettingsPanelMain({ ipcMain, getUserDataPath: () => userDataPath, resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId), electron: { dialog, BrowserWindow }, isTrustedSender: isLiveMainWindowSender });
-  registerThemeMain({ ipcMain, getUserDataPath: () => userDataPath, electron: { dialog, BrowserWindow }, isTrustedSender: isLiveMainWindowSender });
-  registerExportPresetsMain({ ipcMain, resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId), isTrustedSender: isLiveMainWindowSender });
-  registerBibliographyMain({ ipcMain, resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId), isTrustedSender: isLiveMainWindowSender });
+  featureIpcDisposers.push(registerSettingsPanelMain({ ipcMain: featureWindowIpc, getUserDataPath: () => userDataPath, resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId), electron: { dialog, BrowserWindow }, isTrustedSender: isLiveMainWindowSender }));
+  featureIpcDisposers.push(registerThemeMain({ ipcMain: featureWindowIpc, getUserDataPath: () => userDataPath, electron: { dialog, BrowserWindow }, isTrustedSender: isLiveMainWindowSender }));
+  registerExportPresetsMain({ ipcMain: featureWindowIpc, resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId), isTrustedSender: isLiveMainWindowSender });
+  registerBibliographyMain({ ipcMain: featureWindowIpc, resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId), isTrustedSender: isLiveMainWindowSender });
   // 0.2.15 (#45): a rebuildable cache over the Private Shelf and the Projects' files; never an authority.
   registerLibraryIndexMain({
-    ipcMain,
+    ipcMain: featureWindowIpc,
     indexDirectory: path.join(userDataPath, "library-index"),
     isTrustedSender: isLiveMainWindowSender,
     readShelf: async (owner) => {
@@ -1864,10 +1888,10 @@ function registerMarkdownIpc(): void {
       return resolved.kind === "resolved" ? { root: resolved.canonicalRoot, title: path.basename(resolved.canonicalRoot) } : null;
     }
   });
-  registerKnowledgeMain({ ipcMain, resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId), electron: { dialog, BrowserWindow }, isTrustedSender: isLiveMainWindowSender, storeOptions: { ocr: createNdlocrEngine({ configPath: getDesktopConfigurationPaths().ndlocrConfigPath }) } });
-  registerModManagerMain({ ipcMain, userDataPath, host: modHost, state: modStateStore, ui: electronModManagerUi({ dialog, BrowserWindow, shell }), isTrustedSender: isLiveMainWindowSender });
+  registerKnowledgeMain({ ipcMain: featureWindowIpc, resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId), electron: { dialog, BrowserWindow }, isTrustedSender: isLiveMainWindowSender, storeOptions: { ocr: createNdlocrEngine({ configPath: getDesktopConfigurationPaths().ndlocrConfigPath }) } });
+  featureIpcDisposers.push(registerModManagerMain({ ipcMain: featureWindowIpc, userDataPath, host: modHost, state: modStateStore, ui: electronModManagerUi({ dialog, BrowserWindow, shell }), isTrustedSender: isLiveMainWindowSender }));
   registerShelfCaptureMain({
-    ipcMain,
+    ipcMain: featureWindowIpc,
     isTrustedSender: isLiveMainWindowSender,
     // Same Shelf identity checks and write coordination as Reviewer materialization; the write itself is the
     // Collector's web-quote writer under the native Shelf mutex (no second Shelf writer).
@@ -1897,6 +1921,10 @@ function unregisterMarkdownIpc(): void {
   ipcMain.removeHandler(SAVE_MARKDOWN_CHANNEL);
   ipcMain.removeHandler(OPEN_DOCUMENT_CHANNEL);
   ipcMain.removeHandler(OPEN_MANUSCRIPT_CHANNEL);
+  ipcMain.removeHandler(LIST_EXPLORER_CHANNEL);
+  ipcMain.removeHandler(CREATE_EXPLORER_FOLDER_CHANNEL);
+  ipcMain.removeHandler(DELETE_EXPLORER_FILE_CHANNEL);
+  ipcMain.removeHandler(MOVE_EXPLORER_ENTRY_CHANNEL);
   ipcMain.removeHandler(OPEN_PROJECT_CHANNEL);
   ipcMain.removeHandler(CREATE_PROJECT_CHANNEL);
   ipcMain.removeHandler(RESTORE_PROJECT_CHANNEL);
@@ -1908,9 +1936,16 @@ function unregisterMarkdownIpc(): void {
   ipcMain.removeHandler(RETURN_TO_WORKDESK_CHANNEL);
   ipcMain.removeHandler(SAVE_WORKDESK_CONTEXT_CHANNEL);
   ipcMain.removeHandler(CREATE_WORKDESK_FILE_CHANNEL);
+  ipcMain.removeHandler(CREATE_WORKDESK_PROJECT_CHANNEL);
+  ipcMain.removeHandler(REGISTER_WORKDESK_PROJECT_CHANNEL);
+  ipcMain.removeHandler(REMOVE_WORKDESK_PROJECT_CHANNEL);
+  ipcMain.removeHandler(OPEN_WORKDESK_PROJECT_CHANNEL);
+  ipcMain.removeHandler(COPY_WORKDESK_FILE_TO_PROJECT_CHANNEL);
   ipcMain.removeHandler(RESOLVE_INTERNAL_LINK_CHANNEL);
   ipcMain.removeHandler(OPEN_INTERNAL_LINK_CHANNEL);
   ipcMain.removeHandler(OPEN_EXTERNAL_LINK_CHANNEL);
+  ipcMain.removeHandler(RESOLVE_SYNCED_BLOCK_DOCUMENT_CHANNEL);
+  ipcMain.removeHandler(SEARCH_PROJECT_MARKDOWN_CHANNEL);
   ipcMain.removeHandler(RESOLVE_PROJECT_ASSET_CHANNEL);
   ipcMain.removeHandler(IMPORT_DROPPED_IMAGE_CHANNEL);
   ipcMain.removeHandler(OPEN_LIBRARY_CHANNEL);
@@ -1943,6 +1978,11 @@ function unregisterMarkdownIpc(): void {
   ipcMain.removeHandler(OPEN_REPOSITORY_HISTORY_CHANNEL);
   ipcMain.removeHandler(OPEN_REPOSITORY_DOCUMENT_CHANNEL);
   ipcMain.removeHandler(USE_REPOSITORY_SHELF_CHANNEL);
+  for (const dispose of featureIpcDisposers.splice(0)) dispose();
+  for (const channel of [...registeredFeatureChannels]) {
+    ipcMain.removeHandler(channel);
+    registeredFeatureChannels.delete(channel);
+  }
   markdownFileService.dispose();
   documentWorkspaceService.dispose();
   libraryService.dispose();
@@ -2091,13 +2131,21 @@ function startStartupProgressWindow(delayMs: number): void {
       if (!isMainFrame) return;
       failStartupProgressWindow(window, new Error(`Branded startup splash failed to load (${errorCode}): ${errorDescription}`));
     };
+    const onPrevent = (event: Electron.Event) => event.preventDefault();
     window.on("ready-to-show", onReadyToShow);
     window.on("closed", onClosed);
     splashContents.on("did-fail-load", onDidFailLoad);
+    splashContents.on("will-navigate", onPrevent);
+    splashContents.on("will-redirect", onPrevent);
+    splashContents.on("will-attach-webview", onPrevent);
+    splashContents.setWindowOpenHandler(() => ({ action: "deny" }));
     startupProgressWindowListenerCleanup = () => {
       window.removeListener("ready-to-show", onReadyToShow);
       window.removeListener("closed", onClosed);
       splashContents.removeListener("did-fail-load", onDidFailLoad);
+      splashContents.removeListener("will-navigate", onPrevent);
+      splashContents.removeListener("will-redirect", onPrevent);
+      splashContents.removeListener("will-attach-webview", onPrevent);
     };
     if (brandProgressSmoke && process.env.MAGINALIA_BRAND_SMOKE_DESTROY_SPLASH === "1") {
       window.destroy();
@@ -2257,6 +2305,9 @@ function createMainWindow(): BrowserWindow {
   // The main window only ever shows MAGINALIA's own page. A file dropped outside
   // the editor, a link without a handler, or script must not navigate it away
   // (that would drop unsaved text and hand the preload API to a foreign page).
+  mainWindowRendererReady = false;
+  window.webContents.on("did-start-loading", () => { mainWindowRendererReady = false; });
+  window.webContents.on("did-finish-load", () => { mainWindowRendererReady = true; });
   window.webContents.on("will-navigate", (event, destination) => {
     if (rendererDocumentUrl(destination) !== trustedRendererDocumentUrl) event.preventDefault();
   });
@@ -2807,21 +2858,7 @@ function createMainWindow(): BrowserWindow {
     close: () => {
       if (!window.isDestroyed()) window.close();
     },
-    onFailure: async () => {
-      if (window.isDestroyed()) return true;
-      window.focus();
-      const choice = await dialog.showMessageBox(window, {
-        type: "warning",
-        title: MAGINALIA_APPLICATION_NAME,
-        message: "保存できていない変更があります。",
-        detail: "このまま閉じると、保存できていない変更は失われます。閉じずに戻ると、保存をやり直せます。",
-        buttons: ["閉じずに戻る", "保存せずに閉じる"],
-        defaultId: 0,
-        cancelId: 0,
-        noLink: true
-      });
-      return choice.response === 1;
-    }
+    onFailure: () => confirmCloseWithoutSaving(window)
   });
   mainWindowCloseGuard = closeGuard;
   window.on("close", (event) => {
@@ -2831,6 +2868,7 @@ function createMainWindow(): BrowserWindow {
 
   window.on("closed", () => {
     if (mainWindowCloseGuard === closeGuard) mainWindowCloseGuard = null;
+    if (mainWindow === window) mainWindowRendererReady = false;
     if (settingsSmokeRequested && !settingsSmokeFinished) {
       failSettingsSmoke(new Error("Settings smoke window closed before completion."));
     }
@@ -2889,9 +2927,33 @@ function openMainWindow(): void {
 
 const AUTOSAVE_QUIT_TIMEOUT_MS = 15_000;
 let mainWindowCloseGuard: WindowCloseFlushGuard | null = null;
+let mainWindowRendererReady = false;
+let closeFailureDialogOpen = false;
+
+async function confirmCloseWithoutSaving(window: BrowserWindow): Promise<boolean> {
+  if (window.isDestroyed()) return true;
+  if (closeFailureDialogOpen) return false;
+  closeFailureDialogOpen = true;
+  try {
+    window.focus();
+    const choice = await dialog.showMessageBox(window, {
+      type: "warning",
+      title: MAGINALIA_APPLICATION_NAME,
+      message: "保存できていない変更があります。",
+      detail: "このまま閉じると、保存できていない変更は失われます。閉じずに戻ると、保存をやり直せます。",
+      buttons: ["閉じずに戻る", "保存せずに閉じる"],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true
+    });
+    return choice.response === 1;
+  } finally {
+    closeFailureDialogOpen = false;
+  }
+}
 
 function requestRendererAutosaveFlush(window: BrowserWindow): Promise<boolean> {
-  if (window.isDestroyed() || window.webContents.isDestroyed()) return Promise.resolve(true);
+  if (window.isDestroyed() || window.webContents.isDestroyed() || !mainWindowRendererReady) return Promise.resolve(true);
   const requestId = `autosave-quit-${Date.now()}-${autosaveQuitSequence++}`;
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
@@ -2915,15 +2977,17 @@ const autosaveShutdown = new AutosaveShutdownCoordinator({
     const autosaveFlushed = window === null || window.isDestroyed()
       ? true
       : await requestRendererAutosaveFlush(window);
-    if (!autosaveFlushed) return false;
+    if (!autosaveFlushed) {
+      if (window === null || !(await confirmCloseWithoutSaving(window))) return false;
+    }
     // before-quit is the real awaitable lifecycle boundary. The manager first
     // requests graceful sidecar shutdown and escalates only after its bound.
     try {
       await reviewerProcessManager?.shutdown();
-      return true;
-    } catch {
-      return false;
+    } catch (error) {
+      console.warn("Reviewer shutdown failed during quit:", error instanceof Error ? error.message : String(error));
     }
+    return true;
   },
   quit: () => {
     // The quit handshake already flushed; the window close that follows must not ask again.
