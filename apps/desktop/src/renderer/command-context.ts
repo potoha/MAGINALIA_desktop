@@ -1,6 +1,6 @@
 /**
  * Small, serialisable Workbench context vocabulary.  It deliberately exposes
- * only values a contribution can safely reason about, never Monaco or DOM
+ * only values a contribution can safely reason about, never editor or DOM
  * objects.
  */
 export type CommandContextValue = boolean | string;

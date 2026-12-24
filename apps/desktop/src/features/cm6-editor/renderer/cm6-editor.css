@@ -10,7 +10,7 @@
  *   --preview-font-body    "Yu Mincho", ... serif          --preview-font-size   16px
  *   --preview-line-height  1.8
  */
-.editor[data-editor-engine] { position: relative; }
+.editor { position: relative; }
 .editor-engine { position: absolute; inset: 0; }
 .maginalia-cm6 { height: 100%; font-size: var(--preview-font-size, 16px); color: var(--preview-ink, var(--color-ink-document)); background: var(--preview-paper-bg, var(--color-surface-input)); }
 .maginalia-cm6.cm-focused { outline: none; }

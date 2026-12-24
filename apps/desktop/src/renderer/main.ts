@@ -22,7 +22,6 @@ import {
   type ShelfViewState
 } from "./shelf-controller";
 import { runShelfRefresh, type ShelfRefreshFeedback } from "./shelf-refresh-feedback";
-import { MonacoMarkdownSurface } from "./monaco-surface";
 import {
   createPreviewQuoteMap,
   scanQuoteMarkersFromText,
@@ -1130,7 +1129,7 @@ const view: WritingView = {
   }
 };
 
-const editorSurface = createEditorSurface({ host: editorContainer, createMonaco: (container) => new MonacoMarkdownSurface(container) });
+const editorSurface = createEditorSurface({ host: editorContainer });
 const surface = editorSurface.surface;
 const controller = new WritingController({
   api: window.maginalia,
@@ -1545,7 +1544,7 @@ horizontalDirectionButton.addEventListener("click", () => void executeCommand("m
 verticalDirectionButton.addEventListener("click", () => void executeCommand("maginalia.renderer.setVertical"));
 
 // Command surfaces are deliberately mounted beside the Workbench rather than
-// into Monaco.  Later toolbar/menu contributions use this same registry.
+// into the editor.  Later toolbar/menu contributions use this same registry.
 const commandContext = new ContextKeyService();
 // Assigned further down; the context updaters above that point run before an exo can be listening.
 let exoUi: ExoUiController | undefined;
@@ -1640,7 +1639,7 @@ for (const action of [
   commandRegistry.register({
     id: action.id,
     title: action.title,
-    description: "Use Monaco's native find widget for the active source document.",
+    description: "Use the editor's find panel for the active source document.",
     category: "Editor",
     keywords: action.keywords,
     when: "editor.hasDocument && view.id != preview && view.id != print"
@@ -1983,7 +1982,7 @@ function buildExoHost(exoId: ExoId) {
       host.setAttribute("data-exo-editor-host", "");
       // The whole editor area moves (editor, read-only preview, settings and Reviewer views live inside it); its
       // classic tab strip and buttons are hidden by exo-host.css because the exo draws its own.
-      // The editor must re-measure after it changes parent (Monaco has automaticLayout; the resize event covers the rest).
+      // The editor must re-measure after it changes parent (the resize event covers it).
       return moveEditorInto(editorArea, host, () => window.dispatchEvent(new Event("resize")));
     },
     ...(exoId !== "classic" && exoId !== "rescue" && exoUi !== undefined ? { ui: exoUi } : {}),
@@ -2037,7 +2036,7 @@ function buildExoHost(exoId: ExoId) {
 const exoHost = buildExoHost("classic");
 
 // Screen form (exo) choice. Effective value: localStorage, read synchronously at startup (the settings file is not
-// readable yet then). The user settings file mirrors it through this registry entry, like the CM6 engine setting.
+// readable yet then). The user settings file mirrors it through this registry entry, like the CM6 editor settings.
 settingsRegistry.register({
   id: ACTIVE_EXO_SETTING_ID,
   title: "画面の形",
@@ -2322,7 +2321,7 @@ commandRegistry.register({
   const parentFileId = projectController?.getFileIdForSession(parent.documentId) ?? null;
   const parentFile = parentFileId === null ? undefined : projectController?.getState().files.find((file) => file.fileId === parentFileId);
   // Preview insertion is legal only for a currently mapped Preview selection;
-  // never fall back to a hidden Monaco selection.
+  // never fall back to a hidden editor selection.
   if (parentFile === undefined || isReadingMode()) return;
   const target = controller.captureInsertionTarget();
   const resolve = projectSyncedSourceResolver(project.projectId);
@@ -6110,8 +6109,7 @@ function handleGlobalKeydown(event: KeyboardEvent): void {
   const node = event.target as Partial<Element> | null;
   const target = typeof node?.closest === "function" ? node as Element : null;
   if (target !== null && target.closest("dialog, .command-palette") !== null) return;
-  const inMonaco = target !== null && target.closest(".monaco-editor, .maginalia-cm6") !== null;
-  const inEditorSurface = inMonaco;
+  const inEditorSurface = target !== null && target.closest(".maginalia-cm6") !== null;
   const inNativeInput = !inEditorSurface && target !== null
     && target.closest("input, textarea, select, [contenteditable='true']") !== null;
 

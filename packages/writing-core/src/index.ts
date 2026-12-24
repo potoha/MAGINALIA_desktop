@@ -75,7 +75,7 @@ export type QuoteRefInsertionResult = QuotationInsertionSuccess | QuoteRefInsert
 
 export interface QuotationInsertionTarget {
   readonly documentId: DocumentId;
-  /** UTF-16 offsets, matching JavaScript string and Monaco model offsets. */
+  /** UTF-16 offsets, matching JavaScript string offsets. */
   readonly start: number;
   readonly end: number;
 }

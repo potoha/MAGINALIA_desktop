@@ -43,7 +43,6 @@ const PLACES: readonly (readonly [string, MenuName, string])[] = [
   ["maginalia.libraryIndex", "編集", "さがす"],
   ["maginalia.editor.insert*", "挿入", "画像・リンク・表"],
   ["maginalia.editor.import*", "挿入", "画像・リンク・表"],
-  ["maginalia.editor.toggleEngine", "表示", "原稿の見え方"],
   ["maginalia.editor.toggleLivePreview", "表示", "原稿の見え方"],
   ["maginalia.editor.toggleOutlineIndent", "表示", "原稿の見え方"],
   ["maginalia.editor", "編集", "書式"],

@@ -2,7 +2,7 @@
 
 <!-- このファイルは生成物です。直接編集しないでください。再生成: node exo/natural/scripts/build-access-map.mjs -->
 
-natural の画面から、マウスだけで各機能に何回押せば届くか。**届かない機能: 0 件**（対象 193 件）。
+natural の画面から、マウスだけで各機能に何回押せば届くか。**届かない機能: 0 件**（対象 192 件）。
 
 - 「メニュー」の置き場所は、画面のメニューと「機能の一覧」パネルを作っている表（`packages/toolkit/src/functions.ts`）そのもの。推定ではない。
 - 回数は、メニュー名を押すところから数える。横に開く組は、組を押すのを 1 回と数える。
@@ -12,7 +12,7 @@ natural の画面から、マウスだけで各機能に何回押せば届くか
 
 | 数えたもの | 件数 |
 | --- | --- |
-| メニューと「機能の一覧」から届く | 179 |
+| メニューと「機能の一覧」から届く | 178 |
 | うち近道もある | 50 |
 | classic の画面だけのもの（natural では出さず、代わりがある） | 14 |
 | 引数が要る内部用（対象外） | 8 |
@@ -153,9 +153,8 @@ natural の画面から、マウスだけで各機能に何回押せば届くか
 | 注と引用を読み直す | `maginalia.references.refresh` | 挿入 → 出典と参考文献（3） | 「注と引用」のボタン（1） |
 | 次のタブへ切り替え | `maginalia.document.activateNext` | 表示 → タブ（3） |  |
 | 前のタブへ切り替え | `maginalia.document.activatePrevious` | 表示 → タブ（3） |  |
-| エディタを切り替え（Monaco／CodeMirror） | `maginalia.editor.toggleEngine` | 表示 → 原稿の見え方（3） |  |
-| ライブプレビューを切り替え（CodeMirror） | `maginalia.editor.toggleLivePreview` | 表示 → 原稿の見え方（3） |  |
-| 見出しに合わせた字下げを切り替え（CodeMirror） | `maginalia.editor.toggleOutlineIndent` | 表示 → 原稿の見え方（3） |  |
+| ライブプレビューを切り替え | `maginalia.editor.toggleLivePreview` | 表示 → 原稿の見え方（3） |  |
+| 見出しに合わせた字下げを切り替え | `maginalia.editor.toggleOutlineIndent` | 表示 → 原稿の見え方（3） |  |
 | 書く（エディタ） | `maginalia.renderer.showEdit` | 表示 → 原稿の見え方（3） | 文書の枠の切り替えボタン（1） |
 | プレビュー（読み取り専用） | `maginalia.renderer.showPreview` | 表示 → 原稿の見え方（3） |  |
 | 印刷ビュー（読み取り専用） | `maginalia.renderer.showPrintView` | 表示 → 原稿の見え方（3） |  |
