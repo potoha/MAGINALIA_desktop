@@ -62,7 +62,9 @@ import { registerKnowledgeMain } from "./features/knowledge/main/knowledge-main"
 import { createModStateStore, electronModManagerUi, registerModManagerMain } from "./features/mod-manager/main/mod-manager-main";
 import { createNdlocrEngine } from "./features/knowledge/main/ocr/ndlocr-engine";
 import { commitShelfQuoteWithNativeLock } from "./shelf-native-write-lock";
-import { registerShelfCaptureMain, ShelfCaptureTargetError } from "./features/shelf-capture/main/shelf-capture-main";
+import { registerQuoteCorrectionMain } from "./features/quote-correction/main/quote-correction-main";
+import { registerShelfCaptureMain, ShelfCaptureTargetError, type ShelfCaptureTarget } from "./features/shelf-capture/main/shelf-capture-main";
+import { correctShelfQuote, readCorrectableShelfQuote } from "./shelf-quote-correction";
 import {
   COPY_WORKDESK_FILE_TO_PROJECT_CHANNEL,
   CREATE_WORKDESK_CHANNEL,
@@ -165,7 +167,7 @@ import { createCollectorLink, type CollectorLink } from "./collector-link";
 import * as collectorLinkWindows from "./collector-link-windows";
 import { createReferenceHandlers } from "./reference-ipc";
 import { resolveShelfQuoteRefs } from "./shelf-resolution";
-import { PackagedReviewerLaunchStrategy, ReviewerProcessManager, UserDataReviewerWorkspaceLocator } from "./reviewer-process-manager";
+import { PackagedReviewerLaunchStrategy, ReviewerProcessManager, resolveReviewerJobCommand, UserDataReviewerWorkspaceLocator } from "./reviewer-process-manager";
 import { createReviewerEmbeddedHost, isSafeReviewerViewBounds } from "./reviewer-embedded-view-host";
 import {
   CLOSE_REVIEWER_VIEW_CHANNEL,
@@ -1811,7 +1813,7 @@ function registerMarkdownIpc(): void {
   mainWindowIpc.handle(CHANGE_PRIVATE_SHELF_CHANNEL, rendererPrivateShelfHandlers.changePrivateShelf);
   mainWindowIpc.handle(REVIEWER_SHELF_STATUS_CHANNEL, reviewerShelfSettingsHandlers.getShelfStatus);
   mainWindowIpc.handle(REVIEWER_SHELF_CHANGE_CHANNEL, reviewerShelfSettingsHandlers.requestShelfChange);
-  mainWindowIpc.handle(OPEN_REVIEWER_VIEW_CHANNEL, () => getReviewerViewController().open());
+  mainWindowIpc.handle(OPEN_REVIEWER_VIEW_CHANNEL, (_event, annotationId: unknown) => getReviewerViewController().open(typeof annotationId === "string" ? annotationId : undefined));
   mainWindowIpc.handle(CLOSE_REVIEWER_VIEW_CHANNEL, () => getReviewerViewController().close());
   mainWindowIpc.handle(SET_REVIEWER_VIEW_BOUNDS_CHANNEL, (event, bounds: unknown) => {
     if (event.sender !== mainWindow?.webContents || !isSafeReviewerViewBounds(bounds)) return;
@@ -1864,24 +1866,37 @@ function registerMarkdownIpc(): void {
       return resolved.kind === "resolved" ? { root: resolved.canonicalRoot, title: path.basename(resolved.canonicalRoot) } : null;
     }
   });
-  registerKnowledgeMain({ ipcMain, resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId), electron: { dialog, BrowserWindow }, isTrustedSender: isLiveMainWindowSender, storeOptions: { ocr: createNdlocrEngine({ configPath: getDesktopConfigurationPaths().ndlocrConfigPath }) } });
+  registerKnowledgeMain({ ipcMain, resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId), electron: { dialog, BrowserWindow }, isTrustedSender: isLiveMainWindowSender, storeOptions: { ocr: createNdlocrEngine({ configPath: getDesktopConfigurationPaths().ndlocrConfigPath, pageReader: () => resolveReviewerJobCommand(app.isPackaged ? resolvePackagedRuntimePaths(process.resourcesPath).reviewerExecutable : null) }) } });
   registerModManagerMain({ ipcMain, userDataPath, host: modHost, state: modStateStore, ui: electronModManagerUi({ dialog, BrowserWindow, shell }), isTrustedSender: isLiveMainWindowSender });
+  // Same Shelf identity checks and write coordination as Reviewer materialization.
+  const resolveActiveShelfRoot = async (): Promise<string> => {
+    const owner = mainWindow?.webContents;
+    if (owner === undefined || owner.isDestroyed()) throw new ShelfCaptureTargetError("shelf-unavailable", "The Desktop window is unavailable.");
+    const active = await getConfiguredPrivateShelf().getActive(owner);
+    if (active.kind !== "private-shelf") {
+      throw new ShelfCaptureTargetError(await getConfiguredPrivateShelf().isPrivateShelfUnconfigured() ? "shelf-unconfigured" : "shelf-unavailable", "The Private Shelf is not available.");
+    }
+    return active.canonicalRoot;
+  };
+  const resolveShelfWriteTarget = async (): Promise<ShelfCaptureTarget> => {
+    const shelfRoot = await resolveActiveShelfRoot();
+    const coordination = await getReviewerShelfWriteCoordination(shelfRoot);
+    return { shelfRoot, expectedShelfId: coordination.expectedShelfId, coordinationRoot: coordination.coordinationRoot };
+  };
   registerShelfCaptureMain({
     ipcMain,
     isTrustedSender: isLiveMainWindowSender,
-    // Same Shelf identity checks and write coordination as Reviewer materialization; the write itself is the
-    // Collector's web-quote writer under the native Shelf mutex (no second Shelf writer).
-    resolveTarget: async () => {
-      const owner = mainWindow?.webContents;
-      if (owner === undefined || owner.isDestroyed()) throw new ShelfCaptureTargetError("shelf-unavailable", "The Desktop window is unavailable.");
-      const active = await getConfiguredPrivateShelf().getActive(owner);
-      if (active.kind !== "private-shelf") {
-        throw new ShelfCaptureTargetError(await getConfiguredPrivateShelf().isPrivateShelfUnconfigured() ? "shelf-unconfigured" : "shelf-unavailable", "The Private Shelf is not available.");
-      }
-      const coordination = await getReviewerShelfWriteCoordination(active.canonicalRoot);
-      return { shelfRoot: active.canonicalRoot, expectedShelfId: coordination.expectedShelfId, coordinationRoot: coordination.coordinationRoot };
-    },
+    resolveTarget: resolveShelfWriteTarget,
+    // The Collector's quote writer under the native Shelf mutex (no second Shelf writer).
     writeQuote: (request) => commitShelfQuoteWithNativeLock(request)
+  });
+  registerQuoteCorrectionMain({
+    ipcMain,
+    isTrustedSender: isLiveMainWindowSender,
+    resolveShelfRoot: resolveActiveShelfRoot,
+    resolveTarget: resolveShelfWriteTarget,
+    readQuote: readCorrectableShelfQuote,
+    correctQuote: correctShelfQuote
   });
 }
 

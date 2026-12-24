@@ -21,6 +21,13 @@ export const INSERTION_COMMANDS = Object.freeze([
     when: "editor.hasDocument"
   },
   {
+    id: "maginalia.authoring.insertNumberedNote",
+    title: "注番号を入れて本文を書く",
+    description: "カーソルの位置に注番号 [^1] を入れ、次の見出しの手前に注の本文を書く場所を作って、そこへカーソルを移します。",
+    keywords: ["numbered note", "footnote", "endnote", "注番号", "注", "脚注", "後注"],
+    when: "editor.hasDocument"
+  },
+  {
     id: "maginalia.authoring.insertHeadNote",
     title: "頭注を入れる",
     description: "選んだ文を頭注にします。^[\"…] の記法です（PDF では今は脚注として組みます）。",
@@ -126,6 +133,7 @@ export const INSERTION_MENU = Object.freeze([
   { id: "insertion.menu.selection.note", location: "editor.selection", command: "maginalia.authoring.insertNote", group: "authoring", order: 40 },
   { id: "insertion.menu.selection.headnote", location: "editor.selection", command: "maginalia.authoring.insertHeadNote", group: "authoring", order: 41 },
   { id: "insertion.menu.selection.footnote", location: "editor.selection", command: "maginalia.authoring.insertFootNote", group: "authoring", order: 42 },
+  { id: "insertion.menu.selection.numbered-note", location: "editor.selection", command: "maginalia.authoring.insertNumberedNote", group: "authoring", order: 43 },
   { id: "insertion.menu.selection.supplement", location: "editor.selection", command: "maginalia.authoring.insertSupplement", group: "editorial", order: 10 },
   { id: "insertion.menu.selection.sic", location: "editor.selection", command: "maginalia.authoring.insertSic", group: "editorial", order: 20 },
   { id: "insertion.menu.selection.emphasis", location: "editor.selection", command: "maginalia.authoring.insertEmphasisNote", group: "editorial", order: 30 },
@@ -133,6 +141,7 @@ export const INSERTION_MENU = Object.freeze([
   { id: "insertion.menu.caret.note", location: "editor.caret", command: "maginalia.authoring.insertNote", group: "authoring", order: 40 },
   { id: "insertion.menu.caret.headnote", location: "editor.caret", command: "maginalia.authoring.insertHeadNote", group: "authoring", order: 41 },
   { id: "insertion.menu.caret.footnote", location: "editor.caret", command: "maginalia.authoring.insertFootNote", group: "authoring", order: 42 },
+  { id: "insertion.menu.caret.numbered-note", location: "editor.caret", command: "maginalia.authoring.insertNumberedNote", group: "authoring", order: 43 },
   { id: "insertion.menu.caret.quote-inline", location: "editor.caret", command: "maginalia.quote.insertSelectedInline", group: "quote", order: 10 },
   { id: "insertion.menu.caret.quote-part", location: "editor.caret", command: "maginalia.quote.insertSelectedPart", group: "quote", order: 20 }
 ] as const);

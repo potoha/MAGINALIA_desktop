@@ -242,6 +242,15 @@ export function provenanceValueDigest(sourceKind: string, getDate: string): stri
   return createHash("sha256").update(JSON.stringify([sourceKind, getDate]), "utf8").digest("hex");
 }
 
+/** The digests `candidate` would have had with another quote, page and comment (REV-58). */
+export function reviewerCandidateDigests(
+  candidate: ReviewerReconciliationCandidate,
+  text: { readonly quote: string; readonly pageLabel: string; readonly comment: string }
+): { readonly digest: string; readonly stableDigest: string } {
+  const input: DigestInput = { ...candidate, annotationId: candidate.reviewerAnnotationId, ...text };
+  return { digest: digestRecord(input), stableDigest: stableDigestRecord(input) };
+}
+
 /** Validate one approved record and its imported package provenance. */
 export async function createReviewerReconciliationCandidate(
   reviewerRecord: unknown,

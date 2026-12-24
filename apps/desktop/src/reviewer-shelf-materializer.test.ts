@@ -49,15 +49,15 @@ async function entityFiles(directory: string): Promise<Record<string, unknown>[]
 }
 
 describe("Shelf v0.4 Reviewer materializer", () => {
-  it("writes current records once, reuses one Book for another quote, and rejects changed alias content", async () => {
+  it("writes current records once, reuses one Book for another quote, and refuses a record whose source changed", async () => {
     const root = await shelfRoot();
     const first = approved("123e4567-e89b-42d3-a456-426614174000", PACKAGE_ID, "日本語の引用一");
     const second = approved("123e4567-e89b-42d3-a456-426614174001", "capkg:01ARZ3NDEKTSV4RRFFQ69G5FAW", "日本語の引用二");
     expect(await materializeReviewerRecords(root, [first], LOOKUP)).toMatchObject({ materialized: 1, unchanged: 0, conflicts: 0, pending: [] });
     expect(await materializeReviewerRecords(root, [second], LOOKUP)).toMatchObject({ materialized: 1, unchanged: 0, conflicts: 0, pending: [] });
     expect(await materializeReviewerRecords(root, [first], LOOKUP)).toMatchObject({ materialized: 0, unchanged: 1, conflicts: 0, pending: [] });
-    expect(await materializeReviewerRecords(root, [{ ...first, quote: "書き換えた引用" }], LOOKUP))
-      .toMatchObject({ materialized: 0, unchanged: 0, conflicts: 1, pending: [] });
+    expect(await materializeReviewerRecords(root, [{ ...first, quote: "書き換えた引用", isbn13: "9784101010014" }], LOOKUP))
+      .toMatchObject({ materialized: 0, unchanged: 0, corrected: 0, conflicts: 1, pending: [] });
 
     const books = await entityFiles(path.join(root, "books"));
     const annotations = await entityFiles(path.join(root, "annotations"));
@@ -277,12 +277,12 @@ describe("Shelf v0.4 Reviewer materializer", () => {
       expect(await materializeReviewerRecords(root, [record], LOOKUP)).toMatchObject({ unchanged: 1, materialized: 0 });
     });
 
-    it("does not rewrite when the content changed (REV-50)", async () => {
+    it("does not touch kind or date when the source changed (REV-50)", async () => {
       const root = await shelfRoot();
       const derived = derivedOf(ID_A, "日本語の引用");
       await materializeReviewerRecords(root, [derived], LOOKUP);
       const before = await readAll(root);
-      const changed = supplementOf({ ...derived, comment: "コメントが変わった" }, "selfpublish", "202603040000");
+      const changed = supplementOf({ ...derived, isbn13: "9784101010014" }, "selfpublish", "202603040000");
       expect(await materializeReviewerRecords(root, [changed], LOOKUP)).toMatchObject({ conflicts: 1, supplemented: 0 });
       expect(await readAll(root)).toEqual(before);
     });
@@ -323,6 +323,76 @@ describe("Shelf v0.4 Reviewer materializer", () => {
         .toMatchObject({ supplemented: 1, unchanged: 1, conflicts: 0, materialized: 0 });
       expect(await readAll(root)).toEqual(done);
       expect(Object.keys(done.books)).toHaveLength(1);
+    });
+  });
+
+  describe("correction made in the Reviewer (REV-58)", () => {
+    const ID = "123e4567-e89b-42d3-a456-426614174000";
+    async function onlyAnnotation(root: string): Promise<{ file: string; value: Record<string, any> }> {
+      const directory = path.join(root, "annotations");
+      const names = (await readdir(directory)).filter((name) => name.endsWith(".json"));
+      expect(names).toHaveLength(1);
+      const file = path.join(directory, names[0]!);
+      return { file, value: JSON.parse(await readFile(file, "utf8")) as Record<string, any> };
+    }
+    async function edit(root: string, patch: Record<string, unknown>): Promise<void> {
+      const { file, value } = await onlyAnnotation(root);
+      await writeFile(file, `${JSON.stringify({ ...value, ...patch }, null, 2)}\n`, "utf8");
+    }
+
+    it("updates quote, page and comment in place under the same ID, then is a no-op", async () => {
+      const root = await shelfRoot();
+      const first = approved(ID, PACKAGE_ID, "誤った引用");
+      await materializeReviewerRecords(root, [first], LOOKUP);
+      const before = await onlyAnnotation(root);
+      const fixed = { ...first, quote: "正しい引用", pageLabel: "34", comment: "" };
+      expect(await materializeReviewerRecords(root, [fixed], LOOKUP))
+        .toMatchObject({ corrected: 1, unchanged: 0, materialized: 0, conflicts: 0 });
+      const after = await onlyAnnotation(root);
+      expect(after.value).toMatchObject({ id: before.value.id, source: before.value.source, quote: "正しい引用", location: { page: 34 } });
+      expect(after.value).not.toHaveProperty("privateMemo");
+      expect(validateShelfEntity("annotation", after.value).valid).toBe(true);
+      expect(await materializeReviewerRecords(root, [fixed], LOOKUP)).toMatchObject({ corrected: 0, unchanged: 1, conflicts: 0 });
+      // Back to the original text, and corrected once more.
+      expect(await materializeReviewerRecords(root, [first], LOOKUP)).toMatchObject({ corrected: 1, conflicts: 0 });
+      expect((await onlyAnnotation(root)).value).toMatchObject({ quote: "誤った引用", privateMemo: "Reviewer comment" });
+    });
+
+    it("keeps a field the user changed on the Shelf when the Reviewer did not touch it", async () => {
+      const root = await shelfRoot();
+      const first = approved(ID, PACKAGE_ID, "誤った引用");
+      await materializeReviewerRecords(root, [first], LOOKUP);
+      await edit(root, { privateMemo: "本棚で書いたメモ" });
+      const fixed = { ...first, quote: "正しい引用" };
+      expect(await materializeReviewerRecords(root, [fixed], LOOKUP)).toMatchObject({ corrected: 1, conflicts: 0 });
+      expect((await onlyAnnotation(root)).value).toMatchObject({ quote: "正しい引用", privateMemo: "本棚で書いたメモ" });
+      expect(await materializeReviewerRecords(root, [fixed], LOOKUP)).toMatchObject({ unchanged: 1, conflicts: 0 });
+    });
+
+    it("writes nothing when both sides changed a field, until the Reviewer has the Shelf's text", async () => {
+      const root = await shelfRoot();
+      const first = approved(ID, PACKAGE_ID, "誤った引用");
+      await materializeReviewerRecords(root, [first], LOOKUP);
+      await edit(root, { quote: "本棚で直した引用" });
+      const before = (await onlyAnnotation(root)).value;
+      expect(await materializeReviewerRecords(root, [{ ...first, quote: "レビュワーで直した引用", pageLabel: "99" }], LOOKUP))
+        .toMatchObject({ corrected: 0, conflicts: 1 });
+      expect((await onlyAnnotation(root)).value).toEqual(before);
+      const agreed = { ...first, quote: "本棚で直した引用" };
+      expect(await materializeReviewerRecords(root, [agreed], LOOKUP)).toMatchObject({ corrected: 1, conflicts: 0 });
+      expect((await onlyAnnotation(root)).value.quote).toBe("本棚で直した引用");
+      expect(await materializeReviewerRecords(root, [{ ...agreed, pageLabel: "99" }], LOOKUP)).toMatchObject({ corrected: 1, conflicts: 0 });
+      expect((await onlyAnnotation(root)).value.location).toEqual({ page: 99 });
+    });
+
+    it("accepts the same correction made independently on both sides", async () => {
+      const root = await shelfRoot();
+      const first = approved(ID, PACKAGE_ID, "誤った引用");
+      await materializeReviewerRecords(root, [first], LOOKUP);
+      await edit(root, { quote: "正しい引用", location: { page: 34 }, privateMemo: "直したメモ" });
+      const same = { ...first, quote: "正しい引用", pageLabel: "34", comment: "直したメモ" };
+      expect(await materializeReviewerRecords(root, [same], LOOKUP)).toMatchObject({ corrected: 1, conflicts: 0 });
+      expect(await materializeReviewerRecords(root, [same], LOOKUP)).toMatchObject({ corrected: 0, unchanged: 1, conflicts: 0 });
     });
   });
 });

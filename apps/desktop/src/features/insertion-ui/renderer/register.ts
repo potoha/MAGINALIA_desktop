@@ -9,6 +9,7 @@ import type { CapturedInsertionTarget, WritingSourceEditResult, WritingSourceEdi
 import type { UtilityBar } from "../../../renderer/utility-bar";
 import { CORE_COMMAND_KEYWORDS, INSERTION_COMMANDS, INSERTION_MENU, INSERTION_UI_CATEGORY, TOOLBAR_ENTRIES, TOOLBAR_GROUP_LABELS } from "../manifest";
 import { planEditorialMark, planNote, planRuby, planSupplement, type EditorialMark, type InsertionPlan, type NotePlacement } from "../shared/insertion";
+import { planNumberedNote } from "../../special-syntax/shared/numbered-notes";
 import { openRubyDialog } from "./ruby-dialog";
 import "./insertion-ui.css";
 
@@ -72,6 +73,15 @@ export function registerInsertionUi(deps: RegisterInsertionUiDeps): () => void {
       apply(target, plan);
     },
     "maginalia.authoring.insertNote": () => note("default"),
+    "maginalia.authoring.insertNumberedNote": () => {
+      const state = deps.writing.getDocumentState();
+      const target = deps.writing.captureInsertionTarget();
+      if (state === null || target === null) return;
+      const plan = planNumberedNote(state.currentText, target.range);
+      if (plan === null) throw new Error("ここには注番号を入れられません（コードや、ほかの注の本文の中など）。");
+      apply(target, plan);
+      deps.writing.focus?.();
+    },
     "maginalia.authoring.insertHeadNote": () => note("head"),
     "maginalia.authoring.insertFootNote": () => note("foot")
   };

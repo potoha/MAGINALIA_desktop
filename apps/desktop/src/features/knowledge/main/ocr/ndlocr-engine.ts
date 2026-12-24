@@ -5,6 +5,10 @@
  * the manifest's file with the pinned SHA-256, inside the distribution folder. Only then is it run, without a
  * shell, on a temporary copy of the page image, with a time limit. Any problem answers `unavailable` (not
  * installed / not trusted) or `failed` (ran but unusable); nothing is thrown into the importer.
+ *
+ * With a `pageReader` (the Reviewer runtime's one-page mode, #181) a page with two or more 段 is read one 段 at a
+ * time and its lines come back in reading order. When the page reader is missing or fails, the whole page is given
+ * to NDLOCR-Lite as before.
  */
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -26,11 +30,21 @@ const COMMAND_TAILS = [
 ] as const;
 const MAX_OUTPUT_BYTES = 32 * 1024 * 1024;
 const BOUNDARY_TOLERANCE = 8;
+const PAGE_READER_TIMEOUT_FACTOR = 4;
+
+/** How to start the Reviewer runtime; the one-page arguments are appended. */
+export interface PageReaderCommand {
+  readonly command: string;
+  readonly args: readonly string[];
+  readonly cwd: string;
+}
 
 export interface NdlocrEngineOptions {
   /** `ndlocr.json` written by ensureNdlocrConfiguration (desktop-configuration paths). */
   readonly configPath: string;
   readonly timeoutMs?: number;
+  /** Null when the Reviewer runtime is not there. Asked for each page, so a missing runtime never stops start-up. */
+  readonly pageReader?: () => PageReaderCommand | null;
   readonly now?: () => Date;
 }
 
@@ -131,7 +145,7 @@ export function parseNdlocrOutput(raw: unknown, width: number, height: number): 
   const reportedWidth = image.width ?? raw.imageWidth ?? raw.width ?? info.img_width;
   const reportedHeight = image.height ?? raw.imageHeight ?? raw.height ?? info.img_height;
   if (reportedWidth !== width || reportedHeight !== height) throw new Error("image dimensions do not match");
-  return (regions as Record<string, unknown>[]).map((region) => {
+  return (regions as Record<string, unknown>[]).flatMap((region) => {
     const box = region.boundingBox ?? region.bbox;
     let left: number; let top: number; let right: number; let bottom: number;
     if (Array.isArray(box) && box.length === 4 && box.every((point) => Array.isArray(point) && point.length === 2)) {
@@ -148,11 +162,27 @@ export function parseNdlocrOutput(raw: unknown, width: number, height: number): 
     } else {
       throw new Error("region without a box");
     }
+    // NDLOCR-Lite pads a non-square image to a square and may report a box in that padding: nothing of the page.
+    const side = Math.max(width, height) + BOUNDARY_TOLERANCE;
+    if (left >= -BOUNDARY_TOLERANCE && top >= -BOUNDARY_TOLERANCE && right <= side && bottom <= side
+      && ((bottom > height + BOUNDARY_TOLERANCE && top >= height - BOUNDARY_TOLERANCE) || (right > width + BOUNDARY_TOLERANCE && left >= width - BOUNDARY_TOLERANCE))) return [];
     if (left < -BOUNDARY_TOLERANCE || top < -BOUNDARY_TOLERANCE || right > width + BOUNDARY_TOLERANCE || bottom > height + BOUNDARY_TOLERANCE) throw new Error("region outside the image");
     const clamp = (value: number, max: number): number => Math.min(Math.max(value, 0), max);
     left = clamp(left, width); right = clamp(right, width); top = clamp(top, height); bottom = clamp(bottom, height);
     if (right <= left || bottom <= top) throw new Error("degenerate region");
-    return { text: typeof region.text === "string" ? region.text : "", left: left / width, top: top / height, right: right / width, bottom: bottom / height };
+    return [{ text: typeof region.text === "string" ? region.text : "", left: left / width, top: top / height, right: right / width, bottom: bottom / height }];
+  });
+}
+
+/** The page reader's JSON (sidecars/reviewer page_ocr.py). Exported for tests. */
+export function parsePageReaderOutput(raw: unknown, width: number, height: number): OcrLine[] {
+  if (!isRecord(raw) || raw.schemaVersion !== 1 || !Array.isArray(raw.lines)) throw new Error("unexpected output");
+  if (raw.width !== width || raw.height !== height) throw new Error("image dimensions do not match");
+  return raw.lines.map((line: unknown) => {
+    if (!isRecord(line) || typeof line.text !== "string") throw new Error("invalid line");
+    const left = number(line.left); const top = number(line.top); const right = number(line.right); const bottom = number(line.bottom);
+    if (left < 0 || top < 0 || right > 1 || bottom > 1 || right <= left || bottom <= top) throw new Error("line outside the image");
+    return { text: line.text, left, top, right, bottom };
   });
 }
 
@@ -181,6 +211,20 @@ export function createNdlocrEngine(options: NdlocrEngineOptions): OcrEngine {
         const outputFile = path.join(outputDir, "result.json");
         await writeFile(input, image.bytes);
         await mkdir(outputDir);
+        const reader = options.pageReader?.() ?? null;
+        if (reader !== null) {
+          const pageOutput = path.join(temporary, "page-lines.json");
+          try {
+            // One run of NDLOCR-Lite per 段, each with its own limit in the sidecar; this limit is for the whole page.
+            await run([reader.command, ...reader.args, "--ocr-page", input, "--ocr-output", pageOutput, "--ndlocr-config", options.configPath], reader.cwd, timeoutMs * PAGE_READER_TIMEOUT_FACTOR);
+            if ((await stat(pageOutput)).size > MAX_OUTPUT_BYTES) throw new Error("too large");
+            const lines = parsePageReaderOutput(JSON.parse(await readFile(pageOutput, "utf8")), image.width, image.height);
+            return { kind: "ok", lines, info: INFO, executedAt: (options.now?.() ?? new Date()).toISOString() };
+          } catch (error) {
+            // A page that ran out of time would only run out of time again.
+            if (isRecord(error) && error.killed === true) return { kind: "failed", message: "文字認識（OCR）が途中で止まりました（時間切れ）。" };
+          }
+        }
         const command = verified.command.map((item) => item.replace("{input}", input).replace("{outputDir}", outputDir).replace("{output}", outputFile));
         try {
           await run(command, verified.cwd, timeoutMs);

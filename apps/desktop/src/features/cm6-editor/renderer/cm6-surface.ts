@@ -17,6 +17,7 @@ import { detectLineEnding, posToText, textToPos, type LineEnding } from "../shar
 import { japanesePairs, simulateCommittedComposition } from "./japanese-pairs-extension";
 import { mediaPreviewField, setMediaPreviewEffect, type MediaPreviewMap } from "./image-preview";
 import { livePreview, quotePreviewField, setQuotePreviewEffect, setSyncedPreviewEffect, syncedPreviewField, type QuotePreviewMap, type SyncedPreviewMap } from "./live-preview";
+import { numberedNoteTyping } from "./numbered-note-typing";
 import { outlineIndent } from "./outline-indent-extension";
 
 /** Text a person typed or deleted in one edit (0.2.14, #76). Never the document itself. */
@@ -102,6 +103,7 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
       closeBrackets(),
       EditorState.languageData.of(() => [{ closeBrackets: { brackets: [...ASCII_PAIRS] } }]),
       this.pairsCompartment.of(japanesePairs()),
+      numberedNoteTyping(),
       search({ top: true }),
       keymap.of([
         ...closeBracketsKeymap,

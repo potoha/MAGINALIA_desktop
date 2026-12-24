@@ -62,6 +62,8 @@ export const COMMAND_READINGS: Readonly<Record<string, readonly string[]>> = Obj
   "maginalia.view.toggleEditorOnly": ["げんこうだけにする", "げんこうだけ"],
   // Notes, quotation, notation
   "maginalia.authoring.insertNote": ["ちゅうをいれる", "ちゅう"],
+  "maginalia.authoring.insertNumberedNote": ["ちゅうばんごうをいれてほんぶんをかく", "ちゅうばんごう"],
+  "maginalia.authoring.toggleBouten": ["ぼうてんをつける", "ぼうてんをはずす", "ぼうてん"],
   "maginalia.authoring.insertFootNote": ["きゃくちゅうをいれる", "きゃくちゅう"],
   "maginalia.authoring.insertHeadNote": ["とうちゅうをいれる", "とうちゅう"],
   "maginalia.authoring.insertRuby": ["るびをつける", "るび"],
@@ -74,6 +76,8 @@ export const COMMAND_READINGS: Readonly<Record<string, readonly string[]>> = Obj
   "maginalia.quote.insertSelectedPart": ["えらんだいんようのいちぶをそうにゅう", "いちぶ", "そうにゅう"],
   "maginalia.quote.excerptAtCursor": ["このいんようからいちぶをきりだす", "きりだす"],
   "maginalia.quote.toggleDisplay": ["いんようをぶんちゅうだんらくできりかえ", "いんようをきりかえ"],
+  "maginalia.quote.correctAtCursor": ["このいんようのあやまりをなおす", "いんようをなおす", "なおす", "しゅうせい", "ていせい"],
+  "maginalia.shelf.correctSelected": ["ほんだなでえらんだいんようのあやまりをなおす", "ほんだなのいんようをなおす", "しゅうせい", "ていせい"],
   "maginalia.shelf.addSelection": ["えらんだぶんをほんだなについか", "ほんだなについか", "ついか"],
   "maginalia.citations.findUses": ["このいんようをつかっているぶんしょをさがす", "しようかしょ", "つかっている"],
   "maginalia.citations.list": ["いんようのいちらん", "しゅってんごとのいちらん"],

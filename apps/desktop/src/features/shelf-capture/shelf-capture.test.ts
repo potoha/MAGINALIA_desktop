@@ -19,9 +19,12 @@ describe("validation (0.2.10, #71 A)", () => {
     expect(result).toEqual({ kind: "valid", request: { quote: "一行目\n二行目 𠮷", url: FORM.url, title: "記事の題", authors: ["山田太郎", "佐藤花子"], comment: "あとで読む" } });
   });
 
-  it("refuses an empty or blank selection, and a missing or non-http URL", () => {
+  it("accepts a source without a URL when it has a title, and refuses a non-http URL", () => {
     expect(validateCapture("  \n ", FORM)).toMatchObject({ kind: "invalid", field: "quote" });
-    expect(validateCapture("本文", { ...FORM, url: "" })).toMatchObject({ kind: "invalid", field: "url" });
+    expect(validateCapture("本文", { ...FORM, url: "" })).toEqual({ kind: "valid", request: { quote: "本文", title: "記事の題", authors: ["山田太郎", "佐藤花子"], comment: "あとで読む" } });
+    expect(validateCapture("本文", { ...FORM, url: "", title: " " })).toMatchObject({ kind: "invalid", field: "title" });
+    expect(parseCaptureRequest({ quote: "本文", title: "配布資料" })).toEqual({ quote: "本文", title: "配布資料" });
+    expect(parseCaptureRequest({ quote: "本文" })).toBeNull();
     expect(validateCapture("本文", { ...FORM, url: "file:///C:/secret.txt" })).toMatchObject({ kind: "invalid", field: "url" });
     expect(validateCapture("本文", { ...FORM, url: "javascript:alert(1)" })).toMatchObject({ kind: "invalid", field: "url" });
   });
@@ -84,6 +87,32 @@ describe("main handler with the shared Collector writer (file lease in tests)", 
     expect(annotations[0]).toMatchObject({ type: "annotation", version: "0.4", quote: "選んだ一文。\n次の行。", url: FORM.url, privateMemo: "あとで読む", get: { date: "202612070905" } });
     expect(annotations[0]).not.toHaveProperty("comment");
     expect(books[0]).toMatchObject({ type: "book", version: "0.4", source: { kind: "website" }, url: FORM.url, title: "記事の題", authors: ["山田太郎"] });
+  });
+
+  it("writes a source without a URL, reuses its Book only for the same title and authors, and invents no URL (SHC-06)", async () => {
+    const target = await fixture();
+    const handler = createShelfCaptureHandler({ resolveTarget: async () => target, writeQuote: (request) => commitShelfQuote(request), isTrustedSender: trusted, now: () => new Date(2026, 11, 7, 9, 5) });
+    const source = { title: "配布資料", authors: ["山田太郎"] };
+    expect(await handler({ sender }, { quote: "一つめ", ...source })).toMatchObject({ kind: "added", bookReused: false });
+    expect(await handler({ sender }, { quote: "一つめ", ...source })).toMatchObject({ kind: "already-added" });
+    expect(await handler({ sender }, { quote: "二つめ", ...source })).toMatchObject({ kind: "added", bookReused: true });
+    expect(await handler({ sender }, { quote: "三つめ", title: "配布資料" })).toMatchObject({ kind: "added", bookReused: false });
+    // The same title on the Web is another source.
+    expect(await handler({ sender }, { quote: "四つめ", ...source, url: FORM.url })).toMatchObject({ kind: "added", bookReused: false });
+    const books = await records(path.join(target.shelfRoot, "books"));
+    const annotations = await records(path.join(target.shelfRoot, "annotations"));
+    expect([books.length, annotations.length]).toEqual([3, 4]);
+    for (const record of [...books, ...annotations].filter((value) => value.url === undefined)) {
+      expect(record).toMatchObject({ source: { kind: "bookwithoutisbn" } });
+    }
+    expect(books.filter((book) => book.url === undefined)).toHaveLength(2);
+  });
+
+  it("the shared writer still demands a URL from the Collector (D-SHC-02)", async () => {
+    const target = await fixture();
+    await expect(commitShelfQuote({ ...target, requestId: "req-collector", quote: "本文", title: "題", getDate: "202612070905" }))
+      .rejects.toMatchObject({ code: "shelf-write-invalid-request" });
+    expect(await records(path.join(target.shelfRoot, "annotations"))).toHaveLength(0);
   });
 
   it("never reports success when the write fails, and refuses an untrusted sender", async () => {

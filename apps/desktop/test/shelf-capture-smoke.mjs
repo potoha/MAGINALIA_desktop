@@ -1,5 +1,5 @@
 // Real Electron smoke for 0.2.10 「選んだ文を Shelf に追加」 (#71 A): palette and selection menu, the dialog shows the
-// selection read-only, refuses a missing URL, Escape cancels, and a failed write (no Shelf mutex in this
+// selection read-only, refuses a source with neither URL nor title, Escape cancels, and a failed write (no Shelf mutex in this
 // container / no Shelf) is reported as an error, never as added, with the manuscript and the Shelf unchanged.
 // Usage: npm run build && node test/shelf-capture-smoke.mjs [--shots <dir>] [--json <file>] [--keep]
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
@@ -81,7 +81,7 @@ try {
   await page.locator(".shelf-capture-submit").click();
   await page.waitForTimeout(200);
   const error = await page.locator(".shelf-capture-error").innerText().catch(() => "");
-  check("a missing URL is refused in the dialog", error.includes("URL") && await dialog.count() === 1, JSON.stringify(error));
+  check("a source with neither URL nor title is refused in the dialog", error.includes("題") && await dialog.count() === 1, JSON.stringify(error));
   if (shotsDir) { await mkdir(shotsDir, { recursive: true }); await page.screenshot({ path: path.join(shotsDir, "shelf-capture-dialog.png") }); }
   await page.keyboard.press("Escape");
   await page.waitForTimeout(300);

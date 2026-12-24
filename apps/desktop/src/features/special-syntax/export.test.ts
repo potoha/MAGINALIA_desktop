@@ -29,6 +29,12 @@ describe("special syntax in the PDF HTML", () => {
 
   it("uses sesame emphasis marks for emphasis on vertical pages only", () => {
     expect(render("*強調*\n", true)).toContain("text-emphasis: filled sesame");
-    expect(render("*強調*\n", false)).not.toContain("text-emphasis");
+    expect(render("*強調*\n", false)).not.toMatch(/^em \{/mu);
+  });
+
+  it("sets 傍点 on horizontal and vertical pages alike", () => {
+    expect(render("《《傍点<b>》》\n")).toContain('<em class="bouten">傍点&lt;b&gt;</em>');
+    expect(render("《《傍点》》\n")).toContain(".bouten { font-style: normal; text-emphasis: filled dot; }");
+    expect(render("《《傍点》》\n", true)).toContain(".bouten { font-style: normal; text-emphasis: filled sesame; }");
   });
 });

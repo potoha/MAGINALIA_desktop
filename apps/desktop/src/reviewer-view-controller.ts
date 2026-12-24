@@ -80,6 +80,8 @@ export interface ReviewerViewControllerOptions {
 
 export type ReviewerViewCloseResult = { readonly kind: "closed" } | { readonly kind: "not-open" };
 
+const REVIEWER_ANNOTATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+
 function isLoopbackHost(hostname: string): boolean {
   const normalized = hostname.toLowerCase().replace(/^\[|\]$/g, "");
   return normalized === "127.0.0.1" || normalized === "localhost" || normalized === "::1";
@@ -114,11 +116,26 @@ export function isManagedReviewerNavigation(target: string, origin: URL): boolea
  */
 export class ReviewerViewController {
   private host: ReviewerViewHost | undefined;
+  private origin: URL | undefined;
   private opening: Promise<ReviewerViewOpenResult> | undefined;
 
   public constructor(private readonly options: ReviewerViewControllerOptions) {}
 
-  public async open(): Promise<ReviewerViewOpenResult> {
+  /**
+   * With `annotationId` the Reviewer page shows that quotation (it reads the fragment, and still asks
+   * before leaving unsaved input). The ID is the only thing a caller chooses; the origin never is.
+   */
+  public async open(annotationId?: string): Promise<ReviewerViewOpenResult> {
+    const result = await this.openView();
+    const host = this.host;
+    if (annotationId === undefined || !REVIEWER_ANNOTATION_ID.test(annotationId)
+      || result.kind === "unavailable" || host === undefined || host.isDestroyed() || this.origin === undefined) return result;
+    // Only the fragment changes, so the page is not reloaded and a failure leaves the Reviewer as it is.
+    try { await host.loadURL(`${this.origin.href}#annotation=${annotationId}`); } catch { /* The Reviewer is open. */ }
+    return result;
+  }
+
+  private async openView(): Promise<ReviewerViewOpenResult> {
     const existing = this.host;
     if (existing !== undefined && !existing.isDestroyed()) {
       existing.attach();
@@ -189,6 +206,7 @@ export class ReviewerViewController {
       return unavailableReviewerView();
     }
     this.host = host;
+    this.origin = origin;
     host.attach();
     host.focus();
     return { kind: "opened", viewId: REVIEWER_VIEW_ID };

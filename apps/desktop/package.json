@@ -48,6 +48,7 @@
     "smoke:editor-default": "npm run build && node test/editor-cm6-default-smoke.mjs",
     "smoke:quote-insertion": "npm run build && node test/quote-insertion-smoke.mjs",
     "smoke:insertion-ui": "npm run build && node test/insertion-ui-smoke.mjs",
+    "smoke:notes": "npm run build && node test/notes-smoke.mjs",
     "smoke:preflight": "npm run build && node test/preflight-smoke.mjs",
     "smoke:number-notation": "npm run build && node test/number-notation-smoke.mjs",
     "smoke:quote-length": "npm run build && node test/quote-length-smoke.mjs",
@@ -88,6 +89,7 @@
     "start": "electron dist/main/main.js",
     "build:vivliostyle": "vite build --mode vivliostyle && vite build --mode export-preview-frame",
     "smoke:quote-excerpt": "npm run build && node test/quote-excerpt-smoke.mjs",
+    "smoke:quote-correction": "npm run build && node test/quote-correction-smoke.mjs",
     "smoke:library-index": "npm run build && node test/library-index-smoke.mjs",
     "smoke:citation-notation": "npm run build && node test/citation-notation-smoke.mjs",
     "smoke:collector-wizard": "npm run build && node test/collector-wizard-smoke.mjs"
