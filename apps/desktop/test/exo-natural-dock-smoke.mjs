@@ -53,6 +53,20 @@ try {
   check("header, footer and the dock are shown", await page.locator(".exo-natural-topbar").isVisible() && await page.locator(".exo-natural-statusbar").isVisible());
   check("panels of the default layout are open", (await panel("workspace").count()) === 1 && (await panel("library").count()) === 1);
 
+  // The 2px underline is the tab's bottom border: a tab taller than its strip has it cut off.
+  const cutTabs = () => page.evaluate(() => [...document.querySelectorAll(".exo-natural .dv-active-tab .exo-natural-tab")].filter((element) => {
+    const strip = element.closest(".dv-tabs-and-actions-container").getBoundingClientRect();
+    const box = element.getBoundingClientRect();
+    return box.top < strip.top - 0.5 || box.bottom > strip.bottom + 0.5 || Number.parseFloat(getComputedStyle(element).borderBottomWidth) < 2;
+  }).map((element) => element.dataset.tabPanel));
+  check("the underline of every selected tab is inside its strip", (await cutTabs()).length === 0, JSON.stringify(await cutTabs()));
+  await page.evaluate(() => document.documentElement.setAttribute("data-exo-scale", "large"));
+  await page.waitForTimeout(300);
+  check("the underline is inside the strip at the large size", (await cutTabs()).length === 0, JSON.stringify(await cutTabs()));
+  await page.evaluate(() => document.documentElement.setAttribute("data-exo-scale", "medium"));
+  await page.waitForTimeout(300);
+  check("the frame without a document has no 閉じる", (await tab("doc:none").count()) === 1 && !await tab("doc:none").locator(".exo-natural-tab-close").isVisible());
+
   await page.locator("sp-action-menu.exo-natural-export").click();
   await page.waitForTimeout(500);
   check("書き出す entries are disabled while no document is open", await page.getByRole("menuitem", { name: "PDF にする" }).first().getAttribute("disabled") !== null);
@@ -156,6 +170,9 @@ try {
   await page.mouse.up();
   await page.waitForTimeout(800);
   check("a panel cannot be dropped into the documents, and says why", !(await groupOf("outline"))?.[0].includes("doc:") && hint.includes("置けません"), `${hint} | ${JSON.stringify(await groupOf("outline"))}`);
+
+  const statusBar = await page.locator(".exo-natural-statusbar").innerText();
+  check("… and the drag is not taken for a dropped image", !/image|画像/.test(statusBar), statusBar.replace(/\n/g, " "));
 
   // The bottom pane stays within a third of the documents even when its sash is pulled up.
   const lower = (await groupOf("preflight"))[1];

@@ -248,8 +248,8 @@ MOD の登録コマンドは、MOD を読み込むたびに registry へ出入�
 - `maginalia.editor.preferences.v1`（`apps/desktop/src/features/cm6-editor/shared/editor-preferences.ts:15`）
 - `maginalia.exo.active.v1`（`apps/desktop/src/renderer/exo-selection.ts:14`）
 - `maginalia.exo.scale.v1`（`apps/desktop/src/renderer/exo-scale.ts:14`）
-- `maginalia.explorer.collapsedSections`（`apps/desktop/src/renderer/main.ts:3570`）
-- `maginalia.explorer.showAllFiles`（`apps/desktop/src/renderer/main.ts:3568`）
+- `maginalia.explorer.collapsedSections`（`apps/desktop/src/renderer/main.ts:3572`）
+- `maginalia.explorer.showAllFiles`（`apps/desktop/src/renderer/main.ts:3570`）
 - `maginalia.export.body-font`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:119`）
 - `maginalia.export.citation-notation`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:122`）
 - `maginalia.export.columns`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:136`）

@@ -3330,11 +3330,13 @@ editorContainer.addEventListener("drop", (event) => {
     requestSyncedBlockInsertion(projectDocument);
     return;
   }
-  const dropped = event.dataTransfer?.files.item(0);
+  // Not a file: a panel tab of natural's dock, or text the editor moves itself.
+  if (event.dataTransfer?.types.includes("Files") !== true) return;
+  const dropped = event.dataTransfer.files.item(0);
   // Prevent Chromium from navigating the Workbench to a dropped local file.
   // The actual source path crosses only the bounded import IPC below.
-  if (event.dataTransfer?.files.length) event.preventDefault();
-  if (dropped === null || dropped === undefined) {
+  if (event.dataTransfer.files.length) event.preventDefault();
+  if (dropped === null) {
     documentStatus.dataset.state = "error";
     documentStatus.textContent = "Open a Project document before dropping an image.";
     return;
