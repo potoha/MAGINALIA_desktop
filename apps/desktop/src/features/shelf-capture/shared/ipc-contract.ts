@@ -1,7 +1,7 @@
 /**
  * Shelf capture IPC contract (0.2.10, #71 A). The renderer sends only the quotation and the source fields the
  * user typed; main decides the Shelf, the request ID and the capture time, and writes through the same writer
- * as the Collector (commitShelfQuoteWithNativeLock, Shelf v0.4 website source). No paths cross IPC.
+ * as the Collector (commitShelfQuoteWithNativeLock, Shelf v0.4). No paths cross IPC.
  */
 export const SHELF_CAPTURE_ADD_CHANNEL = "maginalia:shelf-capture:add";
 
@@ -12,7 +12,8 @@ export const SHELF_CAPTURE_MAX_AUTHORS = 32;
 
 export interface ShelfCaptureRequest {
   readonly quote: string;
-  readonly url: string;
+  /** Absent for a source that is not a Web page; `title` is then required. */
+  readonly url?: string;
   readonly title?: string;
   readonly authors?: readonly string[];
   readonly comment?: string;

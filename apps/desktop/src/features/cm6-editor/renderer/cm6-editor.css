@@ -58,6 +58,7 @@
 .maginalia-cm6 .cm-mg-memo { color: var(--color-ink-faint); background: var(--color-surface-subtle); border-radius: 3px; }
 .maginalia-cm6 .cm-mg-note { color: var(--color-ink-secondary); text-decoration: underline dotted var(--color-border-strong); }
 .maginalia-cm6 .cm-mg-note-call { font-size: 0.7em; vertical-align: super; color: var(--color-accent); margin-inline-end: 0.1em; }
+.maginalia-cm6 .cm-mg-bouten { text-emphasis: filled dot; }
 .maginalia-cm6 .cm-mg-ruby rt { font-size: 0.5em; }
 
 /* ソースコードモード: monospace, plain characters. Marks and markers are not decorated (see setSourceView). */

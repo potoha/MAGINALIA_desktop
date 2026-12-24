@@ -72,6 +72,18 @@ describe("ReviewerViewController", () => {
     expect(controller.hasOpenView()).toBe(true);
   });
 
+  it("shows one quotation through the fragment of its own origin, and ignores anything that is not an ID", async () => {
+    const { controller, host } = createController();
+    const id = "123e4567-e89b-42d3-a456-426614174000";
+    await expect(controller.open(id)).resolves.toEqual({ kind: "opened", viewId: "reviewer" });
+    expect(host.loadURL.mock.calls).toEqual([["http://127.0.0.1:51001/"], [`http://127.0.0.1:51001/#annotation=${id}`]]);
+    await controller.open("https://example.com/");
+    expect(host.loadURL).toHaveBeenCalledTimes(2);
+    host.loadURL.mockRejectedValueOnce(new Error("navigation failed"));
+    await expect(controller.open(id)).resolves.toEqual({ kind: "activated", viewId: "reviewer" });
+    expect(controller.hasOpenView()).toBe(true);
+  });
+
   it("deduplicates concurrent opens before creating a host", async () => {
     const host = new FakeHost();
     let resolveBaseUrl: ((value: URL | string) => void) | undefined;

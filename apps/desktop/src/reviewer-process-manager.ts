@@ -220,6 +220,23 @@ export class PythonReviewerLaunchStrategy implements ReviewerLaunchStrategy {
   }
 }
 
+/**
+ * How to start the Reviewer runtime for one short job (not the server), or null when it is not there. In
+ * development only an existing .venv counts: `uv run` could download packages in the middle of an import.
+ */
+export function resolveReviewerJobCommand(packagedExecutable: string | null): { command: string; args: string[]; cwd: string } | null {
+  if (packagedExecutable !== null) {
+    return fs.existsSync(packagedExecutable) ? { command: packagedExecutable, args: [], cwd: path.dirname(packagedExecutable) } : null;
+  }
+  try {
+    const root = resolveDevelopmentReviewerRoot();
+    const python = process.platform === "win32" ? path.join(root, ".venv", "Scripts", "python.exe") : path.join(root, ".venv", "bin", "python");
+    return fs.existsSync(python) ? { command: python, args: ["-m", "marginalia_reviewer"], cwd: root } : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Launch a frozen Reviewer executable from the packaged app resources. */
 export class PackagedReviewerLaunchStrategy implements ReviewerLaunchStrategy {
   public constructor(private readonly executablePath: string) {}

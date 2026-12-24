@@ -7,6 +7,7 @@
 import { syntaxTree } from "@codemirror/language";
 import { type EditorState, type Extension, type Range, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
+import { numberNotes, type NoteNumbers } from "../../special-syntax/shared/numbered-notes";
 import { parseSpecialSyntax, type SpecialSyntaxSpan } from "../../special-syntax/shared/special-syntax";
 import { tablePreview } from "./table-preview";
 import { findMediaReferences } from "../../image-size/shared/media-size";
@@ -228,12 +229,14 @@ class RubyWidget extends WidgetType {
 }
 
 class NoteCallWidget extends WidgetType {
-  public constructor(private readonly placement: string) { super(); }
-  public override eq(other: NoteCallWidget): boolean { return other.placement === this.placement; }
+  /** `label` is what the reader sees, for example 注3 or 注3（本文がまだありません）. */
+  public constructor(private readonly label: string) { super(); }
+  public override eq(other: NoteCallWidget): boolean { return other.label === this.label; }
   public toDOM(): HTMLElement {
     const element = document.createElement("span");
     element.className = "cm-mg-note-call";
-    element.textContent = this.placement === "head" ? "頭注" : this.placement === "foot" ? "脚注" : "注";
+    element.textContent = this.label;
+    element.title = "番号は、この文書を書き出したときの注の順番です。";
     return element;
   }
 }
@@ -304,6 +307,8 @@ function buildMarkdown(state: EditorState, visibleRanges: readonly { readonly fr
           return name === "InlineCode" ? false : undefined;
         }
         if (name === "Link") {
+          // `[^1]` is a note reference (buildNumberedNotes), not a link.
+          if (state.doc.sliceString(node.from, node.from + 2) === "[^") return false;
           const marks = node.node.getChildren("LinkMark");
           const url = node.node.getChild("URL");
           if (marks.length >= 2 && noNewline(state, node.from, node.to)) {
@@ -389,7 +394,28 @@ function buildNoIndent(state: EditorState, visibleRanges: readonly { readonly fr
   }
 }
 
-function buildSpecial(state: EditorState, spans: readonly SpecialSyntaxSpan[], out: Range<Decoration>[]): void {
+const PLACEMENT_LABEL = { default: "注", head: "頭注", foot: "脚注" } as const;
+
+/** `[^1]` and the label of its body `[^1]:` show the running number while the cursor is elsewhere (#174). */
+function buildNumberedNotes(state: EditorState, notes: NoteNumbers, out: Range<Decoration>[]): void {
+  const chip = (from: number, to: number, label: string): void => {
+    if (!selectionTouches(state, from, to)) out.push(Decoration.replace({ widget: new NoteCallWidget(label) }).range(from, to));
+  };
+  const byId = new Map<string, number[]>();
+  for (const reference of notes.references) {
+    const number = notes.numbers.get(reference.from);
+    if (number === undefined) continue;
+    byId.set(reference.id, [...byId.get(reference.id) ?? [], number]);
+    chip(reference.from, reference.to, `注${number}`);
+  }
+  for (const definition of notes.definitions.values()) {
+    if (definition.body.length === 0) chip(definition.from, definition.labelTo, `[^${definition.id}] の本文がまだありません`);
+    else if (byId.has(definition.id)) chip(definition.from, definition.labelTo, `注${byId.get(definition.id)!.join("・")}`);
+  }
+}
+
+function buildSpecial(state: EditorState, spans: readonly SpecialSyntaxSpan[], notes: NoteNumbers, out: Range<Decoration>[]): void {
+  buildNumberedNotes(state, notes, out);
   for (const span of spans) {
     if (span.kind === "retreat-paragraph") {
       lineDecorationsFor(state, span.from, span.to, Decoration.line({ class: "cm-mg-retreat" }), out);
@@ -399,12 +425,16 @@ function buildSpecial(state: EditorState, spans: readonly SpecialSyntaxSpan[], o
     } else if (span.kind === "note") {
       out.push(Decoration.mark({ class: "cm-mg-note" }).range(span.bodyFrom, span.bodyTo));
       if (!selectionTouches(state, span.from, span.to) && noNewline(state, span.from, span.bodyFrom)) {
-        out.push(Decoration.replace({ widget: new NoteCallWidget(span.placement) }).range(span.from, span.bodyFrom));
+        out.push(Decoration.replace({ widget: new NoteCallWidget(`${PLACEMENT_LABEL[span.placement]}${notes.numbers.get(span.from) ?? ""}`) }).range(span.from, span.bodyFrom));
         out.push(hidden.range(span.bodyTo, span.to));
       } else {
         out.push(Decoration.mark({ class: "cm-mg-syntax-mark" }).range(span.from, span.bodyFrom));
         out.push(Decoration.mark({ class: "cm-mg-syntax-mark" }).range(span.bodyTo, span.to));
       }
+    } else if (span.kind === "bouten") {
+      out.push(Decoration.mark({ class: "cm-mg-bouten" }).range(span.bodyFrom, span.bodyTo));
+      const marks = selectionTouches(state, span.from, span.to) ? Decoration.mark({ class: "cm-mg-syntax-mark" }) : hidden;
+      out.push(marks.range(span.from, span.bodyFrom), marks.range(span.bodyTo, span.to));
     } else if (span.kind === "ruby") {
       if (!selectionTouches(state, span.from, span.to)) {
         out.push(Decoration.replace({ widget: new RubyWidget(span.base, span.ruby, span.mono) }).range(span.from, span.to));
@@ -447,14 +477,21 @@ const markerField = StateField.define<DecorationSet>({
 const livePreviewPlugin = ViewPlugin.fromClass(class {
   public decorations: DecorationSet;
   private spans: SpecialSyntaxSpan[];
+  private notes: NoteNumbers;
 
   public constructor(view: EditorView) {
-    this.spans = parseSpecialSyntax(view.state.doc.toString());
+    const text = view.state.doc.toString();
+    this.spans = parseSpecialSyntax(text);
+    this.notes = numberNotes(text, this.spans);
     this.decorations = this.build(view);
   }
 
   public update(update: ViewUpdate): void {
-    if (update.docChanged) this.spans = parseSpecialSyntax(update.state.doc.toString());
+    if (update.docChanged) {
+      const text = update.state.doc.toString();
+      this.spans = parseSpecialSyntax(text);
+      this.notes = numberNotes(text, this.spans);
+    }
     if (update.docChanged || update.selectionSet || update.viewportChanged || syntaxTree(update.startState) !== syntaxTree(update.state)
       || update.transactions.some((transaction) => transaction.effects.some((effect) => effect.is(setMediaPreviewEffect)))) {
       this.decorations = this.build(update.view);
@@ -465,7 +502,7 @@ const livePreviewPlugin = ViewPlugin.fromClass(class {
     const out: Range<Decoration>[] = [];
     buildMarkdown(view.state, view.visibleRanges, out);
     buildNoIndent(view.state, view.visibleRanges, out);
-    buildSpecial(view.state, this.spans, out);
+    buildSpecial(view.state, this.spans, this.notes, out);
     try {
       return Decoration.set(out, true);
     } catch {
@@ -480,7 +517,7 @@ export function livePreviewDecorationsForTest(state: EditorState): DecorationSet
   const out: Range<Decoration>[] = [];
   buildMarkdown(state, [{ from: 0, to: state.doc.length }], out);
   buildNoIndent(state, [{ from: 0, to: state.doc.length }], out);
-  buildSpecial(state, parseSpecialSyntax(state.doc.toString()), out);
+  buildSpecial(state, parseSpecialSyntax(state.doc.toString()), numberNotes(state.doc.toString()), out);
   return Decoration.set([...out, ...rangesOf(markerDecorations(state))], true);
 }
 

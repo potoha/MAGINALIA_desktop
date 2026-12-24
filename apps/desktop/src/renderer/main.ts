@@ -96,6 +96,7 @@ import { registerParagraphIndent } from "../features/paragraph-indent/renderer/r
 import { registerPreflight } from "../features/preflight/renderer/register";
 import { registerNumberNotation } from "../features/number-notation/renderer/register";
 import { registerShelfCapture } from "../features/shelf-capture/renderer/register";
+import { registerQuoteCorrection } from "../features/quote-correction/renderer/register";
 import { registerProjectExcerpt } from "../features/project-excerpt/renderer/register";
 import { registerCitationUses } from "../features/citation-uses/renderer/register";
 import { registerBibliography } from "../features/bibliography/renderer/register";
@@ -2006,7 +2007,9 @@ commandRegistry.register({
   title: "取り込む・確認する",
   category: "Shelf",
   keywords: ["reviewer", "import", "OCR", "quotation", "取り込む", "確認する"]
-}, async () => {
+}, () => openReviewerAt());
+/** Open the Reviewer, at one quotation when its Reviewer ID is given. */
+async function openReviewerAt(annotationId?: string): Promise<void> {
   // A confirmation dialog is waiting with the view parked: do not touch the view until it is answered.
   if (reviewerServiceViewSuspended) return;
   const openReviewerView = window.maginalia.openReviewerView;
@@ -2017,7 +2020,7 @@ commandRegistry.register({
     libraryError.hidden = false;
     return;
   }
-  const result = await openReviewerView();
+  const result = await openReviewerView(annotationId);
   if (result.kind === "unavailable") {
     setReviewerServiceViewOpen(false);
     libraryStatus.dataset.state = "error";
@@ -2032,7 +2035,7 @@ commandRegistry.register({
     ? "Reviewer is already open."
     : "Reviewer opened. Approve quotations there, then refresh Shelf.";
   libraryError.hidden = true;
-});
+}
 commandRegistry.register({
   id: "maginalia.shelf.closeReviewer",
   title: "エディターに戻る",
@@ -2699,6 +2702,16 @@ registerShelfCapture({
   contextMenuRegistry,
   writing: controller,
   api: () => window.maginalia.shelfCapture ?? null,
+  refreshShelf: () => { void executeCommand("maginalia.shelf.refresh"); }
+});
+registerQuoteCorrection({
+  document,
+  commandRegistry,
+  contextMenuRegistry,
+  writing: controller,
+  selectedShelfQuote: () => shelfController?.getSelectedResult()?.annotationId ?? null,
+  api: () => window.maginalia.quoteCorrection ?? null,
+  openReviewer: openReviewerAt,
   refreshShelf: () => { void executeCommand("maginalia.shelf.refresh"); }
 });
 registerProjectExcerpt({

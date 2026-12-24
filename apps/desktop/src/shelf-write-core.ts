@@ -325,6 +325,22 @@ export function matchShelfBook(candidate: ShelfBookLocator, books: readonly Shel
   return matches.length === 0 ? { kind: "new" } : { kind: "match", book: matches[0]! };
 }
 
+/**
+ * Book reuse for a source that has no ISBN, URL or file: only a Book that has none of them either and
+ * carries exactly the same title and authors. Identical Books are interchangeable, so the first ID wins.
+ */
+export function matchShelfBookWithoutLocator(
+  candidate: { readonly title: string; readonly authors: readonly string[] },
+  books: readonly ShelfBookV04[]
+): ShelfBookMatch {
+  const matches = books.filter((book) => book.source.kind === "bookwithoutisbn"
+    && book.isbn13 === undefined && book.url === undefined && fileDigests(book).length === 0
+    && book.title === candidate.title
+    && JSON.stringify(book.authors ?? []) === JSON.stringify(candidate.authors));
+  const book = matches.sort((left, right) => left.id < right.id ? -1 : 1)[0];
+  return book === undefined ? { kind: "new" } : { kind: "match", book };
+}
+
 export function shelfRecordFilename(id: string): string {
   return `${id.replace(":", "-")}.json`;
 }

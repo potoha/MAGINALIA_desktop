@@ -20,6 +20,7 @@ NDLOCR_LITE_COMMIT = "6feccb29e33c2467ea48894e66502a7788ae2b2d"
 NDLOCR_LITE_REPOSITORY = "https://github.com/ndl-lab/ndlocr-lite"
 NDLOCR_LITE_MANIFEST_EXECUTABLE = "ndlocr-lite/ndlocr-lite.exe"
 NDLOCR_MANAGED_BY = "MAGINALIA Desktop"
+BOUNDARY_TOLERANCE = 8.0  # pixels
 
 
 class OcrConfigurationError(ValueError):
@@ -234,6 +235,7 @@ class NdlocrLiteAdapter:
             self._normalize_region(region, index, expected_width, expected_height)
             | {"id": f"ndl:{page_id}:{index}"}
             for index, region in enumerate(regions_value)
+            if not self._in_padding(region, expected_width, expected_height)
         ]
         provenance = {
             "engine": "NDLOCR-Lite",
@@ -298,6 +300,28 @@ class NdlocrLiteAdapter:
         return recognize_page(self.recognize, crop_path, width, height, recognition_id, exclude_neighbor=False)
 
     @staticmethod
+    def _in_padding(region: dict[str, Any], image_width: int, image_height: int) -> bool:
+        """NDLOCR-Lite pads a non-square image to a square on its right or bottom side, and may report a box
+        that lies in that padding (seen with 1.3.1 on the wide image of one 段). Such a box holds nothing of the
+        page, so it is left out; any other box outside the image is still an error (``_normalize_region``)."""
+        box = region.get("boundingBox")
+        if not (isinstance(box, list) and len(box) == 4 and all(
+            isinstance(point, list) and len(point) == 2
+            and all(isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) for value in point)
+            for point in box
+        )):
+            return False
+        side = max(image_width, image_height) + BOUNDARY_TOLERANCE
+        left, right = min(point[0] for point in box), max(point[0] for point in box)
+        top, bottom = min(point[1] for point in box), max(point[1] for point in box)
+        if min(left, top) < -BOUNDARY_TOLERANCE or max(right, bottom) > side:
+            return False
+        return bool(
+            (bottom > image_height + BOUNDARY_TOLERANCE and top >= image_height - BOUNDARY_TOLERANCE)
+            or (right > image_width + BOUNDARY_TOLERANCE and left >= image_width - BOUNDARY_TOLERANCE)
+        )
+
+    @staticmethod
     def _normalize_region(
         region: dict[str, Any], index: int, image_width: int, image_height: int
     ) -> dict[str, Any]:
@@ -329,12 +353,11 @@ class NdlocrLiteAdapter:
         # NDLOCR-Lite's detector can overshoot an image boundary by a few
         # pixels. Keep that official-output rounding artefact from rejecting
         # the entire page, while still rejecting materially unsafe boxes.
-        boundary_tolerance = 8.0
         if (
-            left < -boundary_tolerance
-            or top < -boundary_tolerance
-            or right > image_width + boundary_tolerance
-            or bottom > image_height + boundary_tolerance
+            left < -BOUNDARY_TOLERANCE
+            or top < -BOUNDARY_TOLERANCE
+            or right > image_width + BOUNDARY_TOLERANCE
+            or bottom > image_height + BOUNDARY_TOLERANCE
         ):
             raise RuntimeError(f"NDLOCR-Lite region {index} is outside the canonical image")
         left = min(max(left, 0.0), float(image_width))
