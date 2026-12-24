@@ -102,6 +102,7 @@
 | `maginalia.explorer.newMemo` | （動的生成） | 右クリックメニュー（explorer.entry）（2） | Menu →「エクスプローラー」→ ボタン（3） | 届く（既存） |
 | `maginalia.explorer.open` | 開く | 右クリックメニュー（explorer.entry）（2） | Menu →「Explorer」→ ボタン（3） | 届く（既存） |
 | `maginalia.explorer.rename` | 名前を変更 | 右クリックメニュー（explorer.entry）（2） | Menu →「Explorer」→ ボタン（3） | 届く（既存） |
+| `maginalia.explorer.toggleShowAll` | すべてのファイルを表示 | なし | Menu →「Explorer」→ ボタン（3） | 届く（機能一覧のみ） |
 | `maginalia.export.openSettings` | 書き出し設定を開く | なし | Menu →「書き出し」→ ボタン（3） | 届く（機能一覧のみ） |
 | `maginalia.exportPreset.applyDefault` | プロジェクト既定の書き出しプリセットを適用 | なし | Menu →「その他」→ ボタン（3） | 届く（機能一覧のみ） |
 | `maginalia.exportPreset.next` | 次の書き出しプリセットを適用 | なし | Menu →「その他」→ ボタン（3） | 届く（機能一覧のみ） |
@@ -215,12 +216,12 @@
 
 | 項目 | 件数 |
 | --- | --- |
-| 総数（public コマンド、静的 id） | 191 |
+| 総数（public コマンド、静的 id） | 192 |
 | 既存のマウス入口で届く | 101 |
-| 機能一覧で初めて届く | 90 |
+| 機能一覧で初めて届く | 91 |
 | 届かない | 0 |
 | （参考）登録宣言を検出できず入口のみで拾った id | 0 |
-| （参考）internal で対象外 | 8 |
+| （参考）internal で対象外 | 13 |
 | （参考）動的 id のパターン行 | 4 |
 
 ## 4. 動的登録（パターン行・MOD・テーマ）
@@ -230,9 +231,9 @@
 | パターン | タイトルの形 | 宣言位置 |
 | --- | --- | --- |
 | `maginalia.editor.setHeading${heading}` | Set Heading ${heading} | apps/desktop/src/renderer/core-commands.ts:55 |
-| `maginalia.explorer.new${documentType[0]!.toUpperCase()}${documentType.slice(1)}` | 新しい${({ body: "本文", memo: "メモ", draft: "下書き", other: "その他の文書" } as const)[documentType]} | apps/desktop/src/renderer/main.ts:2862 |
+| `maginalia.explorer.new${documentType[0]!.toUpperCase()}${documentType.slice(1)}` | 新しい${({ body: "本文", memo: "メモ", draft: "下書き", other: "その他の文書" } as const)[documentType]} | apps/desktop/src/renderer/main.ts:2893 |
 | `maginalia.view.show.${view.id}` | Show ${view.title} | apps/desktop/src/renderer/workbench-commands.ts:42 |
-| `maginalia.workdesk.new${documentType[0]!.toUpperCase()}${documentType.slice(1)}` | New Research Table ${documentType} | apps/desktop/src/renderer/main.ts:2979 |
+| `maginalia.workdesk.new${documentType[0]!.toUpperCase()}${documentType.slice(1)}` | New Research Table ${documentType} | apps/desktop/src/renderer/main.ts:3066 |
 | `maginalia.theme.use-<name>` | テーマごとに動的生成 | `apps/desktop/src/features/theme/manifest.ts`（`builtinThemeCommandId`） |
 | MOD が登録するコマンド | MOD の宣言による | `apps/desktop/src/renderer/mod-contribution-bridge.ts`（origin `mod`） |
 
@@ -245,13 +246,18 @@ MOD の登録コマンドは、MOD を読み込むたびに registry へ出入�
 | id | タイトル | 宣言位置 |
 | --- | --- | --- |
 | `maginalia.document.activate` | タブを切り替える | `apps/desktop/src/renderer/document-tab-commands.ts:38` |
-| `maginalia.editor.revealLine` | 指定した行へ移動 | `apps/desktop/src/renderer/main.ts:1827` |
-| `maginalia.explorer.select` | ファイルやフォルダーを選ぶ | `apps/desktop/src/renderer/main.ts:2920` |
+| `maginalia.editor.revealLine` | 指定した行へ移動 | `apps/desktop/src/renderer/main.ts:1829` |
+| `maginalia.explorer.cancelName` | 名前の入力をやめる | `apps/desktop/src/renderer/main.ts:3014` |
+| `maginalia.explorer.commitName` | 入力した名前にする | `apps/desktop/src/renderer/main.ts:3006` |
+| `maginalia.explorer.key` | 一覧の行でキーを押す | `apps/desktop/src/renderer/main.ts:2984` |
+| `maginalia.explorer.move` | ファイルやフォルダーを移す | `apps/desktop/src/renderer/main.ts:2995` |
+| `maginalia.explorer.select` | ファイルやフォルダーを選ぶ | `apps/desktop/src/renderer/main.ts:2951` |
+| `maginalia.explorer.toggleSection` | 一覧の見出しを開く・たたむ | `apps/desktop/src/renderer/main.ts:2974` |
 | `maginalia.link.openExternal` | Open External Link | `apps/desktop/src/renderer/link-commands.ts:111` |
 | `maginalia.link.openInTab` | Open Internal Link in Tab | `apps/desktop/src/renderer/link-commands.ts:81` |
-| `maginalia.repository.history.select` | 保存した版を選ぶ | `apps/desktop/src/renderer/main.ts:6037` |
+| `maginalia.repository.history.select` | 保存した版を選ぶ | `apps/desktop/src/renderer/main.ts:6162` |
 | `maginalia.shelf.selectResult` | Shelf の結果を選択 | `apps/desktop/src/renderer/search-commands.ts:49` |
-| `maginalia.workdesk.removeProject` | Remove Project from Research Table | `apps/desktop/src/renderer/main.ts:2733` |
+| `maginalia.workdesk.removeProject` | Remove Project from Research Table | `apps/desktop/src/renderer/main.ts:2764` |
 
 ## 6. 届かない機能
 
@@ -274,8 +280,8 @@ MOD の登録コマンドは、MOD を読み込むたびに registry へ出入�
 - `maginalia.editor.preferences.v1`（`apps/desktop/src/features/cm6-editor/shared/editor-preferences.ts:12`）
 - `maginalia.exo.active.v1`（`apps/desktop/src/renderer/exo-selection.ts:14`）
 - `maginalia.exo.scale.v1`（`apps/desktop/src/renderer/exo-scale.ts:14`）
-- `maginalia.explorer.collapsedSections`（`apps/desktop/src/renderer/main.ts:3826`）
-- `maginalia.explorer.showAllFiles`（`apps/desktop/src/renderer/main.ts:3824`）
+- `maginalia.explorer.collapsedSections`（`apps/desktop/src/renderer/main.ts:3913`）
+- `maginalia.explorer.showAllFiles`（`apps/desktop/src/renderer/main.ts:3911`）
 - `maginalia.export.body-font`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:119`）
 - `maginalia.export.citation-notation`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:122`）
 - `maginalia.export.columns`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:138`）

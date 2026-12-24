@@ -392,6 +392,99 @@ button.exo-natural-row:hover,
   background: var(--color-selection);
 }
 
+/* ファイル: the tree. The selected row has the background; the document being edited is bold. */
+.exo-natural-file-place {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--exo-target-min);
+  font-weight: 600;
+}
+
+.exo-natural-file-place > .exo-natural-row-label,
+.exo-natural-file > .exo-natural-row-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.exo-natural-file-back {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.exo-natural-file-all {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--exo-target-min);
+  padding-inline: 8px;
+  color: var(--exo-chrome-text-muted);
+}
+
+/* Room below the last row, to drop something at the top level. */
+.exo-natural-files {
+  padding-bottom: var(--exo-target-min);
+}
+
+.exo-natural-row.exo-natural-file {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+}
+
+.exo-natural-file[aria-current="true"] {
+  background: none;
+  font-weight: 700;
+}
+
+.exo-natural-file:hover,
+.exo-natural-file[aria-selected="true"] {
+  background: var(--color-selection);
+}
+
+.exo-natural-file > .exo-natural-row-detail {
+  flex: none;
+  margin-inline-start: auto;
+  font-weight: 400;
+}
+
+.exo-natural-file-mark {
+  flex: none;
+  width: 12px;
+}
+
+.exo-natural-file-section {
+  width: 100%;
+  min-height: var(--exo-target-min);
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--exo-radius-control);
+  background: none;
+  color: var(--exo-chrome-text-muted);
+  font: inherit;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+
+.exo-natural-naming {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.exo-natural-files[data-drop],
+.exo-natural-file[data-drop] {
+  outline: 2px dashed var(--exo-drop-target);
+  outline-offset: -2px;
+}
+
 /* 機能の一覧: a group opens to its functions. */
 .exo-natural-functions-group {
   display: flex;
@@ -637,6 +730,7 @@ button.exo-natural-row:hover,
 .exo-natural-row:focus-visible,
 .exo-natural-search:focus-visible,
 .exo-natural-functions-group:focus-visible,
+.exo-natural-file-section:focus-visible,
 button.exo-natural-location-step:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: -2px;

@@ -11,6 +11,7 @@ import "@spectrum-web-components/icons-workflow/icons/sp-icon-color.js";
 import "@spectrum-web-components/icons-workflow/icons/sp-icon-comment.js";
 import "@spectrum-web-components/icons-workflow/icons/sp-icon-comment-text.js";
 import "@spectrum-web-components/icons-workflow/icons/sp-icon-delete.js";
+import "@spectrum-web-components/icons-workflow/icons/sp-icon-document.js";
 import "@spectrum-web-components/icons-workflow/icons/sp-icon-edit.js";
 import "@spectrum-web-components/icons-workflow/icons/sp-icon-erase.js";
 import "@spectrum-web-components/icons-workflow/icons/sp-icon-export.js";

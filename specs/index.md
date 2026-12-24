@@ -200,6 +200,12 @@
 | NTB-06 | 表を直接直す | specs/natural-toolbar.md | 未着手 |
 | NTB-07 | 新しい書式の書き出し | specs/natural-toolbar.md | 実装済み |
 | NTB-08 | 「ファイル」パネルのアイコン | specs/natural-toolbar.md | 実装済み |
+| NFL-01 | natural の一覧の並び・折りたたみ・すべて表示 | specs/natural-files.md | 実装済み |
+| NFL-02 | natural のResearch Table への戻りと見出し | specs/natural-files.md | 実装済み |
+| NFL-03 | natural の一覧のキー操作 | specs/natural-files.md | 実装済み |
+| NFL-04 | natural の一覧の中での命名 | specs/natural-files.md | 実装済み |
+| NFL-05 | natural のドラッグでの移動と原稿への挿入 | specs/natural-files.md | 実装済み |
+| NFL-06 | natural の右クリックとごみ箱 | specs/natural-files.md | 実装済み |
 | PRE-01 | 未解決の引用を一覧にする | specs/preflight.md | 実装済み |
 | PRE-02 | 注の問題を一覧にする | specs/preflight.md | 実装済み |
 | PRE-03 | 空のリンク・画像 | specs/preflight.md | 実装済み |

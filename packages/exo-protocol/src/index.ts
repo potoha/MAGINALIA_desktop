@@ -9,7 +9,7 @@
  * Design: docs/design/ui-exo-layers.md §4 and docs/design/exo-natural.md §3.
  */
 
-export const EXO_PROTOCOL_VERSION = "1.5";
+export const EXO_PROTOCOL_VERSION = "1.6";
 
 /** The exo that ship with the app. Installed exo (userData/exo/<id>) are out of scope for 1.0. */
 export const EXO_IDS = ["classic", "natural", "simple", "rescue"] as const;
@@ -115,6 +115,11 @@ export interface ExoAction {
   readonly command: string;
   readonly args?: ExoCommandArgs;
   readonly group?: string;
+  /**
+   * 1.6: the command asks for a name. An exo that draws `ExoFileTree.naming` adds `{ inline: "true" }` to the args and
+   * the name is typed in the list; without it core asks in a dialog.
+   */
+  readonly asksName?: boolean;
 }
 
 /** 1.5: a piece of the status line that can be pressed. Core writes the words; an exo only draws them. */
@@ -157,6 +162,51 @@ export interface ExoPanelRow {
   /** 1.4: actions on this row (right click). `select` runs first, so that they act on it. */
   readonly menu?: readonly ExoAction[];
   readonly select?: ExoAction;
+  /** 1.6: what this row is in `ExoPanelContent.tree`; absent on rows that are not files (registered Projects). */
+  readonly file?: ExoFileRow;
+  /** 1.6: the section (`ExoFileTree.sections`) this row stands under. */
+  readonly section?: string;
+}
+
+/** 1.6: a file or folder. The row's `label` carries an open/closed mark; `name` does not. */
+export interface ExoFileRow {
+  readonly name: string;
+  readonly kind: "folder" | "markdown" | "image" | "file";
+  /** Project-relative, for the tooltip. */
+  readonly path: string;
+  /** Folders only. */
+  readonly expanded?: boolean;
+  /** What the file commands act on. */
+  readonly selected: boolean;
+  /** The document being edited. */
+  readonly active: boolean;
+  /** In words, to show. */
+  readonly documentType?: string;
+}
+
+/** 1.6: a name being typed in the list. `commit` and `cancel` are commands; `commit` is run with `{ name }`. */
+export interface ExoNaming {
+  readonly mode: "rename" | "new-folder";
+  /** The row being renamed, or the folder the new one goes into (null: the top). */
+  readonly rowId: string | null;
+  readonly label: string;
+  readonly value: string;
+  readonly commit: string;
+  readonly cancel: string;
+}
+
+/** 1.6: what makes a list of rows a file tree. An exo that does not draw it can ignore it: `rows` is complete. */
+export interface ExoFileTree {
+  readonly label: string;
+  /** Where the list is. `back` is there only when there is somewhere to go back to. */
+  readonly location: { readonly label: string; readonly back?: ExoAction };
+  readonly showAll: { readonly checked: boolean; readonly title: string; readonly action: ExoAction };
+  /** Headings that fold; empty when the list is one piece. */
+  readonly sections: readonly { readonly id: string; readonly label: string; readonly expanded: boolean; readonly toggle: ExoAction }[];
+  readonly naming?: ExoNaming;
+  /** Command run with `{ entryId, key }` for the keys in `keys`, pressed on a row. */
+  readonly keyCommand: string;
+  readonly keys: readonly string[];
 }
 
 export interface ExoPanelContent {
@@ -166,6 +216,17 @@ export interface ExoPanelContent {
   readonly actions: readonly ExoAction[];
   /** A search box that runs this command with `{ query }`. */
   readonly search?: { readonly label: string; readonly command: string; readonly value: string };
+  /** 1.6: the rows are files and folders. */
+  readonly tree?: ExoFileTree;
+}
+
+/** 1.6: dragging rows of the file tree. Core fills the drag, so a document can also be dropped into the manuscript. */
+export interface ExoFileDrag {
+  /** On dragstart. */
+  start(rowId: string, data: DataTransfer): void;
+  /** What dropping on this folder (null: the top) would do, or null when it cannot be dropped there. */
+  drop(folderId: string | null, data: DataTransfer): ExoAction | null;
+  end(): void;
 }
 
 export interface ExoPanelInfo {
@@ -179,6 +240,8 @@ export interface ExoUiState {
   /** Panels that have content to draw, in display order (Mods add their views). */
   panels(): readonly ExoPanelInfo[];
   panel(id: string): ExoPanelContent;
+  /** 1.6. */
+  readonly fileDrag: ExoFileDrag;
   /** Source text of an open document (read only), for a pane that is not the focused one. */
   documentText(id: string): string | null;
   /** Actions for the floating context bar over the focused document (slot "context-bar"). */

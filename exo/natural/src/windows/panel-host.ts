@@ -42,7 +42,7 @@ export function mountPanels(doc: Document, content: HTMLElement, session: PanelW
   let gone = false;
 
   class Content implements IContentRenderer {
-    private readonly view = createPanelView(doc, (action: ExoAction) => execute(action.command, action.args), () => disabledCommands(exo));
+    private readonly view = createPanelView(doc, (action: ExoAction) => execute(action.command, action.args), () => disabledCommands(exo), exo.state.ui.fileDrag);
     public readonly element = this.view.element;
     private id = "";
     public init(parameters: GroupPanelPartInitParameters): void {

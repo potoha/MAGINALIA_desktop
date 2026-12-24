@@ -6,6 +6,9 @@
 import type {
   ExoAction,
   ExoDisposer,
+  ExoFileDrag,
+  ExoFileRow,
+  ExoNaming,
   ExoPanelContent,
   ExoPanelInfo,
   ExoPanelRow,
@@ -14,13 +17,25 @@ import type {
   ExoUiState
 } from "@maginalia/exo-protocol";
 import { EXO_SCALE_TOGGLE_COMMAND_ID } from "./exo-scale";
+import { EXPLORER_KEYS } from "./explorer-tree-model";
 
 export interface ExoUiSources {
   readonly documents: () => readonly { readonly id: string; readonly title: string; readonly dirty: boolean; readonly text: string; readonly active: boolean }[];
   readonly workdeskName: () => string | null;
   readonly projectName: () => string | null;
   /** The visible rows of the file tree; `depth` counts from 0. */
-  readonly files: () => readonly { readonly id: string; readonly name: string; readonly active: boolean; readonly kind: "folder" | "markdown" | "file"; readonly depth: number; readonly expanded: boolean }[];
+  readonly files: () => readonly { readonly id: string; readonly name: string; readonly path: string; readonly active: boolean; readonly kind: ExoFileRow["kind"]; readonly depth: number; readonly expanded: boolean; readonly documentType?: string }[];
+  readonly fileList: () => {
+    readonly showAll: boolean;
+    /** There are files, but none of the kinds shown without `showAll`. */
+    readonly onlyHidden: boolean;
+    readonly projectsExpanded: boolean;
+    readonly filesExpanded: boolean;
+    /** Name of the Research Table one can go back to from here. */
+    readonly home: string | null;
+    readonly naming: Pick<ExoNaming, "mode" | "rowId" | "value"> | null;
+  };
+  readonly fileDrag: ExoFileDrag;
   /** What the file commands (rename, trash) act on. */
   readonly selectedFileId: () => string | null;
   /** Projects registered on the open Workdesk; null anywhere else. */
@@ -46,6 +61,8 @@ export interface ExoUiSources {
 
 const act = (label: string, command: string, args?: Record<string, string>): ExoAction =>
   args === undefined ? { label, command } : { label, command, args };
+const DOCUMENT_TYPES: Readonly<Record<string, string>> = { body: "本文", memo: "メモ", draft: "下書き", other: "その他" };
+const asksName = (action: ExoAction): ExoAction => ({ ...action, asksName: true });
 
 const BUILT_IN_PANELS: readonly ExoPanelInfo[] = Object.freeze([
   { id: "workspace", title: "ファイル" },
@@ -87,6 +104,10 @@ export function panelContent(sources: ExoUiSources, id: string): ExoPanelContent
   switch (id) {
     case "workspace": {
       const selected = sources.selectedFileId();
+      const projects = sources.registeredProjects();
+      const home = projects !== null;
+      const project = sources.projectName();
+      const list = sources.fileList();
       const files = sources.files().map((file): ExoPanelRow => {
         const target = { entryId: file.id };
         const folder = file.kind === "folder";
@@ -95,25 +116,59 @@ export function panelContent(sources: ExoUiSources, id: string): ExoPanelContent
           label: folder ? `${file.expanded ? "▾" : "▸"} ${file.name}` : file.name,
           depth: file.depth,
           current: file.active || file.id === selected,
+          file: {
+            name: file.name, kind: file.kind, path: file.path, selected: file.id === selected, active: file.active,
+            ...(folder ? { expanded: file.expanded } : {}),
+            ...(file.documentType === undefined ? {} : { documentType: DOCUMENT_TYPES[file.documentType] ?? file.documentType })
+          },
+          ...(home ? { section: "files" } : {}),
           action: folder ? act(file.expanded ? "たたむ" : "中を見る", "maginalia.explorer.select", { ...target, toggle: "true" })
             : file.kind === "markdown" ? act("開く", "maginalia.project.openFile", { fileId: file.id })
               : act("選ぶ", "maginalia.explorer.select", target),
           select: act("選ぶ", "maginalia.explorer.select", target),
           menu: [
             ...(file.kind === "markdown" ? [act("開く", "maginalia.explorer.open"), act("同期ブロックとして挿入", "maginalia.explorer.insertSyncedBlock")] : []),
-            act("名前を変更…", "maginalia.explorer.rename"),
-            act("ごみ箱へ移動…", "maginalia.explorer.delete"),
-            act("新しいフォルダー…", "maginalia.explorer.newFolder")
+            act("新しいメモ…", "maginalia.explorer.newMemo"),
+            asksName(act("新しいフォルダー…", "maginalia.explorer.newFolder")),
+            asksName(act("名前を変更…", "maginalia.explorer.rename")),
+            act("ごみ箱へ移動…", "maginalia.explorer.delete")
           ]
         };
       });
-      const projects = sources.registeredProjects();
-      const home = projects !== null;
+      const message = project === null ? "Project を開くと、ここに原稿が並びます。"
+        : list.onlyHidden ? "文書・画像はまだありません。ほかのファイルは「すべてのファイルを表示」で見られます。"
+          : files.length === 0 && !home ? "ファイルはまだありません。" : null;
       return {
-        ...(sources.projectName() === null ? { message: "Project を開くと、ここに原稿が並びます。" } : {}),
+        ...(message === null ? {} : { message }),
+        ...(project === null ? {} : {
+          tree: {
+            label: "ファイルとフォルダー",
+            location: { label: home ? sources.workdeskName() ?? project : project, ...(list.home === null ? {} : { back: act(list.home, "maginalia.workdesk.return") }) },
+            showAll: {
+              checked: list.showAll,
+              title: "通常は文書・画像・フォルダーだけを表示します。隠しファイルはどちらでも表示しません。",
+              action: act("すべてのファイルを表示", "maginalia.explorer.toggleShowAll")
+            },
+            sections: !home ? [] : [
+              { id: "projects", label: "Project", expanded: list.projectsExpanded, toggle: act("Project の一覧を開く・たたむ", "maginalia.explorer.toggleSection", { section: "projects" }) },
+              { id: "files", label: "ファイル", expanded: list.filesExpanded, toggle: act("ファイルの一覧を開く・たたむ", "maginalia.explorer.toggleSection", { section: "files" }) }
+            ],
+            ...(list.naming === null ? {} : {
+              naming: {
+                ...list.naming,
+                label: list.naming.mode === "rename" ? `${list.naming.value} の新しい名前` : "新しいフォルダーの名前",
+                commit: "maginalia.explorer.commitName",
+                cancel: "maginalia.explorer.cancelName"
+              }
+            }),
+            keyCommand: "maginalia.explorer.key",
+            keys: EXPLORER_KEYS
+          }
+        }),
         rows: [
           ...(projects ?? []).map((project): ExoPanelRow => ({
             id: `project:${project.id}`,
+            section: "projects",
             label: project.title,
             detail: project.available ? "Project" : "Project（この PC では見つかりません）",
             action: act("この Project を開く", "maginalia.workdesk.openProject", { projectIdentityId: project.id }),
@@ -125,12 +180,12 @@ export function panelContent(sources: ExoUiSources, id: string): ExoPanelContent
           ...files
         ],
         actions: [
-          ...(sources.projectName() === null ? [] : [
+          ...(project === null ? [] : [
             ...(home ? [act("新しい Project…", "maginalia.workdesk.createProject"), act("今ある Project を加える…", "maginalia.workdesk.registerProject")]
               : [act("新しい本文…", "maginalia.explorer.newBody")]),
             act("新しいメモ…", "maginalia.explorer.newMemo"),
-            act("新しいフォルダー…", "maginalia.explorer.newFolder"),
-            act("名前を変更…", "maginalia.explorer.rename"),
+            asksName(act("新しいフォルダー…", "maginalia.explorer.newFolder")),
+            asksName(act("名前を変更…", "maginalia.explorer.rename")),
             act("ごみ箱へ移動…", "maginalia.explorer.delete")
           ]),
           act("Project を開く", "maginalia.project.open"),
@@ -287,6 +342,7 @@ export function createExoUiState(sources: ExoUiSources, schedule: (run: () => vo
     },
     panels: () => [...BUILT_IN_PANELS, ...sources.mods().map((mod) => ({ id: mod.viewId, title: mod.title }))],
     panel: (id) => panelContent(sources, id),
+    fileDrag: sources.fileDrag,
     documentText: (id) => sources.documents().find((document) => document.id === id)?.text ?? null,
     contextBar: () => sources.contextBar(),
     contextMenu: () => sources.contextMenu(),

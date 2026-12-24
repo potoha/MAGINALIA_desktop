@@ -131,6 +131,7 @@ const EMPTY_UI: ExoUiState = Object.freeze({
   snapshot: () => ({ documents: [], location: [], canUndo: false, canRedo: false, viewMode: "edit" as const, saveStatus: "", shelfName: "", attentionCount: 0 }),
   panels: () => [],
   panel: () => ({ rows: [], actions: [] }),
+  fileDrag: { start: () => undefined, drop: () => null, end: () => undefined },
   documentText: () => null,
   contextBar: () => [],
   contextMenu: () => [],
