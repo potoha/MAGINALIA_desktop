@@ -100,8 +100,27 @@
 }
 
 .exo-natural-brand {
+  display: inline-flex;
+  flex: none;
+  gap: 8px;
+  align-items: center;
   font-weight: 700;
   letter-spacing: 0.04em;
+}
+
+/* The mark is decoration: the button is named by its text. Core picks the image that fits the theme. */
+.exo-natural-brand::before {
+  content: "";
+  flex: none;
+  width: 24px;
+  height: 24px;
+  background: var(--brand-mark-image) center / contain no-repeat;
+}
+
+/* With no Research Table to return to it is still the app's name, so it does not fade. */
+button.exo-natural-brand:disabled {
+  opacity: 1;
+  cursor: default;
 }
 
 .exo-natural-inputbar {
@@ -484,16 +503,27 @@ button.exo-natural-location-step:focus-visible {
 }
 
 .exo-natural-tab-close {
+  display: grid;
+  flex: none;
+  place-items: center;
   box-sizing: border-box;
+  min-width: var(--exo-target-min);
   min-height: var(--exo-target-min);
-  padding: 0 8px;
+  margin-inline-end: -8px;
+  padding: 0;
   border: 0;
   border-radius: var(--exo-radius-control);
   background: none;
   color: var(--exo-chrome-text-muted);
-  font: inherit;
-  font-size: 12px;
   cursor: pointer;
+}
+
+.exo-natural-tab-close svg {
+  width: 10px;
+  height: 10px;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
 }
 
 .exo-natural-tab-close:hover {

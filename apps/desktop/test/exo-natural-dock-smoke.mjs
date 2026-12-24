@@ -206,6 +206,9 @@ try {
   // Regressions. They come before the settings tab is opened: 閉じる on a document tab closes that first.
   const fresh = async () => { await page.locator(".exo-natural-status-reset").click(); await page.waitForTimeout(1200); };
   const docTabs = () => page.locator('.exo-natural [data-tab-panel^="doc:"]');
+  const closer = page.locator('.exo-natural-tab[data-tab-panel^="doc:"] .exo-natural-tab-close:visible').first();
+  check("a document tab closes with a ×, named 閉じる", (await closer.innerText()).trim() === "" && await closer.locator("svg").count() === 1
+    && await closer.getAttribute("title") === "閉じる" && (await closer.getAttribute("aria-label")).endsWith("を閉じる"));
   const closeTab = async (id) => { await tab(id).click(); await page.waitForTimeout(500); await tab(id).locator(".exo-natural-tab-close").click(); await page.waitForTimeout(1200); };
   const editorIn = () => page.evaluate(() => document.querySelector(".exo-natural .cm-content")?.closest("[data-document-panel]")?.getAttribute("data-document-panel") ?? null);
   const editorText = () => page.evaluate(() => document.querySelector(".exo-natural .cm-content")?.textContent ?? "");
