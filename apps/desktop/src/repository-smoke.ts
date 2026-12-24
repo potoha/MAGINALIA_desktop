@@ -1,12 +1,15 @@
 import { access, readdir, readFile } from "node:fs/promises";
 import * as path from "node:path";
 import type { BrowserWindow } from "electron";
+import { readIdentity as readFolderIdentity } from "./repository-filesystem";
 import { gitFs, MAIN_REF } from "./repository-local-history";
 import * as git from "isomorphic-git";
 
 const POLL_INTERVAL_MS = 25;
 const STATE_TIMEOUT_MS = 20_000;
 const INCOMPLETE_MARKER = "MAGINALIA-INCOMPLETE.txt";
+
+type RepositoryIdentity = Awaited<ReturnType<typeof readFolderIdentity>>;
 
 interface RepositoryRendererState {
   readonly smokeReady: boolean;
@@ -63,12 +66,6 @@ const READ_STATE_SCRIPT = `(() => {
     bodyHtml: document.body.innerHTML ?? ''
   };
 })()`;
-
-interface RepositoryIdentityOnDisk {
-  readonly id: string;
-  readonly kind: string;
-  readonly title: string;
-}
 
 interface RepositorySnapshot {
   readonly identityId: string;
@@ -175,9 +172,10 @@ function assertEqual<T>(actual: T, expected: T, description: string): void {
   }
 }
 
-async function readIdentity(root: string): Promise<RepositoryIdentityOnDisk | null> {
+/** New folders carry a typed `.magi` marker instead of the legacy `.maginalia/repository.json`. */
+async function readIdentity(root: string): Promise<RepositoryIdentity | null> {
   try {
-    return JSON.parse(await readFile(path.join(root, ".maginalia", "repository.json"), "utf8")) as RepositoryIdentityOnDisk;
+    return await readFolderIdentity(root);
   } catch (_error: unknown) {
     return null;
   }
@@ -187,7 +185,7 @@ async function findRepository(
   parent: string,
   kind: string,
   title: string,
-): Promise<{ readonly root: string; readonly identity: RepositoryIdentityOnDisk }> {
+): Promise<{ readonly root: string; readonly identity: RepositoryIdentity }> {
   const entries = await readdir(parent, { withFileTypes: true });
   const observed: string[] = [];
   for (const entry of entries) {
