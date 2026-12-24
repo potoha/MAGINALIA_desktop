@@ -243,7 +243,8 @@ const MAX_COMMAND_ARG_LENGTH = 4_096;
 function copyCommandArgs(value: unknown): CommandArgs | null {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
   const prototype = Object.getPrototypeOf(value);
-  if (prototype !== Object.prototype && prototype !== null) return null;
+  // A plain object of any realm (an exo's child window builds its own): its prototype ends the chain.
+  if (prototype !== null && Object.getPrototypeOf(prototype) !== null) return null;
   const entries = Object.entries(value as Record<string, unknown>);
   if (entries.length > MAX_COMMAND_ARGS) return null;
   const copy: Record<string, string> = {};

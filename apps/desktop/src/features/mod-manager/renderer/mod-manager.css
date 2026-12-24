@@ -76,3 +76,7 @@
   color: var(--color-ink-primary);
   background: var(--color-surface);
 }
+
+/* The manager in a window of its own (natural). */
+.mod-manager-view { padding: var(--space-4); color: var(--color-ink-primary); }
+.mod-manager-dialog .mod-manager-view { display: contents; }

@@ -56,8 +56,9 @@ export function createChrome(exo: ExoProtocol, doc: Document): Chrome {
       ["PDF にする", "maginalia.document.exportPdf"],
       ["Word（DOCX）にする", "maginalia.document.exportDocx"],
       ["Markdown にする", "maginalia.document.export"],
-      ["書き出し前のチェック", "maginalia.document.preflight"]
-    ] as const).map(([label, command], index) => ({ label, divider: index === 3, disabled: disabled.has(command), run: () => run(command) })));
+      ["書き出し前のチェック", "maginalia.document.preflight"],
+      ["書き出しの設定…", "maginalia.export.openSettings"]
+    ] as const).map(([label, command], index) => ({ label, divider: index >= 3, disabled: disabled.has(command), run: () => run(command) })));
   }
   const settings = button(doc, "設定", () => run("maginalia.settings.open"));
   header.append(brand, menuBar, undo, redo, location, inputBar, exportMenu.element, settings);
@@ -93,9 +94,19 @@ export function createChrome(exo: ExoProtocol, doc: Document): Chrome {
     return panelActions.flatMap((id) => known.has(id) ? [{ label: known.get(id)!, command: id, disabled: disabled.has(id) }] : []);
   }
 
+  // The dock lays itself out after the window's resize event, so the frame itself is watched.
+  const View = doc.defaultView?.ResizeObserver;
+  const frameObserver = View === undefined ? null : new View(() => updateBar());
+  let observed: Element | null = null;
+
   function updateBar(): void {
     const entries = contextEntries();
     const group = dock?.focusedDocumentGroup() ?? null;
+    if (group !== observed) {
+      observed = group;
+      frameObserver?.disconnect();
+      if (group !== null) frameObserver?.observe(group);
+    }
     const box = group?.getBoundingClientRect();
     // As many buttons as the frame is wide enough for; the rest go into ほか.
     const limit = box === undefined ? BAR_LIMIT : Math.max(1, Math.min(BAR_LIMIT, Math.floor((box.width - 90) / 120)));
@@ -231,6 +242,7 @@ export function createChrome(exo: ExoProtocol, doc: Document): Chrome {
       offDock();
       offLayouts();
       view?.removeEventListener("resize", reposition);
+      frameObserver?.disconnect();
     }
   };
 }

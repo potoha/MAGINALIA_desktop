@@ -75,3 +75,64 @@
 [data-exo-editor-host] > .editor-area:not([data-settings-open]) > #document-tabs {
   display: none;
 }
+
+/* The Reviewer in a window of its own: the native view covers the slot. */
+.reviewer-window-view { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; height: 100%; color: var(--color-ink-primary); }
+.reviewer-window-message { margin: 2rem 1.5rem 0; text-align: center; }
+.reviewer-window-slot { flex: 1; align-self: stretch; min-height: 0; }
+
+/*
+ * A window without a title bar (natural's frame). Drag regions swallow the mouse, so everything that can lie over a
+ * band takes it back; and when another screen than natural shows, core's own strip stands in for the title bar.
+ */
+dialog,
+[popover],
+.command-palette,
+.workbench-context-menu,
+.exo-natural-popup,
+sp-popover,
+sp-menu,
+sp-menu-item,
+sp-tooltip {
+  -webkit-app-region: no-drag;
+}
+
+body:has(.command-palette:not([hidden])) .exo-natural-topbar {
+  -webkit-app-region: no-drag;
+}
+
+.core-title-strip {
+  position: fixed;
+  z-index: 10;
+  inset: 0 0 auto 0;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  height: env(titlebar-area-height, 43px);
+  padding-inline: 12px;
+  background: var(--color-surface-subtle);
+  color: var(--color-ink-primary);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  user-select: none;
+  -webkit-app-region: drag;
+}
+
+html.has-title-strip body {
+  box-sizing: border-box;
+  padding-top: env(titlebar-area-height, 43px);
+}
+
+html.has-title-strip .workbench {
+  height: calc(100vh - env(titlebar-area-height, 43px));
+}
+
+html.has-title-strip .workspace:not(.workbench),
+html.has-title-strip .first-run-setup,
+html.has-title-strip body.first-run-mode #app {
+  min-height: calc(100vh - env(titlebar-area-height, 43px));
+}
+
+html.has-title-strip .exo-rescue {
+  top: env(titlebar-area-height, 43px);
+}

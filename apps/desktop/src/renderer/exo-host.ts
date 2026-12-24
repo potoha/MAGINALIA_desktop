@@ -24,6 +24,8 @@ import {
   type ExoPanelSlot,
   type ExoSettingsSection,
   type ExoProtocol,
+  type ExoServiceViewId,
+  type ExoServiceViewPresenter,
   type ExoSlotId,
   type ExoSlots,
   type ExoStorage,
@@ -97,6 +99,12 @@ export interface ExoHostDeps {
   readonly openPalette: () => void;
   /** Hands the document editor a place to live; the returned function gives it back. */
   readonly mountEditor: (host: HTMLElement) => () => void;
+  /** Omitted: `mountServiceView` throws `ExoUnsupportedError`. */
+  readonly mountServiceView?: (id: ExoServiceViewId, host: HTMLElement) => ExoDisposer;
+  /** Omitted: a presenter is never used. */
+  readonly setServiceViewPresenter?: (presenter: ExoServiceViewPresenter) => ExoDisposer;
+  /** Omitted: `windows.supported` is false. */
+  readonly windows?: ExoWindows;
   /** Views an exo may draw as panels. */
   readonly listPanels: () => readonly ExoPanelSlot[];
   /** Fires when `listPanels()` may have changed. Omit while the list is static. */
@@ -238,7 +246,11 @@ function createToolkit(deps: ExoHostDeps): ExoToolkit {
   return {
     mountEditor: (host) => deps.mountEditor(host),
     mountPreview: () => { throw new ExoUnsupportedError("toolkit.mountPreview"); },
-    mountServiceView: () => { throw new ExoUnsupportedError("toolkit.mountServiceView"); },
+    mountServiceView: (id, host) => {
+      if (deps.mountServiceView === undefined) throw new ExoUnsupportedError("toolkit.mountServiceView");
+      return deps.mountServiceView(id, host);
+    },
+    setServiceViewPresenter: (presenter) => deps.setServiceViewPresenter?.(presenter) ?? NOOP_DISPOSER,
     openPalette: () => deps.openPalette(),
     addSettingsSection: (section) => deps.addSettingsSection?.(section) ?? NOOP_DISPOSER,
     showDialog(declaration: ExoDialogDeclaration): Promise<ExoDialogResult> {
@@ -324,7 +336,7 @@ export function createExoStorage(exoId: ExoId, backing: ExoStorageBacking | null
 
 // ----------------------------------------------------------------- windows
 
-/** Native windows land in N5. Until then every call rejects with `ExoUnsupportedError("windows.<name>")`. */
+/** Without the preload API: every asynchronous call rejects with `ExoUnsupportedError("windows.<name>")`. */
 export function createUnsupportedWindows(): ExoWindows {
   const reject = (name: string): Promise<never> => Promise.reject(new ExoUnsupportedError(`windows.${name}`));
   return {
@@ -333,7 +345,10 @@ export function createUnsupportedWindows(): ExoWindows {
     close: () => reject("close"),
     focus: () => reject("focus"),
     clampBounds: () => reject("clampBounds"),
-    onDidClose: () => NOOP_DISPOSER
+    onDidClose: () => NOOP_DISPOSER,
+    onDidChangeBounds: () => NOOP_DISPOSER,
+    adopt: () => NOOP_DISPOSER,
+    setTitleBar: () => undefined
   };
 }
 
@@ -384,7 +399,7 @@ export function createExoHost(deps: ExoHostDeps): ExoProtocol {
     toolkit: createToolkit(deps),
     storage: createExoStorage(deps.exoId, deps.storage, deps.files, deps.project, deps.flushes),
     theme: createTheme(deps),
-    windows: createUnsupportedWindows()
+    windows: deps.windows ?? createUnsupportedWindows()
   });
 }
 

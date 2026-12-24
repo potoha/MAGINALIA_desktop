@@ -149,7 +149,7 @@ export function createLayoutFile(dock: DockLayout, options: LayoutOptions): Layo
     dock,
     limits: { sideStacksMax: MAX_SIDE_SECTIONS, bottomMaxRatio: 0.3333 },
     windows: options.windows ?? [],
-    closed: (options.panelIds ?? []).filter((id) => dock.panels[id] === undefined),
+    closed: (options.panelIds ?? []).filter((id) => dock.panels[id] === undefined && !(options.windows ?? []).some((window) => window.panels.includes(id))),
     settings: { scale: options.scale ?? "medium" }
   };
 }
@@ -188,6 +188,10 @@ export function parseLayoutValue(value: unknown): ParsedLayout {
     }
   };
 }
+
+/** What makes the windows different for saving: tabs, shown tab, place and return place (not their ids). */
+export const windowsSignature = (windows: readonly WindowEntry[]): string =>
+  JSON.stringify(windows.map((entry) => [entry.panels, entry.active, entry.bounds, entry.returnTo]));
 
 /**
  * What makes two arrangements different for saving: frames, tabs, shown tab, hidden panes, proportions and

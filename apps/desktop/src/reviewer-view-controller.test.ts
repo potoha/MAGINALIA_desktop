@@ -72,6 +72,33 @@ describe("ReviewerViewController", () => {
     expect(controller.hasOpenView()).toBe(true);
   });
 
+  it("moves to another window by closing and opening fresh, and drops a view closed while loading", async () => {
+    const hosts: FakeHost[] = [];
+    const create = vi.fn((_windowId?: string) => { const host = new FakeHost(); hosts.push(host); return host; });
+    const controller = new ReviewerViewController({ hostFactory: { create }, getManagedReviewerBaseUrl: async () => "http://127.0.0.1:51001/" });
+
+    await controller.open("work-reviewer");
+    expect(controller.targetWindowId()).toBe("work-reviewer");
+    await controller.open();
+    expect(create.mock.calls).toEqual([["work-reviewer"], [undefined]]);
+    expect(hosts[0]!.dispose).toHaveBeenCalledOnce();
+    expect(controller.targetWindowId()).toBeNull();
+
+    controller.close();
+    const loading = controller.open("work-reviewer");
+    controller.close();
+    await expect(loading).resolves.toMatchObject({ kind: "unavailable" });
+    expect(controller.hasOpenView()).toBe(false);
+  });
+
+  it("disposes the view even when its window is already gone", async () => {
+    const { controller, host } = createController();
+    await controller.open("work-reviewer");
+    host.destroyed = true;
+    expect(controller.close()).toEqual({ kind: "not-open" });
+    expect(host.dispose).toHaveBeenCalled();
+  });
+
   it("deduplicates concurrent opens before creating a host", async () => {
     const host = new FakeHost();
     let resolveBaseUrl: ((value: URL | string) => void) | undefined;

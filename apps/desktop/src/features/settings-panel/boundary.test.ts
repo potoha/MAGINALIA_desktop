@@ -127,12 +127,12 @@ describe("settings-panel module boundary: integration points (SET-12)", () => {
   it("the module's capture keydown listener is registered before the entry's own (it runs first)", () => {
     const main = read("renderer", "main.ts");
     const registration = main.indexOf("registerSettingsPanel({");
-    const globalHandler = main.indexOf('window.addEventListener("keydown", (event) => {');
+    const globalHandler = main.indexOf("function handleGlobalKeydown(event: KeyboardEvent)");
     expect(registration).toBeGreaterThan(0);
     expect(globalHandler).toBeGreaterThan(registration);
     // The global handler must keep honouring `defaultPrevented`, which is how the recorder's keys are exempted.
-    expect(main.slice(globalHandler, globalHandler + 120)).toContain("event.defaultPrevented");
-    expect(main).toContain("}, { capture: true });");
+    expect(main.slice(globalHandler, globalHandler + 160)).toContain("event.defaultPrevented");
+    expect(main).toContain('window.addEventListener("keydown", handleGlobalKeydown, { capture: true });');
     expect(readFileSync(path.join(moduleRoot, "renderer", "register.ts"), "utf8")).toContain('addEventListener("keydown", claimRecorderKey, { capture: true })');
   });
 

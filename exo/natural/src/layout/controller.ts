@@ -9,6 +9,8 @@ import { MAX_WORKSPACES, cleanName, freeName, isBundledName, parseWorkspaces, se
 export const UNDO_LABEL = "元に戻す";
 const APP = { scope: "app" } as const;
 
+export type NoticeListener = LayoutControllerDeps["notify"];
+
 export interface LayoutEntry { readonly name: string; readonly bundled: boolean; readonly current: boolean }
 
 export interface LayoutControllerDeps {
@@ -41,10 +43,12 @@ export interface LayoutController {
   /** The list or the current name changed. */
   changed(): void;
   onDidChange(listener: () => void): () => void;
+  /** What was said through `notify`, for a screen that shows it where the person is. */
+  onDidNotify(listener: NoticeListener): () => void;
 }
 
 export function createLayoutController(deps: LayoutControllerDeps): LayoutController {
-  const { storage, persistence, notify } = deps;
+  const { storage, persistence } = deps;
   const listeners = new Set<() => void>();
   let own: readonly LayoutFile[] = [];
   /** False when the file could not be read: it must not be overwritten. */
@@ -52,6 +56,11 @@ export function createLayoutController(deps: LayoutControllerDeps): LayoutContro
   let ready: Promise<void> = Promise.resolve();
 
   const changed = (): void => { for (const listener of [...listeners]) listener(); };
+  const noticeListeners = new Set<NoticeListener>();
+  const notify: NoticeListener = (message, action) => {
+    deps.notify(message, action);
+    for (const listener of [...noticeListeners]) listener(message, action);
+  };
   const undoAction = { label: UNDO_LABEL, run: () => { void undo(); } };
 
   async function read(): Promise<void> {
@@ -173,7 +182,10 @@ export function createLayoutController(deps: LayoutControllerDeps): LayoutContro
       await ready;
       const named = name === undefined ? null : find(name);
       if (name !== undefined && named === null) { notify(`配置「${name}」はありません`); return; }
-      const layout = named === null ? persistence.current() : createLayoutFile(named.dock, { name: named.name, scope: "app" });
+      // A saved layout is a whole file (windows and closed panels included); a bundled one is only its dock.
+      const layout = named === null ? persistence.current()
+        : "format" in named ? { ...(named as LayoutFile), scope: "app" as const }
+          : createLayoutFile(named.dock, { name: named.name, scope: "app" });
       if (layout === null) { notify("今の配置を読み取れませんでした"); return; }
       const result = await storage.exportFile({ title: "配置を JSON で書き出す", extension: EXPORT_EXTENSION, fileName: layout.name === "" ? "配置" : layout.name, text: serializeLayout(layout) });
       if (result !== "cancelled") notify(result === "saved" ? "配置を書き出しました" : "配置を書き出せませんでした");
@@ -204,6 +216,10 @@ export function createLayoutController(deps: LayoutControllerDeps): LayoutContro
     onDidChange(listener) {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
+    },
+    onDidNotify(listener) {
+      noticeListeners.add(listener);
+      return () => { noticeListeners.delete(listener); };
     }
   };
 }

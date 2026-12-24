@@ -46,9 +46,24 @@ export interface PanelInstance { readonly element: HTMLElement; update(content: 
 export function createPanelView(doc: Document, run: (action: ExoAction) => void): PanelInstance {
   const element = el(doc, "div", "exo-natural-panel");
   let signature = "";
-  return {
+  /** The search value last drawn, to tell what the person has typed since. */
+  let drawn = "";
+  /** The input with an IME composition in progress. */
+  let composing: HTMLInputElement | null = null;
+  let waiting: (() => void) | null = null;
+  const release = (): void => {
+    composing = null;
+    const next = waiting;
+    waiting = null;
+    if (next !== null) queueMicrotask(next);
+  };
+  const view: PanelInstance = {
     element,
     update(content, disabled) {
+      // Redrawing would cut off an IME composition: after it ends.
+      if (composing !== null && composing.isConnected) { waiting = () => view.update(content, disabled); return; }
+      composing = null;
+      waiting = null;
       const off = [...content.actions, ...content.rows.flatMap((row) => row.action ?? [])].map((action) => disabled.has(action.command));
       const next = JSON.stringify([content, off]);
       if (next === signature) return;
@@ -60,7 +75,12 @@ export function createPanelView(doc: Document, run: (action: ExoAction) => void)
         const search = content.search;
         const input = el(doc, "input", "exo-natural-search");
         input.type = "search";
-        input.value = search.value;
+        input.value = typed !== null && typed.value !== drawn ? typed.value : search.value;
+        drawn = search.value;
+        input.addEventListener("compositionstart", () => { composing = input; });
+        input.addEventListener("compositionend", release);
+        // compositionend does not always come when the focus is taken away.
+        input.addEventListener("blur", release);
         input.placeholder = `${search.label}（Enter）`;
         input.setAttribute("aria-label", search.label);
         input.addEventListener("keydown", (event) => {
@@ -107,4 +127,5 @@ export function createPanelView(doc: Document, run: (action: ExoAction) => void)
     },
     dispose() { element.replaceChildren(); }
   };
+  return view;
 }

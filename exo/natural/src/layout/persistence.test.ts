@@ -6,7 +6,7 @@ import { createLayoutFile, layoutSignature, serializeLayout } from "./format";
 import {
   MESSAGE_KEPT, MISSING_NOTICE_MS, SAVE_DELAY_MS, brokenMessage, createLayoutPersistence, tooNewMessage
 } from "./persistence";
-import type { DockLayout } from "./types";
+import type { DockLayout, WindowEntry } from "./types";
 
 const of = (id: BundledLayoutId): DockLayout => bundledDock(BUNDLED_LAYOUTS[id], 1200, 800);
 const file = (id: BundledLayoutId): string => serializeLayout(createLayoutFile(of(id), { scope: "project" }));
@@ -24,6 +24,7 @@ function setup(files: Record<string, string> = {}, project: string | null = "a")
   let now = of("writing");
   let failApply = false;
   let clock = 0;
+  let open: readonly WindowEntry[] = [];
   const timers = new Map<number, { at: number; run: () => void }>();
   let nextTimer = 1;
 
@@ -60,6 +61,10 @@ function setup(files: Record<string, string> = {}, project: string | null = "a")
       panelIds: () => known,
       onDidChange(listener) { dockListener = listener; return () => { dockListener = () => undefined; }; }
     },
+    windows: {
+      capture: () => open,
+      apply(entries) { open = entries; dockListener(); return { missing: [] }; }
+    },
     notify: (message) => notices.push(message),
     setTimer: (run, ms) => { const id = nextTimer++; timers.set(id, { at: clock + ms, run }); return id; },
     clearTimer: (id) => { timers.delete(id as number); }
@@ -81,6 +86,8 @@ function setup(files: Record<string, string> = {}, project: string | null = "a")
   return {
     persistence, store, writes, notices, tick,
     now: () => now,
+    windows: () => open,
+    setWindows(entries: readonly WindowEntry[]) { open = entries; dockListener(); },
     arrange(id: BundledLayoutId) { now = of(id); dockListener(); },
     show(dock: DockLayout) { now = dock; dockListener(); },
     switchTo(id: string | null) { current = id; projectListener(id); },
@@ -94,6 +101,44 @@ function setup(files: Record<string, string> = {}, project: string | null = "a")
 }
 
 describe("layout persistence", () => {
+  const inWindow: readonly WindowEntry[] = [{ id: "w1", panels: ["library"], active: "library", bounds: { x: 1, y: 2, width: 400, height: 300 }, returnTo: { group: "r1", index: 0 } }];
+  const withWindow = (): string => serializeLayout(createLayoutFile(of("manuscript"), { scope: "project", windows: inWindow }));
+
+  it("opens the Project's windows without writing, and writes when one is moved or closed", async () => {
+    const t = setup({ "a/layout.json": withWindow() });
+    await t.start();
+    expect(t.windows()).toEqual(inWindow);
+    await t.tick(5000);
+    expect(t.writes).toEqual([]);
+    t.setWindows([{ ...inWindow[0]!, bounds: { x: 50, y: 2, width: 400, height: 300 } }]);
+    await t.tick(SAVE_DELAY_MS);
+    expect(t.store.get("a/layout.json")).toContain('"x": 50');
+    t.setWindows([]);
+    await t.tick(SAVE_DELAY_MS);
+    expect(t.writes).toHaveLength(2);
+    expect(t.store.get("a/layout.json")).toContain('"windows": []');
+  });
+
+  it("swaps the windows with the Project, the reset and the undo", async () => {
+    const t = setup({ "a/layout.json": withWindow() });
+    await t.start();
+    t.switchTo("b");
+    await t.tick(1000);
+    expect(t.windows()).toEqual([]);
+    t.switchTo("a");
+    await t.tick(1000);
+    expect(t.windows()).toEqual(inWindow);
+    expect(t.persistence.current()!.windows).toEqual(inWindow);
+    const reset = t.persistence.resetToDefault();
+    await t.tick(1000);
+    await reset;
+    expect(t.windows()).toEqual([]);
+    const undo = t.persistence.undo();
+    await t.tick(1000);
+    await undo;
+    expect(t.windows()).toEqual(inWindow);
+  });
+
   it("applies the Project's layout and writes nothing until it is changed", async () => {
     const t = setup({ "a/layout.json": file("collecting") });
     await t.start();

@@ -14,9 +14,9 @@ import {
 } from "./index";
 
 describe("exo protocol version", () => {
-  it("is 1.2 and parses as major.minor", () => {
-    expect(EXO_PROTOCOL_VERSION).toBe("1.2");
-    expect(parseExoProtocolVersion(EXO_PROTOCOL_VERSION)).toEqual({ major: 1, minor: 2 });
+  it("is 1.3 and parses as major.minor", () => {
+    expect(EXO_PROTOCOL_VERSION).toBe("1.3");
+    expect(parseExoProtocolVersion(EXO_PROTOCOL_VERSION)).toEqual({ major: 1, minor: 3 });
     expect(parseExoProtocolVersion("1")).toBeNull();
     expect(parseExoProtocolVersion("1.0.0")).toBeNull();
     expect(parseExoProtocolVersion("x.y")).toBeNull();
@@ -24,10 +24,10 @@ describe("exo protocol version", () => {
 
   it("accepts caret and exact ranges, and rejects the rest", () => {
     expect(isExoProtocolCompatible("^1.0")).toBe(true);
-    expect(isExoProtocolCompatible("^1.0", "1.3")).toBe(true);
+    expect(isExoProtocolCompatible("^1.0", "1.4")).toBe(true);
     expect(isExoProtocolCompatible("^1.2", "1.1")).toBe(false);
     expect(isExoProtocolCompatible("^2.0")).toBe(false);
-    expect(isExoProtocolCompatible("1.2")).toBe(true);
+    expect(isExoProtocolCompatible("1.3")).toBe(true);
     expect(isExoProtocolCompatible("1.0", "1.1")).toBe(false);
     expect(isExoProtocolCompatible("latest")).toBe(false);
     expect(isExoProtocolCompatible("^1.0", "broken")).toBe(false);
@@ -70,7 +70,10 @@ describe("exo protocol shape", () => {
       close: () => Promise.reject(new ExoUnsupportedError("windows.close")),
       focus: () => Promise.reject(new ExoUnsupportedError("windows.focus")),
       clampBounds: () => Promise.reject(new ExoUnsupportedError("windows.clampBounds")),
-      onDidClose: () => () => undefined
+      onDidClose: () => () => undefined,
+      onDidChangeBounds: () => () => undefined,
+      adopt: () => () => undefined,
+      setTitleBar: () => undefined
     };
     await expect(unsupported.open({ id: "w1", url: "x" })).rejects.toBeInstanceOf(ExoUnsupportedError);
     await expect(unsupported.focus("w1")).rejects.toMatchObject({ name: "ExoUnsupportedError", feature: "windows.focus" });

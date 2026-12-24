@@ -17,8 +17,10 @@ import { BUNDLED_LAYOUTS, bundledDock } from "./layout/bundled";
 import { isDocumentSlot, sanitizeDock } from "./layout/format";
 import { DOCUMENT_COMPONENT as DOCUMENT, PANEL_COMPONENT as PANEL, type DockLayout } from "./layout/types";
 import { createPanelView, panelDefinitions, type NaturalPanelDefinition, type PanelInstance, type PanelRegion } from "./panels";
+import type { Destination, PaneSection } from "./windows/return-place";
 import { MAX_SIDE_SECTIONS, canDrop, firstLeaf, maxBottomHeight, regionOf, splitTree, type Box, type DropPosition, type Region, type SplitTree, type Verdict } from "./rules";
 import { disabledCommands, type Run } from "./run";
+import type { DockForWindows, PanelWindowsController } from "./windows/panel-windows";
 import { NaturalTab, TAB_COMPONENT } from "./tab";
 import { actionMenu, el, popupMenu, type MenuEntry } from "./ui";
 
@@ -35,7 +37,9 @@ export interface NaturalDock {
   readonly api: DockviewApi;
   definitions(): readonly NaturalPanelDefinition[];
   isOpen(id: string): boolean;
-  regionOfPanel(id: string): Region | "float" | null;
+  regionOfPanel(id: string): Region | "float" | "window" | null;
+  /** Lets panels live in windows of their own; returns what the windows need from the dock. */
+  attachWindows(windows: PanelWindowsController): DockForWindows;
   /** The panel commands act on: the last one that had the focus. */
   targetPanel(): string | null;
   /** Actions for the context bar: the focused panel's, or null while a document has the focus. */
@@ -84,6 +88,7 @@ export function createNaturalDock(exo: ExoProtocol, doc: Document, host: HTMLEle
   const hidden = new Set<PanelRegion>();
   let bottomLimit = 0;
   let limited: DockviewGroupPanel | null = null;
+  let windows: PanelWindowsController | null = null;
 
   const definition = (id: string): NaturalPanelDefinition | undefined => definitions.find((entry) => entry.id === id);
 
@@ -176,6 +181,14 @@ export function createNaturalDock(exo: ExoProtocol, doc: Document, host: HTMLEle
     }
   }
 
+  function windowEntries(id: string): MenuEntry[] {
+    if (windows === null || definition(id)?.canWindow !== true) return [];
+    const open = (label: string, args: Record<string, string>): MenuEntry => ({ label, run: () => run("natural.panel.openInWindow", { panel: id, ...args }) });
+    return (api.getPanel(id)?.group.panels.length ?? 0) > 1
+      ? [open("別のウィンドウで開く（このパネルだけ）", {}), open("別のウィンドウで開く（枠ごと）", { whole: "frame" })]
+      : [open("別のウィンドウで開く", {})];
+  }
+
   function operations(id: string): MenuEntry[] {
     const region = regionOfPanel(id);
     const move = (target: PanelRegion, label: string): MenuEntry =>
@@ -184,7 +197,7 @@ export function createNaturalDock(exo: ExoProtocol, doc: Document, host: HTMLEle
       region === "float"
         ? { label: "ペインに戻す", run: () => run("natural.panel.dock", { panel: id }) }
         : { label: "浮かせる", run: () => run("natural.panel.float", { panel: id }) },
-      { label: "別のウィンドウで開く（準備中）", disabled: true },
+      ...windowEntries(id),
       move("right", "右ペインへ移す"),
       move("left", "左ペインへ移す"),
       move("bottom", "下ペインへ移す"),
@@ -198,7 +211,12 @@ export function createNaturalDock(exo: ExoProtocol, doc: Document, host: HTMLEle
     ];
   }
 
+  // Unique across restarts: dockview's own counter starts again, and would reuse a vanished return frame's id.
+  const groupPrefix = `g${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  let groupNumber = 0;
+
   const api = createDockview(host, {
+    groupIdGenerator: () => `${groupPrefix}-${(groupNumber += 1)}`,
     theme: DOCK_THEME,
     defaultTabComponent: TAB_COMPONENT,
     createTabComponent: () => new NaturalTab(doc, (panelId) => {
@@ -236,9 +254,10 @@ export function createNaturalDock(exo: ExoProtocol, doc: Document, host: HTMLEle
     if (stored !== undefined) return stored;
     return groupHasDocuments(group) ? "center" : regionOf(boxOf(group), centerBox());
   }
-  function regionOfPanel(id: string): Region | "float" | null {
+  function regionOfPanel(id: string): Region | "float" | "window" | null {
     const panel = api.getPanel(id);
-    return panel === undefined ? null : regionOfGroup(panel.group);
+    if (panel === undefined) return windows?.has(id) === true ? "window" : null;
+    return regionOfGroup(panel.group);
   }
   const groupsIn = (region: PanelRegion): DockviewGroupPanel[] => api.groups
     .filter((group) => group.panels.length > 0 && regionOfGroup(group) === region)
@@ -468,12 +487,13 @@ export function createNaturalDock(exo: ExoProtocol, doc: Document, host: HTMLEle
   /** Shows the pane a panel is in, if that pane is hidden. */
   function reveal(id: string): void {
     const region = regionOfPanel(id);
-    if (region !== null && region !== "float" && region !== "center" && hidden.has(region)) togglePane(region);
+    if (region !== null && region !== "float" && region !== "center" && region !== "window" && hidden.has(region)) togglePane(region);
   }
 
   function show(id: string): void {
     const entry = definition(id);
     if (entry === undefined) return;
+    if (windows?.has(id) === true) { windows.focus(id); return; }
     if (api.getPanel(id) === undefined) placeInRegion(id, entry.defaultArea);
     const panel = api.getPanel(id);
     if (panel === undefined) return;
@@ -483,6 +503,7 @@ export function createNaturalDock(exo: ExoProtocol, doc: Document, host: HTMLEle
   }
 
   function close(id: string): void {
+    if (windows?.take(id) === true) return;
     const panel = api.getPanel(id);
     if (panel === undefined || isDocumentId(id)) return;
     api.removePanel(panel);
@@ -492,6 +513,7 @@ export function createNaturalDock(exo: ExoProtocol, doc: Document, host: HTMLEle
 
   function moveTo(id: string, region: PanelRegion): void {
     const entry = definition(id);
+    if (entry !== undefined) windows?.take(id);
     if (entry === undefined || regionOfPanel(id) === region) return;
     const panel = api.getPanel(id);
     if (panel !== undefined) api.removePanel(panel);
@@ -502,6 +524,8 @@ export function createNaturalDock(exo: ExoProtocol, doc: Document, host: HTMLEle
   }
 
   function float(id: string): void {
+    const entry = definition(id);
+    if (entry !== undefined && windows?.take(id) === true) placeInRegion(id, entry.defaultArea);
     reveal(id);
     const panel = api.getPanel(id);
     if (panel === undefined || isDocumentId(id) || panel.group.api.location.type === "floating") return;
@@ -513,7 +537,8 @@ export function createNaturalDock(exo: ExoProtocol, doc: Document, host: HTMLEle
 
   function dock(id: string): void {
     const entry = definition(id);
-    if (entry !== undefined && regionOfPanel(id) === "float") moveTo(id, entry.defaultArea);
+    if (regionOfPanel(id) === "window") windows?.returnPanel(id);
+    else if (entry !== undefined && regionOfPanel(id) === "float") moveTo(id, entry.defaultArea);
   }
 
   function frames(exceptPanelId: string): readonly { label: string; panelId: string | null }[] {
@@ -525,6 +550,8 @@ export function createNaturalDock(exo: ExoProtocol, doc: Document, host: HTMLEle
   }
 
   function combineWith(id: string, otherPanelId: string | null): void {
+    const entry = definition(id);
+    if (entry !== undefined && windows?.take(id) === true) placeInRegion(id, entry.defaultArea);
     const panel = api.getPanel(id);
     if (panel === undefined) return;
     if (otherPanelId === null) {
@@ -584,6 +611,94 @@ export function createNaturalDock(exo: ExoProtocol, doc: Document, host: HTMLEle
     }
     changed();
   }
+
+  // ------------------------------------------------------------ panel windows
+
+  function paneOfGroup(group: DockviewGroupPanel): PaneSection | null {
+    const region = regionOfGroup(group);
+    if (region === "center" || groupHasDocuments(group)) return null;
+    if (region === "float" || region === "bottom") return { name: region, section: 0 };
+    return { name: region, section: Math.max(0, groupsIn(region).indexOf(group)) };
+  }
+  const panelGroup = (id: string): DockviewGroupPanel | undefined =>
+    api.groups.find((group) => group.id === id && group.panels.length > 0 && !groupHasDocuments(group));
+  const showPane = (region: Region | "float"): void => {
+    if (region !== "float" && region !== "center" && hidden.has(region)) togglePane(region);
+  };
+
+  /** Makes the frame the first returned panel goes into. */
+  function placeFirst(id: string, to: Destination): void {
+    const fallback = definition(id)!.defaultArea;
+    if (to.kind === "tab") {
+      const group = panelGroup(to.frame)!;
+      showPane(regionOfGroup(group));
+      addPanelTo(id, { referenceGroup: group, index: Math.min(to.index, group.panels.length) }, fallback);
+    } else if (to.kind === "section") {
+      showPane(to.pane);
+      const sections = groupsIn(to.pane);
+      if (sections.length === 0) placeInRegion(id, to.pane);
+      else addPanelTo(id, { referenceGroup: sections[Math.max(0, to.at - 1)]!, direction: to.at === 0 ? "above" : "below" }, to.pane);
+    } else if (to.kind === "float") {
+      placeInRegion(id, fallback);
+      float(id);
+    } else {
+      const region = to.kind === "bottom" ? "bottom" : fallback;
+      showPane(region);
+      placeInRegion(id, region);
+    }
+  }
+
+  const forWindows: DockForWindows = {
+    definitions: () => definitions,
+    docked: (id) => api.getPanel(id) !== undefined,
+    frameOf(id) {
+      const panel = api.getPanel(id);
+      if (panel === undefined) return null;
+      const { group } = panel;
+      const panels = group.panels.map((entry) => entry.id);
+      return { frame: group.id, panels, index: panels.indexOf(id), active: group.activePanel?.id ?? id, pane: paneOfGroup(group) };
+    },
+    paneOfFrame(frame) {
+      const group = panelGroup(frame);
+      return group === undefined ? null : paneOfGroup(group);
+    },
+    panelFrames() {
+      const ids = (region: PanelRegion): string[] => groupsIn(region).map((group) => group.id);
+      return {
+        left: ids("left"), right: ids("right"), bottom: ids("bottom"),
+        all: api.groups.filter((group) => group.panels.length > 0 && !groupHasDocuments(group)).map((group) => group.id)
+      };
+    },
+    detach(ids) {
+      for (const id of ids) {
+        const panel = api.getPanel(id);
+        if (panel !== undefined) api.removePanel(panel);
+        if (lastPanel === id) { lastPanel = null; panelFocused = false; }
+      }
+      // A hidden pane that lost its last frame is not hidden any more.
+      for (const region of [...hidden]) if (!api.groups.some((group) => group.element.dataset.naturalHidden === region)) hidden.delete(region);
+      changed();
+    },
+    attach(ids, active, to, order) {
+      const wanted = ids.filter((id) => definition(id) !== undefined && api.getPanel(id) === undefined);
+      const first = wanted[0];
+      if (first === undefined) return;
+      placeFirst(first, to);
+      const group = api.getPanel(first)?.group;
+      if (group === undefined) return;
+      let index = group.panels.findIndex((panel) => panel.id === first);
+      for (const id of wanted.slice(1)) addPanelTo(id, { referenceGroup: group, index: index += 1 }, definition(id)!.defaultArea);
+      const tabs = group.panels.map((panel) => panel.id);
+      if (order !== undefined && tabs.every((id) => order.includes(id))) {
+        [...tabs].sort((a, b) => order.indexOf(a) - order.indexOf(b)).forEach((id, at) => {
+          const panel = api.getPanel(id)!;
+          if (group.panels.indexOf(panel) !== at) panel.api.moveTo({ group, index: at });
+        });
+      }
+      (api.getPanel(active) ?? api.getPanel(first))?.api.setActive();
+      changed();
+    }
+  };
 
   /** Replaces what is in the dock with an arrangement (documents of now, titles from the definitions). */
   function load(layout: DockLayout): readonly MissingPanel[] {
@@ -744,10 +859,15 @@ export function createNaturalDock(exo: ExoProtocol, doc: Document, host: HTMLEle
   return {
     api,
     definitions: () => definitions,
-    isOpen: (id) => api.getPanel(id) !== undefined,
+    isOpen: (id) => api.getPanel(id) !== undefined || windows?.has(id) === true,
+    attachWindows(next) {
+      windows = next;
+      next.onDidChange(changed);
+      return forWindows;
+    },
     regionOfPanel,
     targetPanel: () => lastPanel !== null && api.getPanel(lastPanel) !== undefined ? lastPanel : null,
-    focusedPanelActions: () => panelFocused && lastPanel !== null ? definition(lastPanel)?.contextActions ?? [] : null,
+    focusedPanelActions: () => panelFocused && lastPanel !== null && api.getPanel(lastPanel) !== undefined ? definition(lastPanel)?.contextActions ?? [] : null,
     focusedDocumentGroup: () => api.getPanel(focusedDocument)?.group.element ?? null,
     show, close, float, dock, moveTo, combineWith, frames, split, togglePane, reset, apply,
     capture: () => sanitizeDock(api.toJSON()),

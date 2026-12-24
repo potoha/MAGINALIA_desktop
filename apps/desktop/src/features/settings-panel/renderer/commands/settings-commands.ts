@@ -63,7 +63,7 @@ export interface SettingsCommandsDeps {
   /** Surfaces a message to the user (toast / status line); U9 wires the product's notification path. */
   readonly notify: (notice: SettingsNotice) => void;
   /** Settings tab host `openSettingsTab`. Its own `dismissServiceView` option must NOT also be set (see U9 notes). */
-  readonly openSettingsTab: (options?: OpenSettingsTabOptions) => void;
+  readonly openSettingsTab: (options?: OpenSettingsTabOptions) => void | Promise<void>;
   /** True while the Reviewer service view is open. */
   readonly isServiceViewOpen: () => boolean;
   /** Closes the Reviewer (U9: `maginalia.shelf.closeReviewer`). Called only after the user approved. */
@@ -384,7 +384,7 @@ export function createSettingsCommands(deps: SettingsCommandsDeps): SettingsComm
       });
       if (decision.kind !== "done") return decision;
     }
-    deps.openSettingsTab(options);
+    await deps.openSettingsTab(options);
     return { kind: "done" };
   }
 

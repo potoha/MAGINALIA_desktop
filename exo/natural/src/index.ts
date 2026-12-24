@@ -6,7 +6,10 @@ import { createLayoutController } from "./layout/controller";
 import { askText, mountLayoutManager, openLayoutManager } from "./layout/manager";
 import { createLayoutPersistence } from "./layout/persistence";
 import { SCALE_ATTRIBUTE, colorForScheme, readScale } from "./scale";
+import { followTitleBar } from "./title-bar";
 import type { NaturalSpTheme } from "./spectrum";
+import { createWindowManager, type ExoChildHostGlobal, type WindowManager } from "./windows/manager";
+import { createPanelWindows } from "./windows/panel-windows";
 import "./styles/tokens.css";
 import "./styles/bridge-dockview.css";
 import "./styles/bridge-spectrum.css";
@@ -66,6 +69,7 @@ export const natural: ExoModule = {
       spTheme.element.append(chrome.header, dockHost, chrome.footer, overlay);
       root.append(spTheme.element);
       disposers.push(() => chrome.dispose());
+      if (exo.windows.supported && doc.defaultView !== null) disposers.push(followTitleBar(exo, chrome.header));
 
       // Color follows the active theme's scheme; scale follows the attribute core writes on <html>.
       if (spectrum) disposers.push(exo.theme.onDidChange((info) => spTheme.setColor(colorForScheme(info.scheme))));
@@ -75,12 +79,37 @@ export const natural: ExoModule = {
       scaleObserver.observe(doc.documentElement, { attributes: true, attributeFilter: [SCALE_ATTRIBUTE] });
       disposers.push(() => scaleObserver.disconnect());
 
+      // 書き出し, 設定, レビュワー and MOD 管理 open in windows of their own, and so can panels.
+      let manager: WindowManager | null = null;
+      if (exo.windows.supported && doc.defaultView !== null) {
+        const windows = createWindowManager(exo, doc.defaultView as Window & ExoChildHostGlobal);
+        disposers.push(() => windows.dispose());
+        disposers.push(exo.toolkit.setServiceViewPresenter(windows));
+        manager = windows;
+      }
+
       const dock = createNaturalDock(exo, doc, dockHost, overlay, chrome.execute);
       // Disposing the dock hands the editor back to core.
       disposers.push(() => dock.dispose());
+      let panelWindows: ReturnType<typeof createPanelWindows> | null = null;
+      if (manager !== null) {
+        // The controller and the dock need each other.
+        const port: { dock?: ReturnType<typeof dock.attachWindows> } = {};
+        panelWindows = createPanelWindows(manager, {
+          definitions: () => port.dock!.definitions(),
+          docked: (id) => port.dock!.docked(id),
+          frameOf: (id) => port.dock!.frameOf(id),
+          paneOfFrame: (frame) => port.dock!.paneOfFrame(frame),
+          panelFrames: () => port.dock!.panelFrames(),
+          detach: (ids) => port.dock!.detach(ids),
+          attach: (ids, active, to, order) => port.dock!.attach(ids, active, to, order)
+        }, chrome.notify);
+        port.dock = dock.attachWindows(panelWindows);
+      }
       // The arrangement is kept with the open Project (design 6).
       const layouts = createLayoutPersistence({
         storage: exo.storage,
+        ...(panelWindows === null ? {} : { windows: panelWindows }),
         dock: {
           capture: dock.capture,
           apply: dock.apply,
@@ -104,32 +133,43 @@ export const natural: ExoModule = {
         notify: chrome.notify,
         confirm: async (title, message) => (await exo.toolkit.showDialog({ kind: "confirm", title, message })).confirmed
       });
-      const screens = {
-        async save(): Promise<void> {
-          const current = layoutActions.list().find((entry) => entry.current && !entry.bundled)?.name ?? "";
-          const name = await askText(doc, overlay, "今の配置を保存", "配置の名前", current, "保存する");
-          if (name !== null) await layoutActions.save(name);
+      /** The 配置 questions, asked in the window that `target` is in (the settings can be in a child window). */
+      const screensIn = (target: () => HTMLElement) => ({
+        save: (): void => {
+          void (async () => {
+            const current = layoutActions.list().find((entry) => entry.current && !entry.bundled)?.name ?? "";
+            const at = target();
+            const name = await askText(at.ownerDocument, at, "今の配置を保存", "配置の名前", current, "保存する");
+            if (name !== null) await layoutActions.save(name);
+          })();
         },
-        async rename(from: string): Promise<void> {
-          const name = await askText(doc, overlay, "配置の名前を変える", "新しい名前", from, "変える");
-          if (name !== null) await layoutActions.rename(from, name);
+        rename: (from: string): void => {
+          void (async () => {
+            const at = target();
+            const name = await askText(at.ownerDocument, at, "配置の名前を変える", "新しい名前", from, "変える");
+            if (name !== null) await layoutActions.rename(from, name);
+          })();
         }
-      };
-      const managerActions = { save: () => { void screens.save(); }, rename: (name: string) => { void screens.rename(name); } };
+      });
+      const managerActions = screensIn(() => overlay);
       disposers.push(registerNaturalCommands(exo, doc, overlay, dock, layoutActions, {
         save: managerActions.save,
         manage: () => openLayoutManager(doc, overlay, layoutActions, managerActions)
-      }));
+      }, panelWindows));
       disposers.push(exo.toolkit.addSettingsSection({
         id: "layout",
         label: "配置",
-        mount: (host) => mountLayoutManager(doc, host, layoutActions, managerActions)
+        mount: (host) => mountLayoutManager(host.ownerDocument, host, layoutActions,
+          screensIn(() => host.closest<HTMLElement>(".exo-natural-sp-theme, .exo-natural") ?? host.ownerDocument.body))
       }));
       chrome.bind(dock, layoutActions);
       void layoutActions.start().catch((error: unknown) => console.warn("natural: layouts", error));
       disposers.push(() => layouts.dispose());
       // A change made just before closing is still written.
-      disposers.push(exo.storage.onFlushRequest(() => layouts.flush()));
+      disposers.push(exo.storage.onFlushRequest(() => {
+        manager?.expectTeardown();
+        return layouts.flush();
+      }));
       void layouts.start().catch((error: unknown) => console.warn("natural: layout", error));
     } catch (error: unknown) {
       takeDown();

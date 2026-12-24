@@ -1,7 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
+import { runInNewContext } from "node:vm";
 import { CommandRegistry, searchCommandText } from "./command-registry";
 
 describe("CommandRegistry", () => {
+  it("takes plain arguments made in another window, and still no class instances", async () => {
+    const registry = new CommandRegistry();
+    const handler = vi.fn();
+    registry.register({ id: "test.args", title: "Args" }, handler);
+    const foreign = runInNewContext("({ query: 'x' })") as Record<string, string>;
+    expect(await registry.execute("test.args", {}, foreign)).toEqual({ kind: "executed" });
+    expect(handler).toHaveBeenCalledWith({ query: "x" });
+    expect((await registry.execute("test.args", {}, new (class Args {})() as Record<string, string>)).kind).toBe("failed");
+  });
+
   it("registers, discovers, executes and unregisters commands", async () => {
     const registry = new CommandRegistry();
     const handler = vi.fn();

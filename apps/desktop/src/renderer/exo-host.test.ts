@@ -185,6 +185,20 @@ describe("exo host: toolkit", () => {
     expect(() => host.toolkit.mountServiceView("reviewer", el)).toThrow(ExoUnsupportedError);
   });
 
+  it("serves service views and a presenter only when core provides them", () => {
+    const disposer = vi.fn();
+    const mountServiceView = vi.fn(() => disposer);
+    const setServiceViewPresenter = vi.fn(() => disposer);
+    const { host } = setup({ mountServiceView, setServiceViewPresenter });
+    const el = {} as HTMLElement;
+    const presenter = { open: async () => true, close: async () => undefined };
+    expect(host.toolkit.mountServiceView("settings", el)).toBe(disposer);
+    expect(mountServiceView).toHaveBeenCalledWith("settings", el);
+    expect(host.toolkit.setServiceViewPresenter(presenter)).toBe(disposer);
+    expect(setServiceViewPresenter).toHaveBeenCalledWith(presenter);
+    expect(() => setup().host.toolkit.setServiceViewPresenter(presenter)()).not.toThrow();
+  });
+
   it("showDialog confirm resolves with the answer and puts the title before the message", async () => {
     const confirm = vi.fn().mockReturnValueOnce(true).mockReturnValueOnce(false);
     const { host } = setup({ confirm });

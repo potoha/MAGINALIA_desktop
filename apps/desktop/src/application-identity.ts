@@ -4,6 +4,9 @@ import { PRODUCT_DISPLAY_NAME } from "./branding";
 
 export const MAGINALIA_APPLICATION_NAME = PRODUCT_DISPLAY_NAME;
 
+/** Windows taskbar identity. Must equal `appId` of packaging/electron-builder.json, which the shortcuts carry. */
+export const MAGINALIA_APP_USER_MODEL_ID = "org.maginalia.desktop.alpha1";
+
 export interface ElectronApplicationIdentityAdapter {
   getName(): string;
   getPath(name: "userData"): string;
