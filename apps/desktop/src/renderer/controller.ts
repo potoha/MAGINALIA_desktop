@@ -37,7 +37,7 @@ export interface WritingSurface {
   onTextChange(listener: (text: string) => void): () => void;
   onSelectionChange?(listener: (range: WritingTextRange) => void): () => void;
   focus(): void;
-  /** Optional editor command capability; the controller never exposes Monaco. */
+  /** Optional editor command capability; the controller never exposes the editor. */
   undo?(): void;
   redo?(): void;
   canUndo?(): boolean;
@@ -48,7 +48,7 @@ export interface WritingSurface {
 
 export type WritingTextLineEnding = "\n" | "\r\n" | "\r";
 
-/** UTF-16 offsets shared by Writing Core and the Monaco adapter. */
+/** UTF-16 offsets shared by Writing Core and the editor adapter. */
 export interface WritingTextRange {
   readonly start: number;
   readonly end: number;
@@ -166,7 +166,7 @@ export class WritingController {
     this.store = options.sessionStore ?? new DocumentSessionStore();
     this.removeTextListener = this.surface.onTextChange((text) => this.handleTextChange(text));
     this.removeSelectionListener = this.surface.onSelectionChange?.((range) => {
-      // A Monaco gesture takes ownership immediately; a Preview range must
+      // An editor gesture takes ownership immediately; a Preview range must
       // never continue to shadow the active editor selection.
       this.externalSelection = undefined;
       this.notifySelectionChange(range);
@@ -325,7 +325,7 @@ export class WritingController {
     return this.surface.getLineEnding?.() ?? "\n";
   }
 
-  /** Current Preview-owned selection, if any; callers must not fall back to hidden Monaco. */
+  /** Current Preview-owned selection, if any; callers must not fall back to a hidden editor. */
   public getExternalSelection(): WritingTextRange | null {
     return this.externalSelection ?? null;
   }
@@ -354,8 +354,8 @@ export class WritingController {
       || typeof target.replacement !== "string") {
       return { kind: "error", code: "surface-failed", message: "The Preview edit range is invalid." };
     }
-    // The surface stores the document in its own line ending (CM6 and Monaco both
-    // convert inserted text). Use that ending here too, so the stored text and
+    // The surface stores the document in its own line ending (CM6
+    // converts inserted text). Use that ending here too, so the stored text and
     // the caret offset match what the surface holds in a CRLF document.
     const replacement = target.replacement.replace(/\r\n|\r|\n/gu, this.getLineEnding());
     const nextText = `${current.currentText.slice(0, start)}${replacement}${current.currentText.slice(end)}`;
@@ -441,7 +441,7 @@ export class WritingController {
     return { canUndo: this.surface.canUndo?.() ?? true, canRedo: this.surface.canRedo?.() ?? true };
   }
 
-  /** Monaco remains behind WritingSurface; undo follows its normal edit stack. */
+  /** The editor remains behind WritingSurface; undo follows its normal edit stack. */
   public undo(): boolean {
     if (this.getActiveSession() === null || this.surface.undo === undefined) return false;
     this.surface.undo();
@@ -454,14 +454,14 @@ export class WritingController {
     return true;
   }
 
-  /** Open Monaco's native Find widget for the active source document. */
+  /** Open the editor's Find widget for the active source document. */
   public find(): boolean {
     if (this.getActiveSession() === null || this.surface.find === undefined) return false;
     this.surface.find();
     return true;
   }
 
-  /** Open Monaco's native Find and Replace widget for the active source document. */
+  /** Open the editor's Find and Replace widget for the active source document. */
   public findReplace(): boolean {
     if (this.getActiveSession() === null || this.surface.findReplace === undefined) return false;
     this.surface.findReplace();
@@ -491,7 +491,7 @@ export class WritingController {
   /**
    * Insert a stable QuoteRef through the same captured-target and Writing
    * Surface boundary as legacy literal quotations.  The Shelf never receives
-   * or manipulates the Monaco surface directly.
+   * or manipulates the editor surface directly.
    */
   public insertQuoteRef(
     target: CapturedInsertionTarget,
@@ -587,7 +587,7 @@ export class WritingController {
       };
     }
 
-    // Monaco emits the normal text-change event synchronously. A small test
+    // The editor emits the normal text-change event synchronously. A small test
     // surface may not, so keep the Core state correct in either case.
     const surfaceEmittedChange = this.getActiveSession()?.revision !== revisionBeforeEdit;
     if (!surfaceEmittedChange) {
@@ -602,7 +602,7 @@ export class WritingController {
 
   /**
    * Apply one complete-document edit through the WritingSurface boundary.
-   * Consumers such as derived-reference refresh must not touch Monaco.
+   * Consumers such as derived-reference refresh must not touch the editor.
    */
   public replaceText(nextText: string): boolean {
     const current = this.getActiveSession();
@@ -613,7 +613,7 @@ export class WritingController {
     const currentSelection = this.getSelection();
     const clamp = (offset: number): number => Math.max(0, Math.min(nextText.length, offset));
     const revisionBeforeEdit = current.revision;
-    // Monaco stores a UTF-8 BOM as model metadata. `getText()` exposes that
+    // The editor stores a UTF-8 BOM as model metadata. `getText()` exposes that
     // character to Writing Core, but inserting it through executeEdits would
     // create a second BOM. Keep the authoring text unchanged while passing
     // only the model payload through the surface boundary.
@@ -630,7 +630,7 @@ export class WritingController {
       return false;
     }
 
-    // Monaco emits the normal text-change event synchronously. A small test
+    // The editor emits the normal text-change event synchronously. A small test
     // surface may not, so keep the Core state correct in either case.
     const surfaceEmittedChange = this.getActiveSession()?.revision !== revisionBeforeEdit;
     if (!surfaceEmittedChange) {

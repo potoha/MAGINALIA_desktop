@@ -1,6 +1,6 @@
 /**
- * CodeMirror 6 Markdown surface (0.2.5, opt-in). Implements the same WritingSurface contract as the Monaco
- * adapter: UTF-16 offsets over the file text (real line endings, BOM kept as metadata like Monaco does),
+ * CodeMirror 6 Markdown surface: the only editor engine (Monaco was removed, #72). Implements the WritingSurface
+ * contract: UTF-16 offsets over the file text (real line endings, BOM kept as metadata, not as an editable character),
  * revision-checked edits through `applyEdit`, and one undo step per applied edit.
  */
 import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
@@ -74,6 +74,7 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
   private readonly changeListeners = new Set<(text: string) => void>();
   private readonly selectionListeners = new Set<(range: WritingTextRange) => void>();
   private readonly userEditListeners = new Set<(edit: UserEdit) => void>();
+  private readonly replaceListeners = new Set<() => void>();
   /** 0.2.14 (#76): the document before an IME composition started, flushed as one edit when it ends. */
   private compositionBase: string | null = null;
   private readonly livePreviewCompartment = new Compartment();
@@ -185,7 +186,7 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
   }
 
   public replaceDocument(text: string): void {
-    // Like Monaco's setModel: no change event, fresh undo history.
+    // A new document: no change event, fresh undo history.
     // The previous QuoteRef answers stay until the resolver answers again: a known quotation beats a bare placeholder.
     const quotes = this.view.state.field(quotePreviewField, false);
     const synced = this.view.state.field(syncedPreviewField, false);
@@ -195,6 +196,13 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
       ...(synced !== undefined && synced.size > 0 ? [setSyncedPreviewEffect.of(synced)] : [])
     ];
     if (effects.length > 0) this.view.dispatch({ effects });
+    for (const listener of this.replaceListeners) listener();
+  }
+
+  /** The whole document was swapped (reload from disk, discard changes, session switch); no change event fires for it. */
+  public onDocumentReplaced(listener: () => void): () => void {
+    this.replaceListeners.add(listener);
+    return () => this.replaceListeners.delete(listener);
   }
 
   public getText(): string {
@@ -314,5 +322,7 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
     this.view.destroy();
     this.changeListeners.clear();
     this.selectionListeners.clear();
+    this.userEditListeners.clear();
+    this.replaceListeners.clear();
   }
 }

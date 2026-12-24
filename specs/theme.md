@@ -25,7 +25,7 @@ Figma Variables ──(get_variable_defs, エージェント)──▶ apps/desk
 - それ以外のテーマは、中核の色を `<style id="maginalia-theme-tokens">` に書き、`<html data-theme-derive="roles">` を立てる。役割色は中核の色から導かれる。
 - テーマの追加 CSS は `<style id="maginalia-theme-css">` に入れる（アプリの CSS より後ろ）。
 - `color-scheme` をテーマの明暗に合わせる（スクロールバーなどのネイティブ部品）。
-- Monaco はテーマの面・文字・選択・カーソルの色で `defineTheme` / `setTheme` する。紙テーマでは Monaco 既定の `vs` のまま。
+- エディタ（CodeMirror）は色トークンを CSS で直接読むので、テーマ側の専用の処理はない（Monaco 用の橋渡しは #72 で撤去）。
 - 次回起動時のちらつきを抑えるため、適用したテーマを localStorage にキャッシュし、テーマファイルを読む前に塗る（正本はファイル）。
 
 ### 3. 保存
@@ -39,7 +39,7 @@ apps/desktop/src/features/theme/
   manifest.ts      コマンド
   shared/          tokens.generated.ts, theme-schema.ts, builtin-themes.ts, contrast.ts, theme-css.ts, ipc-contract.ts, preload-api.ts
   main/            theme-main.ts（ストア、ファイルダイアログ、IPC 登録。送信元を検証し、検証関数が無ければ全要求を拒否）
-  renderer/        theme-engine.ts, theme-service.ts, theme-category.ts（設定パネルのカテゴリ）, monaco-theme.ts, register.ts, theme.css
+  renderer/        theme-engine.ts, theme-service.ts, theme-category.ts（設定パネルのカテゴリ）, register.ts, theme.css
 ```
 - 既存ファイルへの変更：`renderer/main.ts` は `registerTheme(...)` の呼び出し 1 行と、`registerSettingsPanel` への `extraCategories` 1 行（と import 1 行）。`src/main.ts` は `registerThemeMain(...)` 1 行（と import）。`src/preload-api.ts` は公開 1 行と型 1 行。`style.css` は色の置き換え（値は不変）と生成 CSS の `@import`。
 - 設定パネル側の変更：`registerSettingsPanel` に `extraCategories`（他モジュールのカテゴリを受け取る）と `openCategory()` を追加。id が `theme` のカテゴリがあれば SET-13 のプレースホルダを出さない。

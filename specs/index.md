@@ -160,7 +160,7 @@
 | SYN-06 | 半角化コマンド | specs/special-syntax.md | 実装済み |
 | SYN-07 | エディタでの特殊記法の表示 | specs/special-syntax.md | 実装済み |
 | EDT-01 | WritingSurface 契約（バイト一致） | specs/cm6-editor.md | 実装済み |
-| EDT-02 | エンジンの切り替え（Monaco／CodeMirror） | specs/cm6-editor.md | 実装済み |
+| EDT-02 | エンジンの切り替え（Monaco の撤去で廃止、#72） | specs/cm6-editor.md | 廃止 |
 | EDT-03 | ライブプレビュー | specs/cm6-editor.md | 実装済み |
 | EDT-04 | MAGINALIA の記法の表示と編集単位 | specs/cm6-editor.md | 実装済み |
 | EDT-05 | 括弧の自動補完と日本語 IME | specs/cm6-editor.md | 実装済み |

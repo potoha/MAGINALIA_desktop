@@ -1,4 +1,4 @@
-// Real Electron smoke for the CodeMirror editor (0.2.5; default engine since 0.2.6). Driven by Playwright's Electron support so that real
+// Real Electron smoke for the CodeMirror editor (0.2.5; the only engine since Monaco was removed, #72). Driven by Playwright's Electron support so that real
 // keyboard events and Chromium IME composition (CDP Input.imeSetComposition) reach the editor.
 // Usage: npm run build && node test/editor-cm6-smoke.mjs [--shots <dir>] [--json <file>] [--keep]
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -81,7 +81,6 @@ try {
     return readFile(fixture, "utf8");
   };
 
-  // 0.2.6 (EDT-09): a fresh profile starts in CodeMirror.
   await page.waitForSelector(".maginalia-cm6", { timeout: 20_000 });
   // The button exists before the renderer finished wiring its commands; retry the click until the file opens.
   let opened = false;
@@ -90,14 +89,7 @@ try {
     opened = await page.waitForFunction(() => document.querySelector(".maginalia-cm6 .cm-content")?.textContent?.includes("第一章"), undefined, { timeout: 1_500 }).then(() => true, () => false);
   }
   if (!opened) throw new Error(`the fixture did not open: ${await page.evaluate(() => [document.querySelector("#open-markdown")?.disabled, document.querySelector("#document-status, .status")?.textContent, document.querySelector(".maginalia-cm6 .cm-content")?.textContent?.slice(0, 80)].join(" | "))}`);
-  check("default engine is CodeMirror (0.2.6)", await page.locator(".maginalia-cm6").count() === 1 && await page.locator(".monaco-editor").count() === 0);
-
-  await palette("エディタを切り替え");
-  await page.waitForSelector(".monaco-editor", { timeout: 10_000 });
-  check("switch to Monaco from the palette", await page.locator(".monaco-editor").count() > 0 && await page.locator(".maginalia-cm6").count() === 0);
-  await palette("エディタを切り替え");
-  await page.waitForSelector(".maginalia-cm6", { timeout: 10_000 });
-  check("switch back to CodeMirror from the palette", await page.locator(".maginalia-cm6").count() === 1 && await page.locator(".monaco-editor").count() === 0);
+  check("the editor is CodeMirror and nothing else", await page.locator(".maginalia-cm6").count() === 1 && await page.locator("#editor > *").count() === 1);
 
   const content = page.locator(".maginalia-cm6 .cm-content");
   // Put the cursor on the last line so no construct is revealed.
@@ -209,11 +201,16 @@ try {
   await palette("ライブプレビューを切り替え");
   await palette("見出しに合わせた字下げを切り替え");
 
-  // Back to Monaco with the text intact.
-  await palette("エディタを切り替え");
-  await page.waitForSelector(".monaco-editor", { timeout: 10_000 });
-  const back = await save();
-  check("switch back to Monaco keeps the text", back === half && await page.locator(".maginalia-cm6").count() === 0);
+  // #72: a profile that had chosen Monaco opens in CodeMirror and keeps its other editor choices.
+  await page.evaluate(() => localStorage.setItem("maginalia.editor.preferences.v1", JSON.stringify({ version: 1, engine: "monaco", livePreview: false, outlineIndent: true })));
+  await page.reload();
+  await page.waitForSelector(".maginalia-cm6", { timeout: 20_000 });
+  let reopened = false;
+  for (let attempt = 0; attempt < 20 && !reopened; attempt += 1) {
+    await page.evaluate(() => document.querySelector("#open-markdown").click());
+    reopened = await page.waitForFunction(() => document.querySelector(".maginalia-cm6 .cm-content")?.textContent?.includes("第一章"), undefined, { timeout: 1_500 }).then(() => true, () => false);
+  }
+  check("a saved Monaco choice opens in CodeMirror with live preview still off", reopened && (await page.locator(".cm-content").innerText()).includes("# 第一章"));
 } catch (error) {
   check("smoke ran to completion", false, error instanceof Error ? error.message.split("\n")[0] : String(error));
 } finally {
