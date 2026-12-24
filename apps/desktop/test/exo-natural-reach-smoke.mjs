@@ -5,7 +5,7 @@ import { access, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:f
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { electronExecutable, mainPath, desktopRoot, repositoryRoot, firstAppWindow } from "./electron-smoke-launcher.mjs";
+import { acceptQuestions, electronExecutable, mainPath, desktopRoot, repositoryRoot, firstAppWindow } from "./electron-smoke-launcher.mjs";
 
 const { _electron } = createRequire(import.meta.url)("playwright-core");
 let failed = 0;
@@ -32,7 +32,7 @@ const page = await firstAppWindow(app);
 page.setDefaultTimeout(5000);
 const errors = [];
 page.on("pageerror", (error) => errors.push(error.message));
-page.on("dialog", (dialog) => { void dialog.accept().catch(() => undefined); });
+await acceptQuestions(page);
 
 const exists = (...parts) => access(path.join(...parts)).then(() => true, () => false);
 async function until(probe, ms = 8000) {

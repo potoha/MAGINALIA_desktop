@@ -121,8 +121,8 @@ export interface ExoHostDeps {
   readonly addSettingsSection?: (section: ExoSettingsSection) => ExoDisposer;
   readonly getTheme: () => ExoThemeInfo;
   readonly onDidChangeTheme: (listener: (theme: ExoThemeInfo) => void) => ExoDisposer;
-  /** Synchronous yes/no question (main passes window.confirm). */
-  readonly confirm: (message: string) => boolean;
+  /** Yes/no question; the first line is its heading. */
+  readonly confirm: (message: string) => boolean | Promise<boolean>;
   /** What an exo's screen shows. Omitted hosts (tests, rescue before wiring) get an empty state. */
   readonly ui?: ExoUiState;
 }
@@ -254,19 +254,19 @@ function createToolkit(deps: ExoHostDeps): ExoToolkit {
     setServiceViewPresenter: (presenter) => deps.setServiceViewPresenter?.(presenter) ?? NOOP_DISPOSER,
     openPalette: () => deps.openPalette(),
     addSettingsSection: (section) => deps.addSettingsSection?.(section) ?? NOOP_DISPOSER,
-    showDialog(declaration: ExoDialogDeclaration): Promise<ExoDialogResult> {
+    async showDialog(declaration: ExoDialogDeclaration): Promise<ExoDialogResult> {
       if (declaration.kind !== "confirm") {
-        return Promise.reject(new ExoUnsupportedError("toolkit.showDialog"));
+        throw new ExoUnsupportedError("toolkit.showDialog");
       }
-      // The title leads the message so a plain window.confirm still says what is being asked.
+      // The title leads the message so the question still says what is being asked.
       const message = declaration.title.trim().length > 0 ? `${declaration.title}\n\n${declaration.message}` : declaration.message;
       let confirmed = false;
       try {
-        confirmed = deps.confirm(message) === true;
+        confirmed = await deps.confirm(message) === true;
       } catch {
         confirmed = false;
       }
-      return Promise.resolve({ kind: "confirm", confirmed });
+      return { kind: "confirm", confirmed };
     }
   };
 }

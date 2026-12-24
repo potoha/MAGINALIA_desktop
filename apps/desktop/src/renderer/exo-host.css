@@ -31,7 +31,7 @@
 
 .exo-switch-dialog::backdrop { background: rgb(0 0 0 / 0.35); }
 .exo-switch-dialog-title { margin: 0 0 var(--space-2); font-size: var(--font-size-heading); }
-.exo-switch-dialog-note { margin: 0 0 var(--space-3); color: var(--color-ink-muted); }
+.exo-switch-dialog-note { margin: 0 0 var(--space-3); white-space: pre-line; color: var(--color-ink-muted); }
 .exo-switch-dialog-form { display: grid; gap: var(--space-3); }
 .exo-switch-dialog-choices { display: grid; gap: var(--space-2); margin: 0; padding: 0; border: 0; }
 .exo-switch-dialog-legend { padding: 0; margin-bottom: var(--space-2); color: var(--color-ink-muted); }
@@ -57,6 +57,9 @@
 /* Core's own question for a name (name-dialog.ts); the frame is shared with the chooser above. */
 .core-name-dialog-field { display: grid; gap: 0.25rem; }
 .core-name-dialog-input { box-sizing: border-box; width: 100%; min-height: 2rem; padding: 0.25rem 0.5rem; font: inherit; }
+
+/* Only the button that goes ahead is filled: many of these questions are about losing something. */
+.core-name-dialog .exo-switch-dialog-button:not(.exo-switch-dialog-ok) { border: 1px solid var(--color-border-default); background: transparent; color: var(--color-ink-primary); }
 
 /* The classic shell is hidden by the exo loader while another exo shows; no display rule may override it. */
 #workbench[hidden] {
