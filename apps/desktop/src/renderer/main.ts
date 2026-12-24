@@ -67,7 +67,7 @@ import { createServiceViews } from "./service-views";
 import { createReviewerWindowView } from "./reviewer-window-view";
 import { createDocumentThemeSource, createExoFlushRegistry, createExoHost, moveEditorInto, panelsFromViews } from "./exo-host";
 import { createExoUiState, type ExoUiController } from "./exo-ui-state";
-import { openNameDialog, type NameDialogRequest } from "./name-dialog";
+import { askYesNo, openNameDialog, type NameDialogRequest } from "./name-dialog";
 import type { PanelCategoryProvider } from "../features/settings-panel/renderer/panel/category-provider";
 import { recordPanelRows } from "../features/writing-stats/shared/achievements";
 import { localDay } from "../features/writing-stats/shared/stats";
@@ -1161,7 +1161,7 @@ const controller = new WritingController({
   api: window.maginalia,
   surface,
   view,
-  confirmReplace: (displayName) => window.confirm(`Open another Markdown file? Unsaved changes to ${displayName} will be replaced.`)
+  confirmReplace: (displayName) => confirmInPage(`別の文書を開きますか？\n「${displayName}」の保存していない変更は失われます。`, "開く")
 });
 
 const autosaveCoordinator = new AutosaveCoordinator({ writing: controller });
@@ -1991,6 +1991,18 @@ async function showView(viewId: string, panel = viewId): Promise<void> {
   else if (runningExo !== "rescue") await executeCommand(`${runningExo}.panel.show`, { panel });
 }
 /** Asks in the window the person is working in. */
+async function confirmInPage(message: string, confirmLabel?: string): Promise<boolean> {
+  const child = focusedExoChild();
+  if (child !== null) return askYesNo(child.document, message, confirmLabel);
+  // The Reviewer's native view would cover the question; it may be out of the way already for a question of its own.
+  const parks = !reviewerServiceViewSuspended;
+  if (parks) await suspendReviewerServiceView();
+  try {
+    return await askYesNo(document, message, confirmLabel);
+  } finally {
+    if (parks) resumeReviewerServiceView();
+  }
+}
 const askNames = (request: NameDialogRequest) => openNameDialog(focusedExoChild()?.document ?? document, request);
 /** Delayed saves of the running exo (natural's layout), finished before the window closes. */
 const exoFlushes = createExoFlushRegistry();
@@ -2079,7 +2091,7 @@ function buildExoHost(exoId: ExoId) {
         isPaletteOpen: () => commandPalette?.isOpen() === true
       })
     }),
-    confirm: (message) => (focusedExoChild() ?? window).confirm(message)
+    confirm: (message) => confirmInPage(message)
   });
 }
 const exoHost = buildExoHost("classic");
@@ -2154,7 +2166,7 @@ async function runExoSwitch(target: SelectableExoId, alreadyStored: boolean): Pr
       running: runningExo,
       alreadyStored,
       // Asked in the window the person changed it in (the settings window, when it has the focus).
-      confirm: (message) => (focusedExoChild() ?? window).confirm(message),
+      confirm: (message) => confirmInPage(message),
       flush: async () => { await exoFlushes.run(); return flushAllAutosave(); },
       persist: async (id) => {
         // Through the registry so the user settings file mirrors it (a bare localStorage write would be reset by the next hydrate).
@@ -2349,18 +2361,18 @@ const runTableOperation = (operation: TableOperation): void => {
   activeTableTarget = null;
   updateCommandContext();
 };
-for (const [id, operation, title] of [
-  ["maginalia.table.addRowAbove", "addRowAbove", "Add Table Row Above"],
-  ["maginalia.table.addRowBelow", "addRowBelow", "Add Table Row Below"],
-  ["maginalia.table.deleteRow", "deleteRow", "Delete Table Row"],
-  ["maginalia.table.addColumnBefore", "addColumnBefore", "Add Table Column Before"],
-  ["maginalia.table.addColumnAfter", "addColumnAfter", "Add Table Column After"],
-  ["maginalia.table.deleteColumn", "deleteColumn", "Delete Table Column"]
+for (const [id, operation, title, english] of [
+  ["maginalia.table.addRowAbove", "addRowAbove", "表: 上に行を足す", "Add Table Row Above"],
+  ["maginalia.table.addRowBelow", "addRowBelow", "表: 下に行を足す", "Add Table Row Below"],
+  ["maginalia.table.deleteRow", "deleteRow", "表: この行を消す", "Delete Table Row"],
+  ["maginalia.table.addColumnBefore", "addColumnBefore", "表: 左に列を足す", "Add Table Column Before"],
+  ["maginalia.table.addColumnAfter", "addColumnAfter", "表: 右に列を足す", "Add Table Column After"],
+  ["maginalia.table.deleteColumn", "deleteColumn", "表: この列を消す", "Delete Table Column"]
 ] as const) commandRegistry.register({
   id,
   title,
   category: "Table",
-  keywords: ["table", "row", "column"],
+  keywords: ["table", "row", "column", english],
   when: operation === "addRowAbove" ? "table.bodyCell"
     : operation === "deleteRow" ? "table.canDeleteRow"
       : operation === "deleteColumn" ? "table.canDeleteColumn"
@@ -2742,7 +2754,7 @@ commandRegistry.register({
   const api = getWorkdeskApi();
   if (!desk || !api || projectIdentityId === null) throw new Error("The Research Table Project is no longer available.");
   const project = desk.projects.find((candidate) => candidate.projectIdentityId === projectIdentityId);
-  if (!project || !window.confirm(`Remove ${project.title} from this Research Table? The Project files will remain where they are.`)) return;
+  if (!project || !await confirmInPage(`「${project.title}」をこの Research Table から外しますか？\nProject のファイルは、今の場所に残ります。`, "外す")) return;
   await openWorkdeskProjectResult(await api.removeWorkdeskProject({
     workdeskIdentityId: desk.workdesk.workdeskIdentityId,
     projectIdentityId
@@ -3191,6 +3203,12 @@ for (const contribution of [
   { id: "core.menu.link.external.redo", location: "editor.link.external", command: "maginalia.editor.redo", group: "history", order: 20 },
   { id: "core.menu.media.image", location: "editor.media", command: "maginalia.editor.importImage", group: "media", order: 10 }
 ] as const) contextMenuRegistry.register(contribution);
+// Shown only while the caret is in a table: each command's own `when` decides.
+for (const [index, operation] of ["addRowAbove", "addRowBelow", "addColumnBefore", "addColumnAfter", "deleteRow", "deleteColumn"].entries()) {
+  for (const location of ["editor.caret", "editor.selection"]) {
+    contextMenuRegistry.register({ id: `core.menu.table.${location}.${operation}`, location, command: `maginalia.table.${operation}`, group: "a-table", order: (index + 1) * 10 });
+  }
+}
 registerSpecialSyntax({ commandRegistry, contextMenuRegistry, writing: controller });
 registerTextFormat({ commandRegistry, writing: controller });
 // 0.2.8 (#160): the toolbar entries (core ids kept, Japanese labels, grouped) live in the insertion UI.
@@ -3660,7 +3678,7 @@ let draggedDocumentViewId: string | null = null;
 async function closeDocumentTabView(instanceId: string): Promise<boolean> {
   return controller.closeDocumentView(instanceId, async (displayName) => decideDirtySwitch(
     { currentDisplayName: displayName, target: { kind: "manuscript", displayName: "another document tab" } },
-    (message) => window.confirm(message)
+    confirmInPage
   ));
 }
 
@@ -5130,7 +5148,7 @@ async function deleteSelectedExplorerEntry(): Promise<void> {
     "ごみ箱から元に戻せます。"
   ];
   if (affected.some((session) => session.dirty)) lines.push("", "保存していない変更があります。ごみ箱へ移すと、その変更は失われます。");
-  if (!window.confirm(lines.join("\n"))) return;
+  if (!await confirmInPage(lines.join("\n"), "ごみ箱へ移す")) return;
   const result = await api.deleteExplorerFile({ documentId: project.projectId, entryId });
   if (result.kind !== "deleted") {
     projectView.setProjectError(result.message);
@@ -5580,7 +5598,7 @@ if (legacyWorkspaceMode) {
       flushAllDocuments: flushAllAutosave,
       decideDirtySwitch: workspaceSmokeMode
         ? () => smokeDecisionQueue.shift() ?? "cancel"
-        : (context) => decideDirtySwitch(context, (message) => window.confirm(message))
+        : (context) => decideDirtySwitch(context, confirmInPage)
     });
   }
 } else if (!writingSmokeMode) {
@@ -5606,7 +5624,7 @@ if (legacyWorkspaceMode) {
       flushAllDocuments: flushAllAutosave,
       decideDirtySwitch: projectLikeSmokeMode
         ? () => smokeDecisionQueue.shift() ?? "cancel"
-        : (context) => decideDirtySwitch(context, (message) => window.confirm(message))
+        : (context) => decideDirtySwitch(context, confirmInPage)
     });
     if (!workbenchSmokeMode && window.maginalia.loadWorkspaceState) {
       persistedWorkspaceStateLoad = window.maginalia.loadWorkspaceState().then((result) => {

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ExoProtocol } from "@maginalia/exo-protocol";
-import { BOUNDS_KEY, MAX_PANEL_BOUNDS, PANEL_BOUNDS_KEY, createWindowManager, type ExoChildHostGlobal } from "./manager";
+import { BOUNDS_KEY, CLOSING_MS, MAX_PANEL_BOUNDS, PANEL_BOUNDS_KEY, createWindowManager, type ExoChildHostGlobal } from "./manager";
 
 function harness() {
   const store = new Map<string, unknown>();
@@ -62,6 +62,34 @@ describe("natural window manager", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     expect(await h.manager.open("mods")).toBe(false);
     warn.mockRestore();
+  });
+
+  it("waits for a window that is still closing before it opens the same one again", async () => {
+    const h = harness();
+    const opened = h.manager.open("settings");
+    h.attach("work-settings")!.mounted();
+    await opened;
+    await h.manager.close("settings");
+    const again = h.manager.open("settings");
+    await Promise.resolve();
+    expect(h.windows.open).toHaveBeenCalledOnce();
+    h.events.closed!("work-settings");
+    await vi.waitFor(() => expect(h.windows.open).toHaveBeenCalledTimes(2));
+    h.attach("work-settings")!.mounted();
+    expect(await again).toBe(true);
+  });
+
+  it("opens again after a while when no closed notice comes", async () => {
+    vi.useFakeTimers();
+    const h = harness();
+    const opened = h.manager.open("mods");
+    h.attach("work-mods")!.failed();
+    expect(await opened).toBe(false);
+    const again = h.manager.open("mods");
+    await vi.advanceTimersByTimeAsync(CLOSING_MS);
+    expect(h.windows.open).toHaveBeenCalledTimes(2);
+    h.attach("work-mods")!.mounted();
+    expect(await again).toBe(true);
   });
 
   it("runs the disposers once when the person closes the window, and opens a new one next time", async () => {

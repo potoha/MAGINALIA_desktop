@@ -7,7 +7,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { electronExecutable, mainPath, desktopRoot, firstAppWindow } from "./electron-smoke-launcher.mjs";
+import { acceptQuestions, electronExecutable, mainPath, desktopRoot, firstAppWindow } from "./electron-smoke-launcher.mjs";
 
 const require = createRequire(import.meta.url);
 function loadPlaywright() {
@@ -42,8 +42,8 @@ try {
   app = await _electron.launch({ executablePath: electronExecutable, cwd: desktopRoot, env: childEnv, args: [`--user-data-dir=${profile}`, mainPath] });
   const page = await firstAppWindow(app);
   if (process.env.SMOKE_DEBUG) page.on("console", (message) => process.stdout.write(`CONSOLE ${message.type()} ${message.text()}\n`));
-  // window.confirm (the reload question) is answered yes.
-  page.on("dialog", (dialog) => { void dialog.accept().catch(() => undefined); });
+  // The reload question is answered yes.
+  await acceptQuestions(page);
   await page.waitForSelector("#workbench", { state: "attached", timeout: 60_000 });
   await page.waitForTimeout(2000);
   await app.evaluate(({ dialog }) => {

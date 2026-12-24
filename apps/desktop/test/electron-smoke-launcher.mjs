@@ -100,3 +100,20 @@ export function assertElectronSmokeMarker(result, marker, label) {
       + `stderr:\n${result.stderr}`
   );
 }
+
+/** Answers yes to every question MAGINALIA asks in the page (`askYesNo`); questions that ask for a name stay open. */
+export async function acceptQuestions(target, { log = false } = {}) {
+  const watch = (say) => {
+    if (globalThis.__answersQuestions === true) return;
+    globalThis.__answersQuestions = true;
+    new MutationObserver(() => {
+      for (const dialog of document.querySelectorAll("dialog.core-name-dialog[open]")) {
+        if (dialog.querySelector("input, select") !== null) continue;
+        if (say) console.log("QUESTION", dialog.textContent);
+        dialog.querySelector(".exo-switch-dialog-ok").click();
+      }
+    }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ["open"] });
+  };
+  await target.addInitScript(watch, log);
+  await target.evaluate(watch, log).catch(() => undefined);
+}

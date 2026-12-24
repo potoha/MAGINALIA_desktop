@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { deflateSync, crc32 } from "node:zlib";
-import { electronExecutable, mainPath, desktopRoot, firstAppWindow } from "./electron-smoke-launcher.mjs";
+import { acceptQuestions, electronExecutable, mainPath, desktopRoot, firstAppWindow } from "./electron-smoke-launcher.mjs";
 
 const { _electron } = createRequire(import.meta.url)("playwright-core");
 let failed = 0;
@@ -82,7 +82,7 @@ async function runScreen(exo) {
     page.setDefaultTimeout(10_000);
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
-    page.on("dialog", (dialog) => { void dialog.accept().catch(() => undefined); });
+    await acceptQuestions(page);
     const shot = async (name) => { if (process.env.SHOTS) { await page.waitForTimeout(400); await page.screenshot({ path: path.join(process.env.SHOTS, `${exo}-${name}.png`) }); } };
     await page.waitForSelector("#workbench", { state: "attached", timeout: 60_000 });
     await page.waitForTimeout(1500);
