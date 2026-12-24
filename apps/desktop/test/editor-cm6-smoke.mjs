@@ -181,10 +181,11 @@ try {
 
   // Half-width on a selection through the palette.
   const target = page.locator(".cm-line", { hasText: "全角の" });
-  await target.click();
-  await page.keyboard.press("End");
-  for (let index = 0; index < 7; index += 1) await page.keyboard.press("ArrowLeft");
-  for (let index = 0; index < 6; index += 1) await page.keyboard.press("Shift+ArrowLeft");
+  // Count from the start of the line: the line can wrap, and End then stops at the wrap point.
+  await target.click({ position: { x: 4, y: 8 } });
+  await page.keyboard.press("Home");
+  for (let index = 0; index < 3; index += 1) await page.keyboard.press("ArrowRight");
+  for (let index = 0; index < 6; index += 1) await page.keyboard.press("Shift+ArrowRight");
   // Windows (2026-12-08) left the text unchanged here; record what was selected and what the palette offered.
   await page.waitForTimeout(300);
   const halfSelection = await page.evaluate(() => String(window.getSelection()));
