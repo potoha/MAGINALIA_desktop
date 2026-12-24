@@ -247,7 +247,7 @@ import {
   isAutosaveFlushResponseRequest,
   type AutosaveFlushResponseResult
 } from "./autosave-ipc";
-import { AutosaveShutdownCoordinator, WindowCloseFlushGuard } from "./autosave-shutdown";
+import { AutosaveShutdownCoordinator, WindowCloseFlushGuard, shouldClearRendererReadyOnNavigation } from "./autosave-shutdown";
 import { establishApplicationIdentity, MAGINALIA_APPLICATION_NAME } from "./application-identity";
 import { enforceE2EIsolationBeforeStartup } from "./e2e-isolation";
 import { FirstRunCoordinator } from "./first-run-coordinator";
@@ -2306,8 +2306,11 @@ function createMainWindow(): BrowserWindow {
   // the editor, a link without a handler, or script must not navigate it away
   // (that would drop unsaved text and hand the preload API to a foreign page).
   mainWindowRendererReady = false;
-  window.webContents.on("did-start-loading", () => { mainWindowRendererReady = false; });
+  window.webContents.on("did-start-navigation", (details) => {
+    if (shouldClearRendererReadyOnNavigation(details)) mainWindowRendererReady = false;
+  });
   window.webContents.on("did-finish-load", () => { mainWindowRendererReady = true; });
+  window.webContents.on("render-process-gone", () => { mainWindowRendererReady = false; });
   window.webContents.on("will-navigate", (event, destination) => {
     if (rendererDocumentUrl(destination) !== trustedRendererDocumentUrl) event.preventDefault();
   });

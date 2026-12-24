@@ -104,6 +104,67 @@ describe("MOD package staging", () => {
       expect(await stageZip(path.join(root, "broken.zip"), path.join(root, "d"))).toMatchObject({ kind: "invalid", message: expect.stringContaining("ZIP を開けません") });
     });
   });
+
+  it("rejects honest declared-size ZIP bombs before decompressing", async () => {
+    const patchLocalEntries = (source: Uint8Array, sizes: readonly number[], corruptIndex: number): Uint8Array => {
+      const bytes = new Uint8Array(source);
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      let offset = 0;
+      let index = 0;
+      while (offset + 30 <= bytes.byteLength && view.getUint32(offset, true) === 0x04034b50) {
+        const compressedSize = view.getUint32(offset + 18, true);
+        const nameLen = view.getUint16(offset + 26, true);
+        const extraLen = view.getUint16(offset + 28, true);
+        const dataOffset = offset + 30 + nameLen + extraLen;
+        if (index < sizes.length) {
+          view.setUint32(offset + 22, sizes[index]!, true);
+          // Corrupt compressed bytes on the entry that crosses the limit so any decompression attempt would fail as broken.
+          if (index === corruptIndex) {
+            for (let i = 0; i < Math.min(compressedSize, 8); i += 1) bytes[dataOffset + i] ^= 0xff;
+          }
+        }
+        offset = dataOffset + compressedSize;
+        index += 1;
+      }
+      return bytes;
+    };
+
+    await withRoot(async (root) => {
+      const single = zipSync({ "maginalia.mod.json": strToU8(JSON.stringify(MANIFEST)), "dist/index.js": strToU8("x".repeat(256)) }, { level: 9 });
+      await writeFile(path.join(root, "single-bomb.zip"), patchLocalEntries(single, [70 * 1024 * 1024], 0));
+      expect(await stageZip(path.join(root, "single-bomb.zip"), path.join(root, "a"))).toMatchObject({
+        kind: "invalid",
+        message: expect.stringContaining("展開すると大きすぎます")
+      });
+
+      const pair = zipSync({ "a.bin": strToU8("a".repeat(256)), "b.bin": strToU8("b".repeat(256)) }, { level: 9 });
+      await writeFile(path.join(root, "pair-bomb.zip"), patchLocalEntries(pair, [40 * 1024 * 1024, 30 * 1024 * 1024], 1));
+      expect(await stageZip(path.join(root, "pair-bomb.zip"), path.join(root, "b"))).toMatchObject({
+        kind: "invalid",
+        message: expect.stringContaining("展開すると大きすぎます")
+      });
+    });
+  });
+
+  it("rejects spoofed declared-size ZIP bombs partway through streaming", async () => {
+    await withRoot(async (root) => {
+      const bytes = new Uint8Array(zipSync({ "bomb.bin": new Uint8Array(100 * 1024 * 1024) }, { level: 1 }));
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      const compressedSize = view.getUint32(18, true);
+      const nameLen = view.getUint16(26, true);
+      const extraLen = view.getUint16(28, true);
+      const dataOffset = 30 + nameLen + extraLen;
+      const dataEnd = dataOffset + compressedSize;
+      // Spoof a tiny declared originalSize and corrupt bytes in the final chunk.
+      view.setUint32(22, 100, true);
+      for (let i = dataEnd - 4096; i < dataEnd - 4088; i += 1) bytes[i] ^= 0xff;
+      await writeFile(path.join(root, "spoofed-bomb.zip"), bytes);
+      expect(await stageZip(path.join(root, "spoofed-bomb.zip"), path.join(root, "a"))).toMatchObject({
+        kind: "invalid",
+        message: expect.stringContaining("展開すると大きすぎます")
+      });
+    });
+  });
 });
 
 describe("MOD state store", () => {

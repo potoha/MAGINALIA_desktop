@@ -110,12 +110,15 @@ function hasZipEndOfCentralDirectory(bytes: Uint8Array): boolean {
   return false;
 }
 
+const UNZIP_CHUNK_BYTES = 16 * 1024;
+
 function unzipBounded(zipBytes: Uint8Array): Record<string, Uint8Array> {
   if (!hasZipEndOfCentralDirectory(zipBytes)) {
     throw new PackageError("ZIP を開けませんでした。壊れているか、対応していない形式です。");
   }
   const entries: Record<string, Uint8Array> = Object.create(null) as Record<string, Uint8Array>;
   let total = 0;
+  let declaredTotal = 0;
   let count = 0;
   const state: { failure: Error | null } = { failure: null };
   const unzipper = new Unzip((file) => {
@@ -126,6 +129,19 @@ function unzipBounded(zipBytes: Uint8Array): Record<string, Uint8Array> {
       state.failure = new PackageError(`ファイルが多すぎます（${MAX_PACKAGE_FILES} 個まで）。`);
       file.terminate();
       throw state.failure;
+    }
+    if (file.originalSize !== undefined) {
+      if (
+        !Number.isSafeInteger(file.originalSize)
+        || file.originalSize < 0
+        || file.originalSize > MAX_PACKAGE_BYTES
+        || Math.max(declaredTotal, total) + file.originalSize > MAX_PACKAGE_BYTES
+      ) {
+        state.failure = new PackageError("展開すると大きすぎます（64 MB まで）。");
+        file.terminate();
+        throw state.failure;
+      }
+      declaredTotal += file.originalSize;
     }
     const chunks: Uint8Array[] = [];
     let fileBytes = 0;
@@ -138,6 +154,7 @@ function unzipBounded(zipBytes: Uint8Array): Record<string, Uint8Array> {
       total += data.byteLength;
       fileBytes += data.byteLength;
       if (total > MAX_PACKAGE_BYTES) {
+        chunks.length = 0;
         state.failure = new PackageError("展開すると大きすぎます（64 MB まで）。");
         file.terminate();
         throw state.failure;
@@ -164,7 +181,11 @@ function unzipBounded(zipBytes: Uint8Array): Record<string, Uint8Array> {
   unzipper.register(UnzipPassThrough);
   unzipper.register(UnzipInflate);
   try {
-    unzipper.push(zipBytes, true);
+    for (let offset = 0; offset < zipBytes.byteLength; offset += UNZIP_CHUNK_BYTES) {
+      const end = Math.min(offset + UNZIP_CHUNK_BYTES, zipBytes.byteLength);
+      unzipper.push(zipBytes.subarray(offset, end), end === zipBytes.byteLength);
+      if (state.failure !== null) throw state.failure;
+    }
   } catch (error) {
     if (error instanceof PackageError) throw error;
     throw new PackageError("ZIP を開けませんでした。壊れているか、対応していない形式です。");

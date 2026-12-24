@@ -250,15 +250,34 @@ export function quoteQueryValue(value: string): string {
   return text;
 }
 
+function hasEraPrefix(prefix: string): boolean {
+  const trimmed = prefix.trimEnd();
+  if (trimmed.length === 0) return false;
+  if (/(?:西暦|約)$/u.test(trimmed)) return false;
+  if (/\p{Script=Han}{2,}$/u.test(trimmed)) return true;
+  return /(?:^|[\s(（・/,])(?:明|大|昭|平|令|[mtshr]|bc|b\.c\.?|bce)$/u.test(trimmed);
+}
+
+function extractYearNumber(folded: string): number | null {
+  const fourDigit = /(?<!\d)\d{4}(?!\d)/u.exec(folded);
+  if (fourDigit !== null) return Number(fourDigit[0]);
+  for (const match of folded.matchAll(/(?<!\d)\d{1,3}(?!\d)/gu)) {
+    const prefix = folded.slice(0, match.index);
+    const suffix = folded.slice(match.index + match[0].length);
+    if (hasEraPrefix(prefix) || /^[月日]/u.test(suffix)) continue;
+    return Number(match[0]);
+  }
+  return null;
+}
+
 function fieldMatches(entry: IndexEntry, field: IndexField, value: string, allowYearRange: boolean): boolean {
   const folded = field === "isbn" ? foldedIsbn(entry) : foldedField(entry, field);
   if (folded === undefined) return false;
   if (allowYearRange && field === "year") {
     const range = /^(\d{1,4})?\s*(?:\.\.|〜|~|-|－|–)\s*(\d{1,4})?$/u.exec(foldText(value));
     if (range !== null && (range[1] !== undefined || range[2] !== undefined)) {
-      const year = /(?<!\d)\d{1,4}(?!\d)/u.exec(folded);
-      if (year === null) return false;
-      const n = Number(year[0]);
+      const n = extractYearNumber(folded);
+      if (n === null) return false;
       return (range[1] === undefined || n >= Number(range[1])) && (range[2] === undefined || n <= Number(range[2]));
     }
   }

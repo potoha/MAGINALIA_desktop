@@ -182,8 +182,16 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
   }
 
   public replaceDocument(text: string): void {
-    // Like Monaco's setModel: no change event, fresh undo history, no stale preview widgets from the previous document.
+    // Like Monaco's setModel: no change event, fresh undo history.
+    // The previous QuoteRef answers stay until the resolver answers again: a known quotation beats a bare placeholder.
+    const quotes = this.view.state.field(quotePreviewField, false);
+    const synced = this.view.state.field(syncedPreviewField, false);
     this.view.setState(this.createState(text));
+    const effects = [
+      ...(quotes !== undefined && quotes.size > 0 ? [setQuotePreviewEffect.of(quotes)] : []),
+      ...(synced !== undefined && synced.size > 0 ? [setSyncedPreviewEffect.of(synced)] : [])
+    ];
+    if (effects.length > 0) this.view.dispatch({ effects });
   }
 
   public getText(): string {
