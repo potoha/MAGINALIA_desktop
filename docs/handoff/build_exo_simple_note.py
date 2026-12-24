@@ -11,7 +11,7 @@ HERE = Path(__file__).resolve().parent
 SOURCE = HERE / "natural-n6-human-notes.ipynb"
 OUT = HERE / "exo-simple-human-notes.ipynb"
 # The commit whose behavior the checks describe: the notebook refuses to pass "version" without it.
-TARGET = "@TARGET@"
+TARGET = "38bc9838b51ac5b1af495c3eb78eb3c229416146"
 BRANCH = "claude/project-thread-onrlov"
 
 source = ["".join(cell["source"]) for cell in json.loads(SOURCE.read_text(encoding="utf-8"))["cells"]]
