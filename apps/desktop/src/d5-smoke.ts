@@ -157,14 +157,21 @@ function assert(condition: unknown, message: string): asserts condition {
 
 async function setConfirm(window: BrowserWindow, answer: boolean): Promise<void> {
   await runScript(window, `(() => {
-    window.confirm = () => ${answer ? "true" : "false"};
+    // The questions are asked in the page (askYesNo): answer each one as it opens.
+    window.__answers?.disconnect();
+    window.__answers = new MutationObserver(() => {
+      const button = document.querySelector("dialog.core-name-dialog[open] .exo-switch-dialog-button${answer ? ".exo-switch-dialog-ok" : ":not(.exo-switch-dialog-ok)"}");
+      button?.click();
+    });
+    window.__answers.observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ["open"] });
     return true;
   })()`, "set close decision");
 }
 
 async function restoreConfirm(window: BrowserWindow): Promise<void> {
   await runScript(window, `(() => {
-    delete window.confirm;
+    window.__answers?.disconnect();
+    delete window.__answers;
     return true;
   })()`, "restore close decision");
 }

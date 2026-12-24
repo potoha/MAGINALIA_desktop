@@ -32,6 +32,18 @@ The Product Owner asked for these on 2026-12-25 (JST), while the notebook was ru
 - The document tabs of natural close with a × (tooltip and accessible name: 閉じる).
 - Linux: vitest, and the smokes exo-combined, natural dock, titlebar, exo-natural and brand-progress pass. Windows: NOT VERIFIED. To check: the mark in the three screens in the paper and night themes, and that the × closes a tab.
 
+## Windows result and fixes (2026-12-25 JST)
+The owner ran the notebook on `3d2d3e8`. By hand: 70 of 81 PASS, 3 FAIL, 2 requests, 6 not answered (C7, Z, Q1, L1 to L3). Fixed on this branch, checked on Linux only; Windows: NOT VERIFIED.
+- N3, selected text hard to read in the night theme: CodeMirror's fixed colour for the focused selection won over ours. Dark themes now put the accent behind the text and the paper colour on the text (`cm6-editor.css`).
+- W6, a row could not be added from the right-click menu: the row and column commands were never in that menu. They are now, and a right click on a drawn table puts the caret in the cell first.
+- E6, no text field took keys until a restart: matches an Electron bug on Windows after a native `window.confirm` (electron/electron#41603); the step before was the trash question. It could not be reproduced on Linux. All questions are now asked in the page (`confirmInPage` in `main.ts`, `askYesNo` in `name-dialog.ts`). `no-native-questions.test.ts` keeps native ones out. **Branches stacked on this one must do the same after merging it.**
+- Window smoke, 設定 did not open again: probably a slow close. A work window opened while its previous window was still closing only brought the closing one forward. The manager now waits for the close notice, and the smoke waits for windows to go.
+- Dock smoke, underline: 2px reads as 1.6px at a 125 % display scale. The test allows for that; the app is unchanged.
+- Unit tests: a worker ran out of memory on the PC and no test was seen to fail. Later notebooks should pass `--maxWorkers=2`.
+- CM6 smoke, 200,000 characters: p95 107.7 ms against a limit of 100 ms. Not changed here; 216 speeds typing up.
+- Requests, open: W12 (nicer find and replace) and C2 (files of different Projects open at once).
+- Linux after the fixes: typecheck, build, vitest 2,547 passed; smokes cm6-render, natural (layout, workspaces, reach, titlebar, dock, window, main), simple, combined, explorer and d5 pass.
+
 ## Seen, not changed
 - The context menu and the floating bar still show some English command names (Set Paragraph, Undo, Refresh References).
 - The document-wide image alignment can be set only in classic's Properties.
