@@ -68,7 +68,11 @@ function addStyle(html: string, css: string): string {
   return html.replace("</style></head>", `${css}\n</style></head>`);
 }
 
-/** 流す表示（ページに切らない）の本文幅。折り返し位置がページ表示と同じになるよう、用紙から余白を引く。 */
+/**
+ * The paper of the flow view (not cut into pages). A line is as long as on the page: the paper minus its margins.
+ * Vertical text flows to the left, so the paper has no fixed width there: it grows with the text and is never
+ * narrower than one page. Its lines are also kept inside the window, so reading only scrolls sideways.
+ */
 export function flowLayoutCss(settings: ExportPresentationSettings): string {
   const [short, long] = PAGE_DIMENSIONS[settings.paperSize];
   const [width, height] = settings.orientation === "portrait" ? [short, long] : [long, short];
@@ -78,7 +82,7 @@ export function flowLayoutCss(settings: ExportPresentationSettings): string {
   return [
     "html { background: #f4f4f4; }",
     vertical
-      ? `body { box-sizing: content-box; block-size: ${line}mm; padding: ${margins.top}mm ${margins.right}mm ${margins.bottom}mm ${margins.left}mm; background: #fff; }`
+      ? `body { box-sizing: content-box; inline-size: ${line}mm; max-inline-size: calc(100% - ${margins.top + margins.bottom}mm); min-block-size: ${width - margins.left - margins.right}mm; margin: auto 0; padding: ${margins.top}mm ${margins.right}mm ${margins.bottom}mm ${margins.left}mm; background: #fff; }`
       : `body { box-sizing: content-box; inline-size: ${line}mm; margin: 0 auto; padding: ${margins.top}mm ${margins.right}mm ${margins.bottom}mm ${margins.left}mm; background: #fff; }`
   ].join("\n");
 }

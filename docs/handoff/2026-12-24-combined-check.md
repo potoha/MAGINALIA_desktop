@@ -42,7 +42,7 @@ The owner ran the notebook on `3d2d3e8`. By hand: 70 of 81 PASS, 3 FAIL, 2 reque
 - Unit tests: a worker ran out of memory on the PC and no test was seen to fail. Later notebooks should pass `--maxWorkers=2`.
 - CM6 smoke, 200,000 characters: p95 107.7 ms against a limit of 100 ms. Not changed here; 216 speeds typing up.
 - Requests, open: W12 (nicer find and replace) and C2 (files of different Projects open at once).
-- Linux after the fixes: typecheck, build, vitest 2,547 passed; smokes cm6-render, natural (layout, workspaces, reach, titlebar, dock, window, main), simple, combined and explorer pass.
+- Linux after the fixes: typecheck, build, vitest 2,547 passed; smokes cm6-render, natural (layout, workspaces, reach, titlebar, dock, window, main), simple, combined, explorer and d5 pass.
 
 ## Seen, not changed
 - The context menu and the floating bar still show some English command names (Set Paragraph, Undo, Refresh References).

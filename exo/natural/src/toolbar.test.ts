@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { GLYPH_NAMES } from "./glyphs";
 import { MAX_COLUMNS, MAX_ROWS, moveOnGrid, readTableSize } from "./table-size";
-import { MORE_ENTRIES, TOOL_COMMANDS, TOOL_GROUPS, TOOL_ICONS, overflowFrom } from "./toolbar-items";
+import { MORE_ENTRIES, TOOL_COMMANDS, TOOL_GROUPS, TOOL_ICONS, barMode, overflowFrom } from "./toolbar-items";
 
 describe("the manuscript toolbar", () => {
   it("stands in the agreed order", () => {
@@ -24,6 +24,14 @@ describe("the manuscript toolbar", () => {
     expect(list("道具箱")).toEqual(["半角にする", "全角にする", "空行を削除", "余分な空白をまとめる", "行を結合", "空白をすべて削除", "和暦・西暦の換算…"]);
     expect(TOOL_COMMANDS.filter((id) => /undo|redo|color|setHorizontal|setVertical/iu.test(id))).toEqual([]);
     expect(MORE_ENTRIES.length).toBeGreaterThan(0);
+  });
+
+  it("gives way to what can be done with a panel, an image or a quotation", () => {
+    expect(barMode(false, { "editor.mediaType": "none", "editor.hasQuoteRef": false })).toBe("writing");
+    expect(barMode(false, { "editor.mediaType": "none", "editor.hasQuoteRef": false, "editor.hasSelection": true, "editor.linkType": "external" })).toBe("writing");
+    expect(barMode(false, { "editor.hasQuoteRef": true })).toBe("quotation");
+    expect(barMode(false, { "editor.mediaType": "image", "editor.hasQuoteRef": false })).toBe("image");
+    expect(barMode(true, { "editor.hasQuoteRef": true })).toBe("panel");
   });
 
   it("draws only pictures of its own that it has", () => {

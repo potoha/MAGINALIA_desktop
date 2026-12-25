@@ -14,9 +14,21 @@ describe("special syntax in the PDF HTML", () => {
     expect(render("(漢字)[かん|じ]\n")).toContain("<ruby>漢<rt>かん</rt>字<rt>じ</rt></ruby>");
   });
 
-  it("renders notes as footnotes with their placement and keeps emphasis around them", () => {
+  it("sets 頭注, and vertical 脚注, in bands numbered on their own (NTF)", () => {
+    const source = "上^[\"頭の*注*]下^[_足の注]\n";
+    const horizontal = render(source);
+    expect(horizontal).toContain('data-band-call="head-1">頭注<span class="note-number">1</span></sup>下<span class="footnote">足の注</span>');
+    expect(horizontal).toMatch(/<aside class="note-band note-band-head"><p [^>]*data-band-note="head-1">.*頭の<em>注<\/em><\/p><\/aside>/u);
+    expect(horizontal).not.toContain('class="note-band note-band-foot"');
+    const vertical = render(source, true);
+    expect(vertical).not.toContain('class="footnote"');
+    expect(vertical).toMatch(/data-band-call="foot-1"><span class="note-number">1<[\s\S]*<aside class="note-band note-band-foot">/u);
+    expect(render("注なし\n")).not.toContain("note-band");
+  });
+
+  it("renders horizontal 脚注 as the engine's footnotes and keeps emphasis around them", () => {
     const html = render("本文^[_脚注の*強調*]と*外の(親)[おや]強調*\n");
-    expect(html).toContain('<span class="footnote note-foot">脚注の<em>強調</em></span>');
+    expect(html).toContain('<span class="footnote">脚注の<em>強調</em></span>');
     expect(html).toContain("<em>外の<ruby>親<rt>おや</rt></ruby>強調</em>");
     expect(html).toContain("float: footnote");
   });

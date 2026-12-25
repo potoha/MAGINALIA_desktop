@@ -1,6 +1,6 @@
 import type { ExoAction, ExoFileDrag, ExoPanelContent, ExoPanelRow, ExoProtocol } from "@maginalia/exo-protocol";
 import type { Region } from "./rules";
-import { functionGroups, wordsForCommand, type FunctionGroup } from "@maginalia/toolkit";
+import { createFieldList, functionGroups, wordsForCommand, type FunctionGroup } from "@maginalia/toolkit";
 import { createFileTree } from "./file-tree";
 import { iconElement, iconForCommand, iconForGroup } from "./icons";
 import { el, popupMenu } from "./ui";
@@ -20,7 +20,7 @@ export interface NaturalPanelDefinition {
 
 const AREA: Readonly<Record<string, PanelRegion>> = {
   workspace: "left", outline: "left", library: "right", references: "right", properties: "right",
-  record: "right", intake: "left", preflight: "bottom", screen: "right", search: "left", history: "right", functions: "left"
+  record: "right", intake: "left", preflight: "bottom", export: "right", noteFormat: "right", screen: "right", search: "left", history: "right", functions: "left"
 };
 /** Shown as a row of pictures at the top of the panel, each named by its tooltip; the panel's other actions keep their words. */
 const PICTURE_ROW: ReadonlySet<string> = new Set([
@@ -36,6 +36,8 @@ const CONTEXT: Readonly<Record<string, readonly string[]>> = {
   properties: ["maginalia.renderer.showSource"],
   record: ["maginalia.writingStats.open"],
   preflight: ["maginalia.document.preflight"],
+  export: ["maginalia.renderer.showPrintView", "maginalia.document.exportPdf", "maginalia.document.exportDocx", "maginalia.exportPreset.open"],
+  noteFormat: ["maginalia.renderer.showPrintView"],
   screen: ["natural.scale.toggle", "natural.layout.reset"]
 };
 
@@ -72,6 +74,8 @@ export function createPanelView(doc: Document, runAction: (action: ExoAction) =>
   /** The file tree takes names in its list. */
   const run = (action: ExoAction): unknown => runAction(action.asksName === true ? { ...action, args: { ...action.args, inline: "true" } } : action);
   const tree = createFileTree(doc, { run, drag, openMenu });
+  /** Updates itself, so a changed value does not redraw the panel. */
+  const fields = createFieldList(doc, "exo-natural", run);
   let signature = "";
   /** Groups the person has opened, kept over redraws. */
   const openGroups = new Set<string>();
@@ -148,7 +152,8 @@ export function createPanelView(doc: Document, runAction: (action: ExoAction) =>
       // The name ends with a command, which changes the content and comes back here.
       if (tree.typing(content.tree)) return;
       const off = [...content.actions, ...content.rows.flatMap((row) => [row.action ?? [], row.menu ?? []].flat())].map((action) => disabled.has(action.command));
-      const next = JSON.stringify([content, off]);
+      fields.update(content.fields ?? []);
+      const next = JSON.stringify([{ ...content, fields: content.fields?.map((field) => field.id) }, off]);
       if (next === signature) return;
       signature = next;
       const typed = element.querySelector<HTMLInputElement>("input.exo-natural-search");
@@ -207,6 +212,7 @@ export function createPanelView(doc: Document, runAction: (action: ExoAction) =>
         }
         children.push(list);
       }
+      if ((content.fields ?? []).length > 0) children.push(fields.element);
       const focusedFunction = doc.activeElement?.closest?.("[data-function]")?.getAttribute("data-function") ?? null;
       for (const group of content.groups ?? []) children.push(drawGroup(group));
       const pictures = content.actions.filter((action) => PICTURE_ROW.has(action.command));

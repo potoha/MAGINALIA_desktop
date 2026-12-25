@@ -66,6 +66,16 @@ export interface ExportPresentationSettings {
   readonly notePlacement: ExportNotePlacement;
   /** `notePlacement` が "section" のとき、この見出しレベルまでの区切りごとにまとめる。 */
   readonly noteSectionLevel: ExportNoteSectionLevel;
+  /** 頭注・脚注の書式（下の 5 つ）を使うか（NTF-01）。false のときは既定の組み方（`effectiveNoteFormat`）。 */
+  readonly noteFormat: boolean;
+  /** 本文領域の高さのうち、頭注・脚注がそれぞれ使ってよい上限（%）。 */
+  readonly headNoteShare: number;
+  readonly footNoteShare: number;
+  /** 頭注・脚注の文字の大きさ（pt）。 */
+  readonly headNoteFontSize: number;
+  readonly footNoteFontSize: number;
+  /** 頭注・脚注と本文の間に線を引く。 */
+  readonly noteRule: boolean;
 }
 
 /** 注（`^[…]`・`[^id]`）の置き場所（SYN-12）: 文書の最後の「注」、見出しごとの「注」、ページの下（脚注）。 */
@@ -73,6 +83,30 @@ export type ExportNotePlacement = "end" | "section" | "page";
 export type ExportNoteSectionLevel = 1 | 2 | 3 | 4 | 5 | 6;
 export const EXPORT_NOTE_PLACEMENTS: readonly ExportNotePlacement[] = Object.freeze(["end", "section", "page"]);
 export const EXPORT_NOTE_SECTION_LEVELS: readonly ExportNoteSectionLevel[] = Object.freeze([1, 2, 3, 4, 5, 6]);
+
+/** 1 ページのうち頭注・脚注のそれぞれが使ってよい割合。両方が上限でも本文に 2 割が残る。 */
+export const EXPORT_NOTE_SHARE_RANGE = Object.freeze({ min: 5, max: 40 });
+export const EXPORT_NOTE_FONT_SIZE_RANGE_PT = Object.freeze({ min: 5, max: 16 });
+
+export interface EffectiveNoteFormat {
+  readonly headShare: number;
+  readonly footShare: number;
+  readonly headFontSize: number;
+  readonly footFontSize: number;
+  readonly rule: boolean;
+}
+
+/** What the pages are set with: the chosen values, or the usual ones while 注の書式設定 is not in use. */
+export function effectiveNoteFormat(settings: ExportPresentationSettings): EffectiveNoteFormat {
+  if (settings.noteFormat) {
+    return {
+      headShare: settings.headNoteShare, footShare: settings.footNoteShare,
+      headFontSize: settings.headNoteFontSize, footFontSize: settings.footNoteFontSize, rule: settings.noteRule
+    };
+  }
+  const fontSize = Math.round(settings.fontSize * 8) / 10;
+  return { headShare: 30, footShare: 30, headFontSize: fontSize, footFontSize: fontSize, rule: true };
+}
 
 export function isExportNotePlacement(value: unknown): value is ExportNotePlacement {
   return (EXPORT_NOTE_PLACEMENTS as readonly unknown[]).includes(value);
@@ -158,7 +192,13 @@ export const DEFAULT_EXPORT_PRESENTATION_SETTINGS: ExportPresentationSettings = 
   columns: 1,
   citationNotation: DEFAULT_CITATION_NOTATION,
   notePlacement: "end",
-  noteSectionLevel: 2
+  noteSectionLevel: 2,
+  noteFormat: false,
+  headNoteShare: 20,
+  footNoteShare: 20,
+  headNoteFontSize: 8,
+  footNoteFontSize: 8,
+  noteRule: true
 });
 
 export function isExportFontFamily(value: unknown): value is ExportFontFamily {
@@ -228,7 +268,13 @@ export function isExportPresentationSettings(value: unknown): value is ExportPre
     && (value.columns === undefined || isExportColumnCount(value.columns))
     && (value.citationNotation === undefined || isCitationNotation(value.citationNotation))
     && (value.notePlacement === undefined || isExportNotePlacement(value.notePlacement))
-    && (value.noteSectionLevel === undefined || isExportNoteSectionLevel(value.noteSectionLevel));
+    && (value.noteSectionLevel === undefined || isExportNoteSectionLevel(value.noteSectionLevel))
+    && (value.noteFormat === undefined || typeof value.noteFormat === "boolean")
+    && (value.headNoteShare === undefined || inRange(value.headNoteShare, EXPORT_NOTE_SHARE_RANGE))
+    && (value.footNoteShare === undefined || inRange(value.footNoteShare, EXPORT_NOTE_SHARE_RANGE))
+    && (value.headNoteFontSize === undefined || inRange(value.headNoteFontSize, EXPORT_NOTE_FONT_SIZE_RANGE_PT))
+    && (value.footNoteFontSize === undefined || inRange(value.footNoteFontSize, EXPORT_NOTE_FONT_SIZE_RANGE_PT))
+    && (value.noteRule === undefined || typeof value.noteRule === "boolean");
 }
 
 export interface ExportPresentationSettingsInput {
@@ -256,6 +302,12 @@ export interface ExportPresentationSettingsInput {
   readonly citationNotation?: unknown;
   readonly notePlacement?: unknown;
   readonly noteSectionLevel?: unknown;
+  readonly noteFormat?: unknown;
+  readonly headNoteShare?: unknown;
+  readonly footNoteShare?: unknown;
+  readonly headNoteFontSize?: unknown;
+  readonly footNoteFontSize?: unknown;
+  readonly noteRule?: unknown;
 }
 
 function text(value: unknown, fallback: string): string {
@@ -309,6 +361,19 @@ export function createExportPresentationSettings(
   if (!isExportNotePlacement(notePlacement)) throw new RangeError("Unsupported note placement.");
   const noteSectionLevel = input.noteSectionLevel ?? DEFAULT_EXPORT_PRESENTATION_SETTINGS.noteSectionLevel;
   if (!isExportNoteSectionLevel(noteSectionLevel)) throw new RangeError("The note section level must be 1 to 6.");
+  const noteFormat = input.noteFormat ?? DEFAULT_EXPORT_PRESENTATION_SETTINGS.noteFormat;
+  const noteRule = input.noteRule ?? DEFAULT_EXPORT_PRESENTATION_SETTINGS.noteRule;
+  if (typeof noteFormat !== "boolean" || typeof noteRule !== "boolean") throw new TypeError("Export note switches must be boolean.");
+  const headNoteShare = input.headNoteShare ?? DEFAULT_EXPORT_PRESENTATION_SETTINGS.headNoteShare;
+  const footNoteShare = input.footNoteShare ?? DEFAULT_EXPORT_PRESENTATION_SETTINGS.footNoteShare;
+  if (!inRange(headNoteShare, EXPORT_NOTE_SHARE_RANGE) || !inRange(footNoteShare, EXPORT_NOTE_SHARE_RANGE)) {
+    throw new RangeError(`The share of notes must be between ${EXPORT_NOTE_SHARE_RANGE.min} and ${EXPORT_NOTE_SHARE_RANGE.max} %.`);
+  }
+  const headNoteFontSize = input.headNoteFontSize ?? DEFAULT_EXPORT_PRESENTATION_SETTINGS.headNoteFontSize;
+  const footNoteFontSize = input.footNoteFontSize ?? DEFAULT_EXPORT_PRESENTATION_SETTINGS.footNoteFontSize;
+  if (!inRange(headNoteFontSize, EXPORT_NOTE_FONT_SIZE_RANGE_PT) || !inRange(footNoteFontSize, EXPORT_NOTE_FONT_SIZE_RANGE_PT)) {
+    throw new RangeError(`The font size of notes must be between ${EXPORT_NOTE_FONT_SIZE_RANGE_PT.min} and ${EXPORT_NOTE_FONT_SIZE_RANGE_PT.max} pt.`);
+  }
 
   const sourceHeader = input.header ?? {};
   const header = Object.freeze({
@@ -331,6 +396,12 @@ export function createExportPresentationSettings(
     columns,
     citationNotation,
     notePlacement,
-    noteSectionLevel
+    noteSectionLevel,
+    noteFormat,
+    headNoteShare,
+    footNoteShare,
+    headNoteFontSize,
+    footNoteFontSize,
+    noteRule
   });
 }
