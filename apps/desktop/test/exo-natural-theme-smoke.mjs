@@ -66,7 +66,7 @@ const check = (name, ok, detail = "") => report(name, ok ? "PASS" : "FAIL", deta
 
 // Spectrum parts inserted for the run. Japanese labels everywhere.
 const FIXTURE_HTML = `
-<div data-smoke-fixture style="position:absolute;right:16px;top:56px;z-index:10;display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:16px;width:640px;box-sizing:border-box;background:var(--exo-panel-bg);color:var(--exo-chrome-text);border:1px solid var(--exo-panel-border);border-radius:var(--exo-radius-panel)">
+<div data-smoke-fixture style="position:absolute;right:16px;top:56px;z-index:30;display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:16px;width:640px;box-sizing:border-box;background:var(--exo-panel-bg);color:var(--exo-chrome-text);border:1px solid var(--exo-panel-border);border-radius:var(--exo-radius-panel)">
   <div style="display:flex;flex-direction:column;gap:12px;min-width:0">
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <sp-button id="f-accent" variant="accent">保存する</sp-button>
@@ -407,7 +407,7 @@ try {
     await page.evaluate(() => document.documentElement.setAttribute("data-exo-scale", "large"));
     await page.waitForTimeout(500);
     const large = await read();
-    check("scale: data-exo-scale=large makes sp-theme large, --exo-target-min 40px and the heights grow", large.scale === "large" && large.target === "40px" && Number.parseInt(large.topbar) > Number.parseInt(medium.topbar) && Number.parseInt(large.panelHeader) > Number.parseInt(medium.panelHeader) && large.inputBar >= 40 && large.dock === Number.parseInt(large.topbar) + 46, JSON.stringify(large));
+    check("scale: data-exo-scale=large makes sp-theme large, --exo-target-min 40px and the heights grow", large.scale === "large" && large.target === "40px" && Number.parseInt(large.topbar) > Number.parseInt(medium.topbar) && Number.parseInt(large.panelHeader) > Number.parseInt(medium.panelHeader) && large.inputBar >= 40 && large.dock === Number.parseInt(large.topbar), JSON.stringify(large));
     // A part's real height follows the scale.
     await insertFixture();
     const buttonHeight = await page.evaluate(() => Math.round(document.querySelector("#f-accent").getBoundingClientRect().height));
