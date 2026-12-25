@@ -10,6 +10,7 @@ import type {
   ExoFileRow,
   ExoNaming,
   ExoPanelContent,
+  ExoPanelField,
   ExoPanelInfo,
   ExoPanelRow,
   ExoStatusPart,
@@ -46,6 +47,8 @@ export interface ExoUiSources {
   readonly notice: () => string;
   readonly shelf: () => { readonly query: string; readonly error: string | null; readonly results: readonly { readonly id: string; readonly quote: string; readonly title: string; readonly page?: number; readonly selected: boolean }[] } | null;
   readonly references: () => { readonly message: string; readonly unresolvedCount: number };
+  /** The export settings, and those for the notes. */
+  readonly exportFields: (tab: "export" | "noteFormat") => readonly ExoPanelField[];
   readonly properties: () => readonly { readonly label: string; readonly value: string }[] | null;
   readonly writingRecord: () => readonly { readonly label: string; readonly value: string }[] | null;
   readonly mods: () => readonly { readonly viewId: string; readonly title: string; readonly commands: readonly ExoAction[] }[];
@@ -74,6 +77,8 @@ const BUILT_IN_PANELS: readonly ExoPanelInfo[] = Object.freeze([
   { id: "record", title: "執筆の記録" },
   { id: "intake", title: "取り込み・確認" },
   { id: "preflight", title: "書き出し前のチェック" },
+  { id: "export", title: "書き出し" },
+  { id: "noteFormat", title: "注の書式設定" },
   { id: "history", title: "保存した版" },
   { id: "screen", title: "画面の設定" }
 ]);
@@ -284,6 +289,27 @@ export function panelContent(sources: ExoUiSources, id: string): ExoPanelContent
       };
     case "preflight":
       return { message: "書き出す前に、引用と注の抜けを調べます。", rows: [], actions: [act("チェックする", "maginalia.document.preflight")] };
+    case "export":
+      return {
+        message: "PDF・Word・印刷ビューに使う設定です。",
+        rows: [],
+        fields: sources.exportFields("export"),
+        actions: [
+          act("印刷ビューで見る", "maginalia.renderer.showPrintView"),
+          act("PDF に書き出す…", "maginalia.document.exportPdf"),
+          act("Word に書き出す…", "maginalia.document.exportDocx"),
+          act("Markdown に書き出す…", "maginalia.document.export"),
+          act("書き出し前のチェック", "maginalia.document.preflight"),
+          act("プリセット…", "maginalia.exportPreset.open")
+        ]
+      };
+    case "noteFormat":
+      return {
+        message: "頭注はページの上、脚注はページの下に入ります。割合・文字サイズ・線は、「自分で決める」をオンにすると PDF と印刷ビューに使われます。",
+        rows: [],
+        fields: sources.exportFields("noteFormat"),
+        actions: [act("印刷ビューで見る", "maginalia.renderer.showPrintView")]
+      };
     case "screen":
       return {
         message: "色はテーマで、大きさはここで変えます。原稿の書式は変わりません。",

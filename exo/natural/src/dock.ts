@@ -43,6 +43,9 @@ export interface NaturalDock {
   attachWindows(windows: PanelWindowsController): DockForWindows;
   /** The panel commands act on: the last one that had the focus. */
   targetPanel(): string | null;
+  /** The focused panel's own commands, or null while a document has the focus. */
+  focusedPanelActions(): readonly string[] | null;
+  focusedDocumentGroup(): HTMLElement | null;
   show(id: string): void;
   close(id: string): void;
   float(id: string): void;
@@ -191,7 +194,7 @@ export function createNaturalDock(exo: ExoProtocol, doc: Document, host: HTMLEle
     const region = regionOfPanel(id);
     const move = (target: PanelRegion, label: string): MenuEntry =>
       ({ label, disabled: region === target, run: () => run(`natural.panel.move${target === "left" ? "Left" : target === "right" ? "Right" : "Bottom"}`, { panel: id }) });
-    // What the panel itself can do comes first (NTB-01: there is no floating bar any more), then where it stands.
+    // What the panel itself can do comes first (the bar over the manuscript has it only while the panel is focused), then where it stands.
     const titles = new Map(exo.commands.list({ includeDisabled: true }).map((entry) => [entry.id, wordsForCommand(entry.id, entry.title)]));
     const off = disabledCommands(exo);
     const own = (definition(id)?.contextActions ?? []).flatMap((command): MenuEntry[] => {
@@ -874,6 +877,8 @@ export function createNaturalDock(exo: ExoProtocol, doc: Document, host: HTMLEle
     },
     regionOfPanel,
     targetPanel: () => lastPanel !== null && api.getPanel(lastPanel) !== undefined ? lastPanel : null,
+    focusedPanelActions: () => panelFocused && lastPanel !== null && api.getPanel(lastPanel) !== undefined ? definition(lastPanel)?.contextActions ?? [] : null,
+    focusedDocumentGroup: () => api.getPanel(focusedDocument)?.group.element ?? null,
     show, close, float, dock, moveTo, combineWith, frames, split, togglePane, reset, apply,
     capture: () => sanitizeDock(api.toJSON()),
     paneVisible: (region) => !hidden.has(region),

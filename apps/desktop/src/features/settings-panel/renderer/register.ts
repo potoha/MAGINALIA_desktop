@@ -26,6 +26,7 @@
  *   handled (`preventDefault`), which the entry's handler honours with its `event.defaultPrevented` return.
  *   The order is pinned by boundary.test.ts.
  */
+import { EXPORT_SETTINGS_CATEGORY, NOTE_FORMAT_CATEGORY } from "../../../renderer/export-settings-registration";
 import type { CommandContext } from "../../../renderer/command-context";
 import type { CommandRegistry } from "../../../renderer/command-registry";
 import { APPLICATION_MENU_ROLE_KEYBINDINGS } from "../../../application-menu-contract";
@@ -128,15 +129,13 @@ export interface SettingsPanelRegistration {
   openExportCategory(category: string): Promise<void>;
   /** Puts the settings panel into a window's element (made in its document). Returns the disposer. */
   mountPanel(host: HTMLElement): () => void;
-  /** The 「書き出し」 rows and the export presets only. */
+  /** The 「書き出し」 and 「注の書式設定」 rows and the export presets only. */
   mountExportPanel(host: HTMLElement): () => void;
   dispose(): void;
 }
 
 /** The command whose Ctrl+W hook lives in the entry (`closeIfSelected`); its current chord (default Mod+W) is read here. */
 const CLOSE_VIEW_COMMAND_ID = "maginalia.document.closeView";
-/** The registered category of the export setting rows (features/export-presets). */
-const EXPORT_SETTINGS_CATEGORY = "書き出し";
 
 type CommandDetails = { readonly description: string; readonly keywords: readonly string[] };
 
@@ -470,7 +469,7 @@ export function registerSettingsPanel(deps: RegisterSettingsPanelDeps): Settings
     const view: SettingsPanelView = createSettingsPanelView({
       document: target.ownerDocument,
       registry: {
-        list: () => registry.list().filter((setting) => setting.category === EXPORT_SETTINGS_CATEGORY),
+        list: () => registry.list().filter((setting) => setting.category === EXPORT_SETTINGS_CATEGORY || setting.category === NOTE_FORMAT_CATEGORY),
         getValue: (id) => registry.getValue(id),
         setValue: (id, value) => registry.setValue(id, value),
         onDidChange: (listener) => registry.onDidChange(listener)

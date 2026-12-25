@@ -159,7 +159,7 @@ button.exo-natural-brand:disabled {
 
 .exo-natural-dock {
   position: absolute;
-  inset: calc(var(--exo-topbar-height) + var(--exo-toolbar-height)) 0 var(--exo-statusbar-height) 0;
+  inset: var(--exo-topbar-height) 0 var(--exo-statusbar-height) 0;
   min-height: 0;
 }
 
@@ -172,6 +172,12 @@ button.exo-natural-brand:disabled {
 .exo-natural-tab[data-tab-panel="doc:none"] .exo-natural-tab-close,
 .dv-tab.dv-inactive-tab .exo-natural-tab-close {
   display: none;
+}
+
+/* Room for the floating context bar, so it never covers the text. */
+.exo-natural-editor-host {
+  box-sizing: border-box;
+  padding-top: calc(var(--exo-toolbar-height) + 12px);
 }
 
 /* Documents: the focused frame holds the editor, the others a read-only copy of their text. */
@@ -188,7 +194,7 @@ button.exo-natural-brand:disabled {
 .exo-natural-document-copy {
   flex: 1;
   margin: 0;
-  padding: 48px 24px 16px;
+  padding: calc(var(--exo-toolbar-height) + 12px) 24px 16px;
   overflow: auto;
   white-space: pre-wrap;
   font: inherit;
@@ -358,6 +364,46 @@ button.exo-natural-location-step,
   background: var(--color-surface-input);
   color: inherit;
   font: inherit;
+}
+
+.exo-natural-fields {
+  display: grid;
+  gap: 6px;
+  margin: 4px 0 12px;
+}
+
+.exo-natural-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-height: var(--exo-target-min);
+}
+
+.exo-natural-field[data-kind="switch"] {
+  grid-template-columns: auto minmax(0, 1fr);
+  cursor: pointer;
+}
+
+.exo-natural-field-name { overflow-wrap: anywhere; }
+
+.exo-natural-field-input:not([type="checkbox"]) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--exo-target-min);
+  padding: 0 8px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--exo-radius-field);
+  background: var(--color-surface-input);
+  color: inherit;
+  font: inherit;
+}
+
+.exo-natural-field-input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--color-accent);
 }
 
 .exo-natural-rows {
@@ -552,18 +598,26 @@ button.exo-natural-row:hover,
   gap: 2px;
 }
 
-/* The manuscript toolbar: one row, pictures only, the name in the tooltip. */
+/* The context bar floats over the top of the document; toolbar.ts places it. While writing: pictures only, the name in the tooltip. */
 .exo-natural-toolbar {
-  position: absolute;
-  inset: var(--exo-topbar-height) 0 auto 0;
+  position: fixed;
+  z-index: 20;
+  width: max-content;
   box-sizing: border-box;
   display: flex;
   align-items: center;
   height: var(--exo-toolbar-height);
-  padding: 0 8px;
-  overflow: hidden;
+  padding: 0 6px;
+  white-space: nowrap;
   background: var(--exo-panel-bg);
-  border-bottom: 1px solid var(--exo-panel-border);
+  border: 1px solid var(--exo-panel-border);
+  border-radius: var(--exo-radius-field);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.18);
+}
+
+.exo-natural-toolbar[hidden],
+.exo-natural-toolbar-more[hidden] {
+  display: none;
 }
 
 .exo-natural-tool-box {
@@ -603,6 +657,12 @@ button.exo-natural-row:hover,
 .exo-natural-tool[data-wide] {
   gap: 3px;
   width: calc(var(--exo-target-min) + 12px);
+}
+
+.exo-natural-tool[data-worded] {
+  gap: 5px;
+  width: auto;
+  padding: 0 8px;
 }
 
 .exo-natural-tool[data-narrow] {
@@ -729,6 +789,7 @@ button.exo-natural-row:hover,
 .exo-natural-statusbar button:focus-visible,
 .exo-natural-row:focus-visible,
 .exo-natural-search:focus-visible,
+.exo-natural-field-input:focus-visible,
 .exo-natural-functions-group:focus-visible,
 .exo-natural-file-section:focus-visible,
 button.exo-natural-location-step:focus-visible {

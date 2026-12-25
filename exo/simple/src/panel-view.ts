@@ -3,6 +3,7 @@
  * redraw never cuts off what is being typed or an IME composition.
  */
 import type { ExoAction, ExoPanelContent, ExoPanelRow } from "@maginalia/exo-protocol";
+import { createFieldList } from "@maginalia/toolkit";
 import { button, el, redraw } from "./dom";
 
 export interface PanelView {
@@ -31,7 +32,8 @@ export function createPanelView(doc: Document, options: PanelViewOptions): Panel
   form.append(input, go);
   form.hidden = true;
   const body = el(doc, "div", "exo-simple-panel-body");
-  element.append(form, body);
+  const fields = createFieldList(doc, "exo-simple", (action) => options.run(action));
+  element.append(form, fields.element, body);
 
   let content: ExoPanelContent = { rows: [], actions: [] };
   let disabled: ReadonlySet<string> = new Set();
@@ -131,6 +133,8 @@ export function createPanelView(doc: Document, options: PanelViewOptions): Panel
     update(nextContent, nextDisabled) {
       content = nextContent;
       disabled = nextDisabled;
+      fields.element.hidden = (content.fields ?? []).length === 0;
+      fields.update(content.fields ?? []);
       const search = content.search;
       form.hidden = search === undefined;
       if (search !== undefined) {
