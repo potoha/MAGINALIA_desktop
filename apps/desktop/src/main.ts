@@ -30,7 +30,7 @@ import {
 } from "./brand-progress";
 import { runBrandProgressElectronSmoke } from "./brand-progress-smoke";
 import { RendererStartupGate, StartupProgressReadiness } from "./startup-progress-lifecycle";
-import { DocumentWorkspaceService } from "./document-workspace";
+import { DocumentWorkspaceService, isExcludedRelativeName } from "./document-workspace";
 import {
   createDocumentWorkspaceHandlers,
   createExplorerHandlers,
@@ -60,6 +60,7 @@ import { registerExoStorageMain } from "./features/exo-storage/main/exo-storage-
 import { registerBibliographyMain } from "./features/bibliography/main/bibliography-main";
 import { registerManuscriptCountMain } from "./features/manuscript-count/main/project-count";
 import { registerLibraryIndexMain } from "./features/library-index/main/library-index-main";
+import { registerReferenceViewMain } from "./features/reference-view/main/reference-view-main";
 import { withRecordMemos } from "./features/library-index/main/builder";
 import { registerKnowledgeMain } from "./features/knowledge/main/knowledge-main";
 import { createModStateStore, electronModManagerUi, registerModManagerMain } from "./features/mod-manager/main/mod-manager-main";
@@ -940,7 +941,10 @@ const explorerHandlers = createExplorerHandlers({
 async function explorerRefreshedFiles(owner: object, documentId: string): Promise<ExplorerRefreshedFiles | null> {
   try {
     const refreshed = await projectService.refreshFilesForOwner(owner, documentId);
-    return refreshed.kind === "opened" ? { files: refreshed.files } : null;
+    if (refreshed.kind !== "opened") return null;
+    // The Research Table's own list never holds the documents of the Projects kept under it.
+    const excluded = await explorerExcludedRelativeRoots(owner, documentId);
+    return { files: refreshed.files.filter((file) => !isExcludedRelativeName(file.displayName, excluded)) };
   } catch {
     return null;
   }
@@ -1954,6 +1958,19 @@ function registerMarkdownIpc(): void {
     resolveOpenProject: async (owner, projectId) => {
       const resolved = await documentWorkspaceService.resolveDocumentRoot(owner, projectId);
       return resolved.kind === "resolved" ? { root: resolved.canonicalRoot, title: path.basename(resolved.canonicalRoot) } : null;
+    }
+  });
+  // MPV: a document of another registered Project, shown read-only beside the manuscript.
+  registerReferenceViewMain({
+    ipcMain,
+    isTrustedSender: isLiveMainWindowSender,
+    registeredProjects: async () => {
+      const workdesk = await workdeskService.restorePrimary().catch(() => undefined);
+      return workdesk === undefined || "kind" in workdesk ? [] : workdeskService.listRegisteredProjects(workdesk);
+    },
+    resolveProjectRoot: async (projectIdentityId) => {
+      const workdesk = await workdeskService.restorePrimary();
+      return workdesk === undefined || "kind" in workdesk ? null : (await workdeskService.resolveRegisteredProject(workdesk, projectIdentityId)).canonicalRoot;
     }
   });
   registerKnowledgeMain({ ipcMain, resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId), electron: { dialog, BrowserWindow: dialogWindows }, isTrustedSender: isLiveMainWindowSender, storeOptions: { ocr: createNdlocrEngine({ configPath: getDesktopConfigurationPaths().ndlocrConfigPath, pageReader: () => resolveReviewerJobCommand(app.isPackaged ? resolvePackagedRuntimePaths(process.resourcesPath).reviewerExecutable : null) }) } });

@@ -154,7 +154,8 @@ describe("preload boundary", () => {
       "documentHistory",
       "bibliography",
       "manuscriptCount",
-      "libraryIndex"
+      "libraryIndex",
+      "referenceView"
     ]);
     await api.getFirstRunStatus();
     await api.runFirstRunSetup({ workdeskMode: "new", privateShelfMode: "existing", registerPublicShelf: false });

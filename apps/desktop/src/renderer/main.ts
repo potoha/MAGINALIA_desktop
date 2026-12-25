@@ -42,20 +42,17 @@ import {
   validateSyncedBlockTarget,
   wouldIntroduceSyncedBlockCycle,
   type ComposedMarkdownProjection,
-  type ComposedSyncedBlock,
   type SyncedBlockResolveResult
 } from "./synced-block";
 import { createLocalStorageRendererPreferenceStore, type WritingDirection } from "./renderer-preferences";
 import { createExportPresentationSettings, EXPORT_PAPER_SIZES, type ExportPresentationSettings } from "../export-presentation-settings";
 import { bindExportSettingControls, EXPORT_SETTING_IDS, registerExportPresentationSettings, type ExportPresentationPatch } from "./export-settings-registration";
-import { resolvePreviewMedia } from "./project-media";
+import { resolveSyncedBlocksForPreview } from "./synced-preview";
 import { imageAlignEdit, isImageAlign, readImageAlignment, singleSourceEdit, type ImageAlign } from "../features/image-size/shared/image-align";
 import { buildExportPreview, summarizeExportSettings, type BuiltPreview } from "../features/export-preview/shared/build-preview";
 import { ExportPreviewController, type PreviewDocumentSnapshot } from "../features/export-preview/renderer/controller";
 import { ExportPreviewView } from "../features/export-preview/renderer/view";
-import { resolvePreviewInternalLinks } from "./preview-links";
 import { importDroppedImageIntoDocument } from "./dropped-image";
-import { stripDerivedReferenceList } from "./reference-list";
 import { ContextKeyService } from "./command-context";
 import { COMMAND_READINGS } from "./command-readings";
 import { CommandRegistry, type CommandArgs } from "./command-registry";
@@ -138,6 +135,7 @@ import { registerProjectExcerpt } from "../features/project-excerpt/renderer/reg
 import { registerCitationUses } from "../features/citation-uses/renderer/register";
 import { registerBibliography } from "../features/bibliography/renderer/register";
 import { registerLibraryIndex } from "../features/library-index/renderer/register";
+import { registerReferenceView, type ReferenceViewFeature } from "../features/reference-view/renderer/register";
 import { createBibliographyService } from "../features/bibliography/renderer/bibliography-service";
 import { measurePages } from "../features/manuscript-count/renderer/measure-pages";
 import { registerManuscriptCount } from "../features/manuscript-count/renderer/register";
@@ -1325,6 +1323,7 @@ function restoreExportSettingsControls(): void {
 restoreExportSettingsControls();
 let activeTableTarget: ActiveTableTarget | null = null;
 let commandContextReady = false;
+let referenceView: ReferenceViewFeature | null = null;
 let pendingSyncedBlockOpen: { readonly fileId: string; readonly target: string } | null = null;
 let pendingSyncedBlockInsert: { readonly projectId: string; readonly target: string } | null = null;
 const PROJECT_DOCUMENT_DRAG_MIME = "application/x-maginalia-project-document";
@@ -1476,35 +1475,18 @@ async function resolveSyncedPreviewBlocks(source: string, documentId: string): P
   const parent = parentFileId === null ? undefined : navigation?.getState().files.find((file) => file.fileId === parentFileId);
   const resolve = project === null || project === undefined ? null : projectSyncedSourceResolver(project.projectId);
   if (project === null || project === undefined || parent === undefined || resolve === null) return new Map();
-  const composition = await resolveProjectComposition(source, { rootTarget: parent.displayName, resolve });
-  const linkApi = typeof window.maginalia.resolveInternalLink === "function"
-    ? { resolveInternalLink: (request: { readonly projectId: string; readonly target: string }) => window.maginalia.resolveInternalLink(request) }
-    : null;
-  const mediaApi = typeof window.maginalia.resolveProjectAsset === "function"
-    ? { resolveProjectAsset: (request: { readonly projectId: string; readonly relativePath: string }) => window.maginalia.resolveProjectAsset(request) }
-    : null;
-  const hydrate = async (block: ComposedSyncedBlock): Promise<PreviewSyncedBlock> => {
-    if (block.kind !== "resolved" || block.markdown === undefined) return block;
-    // A child may carry its own previously generated list, but composition
-    // presents one parent-derived result. Keep source unchanged and fail
-    // closed rather than rendering ambiguous generated markers as prose.
-    const stripped = stripDerivedReferenceList(block.markdown);
-    if (stripped.kind === "conflict") {
-      return { kind: "unresolved", marker: block.marker, target: block.target, message: "Synced document has an invalid derived reference list." };
-    }
-    const markdown = stripped.text;
-    const children = new Map<string, PreviewSyncedBlock>();
-    for (const [key, child] of block.children ?? []) children.set(key, await hydrate(child));
-    const [internalLinks, media, quotes] = await Promise.all([
-      resolvePreviewInternalLinks(linkApi, project.projectId, markdown),
-      resolvePreviewMedia(mediaApi, project.projectId, markdown),
-      resolvePreviewQuotes(markdown),
-    ]);
-    return { ...block, markdown, children, internalLinks, media, quotes };
-  };
-  const previewBlocks = new Map<string, PreviewSyncedBlock>();
-  for (const [key, block] of composition.blocks) previewBlocks.set(key, await hydrate(block));
-  return previewBlocks;
+  return resolveSyncedBlocksForPreview(source, {
+    projectId: project.projectId,
+    rootTarget: parent.displayName,
+    resolve,
+    links: typeof window.maginalia.resolveInternalLink === "function"
+      ? { resolveInternalLink: (request) => window.maginalia.resolveInternalLink(request) }
+      : null,
+    media: typeof window.maginalia.resolveProjectAsset === "function"
+      ? { resolveProjectAsset: (request) => window.maginalia.resolveProjectAsset(request) }
+      : null,
+    quotes: resolvePreviewQuotes
+  });
 }
 // 0.2.x: the read-only export preview. プレビュー = 流す表示, 印刷ビュー = ページ表示（PDF と同じ組版）。
 // Both are built from the same export HTML (features/export-preview); neither can be edited.
@@ -1804,7 +1786,9 @@ const updateCommandContext = (): void => {
     "shelf.resultSelected": shelfResultSelected,
     "projectSearch.available": commandAvailability.projectSearch,
     "projectSearch.hasSource": selectedProjectSearchText !== null,
-    "screen.classic": classicShowing()
+    "screen.classic": classicShowing(),
+    "referenceView.open": (referenceView?.shownName() ?? null) !== null,
+    "referenceView.document": referenceView?.shownName() ?? ""
   });
   openProjectMenuItem.hidden = activeWorkdesk !== null;
   workdeskRegisterProjectButton.hidden = !workdeskHomeActive;
@@ -3453,6 +3437,25 @@ function reportExportedPages(documentId: string, revision: number, settings: Exp
   if (state !== null && state.revision === revision) manuscriptCount?.pagesKnown(state, settings, pages);
 }
 // 0.2.13 (#57): check, correct and add reference-list entries (Project-local; the Shelf is never written).
+// MPV: a document of another registered Project beside the manuscript, only to look at.
+referenceView = registerReferenceView({
+  document,
+  area: editorArea,
+  commandRegistry,
+  api: () => window.maginalia.referenceView ?? null,
+  currentProject: () => activeWorkdeskProjectIdentityId,
+  resolveQuotes: resolvePreviewQuotes,
+  openExternal: (url) => { void executeCommand(OPEN_EXTERNAL_LINK_COMMAND_ID, { url }); },
+  switchTo: async (projectIdentityId, fileId) => {
+    if (!await openRegisteredProject(projectIdentityId) || projectController === undefined) return false;
+    await projectController.openFile(fileId);
+    const active = controller.getDocumentState();
+    return active !== null && projectController.getFileIdForSession(active.documentId) === fileId;
+  },
+  onDidChange: () => updateCommandContext(),
+  focusEditor: () => editorSurface.surface.focus(),
+  reportStatus: ({ level, message }) => { documentStatus.dataset.state = level === "error" ? "error" : ""; documentStatus.textContent = message; }
+});
 // 0.2.15 (#45): one search over the Private Shelf and every registered / open Project (a rebuildable cache).
 registerLibraryIndex({
   document,
@@ -3482,16 +3485,18 @@ registerLibraryIndex({
   canOpenProject: (projectKey) => registeredProjectForIndexKey(projectKey) !== null,
   openProject: async (projectKey) => {
     const project = registeredProjectForIndexKey(projectKey);
-    if (project === null) return false;
-    if (activeWorkdeskProjectIdentityId !== project.projectIdentityId) {
-      await executeCommand("maginalia.workdesk.openProject", { projectIdentityId: project.projectIdentityId });
-    }
-    return activeWorkdeskProjectIdentityId === project.projectIdentityId && projectController !== undefined;
+    return project !== null && await openRegisteredProject(project.projectIdentityId) && projectController !== undefined;
   },
+  viewDocument: async (projectKey, relativePath) => await referenceView?.view(projectKey.slice("project:".length), relativePath) === true,
   runCommand: (id) => executeCommand(id),
   copyText: (text) => navigator.clipboard.writeText(text),
   reportStatus: ({ level, message }) => { documentStatus.dataset.state = level === "error" ? "error" : ""; documentStatus.textContent = message; }
 });
+/** The ordinary switch to a Project of the Research Table; true when it is the open one afterwards. */
+async function openRegisteredProject(projectIdentityId: string): Promise<boolean> {
+  if (activeWorkdeskProjectIdentityId !== projectIdentityId) await executeCommand("maginalia.workdesk.openProject", { projectIdentityId });
+  return activeWorkdeskProjectIdentityId === projectIdentityId;
+}
 function registeredProjectForIndexKey(projectKey: string): { readonly projectIdentityId: string } | null {
   const desk = activeWorkdesk;
   if (desk === null || !projectKey.startsWith("project:")) return null;

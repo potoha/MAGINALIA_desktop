@@ -203,6 +203,8 @@ button.exo-simple-row-face:hover:not(:disabled) { border-color: var(--color-acce
 .exo-simple-editor { grid-row: 2; background: var(--color-surface); }
 /* While writing, a line stays short enough to read; the finished look takes the whole width. */
 .exo-simple-desk[data-view="write"] .exo-simple-editor { padding-inline: max(0px, calc((100% - 860px) / 2)); }
+/* With a document of another Project beside it, the manuscript needs more of the window. */
+.exo-simple-desk[data-view="write"] .exo-simple-editor:has(> .editor-area[data-reference-view]) { padding-inline: max(0px, calc((100% - 1400px) / 2)); }
 
 .exo-simple-sheet {
   display: flex;

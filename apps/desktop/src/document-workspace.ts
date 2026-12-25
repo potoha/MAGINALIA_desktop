@@ -359,7 +359,7 @@ interface ExplorerRecord extends ExplorerEntry {
  * letter case or Unicode form: on Windows and macOS `Projects` is the same
  * folder as `projects`.
  */
-function isExcludedRelativeName(relativeName: string, excludedRelativeRoots: readonly string[]): boolean {
+export function isExcludedRelativeName(relativeName: string, excludedRelativeRoots: readonly string[]): boolean {
   if (excludedRelativeRoots.length === 0) return false;
   const caseInsensitive = process.platform === "win32" || process.platform === "darwin";
   const fold = (value: string) => caseInsensitive ? value.normalize("NFC").toLowerCase() : value.normalize("NFC");
@@ -408,8 +408,11 @@ function explorerSummary({ canonicalPath: _canonicalPath, ...entry }: ExplorerRe
 }
 
 export class DocumentWorkspaceService {
-  private readonly documents = new Map<string, DocumentRecord>();
-  private readonly owners = new Map<object, DocumentRecord>();
+  /**
+   * One open root per owner. Owners never share records: the same folder may be open for the window, for a
+   * validation and for a read-only view at once, and closing or replacing one leaves the others usable.
+   */
+  private owners = new WeakMap<object, DocumentRecord>();
 
   /** Explorer-only visibility rules never change the physical tree or Project search. */
   public async listExplorerForOwner(
@@ -590,10 +593,7 @@ export class DocumentWorkspaceService {
       manuscripts
     };
 
-    const previous = this.owners.get(owner);
-    if (previous) this.documents.delete(previous.documentId);
     this.owners.set(owner, document);
-    this.documents.set(document.documentId, document);
 
     return {
       kind: "opened",
@@ -739,8 +739,8 @@ export class DocumentWorkspaceService {
       ...document,
       manuscripts: new Map(manuscriptRecords.map((manuscript) => [manuscript.manuscriptId, manuscript] as const))
     };
-    this.documents.set(updated.documentId, updated);
-    this.owners.set(updated.owner, updated);
+    // The owner may have opened another root while the folder was being read; that newer choice stays.
+    if (this.owners.get(updated.owner) === document) this.owners.set(updated.owner, updated);
     return {
       kind: "opened",
       document: { documentId: updated.documentId, displayName: updated.displayName },
@@ -824,8 +824,7 @@ export class DocumentWorkspaceService {
   }
 
   public dispose(): void {
-    this.documents.clear();
-    this.owners.clear();
+    this.owners = new WeakMap();
   }
 
   private async hasNameCollision(directory: string, name: string): Promise<boolean> {
@@ -868,8 +867,8 @@ export class DocumentWorkspaceService {
       message: "The Document ID is invalid."
     };
 
-    const document = this.documents.get(documentId);
-    if (!document || document.owner !== owner) return DOCUMENT_NOT_OWNED;
+    const document = this.owners.get(owner);
+    if (!document || document.documentId !== documentId) return DOCUMENT_NOT_OWNED;
     return document;
   }
 }

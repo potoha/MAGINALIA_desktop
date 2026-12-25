@@ -428,7 +428,7 @@ export function renderMarkdownPreview(
           const open = document.createElement("button");
           open.type = "button";
           open.className = "rendered-synced-block-open-source";
-          open.textContent = "Open source";
+          open.textContent = "元の文書を開く";
           open.addEventListener("click", () => options.onOpenSyncedBlock?.({ fileId: resolved.fileId!, target: resolved.target! }));
           header.append(open);
         }
