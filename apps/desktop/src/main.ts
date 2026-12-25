@@ -1174,6 +1174,9 @@ function createIsolatedPdfWindow(): BrowserWindow {
       contextIsolation: true,
       sandbox: true,
       webSecurity: true,
+      // V8 keeps this window's heap small. Making a PDF is where the app needs
+      // the most memory. The editor does not get the flag: it slows typing.
+      additionalArguments: ["--js-flags=--optimize-for-size"],
     },
   });
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
