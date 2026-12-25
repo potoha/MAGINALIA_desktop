@@ -237,7 +237,7 @@ const workScenarios = {
     await command("maginalia.export.openSettings");
     check("opening 書き出し again adds no window", (await childWindows()).length === 2);
     const categories = await child.locator(".settings-panel-nav-item").allTextContents();
-    check("the export window has the export rows and presets only", categories.join() === "書き出し,書き出しプリセット", categories.join());
+    check("the export window has the export rows, 注の書式設定 and presets only", categories.join() === "書き出し,注の書式設定,書き出しプリセット", categories.join());
     await shot(child, "export-960");
     await child.locator('select[data-setting-id="maginalia.export.orientation"]').selectOption("landscape");
     await page.waitForTimeout(500);

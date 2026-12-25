@@ -108,7 +108,7 @@ export function createNaturalDock(exo: ExoProtocol, doc: Document, host: HTMLEle
     }
   }
   class PanelContent implements IContentRenderer {
-    private readonly view = createPanelView(doc, (action) => execute(action.command, action.args), () => disabledCommands(exo));
+    private readonly view = createPanelView(doc, (action) => execute(action.command, action.args), () => disabledCommands(exo), exo.state.ui.fileDrag);
     public readonly element = this.view.element;
     private id = "";
     public init(parameters: GroupPanelPartInitParameters): void {

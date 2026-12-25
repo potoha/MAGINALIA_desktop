@@ -2,7 +2,7 @@
 
 <!-- このファイルは生成物です。直接編集しないでください。再生成: node exo/natural/scripts/build-access-map.mjs -->
 
-natural の画面から、マウスだけで各機能に何回押せば届くか。**届かない機能: 0 件**（対象 216 件）。
+natural の画面から、マウスだけで各機能に何回押せば届くか。**届かない機能: 0 件**（対象 217 件）。
 
 - 「メニュー」の置き場所は、画面のメニューと「機能の一覧」パネルを作っている表（`packages/toolkit/src/functions.ts`）そのもの。推定ではない。
 - 回数は、メニュー名を押すところから数える。横に開く組は、組を押すのを 1 回と数える。
@@ -12,10 +12,10 @@ natural の画面から、マウスだけで各機能に何回押せば届くか
 
 | 数えたもの | 件数 |
 | --- | --- |
-| メニューと「機能の一覧」から届く | 202 |
-| うち近道もある | 97 |
+| メニューと「機能の一覧」から届く | 203 |
+| うち近道もある | 98 |
 | classic の画面だけのもの（natural では出さず、代わりがある） | 14 |
-| 引数が要る内部用（対象外） | 9 |
+| 引数が要る内部用（対象外） | 14 |
 | 届かない | 0 |
 
 ## 1. 機能ごとの行き方
@@ -39,9 +39,10 @@ natural の画面から、マウスだけで各機能に何回押せば届くか
 | 書き出しを縦書きに | `maginalia.renderer.setVertical` | ファイル → 書き出し（3） |  |
 | ごみ箱へ移動 | `maginalia.explorer.delete` | ファイル → ファイルとフォルダー（3） | 「ファイル」のボタン（1）<br>「ファイル」の行を右クリック（2） |
 | 新しいフォルダー | `maginalia.explorer.newFolder` | ファイル → ファイルとフォルダー（3） | 「ファイル」のボタン（1）<br>「ファイル」の行を右クリック（2） |
-| — | `maginalia.explorer.newMemo` | ファイル → ファイルとフォルダー（3） | 「ファイル」のボタン（1） |
+| — | `maginalia.explorer.newMemo` | ファイル → ファイルとフォルダー（3） | 「ファイル」のボタン（1）<br>「ファイル」の行を右クリック（2） |
 | 開く | `maginalia.explorer.open` | ファイル → ファイルとフォルダー（3） | 「ファイル」の行を右クリック（2） |
 | 名前を変更 | `maginalia.explorer.rename` | ファイル → ファイルとフォルダー（3） | 「ファイル」のボタン（1）<br>「ファイル」の行を右クリック（2） |
+| すべてのファイルを表示 | `maginalia.explorer.toggleShowAll` | ファイル → ファイルとフォルダー（3） | 「ファイル」のボタン（1） |
 | Project を開く… | `maginalia.project.open` | ファイル → Project（3） | 「ファイル」のボタン（1） |
 | Project の文書を開く… | `maginalia.project.openFile` | ファイル → Project（3） | 「ファイル」の行（1）<br>「Project 内を探す」の行（1） |
 | この文書を Project へコピー… | `maginalia.workdesk.copyToProject` | ファイル → Research Table（3） |  |
@@ -263,7 +264,12 @@ classic の部品を動かすだけなので、natural では何も起きない�
 | --- | --- |
 | `maginalia.document.activate` | 見出し（タブ）と文書の枠（1） |
 | `maginalia.editor.revealLine` | 「見出し」の行（1） |
+| `maginalia.explorer.cancelName` | core の中、または natural のマウス操作 |
+| `maginalia.explorer.commitName` | core の中、または natural のマウス操作 |
+| `maginalia.explorer.key` | core の中、または natural のマウス操作 |
+| `maginalia.explorer.move` | core の中、または natural のマウス操作 |
 | `maginalia.explorer.select` | 「ファイル」の行（1） |
+| `maginalia.explorer.toggleSection` | 「ファイル」の行（1） |
 | `maginalia.export.setValue` | core の中、または natural のマウス操作 |
 | `maginalia.link.openExternal` | core の中、または natural のマウス操作 |
 | `maginalia.link.openInTab` | core の中、または natural のマウス操作 |

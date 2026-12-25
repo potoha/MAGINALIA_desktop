@@ -73,6 +73,12 @@ async function answer(values) {
   await dialog.locator("button[type=submit]").click();
   await dialog.waitFor({ state: "detached" });
 }
+/** A new folder and a new name are typed in the list itself. */
+async function answerInList(name) {
+  const input = panel("workspace").locator(".exo-natural-naming input");
+  await input.fill(name);
+  await input.press("Enter");
+}
 
 try {
   await page.waitForSelector("#workbench", { state: "attached", timeout: 60_000 });
@@ -95,7 +101,7 @@ try {
   check("the new document is in the list", await until(() => row("workspace", "序章").isVisible()));
 
   await panel("workspace").getByRole("button", { name: "新しいフォルダー…" }).click();
-  await answer({ name: "図版" });
+  await answerInList("図版");
   check("新しいフォルダー makes the folder", await until(() => exists(project, "図版")));
 
   await row("workspace", "資料").click();
@@ -104,7 +110,7 @@ try {
   await row("workspace", "覚え.md").click({ button: "right" });
   await shot("reach-file-menu");
   await page.getByText("名前を変更…", { exact: true }).last().click();
-  await answer({ name: "手紙.md" });
+  await answerInList("手紙.md");
   check("right click → 名前を変更 renames the file", await until(() => exists(project, "資料", "手紙.md")));
 
   await row("workspace", "図版").click({ button: "right" });

@@ -90,13 +90,15 @@ const VIEW_ICONS: Readonly<Record<string, string>> = {
   screen: "color",
   functions: "view-list"
 };
+/** The rows of the file tree (file-tree.ts); the others it uses are named above. */
+export const FILE_ICONS = { folder: "folder", markdown: "file-text", image: "image", file: "document", project: "collection" } as const;
 
 export const iconForCommand = (id: string, group?: string): string | undefined =>
   COMMAND_ICONS[id] ?? (group === undefined ? undefined : GROUP_ICONS[group]);
 export const iconForGroup = (group: string): string | undefined => GROUP_ICONS[group];
 export const iconForView = (id: string): string | undefined => VIEW_ICONS[id];
 
-export const ICON_NAMES: readonly string[] = [...new Set([COMMAND_ICONS, GROUP_ICONS, VIEW_ICONS].flatMap((list) => Object.values(list)).concat(TOOL_ICONS))].filter((name) => !GLYPH_NAMES.includes(name)).sort();
+export const ICON_NAMES: readonly string[] = [...new Set([COMMAND_ICONS, GROUP_ICONS, VIEW_ICONS, FILE_ICONS].flatMap((list) => Object.values(list)).concat(TOOL_ICONS))].filter((name) => !GLYPH_NAMES.includes(name)).sort();
 
 /** The picture as an element of `doc`; decoration only, so it is hidden from screen readers. */
 export function iconElement(doc: Document, name: string): Element {

@@ -167,6 +167,7 @@ export const COMMAND_READINGS: Readonly<Record<string, readonly string[]>> = Obj
   "maginalia.explorer.newFolder": ["あたらしいふぉるだー", "ふぉるだ"],
   "maginalia.explorer.open": ["ひらく"],
   "maginalia.explorer.rename": ["なまえをへんこう", "なまえ", "りねーむ"],
+  "maginalia.explorer.toggleShowAll": ["すべてのふぁいるをひょうじ", "すべてひょうじ"],
   "maginalia.explorer.delete": ["ごみばこへいどう", "ごみばこ", "さくじょ"],
   "maginalia.explorer.insertSyncedBlock": ["どうきぶろっくとしてそうにゅう"],
   "maginalia.help.openManual": ["とりあつかいせつめいしょをひらく", "せつめいしょ", "まにゅある", "へるぷ"],
