@@ -64,6 +64,8 @@ async function start() {
   await files().getByRole("button", { name: "Project を開く" }).click();
   await row("本稿").click();
   await until(async () => (await source()) !== "");
+  // The window comes up at its own size; ask again now that it is there.
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setBounds({ x: 0, y: 0, width: 1440, height: 940 }));
   await page.waitForTimeout(1200);
 }
 
@@ -82,6 +84,15 @@ async function walk(name, direction, from, to) {
 
 try {
   await start();
+  // The bar is as wide as the middle pane: with the right pane away every button stands on it.
+  await page.keyboard.press("Control+Shift+P");
+  const palette = page.locator(".command-palette input").first();
+  await palette.waitFor();
+  await palette.fill("右ペイン");
+  await page.waitForTimeout(300);
+  await page.keyboard.press("Enter");
+  await line("見出しにする行").click();
+  await tool(/^表/u).waitFor();
   states.push(await source());
   const did = async (name, action) => {
     const before = await source();

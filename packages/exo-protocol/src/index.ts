@@ -9,7 +9,7 @@
  * Design: docs/design/ui-exo-layers.md §4 and docs/design/exo-natural.md §3.
  */
 
-export const EXO_PROTOCOL_VERSION = "1.6";
+export const EXO_PROTOCOL_VERSION = "1.7";
 
 /** The exo that ship with the app. Installed exo (userData/exo/<id>) are out of scope for 1.0. */
 export const EXO_IDS = ["classic", "natural", "simple", "rescue"] as const;
@@ -209,11 +209,28 @@ export interface ExoFileTree {
   readonly keys: readonly string[];
 }
 
+/** 1.7: a setting shown in a panel. A change runs `action` with `{ value }` added; core validates and saves it. */
+export interface ExoPanelField {
+  readonly id: string;
+  readonly label: string;
+  readonly description?: string;
+  readonly kind: "switch" | "select" | "number" | "text";
+  /** A switch is "true" or "false". */
+  readonly value: string;
+  readonly options?: readonly { readonly value: string; readonly label: string }[];
+  readonly min?: number;
+  readonly max?: number;
+  readonly step?: number;
+  readonly action: ExoAction;
+}
+
 export interface ExoPanelContent {
   /** One line shown above the rows (empty state, note). */
   readonly message?: string;
   readonly rows: readonly ExoPanelRow[];
   readonly actions: readonly ExoAction[];
+  /** 1.7: settings, in order, between the rows and the actions. */
+  readonly fields?: readonly ExoPanelField[];
   /** A search box that runs this command with `{ query }`. */
   readonly search?: { readonly label: string; readonly command: string; readonly value: string };
   /** 1.6: the rows are files and folders. */

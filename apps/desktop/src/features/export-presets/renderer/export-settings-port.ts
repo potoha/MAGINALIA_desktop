@@ -36,7 +36,13 @@ function entries(settings: ExportPresentationSettings): ReadonlyArray<readonly [
     [EXPORT_SETTING_IDS.columns, settings.columns],
     [EXPORT_SETTING_IDS.citationNotation, settings.citationNotation],
     [EXPORT_SETTING_IDS.notePlacement, settings.notePlacement],
-    [EXPORT_SETTING_IDS.noteSectionLevel, String(settings.noteSectionLevel)]
+    [EXPORT_SETTING_IDS.noteSectionLevel, String(settings.noteSectionLevel)],
+    [EXPORT_SETTING_IDS.noteFormat, settings.noteFormat],
+    [EXPORT_SETTING_IDS.headNoteShare, settings.headNoteShare],
+    [EXPORT_SETTING_IDS.footNoteShare, settings.footNoteShare],
+    [EXPORT_SETTING_IDS.headNoteFontSize, settings.headNoteFontSize],
+    [EXPORT_SETTING_IDS.footNoteFontSize, settings.footNoteFontSize],
+    [EXPORT_SETTING_IDS.noteRule, settings.noteRule]
   ];
 }
 
