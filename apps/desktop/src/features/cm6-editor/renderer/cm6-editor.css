@@ -28,6 +28,46 @@
 .maginalia-cm6 .cm-placeholder { color: var(--color-ink-placeholder); }
 .maginalia-cm6 .cm-panels { background: var(--color-surface); color: var(--color-ink-primary); border-color: var(--color-border-default); }
 .maginalia-cm6 .cm-searchMatch { background: var(--color-highlight); }
+/* The match the search stands on: a frame, because the colour behind the text may be the selection's. */
+.maginalia-cm6 .cm-searchMatch-selected { outline: 2px solid var(--color-accent); outline-offset: 1px; border-radius: 2px; }
+/* The search and replace panel (EDT-17). An exo may set --search-target (size of a button) on an ancestor. */
+.mg-search-panel { container-type: inline-size; font-family: var(--font-family-ui); font-size: 14px; line-height: 1.5; }
+.mg-search { --mg-search-size: var(--search-target, 32px); display: grid; grid-template-columns: minmax(0, 26em) auto 1fr auto; align-items: center; gap: 6px 8px; padding: 6px 8px; }
+.mg-search [name="close"] { grid-area: 1 / 4; }
+.mg-search > :nth-child(3) { grid-area: 2 / 1; }
+.mg-search > :nth-child(4) { grid-area: 2 / 2; }
+.mg-search-field { display: flex; align-items: center; box-sizing: border-box; min-width: 0; height: var(--mg-search-size); padding-inline: 10px; border: 1px solid var(--color-border-strong); border-radius: 8px; background: var(--color-surface-input); }
+.mg-search-field:focus-within { outline: 2px solid var(--color-focus); outline-offset: -1px; }
+.mg-search-field input { flex: 1 1 0; min-width: 0; height: 100%; padding: 0; border: 0; outline: none; background: none; color: var(--color-ink-primary); font: inherit; }
+/* The frame of the field shows the focus, so the field inside draws none (an exo may give every input one). */
+.mg-search-panel .mg-search .mg-search-field input:focus-visible { outline: none; box-shadow: none; }
+.mg-search-field input::placeholder { color: var(--color-ink-secondary); opacity: 1; }
+.mg-search-status { flex: none; margin-inline-start: 8px; color: var(--color-ink-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
+.mg-search-status:empty { display: none; }
+.mg-search-status[data-problem] { color: var(--color-danger); }
+.mg-search-tools, .mg-search-options { display: flex; align-items: center; }
+.mg-search-tools { flex-wrap: wrap; }
+.mg-search-options::before, .mg-search-options::after { content: ""; height: 18px; margin-inline: 3px; border-inline-start: 1px solid var(--color-border-default); }
+.mg-search button, .mg-search-options label { display: inline-flex; flex: none; align-items: center; justify-content: center; box-sizing: border-box; min-width: var(--mg-search-size); height: var(--mg-search-size); margin: 0; padding: 0 8px; border: 1px solid transparent; border-radius: 4px; background: none; color: var(--color-ink-primary); font: inherit; white-space: nowrap; cursor: pointer; }
+.mg-search .mg-search-icon { width: var(--mg-search-size); padding: 0; }
+.mg-search :is(button, label):hover { background: var(--color-selection); }
+.mg-search button:focus-visible, .mg-search-options label:has(:focus-visible) { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+.mg-search :is([name="replace"], [name="replaceAll"]):is(button) { border-color: var(--color-border-strong); }
+.mg-search [name="replaceAll"] { margin-inline-start: 6px; }
+.mg-search svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.mg-search-options label { position: relative; font-size: 13px; font-weight: 600; }
+.mg-search-options label:has(:checked) { border-color: var(--color-accent); background: var(--color-selection); }
+.mg-search-options input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.mg-search-options [name="word"] + span { padding-inline: 2px; border: solid currentColor; border-width: 0 1px 1px; line-height: 1; }
+/* Beside other panels the manuscript is narrow: the buttons of the search go under its field. */
+@container (max-width: 600px) {
+  .mg-search { grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px 6px; }
+  .mg-search > :first-child { grid-area: 1 / 1 / 2 / 3; }
+  .mg-search [name="close"] { grid-area: 1 / 3; }
+  .mg-search > :nth-child(2) { grid-area: 2 / 1 / 3 / 4; }
+  .mg-search > :nth-child(3) { grid-area: 3 / 1; }
+  .mg-search > :nth-child(4) { grid-area: 3 / 2 / 4 / 4; }
+}
 .maginalia-cm6 .cm-md-h { font-family: "Yu Gothic", "YuGothic", "Hiragino Sans", "Noto Sans CJK JP", sans-serif; font-weight: 700; color: var(--color-ink-primary); }
 .maginalia-cm6 .cm-md-h1 { font-size: 1.6em; }
 .maginalia-cm6 .cm-md-h2 { font-size: 1.35em; }

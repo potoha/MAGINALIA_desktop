@@ -113,8 +113,15 @@
 - テスト：`features/image-size/image-align.test.ts`、Electron スモーク `test/image-drag-align-smoke.mjs`（Project を開き、画像の描画 50%・ドラッグで 60%・元に戻す・右クリックで右揃え・プロパティ欄の既定・プレビューの揃え・戻す、12/12）。DOCX の実変換は NOT VERIFIED（コンテナの Pandoc が古い）。
 - 既知の制限：書く画面では front matter が原文のまま見える（以前から）。同じ画像を 2 回置くと、画像ごとの揃えは両方に効く（パスで持つため）。
 
+### EDT-17 検索・置換の欄の見た目（2026-12-25、PO 依頼）
+- 受け入れ条件：Ctrl+F・Ctrl+H で開く欄が日本語で、ボタンは natural の原稿ツールバーと同じ大きさ・線の絵。次へ・前へ・閉じる・3 つの探し方は絵で、マウスを載せると名前とキーが出る。原稿を書き換える「置換」「すべて置換」は文字のボタン。探す欄の右に「3 / 12」「12 件」「見つかりません」「書き方の誤り」（正規表現）、すべて置換のあとは「2 件を置換」と出る（1,000 件まで数える）。いま選んでいる一致は枠で囲む。原稿の幅が 600px 以下なら、ボタンが探す欄の下に回る。色はテーマの色だけを使う。
+- 変えないもの：一致のしかた、置換の結果、キー、フォーカスの移り方（CodeMirror の関数をそのまま呼ぶ）。
+- 欄は本体の部品なので、classic と「シンプル」でも同じ見た目になる。
+- 実装：`renderer/search-panel.ts`、`renderer/search-count.ts`、`cm6-editor.css`。ボタンの大きさは exo が `--search-target` で決められる。
+- テスト：`renderer/search-count.test.ts`、Electron スモーク `test/editor-cm6-default-smoke.mjs`。Windows の実機と日本語入力は NOT VERIFIED。
+
 ## 既知の制限
-- Monaco にはあって CodeMirror の画面にまだ無い操作（#72 の撤去時に両方を動かして確認）：Alt+クリックの複数カーソル、Shift+Alt+ドラッグの矩形選択、検索の「選択範囲だけ」「大文字小文字を保って置換」と一致件数の表示。
+- Monaco にはあって CodeMirror の画面にまだ無い操作（#72 の撤去時に両方を動かして確認）：Alt+クリックの複数カーソル、Shift+Alt+ドラッグの矩形選択、検索の「選択範囲だけ」「大文字小文字を保って置換」。
 - 縦書き編集（D-EDT-05）。
 - 表は 2026-12-21 からライブプレビューで表として見える（EDT-13）。表の見た目のままの直接編集（セルに直接入力）はしない（クリックで Markdown に戻して編集）。画像は Project を開いていれば画像そのものを描く（EDT-16）。Project の外では札（🖼 説明）。
 - 旧来の Preview（Edit／Preview の切り替え）は残る。CodeMirror でも Preview に切り替えられる。

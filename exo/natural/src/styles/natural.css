@@ -698,6 +698,11 @@ button.exo-natural-row:hover,
   cursor: default;
 }
 
+/* The search panel of the manuscript is core's (cm6-editor.css); its buttons are as large as the toolbar's. */
+.exo-natural {
+  --search-target: var(--exo-target-min);
+}
+
 .exo-natural-table-window {
   position: fixed;
   z-index: 40;
