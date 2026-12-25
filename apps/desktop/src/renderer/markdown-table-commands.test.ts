@@ -4,6 +4,11 @@ import {
   escapeTableCell,
   insertEmptyTable,
   insertMarkdownTable,
+  caretInTableText,
+  moveTableColumn,
+  moveTableRow,
+  operateOnTable,
+  serializeMarkdownTable,
   requestedTableSize,
   transformMarkdownTable
 } from "./markdown-table-commands";
@@ -137,5 +142,38 @@ describe("an empty table of a chosen size", () => {
     const made = put(`${old}\n\n後`, 3, { columns: 1, rows: 2 });
     expect(made.text.startsWith(`${old}\n\n|  |\n`)).toBe(true);
     expect(collectMarkdownTables(made.text)).toHaveLength(2);
+  });
+});
+
+describe("table operations (EDT-18)", () => {
+  const table = collectMarkdownTables("| 名 | 数 |\n| --- | ---: |\n| い | 10 |\n| あ | 9 |\n| う |  |")[0]!;
+  const at = (rowIndex: number, columnIndex: number) => ({ rowKind: "body" as const, rowIndex, columnIndex });
+  const column = (operation: Parameters<typeof operateOnTable>[2], index: number) => operateOnTable(table, at(0, index), operation)!.table.rows.map((row) => row[index]);
+
+  it("sorts by number or reading order and keeps empty cells last", () => {
+    expect(column("sortAscending", 0)).toEqual(["あ", "い", "う"]);
+    expect(column("sortDescending", 0)).toEqual(["う", "い", "あ"]);
+    expect(column("sortAscending", 1)).toEqual(["9", "10", ""]);
+    expect(column("sortDescending", 1)).toEqual(["10", "9", ""]);
+  });
+
+  it("moves and copies rows and columns with their alignment, and does nothing at the edge", () => {
+    expect(moveTableRow(table, 0, 2)!.rows.map((row) => row[0])).toEqual(["あ", "う", "い"]);
+    expect(moveTableColumn(table, 1, 0)!.alignments).toEqual(["right", "none"]);
+    expect(operateOnTable(table, at(0, 0), "moveRowUp")).toBeNull();
+    expect(operateOnTable(table, at(0, 1), "moveColumnRight")).toBeNull();
+    expect(operateOnTable(table, at(0, 1), "duplicateColumn")!.table.header).toEqual(["名", "数", "数"]);
+    expect(operateOnTable(table, { rowKind: "header", rowIndex: 0, columnIndex: 0 }, "duplicateRow")).toBeNull();
+    expect(operateOnTable(table, at(0, 0), "alignCenter")!.table.alignments).toEqual(["center", "right"]);
+  });
+
+  it("tells where the caret goes, also in the last row, an empty cell and a CRLF text", () => {
+    const deleted = operateOnTable(table, at(2, 0), "deleteRow")!;
+    expect(deleted.cell).toEqual(at(1, 0));
+    const added = operateOnTable(table, at(2, 0), "addRowBelow")!;
+    for (const eol of ["\n", "\r\n"]) {
+      const text = serializeMarkdownTable(added.table).replace(/\n/gu, eol);
+      expect(caretInTableText(text, added.cell)).toBe(text.lastIndexOf(eol) + eol.length + 2);
+    }
   });
 });

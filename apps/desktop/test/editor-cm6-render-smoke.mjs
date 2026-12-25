@@ -1,6 +1,6 @@
 // Real Electron smoke for the CodeMirror live preview fixes before 0.3.0 (2026-12-21):
 // - quotations (`>` lines and block QuoteRefs) are indented two characters, also under headings (EDT-12)
-// - Markdown tables are drawn as tables and open as text where the cursor goes (EDT-13)
+// - Markdown tables are drawn as tables, also where the cursor is (EDT-18; the editing itself: editor-table-smoke.mjs)
 // - image size `![[…|50%]]`: the chip shows it, and the size command rewrites it (EDT-14)
 // - 「この段落は字下げしない」: `<<` at the paragraph start, its chip, and a flush first line in the preview (EDT-15)
 // Usage: npm run build && node test/editor-cm6-render-smoke.mjs [--shots <dir>] [--keep]
@@ -132,38 +132,39 @@ try {
   await content.click();
   await page.keyboard.press("Control+End");
 
-  // ---- 2. tables (EDT-13)
-  const tableShown = await page.locator(".maginalia-cm6 .cm-md-table").count();
+  // ---- 2. tables (EDT-18)
+  const tableShown = await page.locator(".maginalia-cm6 .cm-md-table-head").count();
   const rawDivider = (await content.innerText()).includes("|---|");
   check("table: drawn as a table while the cursor is elsewhere (no `|---|` text)", tableShown === 1 && !rawDivider, `${tableShown} tables, divider text ${rawDivider}`);
   const shape = await page.evaluate(() => {
-    const table = document.querySelector(".maginalia-cm6 .cm-md-table");
+    const rows = Array.from(document.querySelectorAll(".maginalia-cm6 .cm-md-table-row"));
+    const cells = Array.from(rows[1]?.querySelectorAll(".cm-md-cell") ?? []);
     return {
-      headers: Array.from(table?.querySelectorAll("th") ?? []).map((cell) => cell.textContent),
-      rows: table?.querySelectorAll("tbody tr").length ?? 0,
-      bold: table?.querySelector("td strong")?.textContent ?? "",
-      center: table?.querySelectorAll("td")[1]?.style.textAlign ?? "",
-      right: table?.querySelectorAll("td")[2]?.style.textAlign ?? ""
+      headers: Array.from(rows[0]?.querySelectorAll(".cm-md-cell") ?? []).map((cell) => cell.textContent),
+      rows: rows.length - 1,
+      bold: rows[1]?.querySelector(".cm-md-strong")?.textContent ?? "",
+      center: cells[1]?.style.textAlign ?? "",
+      right: cells[2]?.style.textAlign ?? ""
     };
   });
   check("table: header row, body rows, bold and alignment", shape.headers.join("|") === "年|出来事|備考" && shape.rows === 2 && shape.bold === "明治" && shape.center === "center" && shape.right === "right", JSON.stringify(shape));
   if (shotsDir) await page.screenshot({ path: path.join(shotsDir, "table-rendered.png") });
-  await page.locator(".maginalia-cm6 .cm-md-table td", { hasText: "大正改元" }).click();
+  await page.locator(".maginalia-cm6 .cm-md-cell", { hasText: "大正改元" }).click();
   await page.waitForTimeout(300);
   const openedTable = await page.evaluate(() => {
     const selection = window.getSelection();
     const line = selection?.anchorNode?.parentElement?.closest(".cm-line");
-    return { tables: document.querySelectorAll(".maginalia-cm6 .cm-md-table").length, line: line?.textContent ?? "", source: document.querySelectorAll(".cm-line.cm-md-table-source").length };
+    return { line: line?.textContent ?? "", rows: document.querySelectorAll(".maginalia-cm6 .cm-md-table-row").length };
   });
-  check("table: clicking a cell opens the table as Markdown with the cursor on that row", openedTable.tables === 0 && openedTable.line.includes("1912") && openedTable.source === 4, JSON.stringify(openedTable));
+  check("table: clicking a cell puts the cursor in it and the table stays drawn", openedTable.line.includes("1912") && !openedTable.line.includes("|") && openedTable.rows === 3, JSON.stringify(openedTable));
   if (shotsDir) await page.screenshot({ path: path.join(shotsDir, "table-opened.png") });
   await palette("Add Table Row Below");
   await page.waitForTimeout(300);
   await page.keyboard.press("Control+End");
   await page.waitForTimeout(300);
-  const rowsAfter = await page.evaluate(() => document.querySelector(".maginalia-cm6 .cm-md-table")?.querySelectorAll("tbody tr").length ?? 0);
-  check("table: the row command still works on the opened table, and leaving draws it again with the new row", rowsAfter === 3, `${rowsAfter} body rows`);
-  await page.locator(".maginalia-cm6 .cm-md-table td", { hasText: "大正改元" }).click({ button: "right" });
+  const rowsAfter = await page.evaluate(() => document.querySelectorAll(".maginalia-cm6 .cm-md-table-row").length - 1);
+  check("table: the row command adds a row to the drawn table", rowsAfter === 3, `${rowsAfter} body rows`);
+  await page.locator(".maginalia-cm6 .cm-md-cell", { hasText: "大正改元" }).click({ button: "right" });
   await page.waitForTimeout(400);
   const tableMenu = await page.locator(".workbench-context-menu").first().innerText().catch(() => "");
   check("table: right-clicking a drawn table offers the row and column commands", tableMenu.includes("下に行を足す") && tableMenu.includes("右に列を足す"), JSON.stringify(tableMenu.slice(0, 80)));

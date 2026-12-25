@@ -171,6 +171,14 @@ describe("Pandoc DOCX adapter", () => {
     expect(document).not.toMatch(/~~|&lt;u&gt;/u);
   });
 
+  pandocIt("breaks lines at <br> in a table cell (EDT-18)", async () => {
+    const { output } = await fixture();
+    await writeDocxWithPandoc(output, model("| A | B |\n| --- | --- |\n| 一<br>二 | `<br>` |\n"), createExportPresentationSettings(), pandoc!);
+    const xml = strFromU8(unzipSync(await readFile(output))["word/document.xml"]!);
+    expect(xml.match(/<w:br\s*\/>/gu)).toHaveLength(1);
+    expect(xml).toMatch(/一<\/w:t><\/w:r><w:r><w:br\s*\/><\/w:r>/u);
+  });
+
   pandocIt("maps every paper size to its intended dimensions and respects orientation", async () => {
     const { output } = await fixture();
     const dimensions = {

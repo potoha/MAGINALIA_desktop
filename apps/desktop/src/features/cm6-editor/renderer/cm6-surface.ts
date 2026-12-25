@@ -132,7 +132,7 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
       this.outlineCompartment.of(outlineIndent(this.options.outlineIndent && !this.sourceView)),
       this.sourceCompartment.of(sourceViewExtensions(this.sourceView)),
       EditorView.editorAttributes.of({ class: "maginalia-cm6" }),
-      EditorView.contentAttributes.of({ "aria-label": "Markdown エディタ（CodeMirror）", "aria-description": "Tab で字下げします。Esc のあとに Tab でエディタの外へ移ります。", spellcheck: "false" }),
+      EditorView.contentAttributes.of({ "aria-label": "Markdown エディタ（CodeMirror）", "aria-description": "Tab で字下げします。表の中では Tab で次のマスへ移ります。Esc のあとに Tab でエディタの外へ移ります。", spellcheck: "false" }),
       EditorView.updateListener.of((update) => {
         if (update.docChanged && !this.suppressChange && this.userEditListeners.size > 0) this.collectUserEdits(update.transactions);
         if (this.compositionBase !== null && !update.view.composing) this.flushComposition(update.state.doc.toString());

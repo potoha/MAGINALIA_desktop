@@ -2,6 +2,7 @@ import { quoteTextFor } from "@maginalia/writing-core";
 import type { ResolvedQuoteRef, UnresolvedQuoteRef } from "../reviewer-resolution";
 import type { WritingDirection } from "./renderer-preferences";
 import {
+  CELL_BREAK,
   inlineSourceOfCell,
   parseMarkdownInlines,
   quoteMarkerAt,
@@ -280,7 +281,12 @@ function appendInlines(
 ): void {
   for (const node of nodes) {
     switch (node.kind) {
-      case "text": if (node.text !== "") parent.append(document.createTextNode(node.text)); break;
+      case "text":
+        for (const [index, line] of node.text.split(CELL_BREAK).entries()) {
+          if (index > 0) parent.append(document.createElement("br"));
+          if (line !== "") parent.append(document.createTextNode(line));
+        }
+        break;
       case "code": {
         const code = document.createElement("code"); code.textContent = node.text; parent.append(code); break;
       }

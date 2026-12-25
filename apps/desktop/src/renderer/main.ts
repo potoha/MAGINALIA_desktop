@@ -30,7 +30,7 @@ import {
   type PreviewQuoteMap,
   type PreviewSyncedBlock
 } from "./markdown-renderer";
-import { collectMarkdownTables, insertEmptyTable, insertMarkdownTable, requestedTableSize, transformMarkdownTable, type TableOperation } from "./markdown-table-commands";
+import { caretInTableText, collectMarkdownTables, insertEmptyTable, insertMarkdownTable, operateOnTable, requestedTableSize, serializeMarkdownTable, type TableOperation } from "./markdown-table-commands";
 import { applyDocumentProperties, readDocumentProperties, type DocumentProperties, type DocumentPropertiesState } from "./document-properties";
 import { ownsCurrentPropertiesTarget, shouldPreserveUnappliedPropertiesForm, type PropertiesTarget } from "./properties-target";
 import { ownsCurrentTableTarget, type ActiveTableTarget } from "./table-target";
@@ -2380,16 +2380,28 @@ commandRegistry.register({ id: "maginalia.editor.insertTable", title: "Insert Ta
     return;
   }
   const inserted = insertMarkdownTable(documentState.currentText, target.range.start, target.range.end);
-  const applied = controller.applySourceEdit({ ...target, replacement: inserted.replacement });
+  // The caret goes behind the first heading, so typing starts in the table.
+  const caret = target.range.start + inserted.replacement.indexOf("Column 1") + "Column 1".length;
+  const applied = controller.applyCommandEdit({ ...target, replacement: inserted.replacement }, { start: caret, end: caret });
   if (applied.kind !== "applied") throw new Error("文書が変更されたため表を挿入できませんでした。もう一度お試しください。");
 });
 const runTableOperation = (operation: TableOperation): void => {
   const target = activeTableTarget;
   const documentState = controller.getDocumentState();
   if (target === null || !ownsCurrentTableTarget(target, documentState)) return;
-  const replacement = transformMarkdownTable(target.table, target.cell.rowKind, target.cell.rowIndex, target.cell.columnIndex, operation);
-  if (replacement === null) return;
-  controller.applySourceEdit({ documentId: target.documentId, revision: target.revision, range: { start: target.table.start, end: target.table.end }, replacement });
+  const next = operateOnTable(target.table, target.cell, operation);
+  if (next === null) return;
+  const replacement = serializeMarkdownTable(next.table).replace(/\n/gu, documentState?.currentText.includes("\r\n") === true ? "\r\n" : "\n");
+  const caret = target.table.start + caretInTableText(replacement, next.cell);
+  controller.applyCommandEdit({ documentId: target.documentId, revision: target.revision, range: { start: target.table.start, end: target.table.end }, replacement }, { start: caret, end: caret });
+  activeTableTarget = null;
+  updateCommandContext();
+};
+const deleteTable = (): void => {
+  const target = activeTableTarget;
+  if (target === null || !ownsCurrentTableTarget(target, controller.getDocumentState())) return;
+  const { start, end } = target.table;
+  controller.applyCommandEdit({ documentId: target.documentId, revision: target.revision, range: { start, end }, replacement: "" }, { start, end: start });
   activeTableTarget = null;
   updateCommandContext();
 };
@@ -2399,17 +2411,29 @@ for (const [id, operation, title, english] of [
   ["maginalia.table.deleteRow", "deleteRow", "表: この行を消す", "Delete Table Row"],
   ["maginalia.table.addColumnBefore", "addColumnBefore", "表: 左に列を足す", "Add Table Column Before"],
   ["maginalia.table.addColumnAfter", "addColumnAfter", "表: 右に列を足す", "Add Table Column After"],
-  ["maginalia.table.deleteColumn", "deleteColumn", "表: この列を消す", "Delete Table Column"]
+  ["maginalia.table.deleteColumn", "deleteColumn", "表: この列を消す", "Delete Table Column"],
+  ["maginalia.table.moveRowUp", "moveRowUp", "表: この行を上へ", "Move Table Row Up"],
+  ["maginalia.table.moveRowDown", "moveRowDown", "表: この行を下へ", "Move Table Row Down"],
+  ["maginalia.table.duplicateRow", "duplicateRow", "表: この行を複製", "Duplicate Table Row"],
+  ["maginalia.table.moveColumnLeft", "moveColumnLeft", "表: この列を左へ", "Move Table Column Left"],
+  ["maginalia.table.moveColumnRight", "moveColumnRight", "表: この列を右へ", "Move Table Column Right"],
+  ["maginalia.table.duplicateColumn", "duplicateColumn", "表: この列を複製", "Duplicate Table Column"],
+  ["maginalia.table.alignLeft", "alignLeft", "表: この列を左揃え", "Align Table Column Left"],
+  ["maginalia.table.alignCenter", "alignCenter", "表: この列を中央揃え", "Align Table Column Center"],
+  ["maginalia.table.alignRight", "alignRight", "表: この列を右揃え", "Align Table Column Right"],
+  ["maginalia.table.sortAscending", "sortAscending", "表: この列で並べ替え（小さい順・あいうえお順）", "Sort Table Ascending"],
+  ["maginalia.table.sortDescending", "sortDescending", "表: この列で並べ替え（大きい順・逆順）", "Sort Table Descending"]
 ] as const) commandRegistry.register({
   id,
   title,
   category: "Table",
   keywords: ["table", "row", "column", english],
-  when: operation === "addRowAbove" ? "table.bodyCell"
+  when: operation === "addRowAbove" || operation === "moveRowUp" || operation === "moveRowDown" || operation === "duplicateRow" ? "table.bodyCell"
     : operation === "deleteRow" ? "table.canDeleteRow"
       : operation === "deleteColumn" ? "table.canDeleteColumn"
         : "table.active"
 }, () => runTableOperation(operation));
+commandRegistry.register({ id: "maginalia.table.delete", title: "表: 表を消す", category: "Table", keywords: ["table", "delete", "Delete Table"], when: "table.active" }, deleteTable);
 commandRegistry.register({
   id: "maginalia.syncedBlock.insertDocument",
   title: "Insert as Synced Block",
@@ -3292,7 +3316,9 @@ for (const contribution of [
   { id: "core.menu.media.image", location: "editor.media", command: "maginalia.editor.importImage", group: "media", order: 10 }
 ] as const) contextMenuRegistry.register(contribution);
 // Shown only while the caret is in a table: each command's own `when` decides.
-for (const [index, operation] of ["addRowAbove", "addRowBelow", "addColumnBefore", "addColumnAfter", "deleteRow", "deleteColumn"].entries()) {
+for (const [index, operation] of [
+  "addRowAbove", "addRowBelow", "addColumnBefore", "addColumnAfter", "deleteRow", "deleteColumn", "alignLeft", "alignCenter", "alignRight", "sortAscending", "sortDescending", "delete"
+].entries()) {
   for (const location of ["editor.caret", "editor.selection"]) {
     contextMenuRegistry.register({ id: `core.menu.table.${location}.${operation}`, location, command: `maginalia.table.${operation}`, group: "a-table", order: (index + 1) * 10 });
   }

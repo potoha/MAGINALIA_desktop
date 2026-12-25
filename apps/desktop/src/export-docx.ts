@@ -11,7 +11,7 @@ import { sharp } from "./lazy-modules";
 
 import { commitStagedArtifact } from "./export-artifact-transaction";
 import type { ExportPresentationSettings, ExportPaperSize } from "./export-presentation-settings";
-import { parseMarkdownInlines, safeExternalHref, type MarkdownInline } from "./renderer/markdown-inline";
+import { CELL_BREAK_NOTATION, parseMarkdownInlines, safeExternalHref, type MarkdownInline } from "./renderer/markdown-inline";
 import { parseMarkdownHeading, parseMarkdownListItem } from "./renderer/markdown-structure";
 import { collectNotes, fillNoteCalls } from "./features/special-syntax/shared/note-section";
 import { prepareSpecialSyntaxForPandoc } from "./features/special-syntax/shared/special-syntax";
@@ -472,7 +472,9 @@ function markdownWithDocxImages(
       if (aligned !== null) return rewriteInlineImages(aligned, images, resources);
     }
     if (block.kind === "paragraph" && startsWithNoIndent(block.markdown)) return noIndentDocxParagraph(rewriteInlineImages(stripNoIndent(block.markdown), images, resources));
-    return rewriteInlineImages(block.markdown, images, resources);
+    const written = rewriteInlineImages(block.markdown, images, resources);
+    // Pandoc drops `<br>` on the way to DOCX; Word's own line break stays.
+    return block.kind === "table" ? written.replace(CELL_BREAK_NOTATION, (found) => (found.startsWith("`") ? found : "`<w:r><w:br/></w:r>`{=openxml}")) : written;
   }).join("");
 }
 

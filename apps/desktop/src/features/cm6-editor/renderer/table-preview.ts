@@ -1,180 +1,175 @@
 /**
- * Markdown tables in the CodeMirror live preview (EDT-13, 2026-12-21). Display only: the document text is never changed.
+ * Markdown tables in the CodeMirror live preview (EDT-18; it replaces the read-only drawing of EDT-13). The table is
+ * always drawn as a table, also while the caret is in it: the bars, the padding and the divider row are never shown.
  *
- * While the cursor and the selection are outside a table, the whole table (header row to last row) is replaced by one
- * read-only `<table>` widget. Clicking a cell, with either button, puts the cursor at that cell's text, so the table opens as Markdown again
- * and the table row/column commands (which work on the table at the caret) keep working. The table boundaries come from
- * `collectMarkdownTables`, the same rule the export uses, so only what the export turns into a table is shown as one.
+ * The cells are the text of the manuscript itself, laid out as a grid by line and mark decorations. There is no second
+ * editor in a cell, so Japanese input, undo, search, quotations, notes and formatting work in a cell as they do in the
+ * body text, and the file is changed only by what a person types.
  *
- * Block widgets that replace line breaks must come from a StateField (CodeMirror refuses them from view plugins).
+ * The table boundaries come from `collectMarkdownTables`, the same rule the export uses. While a divider row is being
+ * typed by hand the table stays text; it is drawn once the caret leaves that row.
  */
-import { type EditorState, type Extension, type Range, StateField, type Transaction } from "@codemirror/state";
+import { type EditorState, type Extension, Prec, type Range, StateField, type Transaction } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, WidgetType } from "@codemirror/view";
-import { collectMarkdownTables, type MarkdownTableTarget, type TableAlignment } from "../../../renderer/markdown-table-commands";
-import { parseSpecialSyntax, rewrite } from "../../special-syntax/shared/special-syntax";
-import { inlineSourceOfCell, parseMarkdownInlines, type MarkdownInline } from "../../../renderer/markdown-inline";
+import { CELL_BREAK_NOTATION } from "../../../renderer/markdown-inline";
+import { internalLinkDisplayName } from "../../../project-links";
+import { cellSource, type CellRange, findTables, moveRange, selectedCells, shownTo, type TableRange } from "./table-layout";
+import { tableEditing } from "./table-editing";
+import { tableTools } from "./table-tools";
 
-export interface TableRange {
-  readonly from: number;
-  readonly to: number;
-  readonly table: MarkdownTableTarget;
-}
-
-/** Tables of the document with their CodeMirror ranges (the document text uses "\n", as CodeMirror keeps it). */
-export function findTables(text: string): readonly TableRange[] {
-  if (!text.includes("|")) return [];
-  return collectMarkdownTables(text).map((table) => ({ from: table.start, to: table.end, table }));
-}
-
-function touched(state: EditorState, range: TableRange): boolean {
-  return state.selection.ranges.some((selection) => selection.from <= range.to && selection.to >= range.from);
-}
-
-const MARK_CLASSES = { strike: "cm-md-strike", underline: "cm-md-underline", highlight: "cm-md-highlight" } as const;
-
-/** A cell with its marks: they are put aside while the ordinary notation is read, as the export does. */
-function appendCell(parent: HTMLElement, value: string): void {
-  const aside: HTMLElement[] = [];
-  const spans = /[\uE000-\uF8FF]/u.test(value) ? [] : parseSpecialSyntax(value).filter((span) => span.kind === "mark");
-  const source = rewrite(value, spans, (span) => {
-    if (span.kind !== "mark") return "";
+class CellBreakWidget extends WidgetType {
+  public override eq(): boolean { return true; }
+  public toDOM(): HTMLElement {
     const element = document.createElement("span");
-    element.className = MARK_CLASSES[span.mark];
-    appendCell(element, value.slice(span.bodyFrom, span.bodyTo));
-    aside.push(element);
-    return String.fromCharCode(0xe000 + aside.length - 1);
+    element.className = "cm-md-cell-break";
+    element.append(document.createElement("br"));
+    return element;
+  }
+}
+
+class BarWidget extends WidgetType {
+  public override eq(): boolean { return true; }
+  public toDOM(): HTMLElement {
+    const element = document.createElement("span");
+    element.textContent = "|";
+    return element;
+  }
+}
+
+/** `[[document|label]]` while the caret is not in the cell. */
+class LinkWidget extends WidgetType {
+  public constructor(private readonly label: string) { super(); }
+  public override eq(other: LinkWidget): boolean { return other.label === this.label; }
+  public toDOM(): HTMLElement {
+    const element = document.createElement("span");
+    element.className = "cm-md-link";
+    element.textContent = this.label;
+    return element;
+  }
+  public override ignoreEvent(): boolean { return false; }
+}
+
+const hidden = Decoration.replace({});
+const divider = Decoration.replace({ block: true });
+const cellBreak = Decoration.replace({ widget: new CellBreakWidget() });
+const bar = Decoration.replace({ widget: new BarWidget() });
+const sourceLine = Decoration.line({ class: "cm-md-table-source" });
+
+const LINE_BREAKS = new RegExp(`${CELL_BREAK_NOTATION.source}`, "giu");
+const INTERNAL_LINK = /(?<!!)\[\[([^\]|\\]+)(?:\\?\|([^\]]+))?\]\]/gu;
+const ESCAPED_BAR = /(?<!\\)(?:\\\\)*\\\|/gu;
+
+/** Notation that is not shown, taken out before a cell is measured. */
+const UNSHOWN = /<!--.*?-->|!?\[\[([^\]]*)\]\]|!?\[([^\]]*)\]\([^)]*\)|\*\*|__|~~|==|`|<\/?u>|《[^》]*》/gu;
+const MAX_COLUMN_EM = 60;
+
+/** About how wide the text of a cell is, in em. The lines of a table share these widths, so that the columns line up. */
+export function cellWidth(source: string): number {
+  const widths = source.split(LINE_BREAKS).map((line) => {
+    let em = 0;
+    if (line.includes("<!--")) em += 12;
+    if (line.includes("![")) em += 10;
+    for (const char of line.replace(UNSHOWN, (_found, wiki?: string, label?: string) => wiki ?? label ?? "")) em += char.charCodeAt(0) < 0x2000 ? 0.6 : 1;
+    return em;
   });
-  appendInlines(parent, parseMarkdownInlines(source), aside);
+  return Math.min(MAX_COLUMN_EM, Math.max(...widths));
 }
 
-function appendInlines(parent: HTMLElement, nodes: readonly MarkdownInline[], aside: readonly HTMLElement[]): void {
-  for (const node of nodes) {
-    if (node.kind === "text") {
-      for (const part of node.text.split(/([\uE000-\uF8FF])/u)) if (part !== "") parent.append(aside[part.charCodeAt(0) - 0xe000] ?? document.createTextNode(part));
-    }
-    else if (node.kind === "code") { const code = document.createElement("code"); code.textContent = node.text; parent.append(code); }
-    else if (node.kind === "strong" || node.kind === "emphasis") {
-      const element = document.createElement(node.kind === "strong" ? "strong" : "em");
-      appendInlines(element, node.children, aside);
-      parent.append(element);
-    } else if (node.kind === "link" || node.kind === "internal-link") {
-      const element = document.createElement("span");
-      element.className = "cm-md-link";
-      appendInlines(element, node.label, aside);
-      parent.append(element);
-    } else if (node.kind === "local-media") {
-      const element = document.createElement("span");
-      element.className = "cm-md-image";
-      element.textContent = `🖼 ${node.alt}`;
-      parent.append(element);
-    } else {
-      // A quotation marker inside a cell: the quotation itself is shown when the table is opened as text.
-      parent.append(document.createTextNode("〔引用〕"));
-    }
-  }
+/** The caret is in the divider row only while a person is typing it (or came back to it by undo). */
+export function isOpenAsText(state: EditorState, range: TableRange): boolean {
+  const { empty, head } = state.selection.main;
+  return empty && head >= range.dividerFrom && head <= range.dividerTo;
 }
 
-const ALIGN: Readonly<Record<TableAlignment, string>> = { left: "left", center: "center", right: "right", none: "" };
+function gridColumns(state: EditorState, range: TableRange, heads: readonly number[]): string {
+  return range.table.header.map((_, column) => {
+    const widest = Math.max(...range.rows.map((row) => {
+      const cell = row[column]!;
+      const source = cellSource(state.doc, cell);
+      // The notation is shown while the caret is in the cell, so it counts there.
+      return heads.some((head) => head >= cell.from && head <= cell.innerTo) ? Math.min(MAX_COLUMN_EM, Math.max(cellWidth(source), cellWidth(source.replace(/[*_=~`<[《]/gu, "―")))) : cellWidth(source);
+    }));
+    return `minmax(3em, ${(Math.max(widest, 3) + 1.6).toFixed(1)}em)`;
+  }).join(" ");
+}
 
-export class TableWidget extends WidgetType {
-  public constructor(private readonly source: string, private readonly range: TableRange) { super(); }
-
-  public override eq(other: TableWidget): boolean { return other.source === this.source && other.range.from === this.range.from; }
-
-  public toDOM(view: EditorView): HTMLElement {
-    const { table } = this.range;
-    const wrap = document.createElement("div");
-    wrap.className = "cm-md-table-wrap";
-    wrap.title = "表（クリックしたセルで Markdown の表として編集できます）";
-    const element = document.createElement("table");
-    element.className = "cm-md-table";
-    const cellAt = (rowKind: "header" | "body", rowIndex: number, columnIndex: number) =>
-      table.cells.find((cell) => cell.rowKind === rowKind && cell.rowIndex === rowIndex && cell.columnIndex === columnIndex);
-    const row = (values: readonly string[], rowKind: "header" | "body", rowIndex: number): HTMLTableRowElement => {
-      const tr = document.createElement("tr");
-      values.forEach((value, columnIndex) => {
-        const cell = document.createElement(rowKind === "header" ? "th" : "td");
-        const align = ALIGN[table.alignments[columnIndex] ?? "none"];
-        if (align.length > 0) cell.style.textAlign = align;
-        appendCell(cell, inlineSourceOfCell(value));
-        const target = cellAt(rowKind, rowIndex, columnIndex);
-        if (target !== undefined) cell.dataset.cellPos = String(target.start);
-        tr.append(cell);
-      });
-      return tr;
-    };
-    const head = document.createElement("thead");
-    head.append(row(table.header, "header", 0));
-    const body = document.createElement("tbody");
-    table.rows.forEach((values, rowIndex) => body.append(row(values, "body", rowIndex)));
-    element.append(head, body);
-    wrap.append(element);
-    // Line up with the body text around it (the heading indent is a per-line style the widget does not get).
-    requestAnimationFrame(() => {
-      const neighbour = wrap.previousElementSibling ?? wrap.nextElementSibling;
-      if (neighbour instanceof HTMLElement && neighbour.classList.contains("cm-line")) wrap.style.marginInlineStart = getComputedStyle(neighbour).paddingInlineStart;
-    });
-    wrap.addEventListener("mousedown", (event) => {
-      // The right button too: the menu's row and column commands work on the table at the caret.
-      if (event.button !== 0 && event.button !== 2) return;
-      event.preventDefault();
-      const cell = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-cell-pos]") : null;
-      const pos = cell === null ? this.range.from : Number(cell.dataset.cellPos);
-      view.dispatch({ selection: { anchor: Math.min(Math.max(pos, 0), view.state.doc.length) }, scrollIntoView: true });
-      view.focus();
-    });
-    return wrap;
-  }
-
-  public override ignoreEvent(): boolean { return true; }
+function decorateCell(state: EditorState, cell: CellRange, range: TableRange, heads: readonly number[], selected: boolean, shown: Range<Decoration>[], atomic: Range<Decoration>[]): void {
+  const align = range.table.alignments[cell.column] ?? "none";
+  const attributes: Record<string, string> = { "data-table-column": String(cell.column), style: `grid-column: ${cell.column + 1}${align === "none" ? "" : `; text-align: ${align}`}` };
+  shown.push(Decoration.mark({ class: `cm-md-cell${selected ? " cm-md-cell-selected" : ""}`, attributes, inclusive: true }).range(cell.outerFrom, cell.outerTo));
+  const end = shownTo(cell, heads);
+  if (cell.outerFrom < cell.from) atomic.push(hidden.range(cell.outerFrom, cell.from));
+  if (end < cell.outerTo) atomic.push(hidden.range(end, cell.outerTo));
+  const source = cellSource(state.doc, cell);
+  for (const found of source.matchAll(LINE_BREAKS)) if (!found[0].startsWith("`")) atomic.push(cellBreak.range(cell.from + found.index, cell.from + found.index + found[0].length));
+  const links = heads.some((head) => head >= cell.from && head <= cell.innerTo) ? [] : [...source.matchAll(INTERNAL_LINK)];
+  for (const found of links) atomic.push(Decoration.replace({ widget: new LinkWidget(found[2] ?? internalLinkDisplayName(found[1]!)) }).range(cell.from + found.index, cell.from + found.index + found[0].length));
+  const inLink = (at: number): boolean => links.some((link) => at >= link.index && at < link.index + link[0].length);
+  for (const found of source.matchAll(ESCAPED_BAR)) if (!inLink(found.index)) atomic.push(bar.range(cell.from + found.index + found[0].length - 2, cell.from + found.index + found[0].length));
 }
 
 interface TablePreviewValue {
   readonly tables: readonly TableRange[];
-  /** Index of each table that is opened as text (touched by the selection), as a key to skip needless rebuilds. */
-  readonly openKey: string;
-  readonly decorations: DecorationSet;
+  /** Rows and cells. */
+  readonly shown: DecorationSet;
+  /** The bars, the padding and the divider row: not shown, and stepped over by the caret. */
+  readonly atomic: DecorationSet;
+  /** For the editor element: what the selection means for a table. */
+  readonly mode: "none" | "in-cell" | "cells";
 }
 
 function build(state: EditorState, tables: readonly TableRange[]): TablePreviewValue {
-  const ranges: Range<Decoration>[] = [];
-  const open: number[] = [];
-  tables.forEach((range, index) => {
-    if (touched(state, range)) {
-      open.push(index);
-      // While it is opened as text, every row gets a quiet background so it is clear the cursor is in a table.
-      const first = state.doc.lineAt(range.from).number;
-      const last = state.doc.lineAt(range.to).number;
-      for (let line = first; line <= last; line += 1) ranges.push(Decoration.line({ class: "cm-md-table-source" }).range(state.doc.line(line).from));
-      return;
+  const shown: Range<Decoration>[] = [];
+  const atomic: Range<Decoration>[] = [];
+  let mode: TablePreviewValue["mode"] = "none";
+  const heads = state.selection.ranges.flatMap((range) => [range.anchor, range.head]);
+  for (const range of tables) {
+    if (isOpenAsText(state, range)) {
+      for (let at = range.from; at <= range.to; at = state.doc.lineAt(at).to + 1) shown.push(sourceLine.range(at));
+      continue;
     }
-    const source = state.doc.sliceString(range.from, range.to);
-    ranges.push(Decoration.replace({ widget: new TableWidget(source, range), block: true }).range(range.from, range.to));
-  });
-  return { tables, openKey: open.join(","), decorations: Decoration.set(ranges, true) };
+    const own = heads.filter((head) => head >= range.from && head <= range.to);
+    const area = selectedCells(range, state);
+    if (own.length === heads.length) mode = area === null ? "in-cell" : "cells";
+    const columns = gridColumns(state, range, own);
+    range.rows.forEach((cells, row) => {
+      const kind = `${row === 0 ? " cm-md-table-head" : ""}${row === range.rows.length - 1 ? " cm-md-table-last" : ""}`;
+      shown.push(Decoration.line({ class: `cm-md-table-row${kind}`, attributes: { style: `grid-template-columns: ${columns}`, "data-table-row": String(row) } }).range(cells[0]!.outerFrom));
+      for (const cell of cells) {
+        const selected = area !== null && row >= area.top && row <= area.bottom && cell.column >= area.left && cell.column <= area.right;
+        decorateCell(state, cell, range, own, selected, shown, atomic);
+      }
+    });
+    atomic.push(divider.range(range.dividerFrom, range.dividerTo));
+  }
+  return { tables, shown: Decoration.set(shown, true), atomic: Decoration.set(atomic, true), mode };
 }
 
-function openKeyOf(state: EditorState, tables: readonly TableRange[]): string {
-  const open: number[] = [];
-  tables.forEach((range, index) => { if (touched(state, range)) open.push(index); });
-  return open.join(",");
-}
+const touchesTable = (state: EditorState, tables: readonly TableRange[]): boolean =>
+  tables.some((range) => state.selection.ranges.some((selection) => selection.from <= range.to && selection.to >= range.from));
 
 export const tablePreviewField = StateField.define<TablePreviewValue>({
   create: (state) => build(state, findTables(state.doc.toString())),
   update(value, transaction: Transaction) {
+    const { state, startState } = transaction;
     if (transaction.docChanged) {
-      if (needsScan(value, transaction)) return build(transaction.state, findTables(transaction.state.doc.toString()));
-      // Tables elsewhere only moved: map their ranges instead of scanning the whole manuscript again (EDT-11 typing latency).
+      if (needsScan(value, transaction)) return build(state, findTables(state.doc.toString()));
       if (value.tables.length === 0) return value;
-      return build(transaction.state, value.tables.map((range) => mapRange(range, transaction)));
+      // Tables elsewhere only moved: map them instead of scanning the whole manuscript again (EDT-11 typing latency).
+      const tables = value.tables.map((range) => moveRange(range, transaction.changes.mapPos(range.from, 1) - range.from));
+      if (touchesTable(startState, value.tables) || touchesTable(state, tables)) return build(state, tables);
+      return { tables, shown: value.shown.map(transaction.changes), atomic: value.atomic.map(transaction.changes), mode: "none" };
     }
-    if (transaction.selection !== undefined && value.tables.length > 0 && openKeyOf(transaction.state, value.tables) !== value.openKey) {
-      return build(transaction.state, value.tables);
-    }
+    if (transaction.selection !== undefined && value.tables.length > 0 && (touchesTable(startState, value.tables) || touchesTable(state, value.tables))) return build(state, value.tables);
     return value;
   },
-  provide: (field) => EditorView.decorations.from(field, (value) => value.decorations)
+  provide: (field) => [
+    // The cells hold everything else that is drawn in them: outer decorations are never split by the others.
+    EditorView.outerDecorations.from(field, (value) => value.shown),
+    Prec.high(EditorView.decorations.from(field, (value) => value.atomic)),
+    EditorView.atomicRanges.of((view) => view.state.field(field).atomic),
+    EditorView.editorAttributes.from(field, ({ mode }): Record<string, string> => (mode === "none" ? {} : { "data-table-selection": mode }))
+  ]
 });
 
 /** A change can make, break or resize a table only on a line with a "|" (after the change) or in or next to a known table. */
@@ -186,28 +181,18 @@ function needsScan(value: TablePreviewValue, transaction: Transaction): boolean 
     const doc = transaction.state.doc;
     const first = doc.lineAt(fromB).number;
     const last = doc.lineAt(toB).number;
-    // The lines around the change too: a new divider row turns the line above it into a table header.
-    for (let line = Math.max(1, first - 1); line <= Math.min(doc.lines, last + 1) && !scan; line += 1) if (doc.line(line).text.includes("|")) scan = true;
+    // The lines around the change too: a new divider row turns the line above it into a table header. A code fence hides tables.
+    for (let line = Math.max(1, first - 1); line <= Math.min(doc.lines, last + 1) && !scan; line += 1) if (/[|`~]/u.test(doc.line(line).text)) scan = true;
   });
   return scan;
 }
 
-function mapRange(range: TableRange, transaction: Transaction): TableRange {
-  const delta = transaction.changes.mapPos(range.from, 1) - range.from;
-  if (delta === 0) return range;
-  const table = range.table;
-  return {
-    from: range.from + delta,
-    to: range.to + delta,
-    table: { ...table, start: table.start + delta, end: table.end + delta, cells: table.cells.map((cell) => ({ ...cell, start: cell.start + delta, end: cell.end + delta })) }
-  };
-}
-
-/** For tests: the table decorations for a state. */
-export function tableDecorationsForTest(state: EditorState): DecorationSet {
-  return build(state, findTables(state.doc.toString())).decorations;
+/** The tables that are drawn as tables (not one whose divider row is being typed). */
+export function drawnTables(state: EditorState): readonly TableRange[] {
+  const tables = state.field(tablePreviewField, false)?.tables ?? [];
+  return tables.filter((range) => !isOpenAsText(state, range));
 }
 
 export function tablePreview(): Extension {
-  return tablePreviewField;
+  return [tablePreviewField, tableEditing(), tableTools()];
 }

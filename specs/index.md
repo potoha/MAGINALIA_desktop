@@ -182,6 +182,7 @@
 | EDT-11 | 既定にする前の確認（解決済みの引用・検索・長文の入力遅延） | specs/cm6-editor.md | 実装済み |
 | EDT-12 | Tab での字下げ | specs/cm6-editor.md | 実装済み |
 | EDT-17 | 検索・置換の欄の見た目 | specs/cm6-editor.md | 実装済み |
+| EDT-18 | 表をそのまま編集する | specs/cm6-editor.md | 実装済み |
 | QIN-01 | QuoteRef v2（文中・一部） | specs/quote-insertion.md | 実装済み |
 | QIN-02 | 一部の引用の文（中略・前略・後略、変わったら未解決） | specs/quote-insertion.md | 実装済み |
 | QIN-03 | 文中に挿入と、文中／段落の切り替え | specs/quote-insertion.md | 実装済み |
@@ -201,7 +202,7 @@
 | NTB-03 | 新しい書式のコマンド | specs/natural-toolbar.md | 実装済み |
 | NTB-04 | 道具箱 | specs/natural-toolbar.md | 実装済み |
 | NTB-05 | 表の小窓 | specs/natural-toolbar.md | 実装済み |
-| NTB-06 | 表を直接直す | specs/natural-toolbar.md | 未着手 |
+| NTB-06 | 表を直接直す | specs/natural-toolbar.md | 実装済み（EDT-18） |
 | NTB-07 | 新しい書式の書き出し | specs/natural-toolbar.md | 実装済み |
 | NTB-08 | 「ファイル」パネルのアイコン | specs/natural-toolbar.md | 実装済み |
 | NFL-01 | natural の一覧の並び・折りたたみ・すべて表示 | specs/natural-files.md | 実装済み |

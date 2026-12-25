@@ -92,12 +92,31 @@
 .maginalia-cm6 .cm-md-bullet { display: inline-block; min-width: 1ch; color: var(--color-ink-muted, inherit); }
 .maginalia-cm6 .cm-md-list-mark { color: var(--color-ink-muted, inherit); }
 .maginalia-cm6 .cm-md-hr-rule { display: inline-block; width: 100%; height: 0; border-top: 1px solid var(--color-border-strong); vertical-align: middle; }
-/* Tables (EDT-13): drawn as a table while the cursor is elsewhere; a click opens the cell as Markdown text. */
-.maginalia-cm6 .cm-md-table-wrap { margin: 0.4em 0 0.4em 6px; overflow-x: auto; cursor: text; }
-.maginalia-cm6 .cm-md-table { border-collapse: collapse; font-size: 0.95em; line-height: 1.5; }
-.maginalia-cm6 .cm-md-table th, .maginalia-cm6 .cm-md-table td { border: 1px solid var(--color-border-strong); padding: 0.2em 0.6em; vertical-align: top; }
-.maginalia-cm6 .cm-md-table th { background: var(--color-surface-subtle); font-weight: 700; }
-.maginalia-cm6 .cm-md-table td:hover, .maginalia-cm6 .cm-md-table th:hover { outline: 1px solid var(--color-accent-border); outline-offset: -1px; }
+/* Tables (EDT-18): each row is a line of the text laid out as a grid; the bars are never shown. The space above and
+ * below holds the handles and the bar that adds a row (table-tools.ts). */
+.maginalia-cm6 .cm-content .cm-line.cm-md-table-row { display: grid; font-size: 0.95em; line-height: 1.6; text-indent: 0; }
+.maginalia-cm6 .cm-content .cm-line.cm-md-table-head { padding-top: 20px; font-weight: 700; }
+.maginalia-cm6 .cm-content .cm-line.cm-md-table-last { padding-bottom: 22px; }
+.maginalia-cm6 .cm-md-cell { grid-row: 1; box-sizing: border-box; min-width: 0; min-height: calc(1.6em + 0.5em); padding: 0.25em 0.6em; border: 0 solid var(--color-border-strong); border-width: 0 1px 1px 0; overflow-wrap: anywhere; cursor: text; }
+.maginalia-cm6 .cm-md-cell[data-table-column="0"] { border-left-width: 1px; }
+.maginalia-cm6 .cm-md-table-head > .cm-md-cell { border-top-width: 1px; background: var(--color-surface-subtle); }
+.maginalia-cm6 .cm-md-table-row > .cm-md-cell.cm-md-cell-selected { background: var(--color-selection); }
+/* A selection in a cell is painted on the text: CodeMirror's own layer would run over the cells beside it. */
+.maginalia-cm6[data-table-selection] .cm-selectionLayer { display: none; }
+.maginalia-cm6.cm-editor[data-table-selection="cells"] .cm-content .cm-line.cm-line.cm-line ::selection { background-color: transparent !important; color: inherit; }
+.maginalia-cm6[data-table-selection="cells"] .cm-cursorLayer { visibility: hidden; }
+.cm-md-table-tools { position: absolute; inset: 0 auto auto 0; width: 0; height: 0; z-index: 2; }
+.cm-md-table-tool { position: absolute; box-sizing: border-box; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 1px solid var(--color-border-default); border-radius: 4px; background: var(--color-surface); color: var(--color-ink-secondary); font: 12px/1 var(--font-family-ui); display: flex; align-items: center; justify-content: center; }
+.cm-md-table-tool[hidden] { display: none; }
+.cm-md-table-tool:hover { border-color: var(--color-accent); background: var(--color-selection); color: var(--color-ink-primary); }
+.cm-md-table-row-handle, .cm-md-table-column-handle { cursor: grab; touch-action: none; }
+.cm-md-table-row-handle:active, .cm-md-table-column-handle:active { cursor: grabbing; }
+.cm-md-table-row-handle::before, .cm-md-table-column-handle::before { content: ""; border: 0 dotted currentColor; }
+.cm-md-table-row-handle::before { height: 14px; border-left-width: 3px; }
+.cm-md-table-column-handle::before { width: 14px; border-top-width: 3px; }
+.cm-md-table-add-row, .cm-md-table-add-column { cursor: pointer; }
+.cm-md-table-drop { border: 0; border-radius: 0; background: var(--color-accent); pointer-events: none; }
+/* A divider row being typed by hand: the table is still text. */
 .maginalia-cm6 .cm-line.cm-md-table-source { background: var(--color-surface-subtle); }
 .maginalia-cm6 .cm-md-image { padding: 0 0.3em; border: 1px solid var(--color-border-strong); border-radius: 3px; font-size: 0.9em; color: var(--color-ink-muted, inherit); }
 .maginalia-cm6 .cm-mg-quote { background: var(--preview-quote-bg, var(--color-accent-surface)); border-inline-start: 3px solid var(--preview-quote-rule, var(--color-accent-border)); padding: 0 0.3em; border-radius: 3px; color: var(--preview-quote-ink, var(--color-ink-quote)); }

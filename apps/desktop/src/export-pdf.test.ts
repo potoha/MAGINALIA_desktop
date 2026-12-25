@@ -397,6 +397,12 @@ describe("Export presentation CSS (0.2.4)", () => {
     expect(plain).not.toContain("column-count");
   });
 
+  it("breaks lines at <br> in a cell only (EDT-18)", () => {
+    const html = renderExportDocumentHtml(model("| A |\n| --- |\n| **一<br>二**<BR/>三 `<br>` |\n\n本文<br>続き\n"), createExportPresentationSettings({}));
+    expect(html).toContain("<strong>一<br>二</strong><br>三 <code>&lt;br&gt;</code>");
+    expect(html).toContain("本文&lt;br&gt;続き");
+  });
+
   it("keeps tables within the line and readable in both directions (EXP-12)", () => {
     const source = "| 番号 | 備考 |\n| --- | --- |\n| 1905 | とても長い備考の文字列です。とても長い備考の文字列です。 |\n";
     const html = renderExportDocumentHtml(model(source), createExportPresentationSettings({ writingMode: "vertical" }));

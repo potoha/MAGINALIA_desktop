@@ -85,9 +85,7 @@
 - テスト：`renderer/live-preview.test.ts`、Electron スモーク `test/editor-cm6-render-smoke.mjs`（見出し字下げのオン・オフとも本文との差が 2em）。
 
 ### EDT-13 ライブプレビューの表（2026-12-21）
-- 受け入れ条件：書く画面のライブプレビューで、Markdown の表（書き出しで表になるもの。境界は書き出しと同じ `collectMarkdownTables`）は、カーソル・選択が触れていない間は罫線のある表として表示する（見出し行・揃え・セルの中の強調・コード・リンク）。セルをクリックするとそのセルの文字にカーソルが入り、表は Markdown の文字に戻る（行に薄い背景）。文字での編集と表の行・列のコマンドは今までどおり使え、カーソルが表の外に出ると表の表示に戻る。表のセルを右クリックしてもカーソルがそのセルに入り、メニューの先頭に行・列の操作（上・下に行を足す、左・右に列を足す、行・列を消す）が出る（2026-12-25）。ファイルは変えない。ソースコードモードとライブプレビューのオフでは原文のまま。20 万字での入力遅延の約束（EDT-11）を守る（表の無い所の入力では全文を走査しない）。
-- 実装：`renderer/table-preview.ts`（StateField。複数行のブロック置き換えは ViewPlugin から出せないため）。
-- テスト：`renderer/table-preview.test.ts`、Electron スモーク `test/editor-cm6-render-smoke.mjs`（表示・クリックで原文・行の追加・保存内容）、`test/editor-cm6-default-smoke.mjs`（表を含む 20 万字で入力遅延）。
+- EDT-18 に置き換えた。残る約束：表の境界は書き出しと同じ `collectMarkdownTables`。ソースコードモードとライブプレビューのオフでは原文のまま。20 万字での入力遅延の約束（EDT-11）を守る（表の無い所の入力では全文を走査しない）。
 
 ### EDT-14 画像の大きさ（2026-12-21）
 - 記法：`![[画像|50%]]`（行の長さ＝本文の幅に対する割合、1〜100。縦書きでは行の長さ＝段の高さ）。Obsidian 互換の `![[画像|300]]`・`![[画像|300x200]]`（幅 px、96dpi。高さは読むが縦横比を保つ）。互換形式 `![説明|50%](パス)`。読めない値（`|abc`・`|0%`・`|150%`）は指定なし。`![[…]]` の `|` 以降はファイル名に含めない。解析は `features/image-size/shared/media-size.ts` 一か所（`markdown-inline` の `local-media.size`、DOCX の書き換えも同じ関数）。
@@ -120,10 +118,22 @@
 - 実装：`renderer/search-panel.ts`、`renderer/search-count.ts`、`cm6-editor.css`。ボタンの大きさは exo が `--search-target` で決められる。
 - テスト：`renderer/search-count.test.ts`、Electron スモーク `test/editor-cm6-default-smoke.mjs`。Windows の実機と日本語入力は NOT VERIFIED。
 
+### EDT-18 表をそのまま編集する（2026-12-26、PO 依頼「Obsidian みたいな UX」）
+- 受け入れ条件（表示）：書く画面のライブプレビューで、表はカーソルが中にあっても罫線のある表のまま。縦棒 `|`・区切りの行 `|---|`・余白は出ない。列の幅は中身に合わせ、長いマスは中で折り返す。書式の記号（`**` など）は、カーソルのあるマスだけで見える。手で `|---|` を打っている間は文字のままで、Enter を押すと 1 行目のマスに入る。
+- 受け入れ条件（キー）：Tab・Shift+Tab で次・前のマス。最後のマスの Tab で行が増える。Enter で下のマス、最後の行なら行が増える（「」などの閉じかっこの前では、先にかっこを抜ける）。Shift+Enter でマスの中の改行（`<br>`）。矢印でマスの間と表の外へ移る（折り返したマスの中では先に行を移る）。Home・End はマスの端。表の直後の Backspace と直前の Delete は、1 回目で表全体を選び、2 回目で消す。文書の端にある表からも、矢印で外に出られる。
+- 受け入れ条件（守り）：マスの中の入力・削除・貼り付け・コマンドは、そのマスの中だけを変える。打った `|` は文字（`\|`）になり、貼った改行は `<br>` になる。マスをまたぐ選択を消すとマスが空になり、表は残る。表全体を選んだときだけ表が消える。元に戻すは本文と同じ履歴。
+- 受け入れ条件（マウス）：クリックでそのマスへ、ドラッグでマスの範囲、3 回クリックで表全体を選ぶ。表にマウスを載せると、行と列のつまみ（押すと選ぶ、ドラッグで移す。見出しの行は動かない）と、行・列を足す「＋」が出る。右クリックに、行・列を足す・消す、列の揃え、並べ替え、表を消す。移す・複製も含めて全部コマンドにある（`maginalia.table.*`）。並べ替えは数字を数として扱い、空のマスは最後。
+- 受け入れ条件（クリップボード）：選んだマスのコピーは Markdown の表。表計算ソフトのマス（タブ区切り）や Markdown の表を表の中に貼ると、カーソルのマスから順に入り、足りない行・列は増える。
+- 書き出し：マスの中の `<br>` は PDF・プレビュー・DOCX で改行になる。表の外の `<br>` とコードの中の `<br>` は今までどおり文字のまま。
+- Obsidian と違う所：打つたびに Markdown の縦棒の位置をそろえる整形はしない（打った所だけが変わる）。行・列の操作をしたときは、その表を `| a | b |` の形に書き直す。
+- 作り：マスの中に別のエディタを置かず、原稿の行をそのまま格子に並べる（`outerDecorations` と CSS grid）。日本語入力・取り消し・検索・引用・注・書式が本文と同じ道を通る。配置 `renderer/table-layout.ts`、表示 `table-preview.ts`、入力 `table-editing.ts`、つまみ `table-tools.ts`、変形 `renderer/markdown-table-commands.ts`。
+- 制限：Windows の実機と実際の日本語入力ソフトは NOT VERIFIED（Linux で Chromium の変換の仕組みを通して確認）。列の幅は文字数から見積もる。画面読み上げには表の構造が伝わらない。
+- テスト：`renderer/table-preview.test.ts`、`markdown-table-commands.test.ts`、`export-pdf.test.ts`、`export-docx.test.ts`、Electron スモーク `test/editor-table-smoke.mjs`・`test/editor-cm6-render-smoke.mjs`。
+
 ## 既知の制限
 - Monaco にはあって CodeMirror の画面にまだ無い操作（#72 の撤去時に両方を動かして確認）：Alt+クリックの複数カーソル、Shift+Alt+ドラッグの矩形選択、検索の「選択範囲だけ」「大文字小文字を保って置換」。
 - 縦書き編集（D-EDT-05）。
-- 表は 2026-12-21 からライブプレビューで表として見える（EDT-13）。表の見た目のままの直接編集（セルに直接入力）はしない（クリックで Markdown に戻して編集）。画像は Project を開いていれば画像そのものを描く（EDT-16）。Project の外では札（🖼 説明）。
+- 画像は Project を開いていれば画像そのものを描く（EDT-16）。Project の外では札（🖼 説明）。
 - 旧来の Preview（Edit／Preview の切り替え）は残る。CodeMirror でも Preview に切り替えられる。
 - macOS・Linux の実機：NOT VERIFIED（Linux のコンテナでの Electron スモークのみ）。
 - 長文（20 万字）の入力遅延：Linux のコンテナで中央値 約 19ms・p95 約 32ms（EDT-11）。Windows 実機は NOT VERIFIED。
