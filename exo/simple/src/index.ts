@@ -306,6 +306,16 @@ export const simple: ExoModule = {
       register("simple.panel.show", "原稿の横に開く", showPanel);
       disposers.push(ui.onDidChange(refresh));
       disposers.push(exo.commands.onDidChange(refresh));
+      // A document of another Project is shown beside the manuscript, so its step is the one to see it in.
+      let beside = exo.state.context.get("referenceView.document") ?? "";
+      disposers.push(exo.state.context.onDidChange((context) => {
+        const now = context["referenceView.document"] ?? "";
+        if (now === beside) return;
+        beside = now;
+        if (now === "") return;
+        if (canGo("write", seen)) void goStep("write");
+        else problem.textContent = "選んだ文書は、「書く」で原稿の横に出ます。先に、書く文書を選んでください。";
+      }));
       update();
     } catch (error: unknown) {
       takeDown();

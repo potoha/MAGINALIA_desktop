@@ -21,6 +21,7 @@ const COMMAND_ICONS: Readonly<Record<string, string>> = {
   "maginalia.explorer.delete": "delete",
   "maginalia.project.open": "folder-open",
   "maginalia.workdesk.return": "home",
+  "maginalia.referenceView.open": "preview",
   "maginalia.workdesk.createProject": "project-add",
   "maginalia.workdesk.registerProject": "project-add-into",
   "maginalia.shelf.refresh": "refresh",

@@ -10,6 +10,7 @@ import { ProjectService } from "../../project-service";
 import { ReferenceViewService, registerReferenceViewMain, type ReferenceViewSources } from "./main/reference-view-main";
 import { REFERENCE_VIEW_CHANNELS } from "./shared/ipc-contract";
 import { createReferenceViewPreloadApi } from "./shared/preload-api";
+import { documentNamed, documentsMatching, isWritingKey } from "./shared/words";
 
 const A = "0b6f3c1e-6a53-4a3f-9d2e-1f1f1f1f1f1f";
 const B = "1c7a4d2f-7b64-4b40-8e3f-2e2e2e2e2e2e";
@@ -193,5 +194,22 @@ describe("the channels", () => {
     }
     expect(resolveProjectRoot).not.toHaveBeenCalled();
     expect(registeredProjects).not.toHaveBeenCalled();
+  });
+});
+
+describe("words of the frame (MPV-02, MPV-06)", () => {
+  it("tells typing from scrolling, copying and moving", () => {
+    const key = (name: string, chord: Partial<Record<"ctrlKey" | "metaKey" | "altKey", boolean>> = {}) => ({ key: name, ctrlKey: false, metaKey: false, altKey: false, ...chord });
+    for (const name of ["a", "あ", "Enter", "Backspace", "Delete", "Process"]) expect(isWritingKey(key(name))).toBe(true);
+    for (const name of [" ", "ArrowDown", "PageDown", "Tab", "Escape", "F6"]) expect(isWritingKey(key(name))).toBe(false);
+    expect(isWritingKey(key("c", { ctrlKey: true }))).toBe(false);
+  });
+
+  it("finds a document by its name in any spelling the index may hold, and narrows by every word", () => {
+    const documents = [{ fileId: "1", displayName: "資料/ガイド.md" }, { fileId: "2", displayName: "資料/第１章.md" }];
+    expect(documentNamed(documents, "資料\\ガイド.md".normalize("NFD"))?.fileId).toBe("1");
+    expect(documentNamed(documents, "ガイド.md")).toBeUndefined();
+    expect(documentsMatching(documents, "資料 1章").map((entry) => entry.fileId)).toEqual(["2"]);
+    expect(documentsMatching(documents, "")).toHaveLength(2);
   });
 });

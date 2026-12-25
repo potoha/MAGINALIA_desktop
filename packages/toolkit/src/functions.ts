@@ -23,6 +23,7 @@ const PLACES: readonly (readonly [string, MenuName, string])[] = [
   ["maginalia.authoring.insertNote", "挿入", "注・ルビ"],
   ["maginalia.explorer.insertSyncedBlock", "挿入", "引用と同期ブロック"],
   ["maginalia.explorer", "ファイル", "ファイルとフォルダー"],
+  ["maginalia.referenceView", "ファイル", "別の Project の文書"],
   ["maginalia.project.insertExcerpt", "挿入", "引用と同期ブロック"],
   ["maginalia.project", "ファイル", "Project"],
   ["maginalia.workdesk", "ファイル", "Research Table"],

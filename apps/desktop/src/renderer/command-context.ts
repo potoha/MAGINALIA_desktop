@@ -48,6 +48,10 @@ export const COMMAND_CONTEXT_KEYS = [
   "workdesk.childProject",
   // True while the inline Explorer "New Markdown" form is open.
   "explorer.creationActive",
+  // A document of another Project is shown read-only beside the manuscript.
+  "referenceView.open",
+  // Which one, as "Project/name"; empty when none is.
+  "referenceView.document",
   // Kind of the single Explorer selection: folder, markdown, file or none.
   "explorer.selectionKind",
   // More than one central document tab is open, so tab cycling can act.

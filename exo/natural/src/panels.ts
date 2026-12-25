@@ -28,7 +28,7 @@ const PICTURE_ROW: ReadonlySet<string> = new Set([
   "maginalia.workdesk.createProject", "maginalia.workdesk.registerProject"
 ]);
 const CONTEXT: Readonly<Record<string, readonly string[]>> = {
-  workspace: ["maginalia.explorer.newBody", "maginalia.explorer.newMemo", "maginalia.explorer.newFolder", "maginalia.explorer.rename", "maginalia.explorer.delete", "maginalia.explorer.insertSyncedBlock", "maginalia.project.open", "maginalia.workdesk.return"],
+  workspace: ["maginalia.explorer.newBody", "maginalia.explorer.newMemo", "maginalia.explorer.newFolder", "maginalia.explorer.rename", "maginalia.explorer.delete", "maginalia.explorer.insertSyncedBlock", "maginalia.referenceView.open", "maginalia.project.open", "maginalia.workdesk.return"],
   search: ["maginalia.project.insertExcerpt"],
   history: ["maginalia.documentHistory.open", "maginalia.repository.history.record", "maginalia.repository.history.openCopy", "maginalia.repository.history.refresh"],
   library: ["maginalia.shelf.insertSelectedQuote", "maginalia.shelf.refresh", "maginalia.shelf.openReviewer"],

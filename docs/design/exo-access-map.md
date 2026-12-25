@@ -143,6 +143,10 @@
 | `maginalia.quote.insertSelectedInline` | 選んだ引用を文中に挿入 | ユーティリティバー「引用を文中に」（1）<br>右クリックメニュー（editor.caret）（2） | Menu →「引用」→ ボタン（3） | 届く（既存） |
 | `maginalia.quote.insertSelectedPart` | 選んだ引用の一部を挿入… | ユーティリティバー「引用の一部…」（1）<br>右クリックメニュー（editor.caret）（2） | Menu →「引用」→ ボタン（3） | 届く（既存） |
 | `maginalia.quote.toggleDisplay` | 引用を文中／段落で切り替え | ユーティリティバー「文中⇔段落」（1）<br>右クリックメニュー（editor.quote-ref）（2） | Menu →「引用」→ ボタン（3） | 届く（既存） |
+| `maginalia.referenceView.close` | 横の文書を閉じる | なし | Menu →「別の Project の文書」→ ボタン（3） | 届く（機能一覧のみ） |
+| `maginalia.referenceView.open` | 別の Project の文書を見る… | なし | Menu →「別の Project の文書」→ ボタン（3） | 届く（機能一覧のみ） |
+| `maginalia.referenceView.reload` | 横の文書を読み直す | なし | Menu →「別の Project の文書」→ ボタン（3） | 届く（機能一覧のみ） |
+| `maginalia.referenceView.switchProject` | 横の文書の Project に切り替える | なし | Menu →「別の Project の文書」→ ボタン（3） | 届く（機能一覧のみ） |
 | `maginalia.references.refresh` | Refresh References | 画面のボタン「Refresh References」（1）<br>画面のボタン／行の操作（1）<br>右クリックメニュー（editor.quote-ref）（2） | Menu →「その他」→ ボタン（3） | 届く（既存） |
 | `maginalia.renderer.setHorizontal` | 書き出しを横書きに | ユーティリティバー「横書き」（1）<br>画面のボタン「横書き」（1）<br>画面のボタン／行の操作（1）<br>アプリケーションメニュー「書式」>「書き出しを横書きに」（2） | Menu →「その他」→ ボタン（3） | 届く（既存） |
 | `maginalia.renderer.setVertical` | 書き出しを縦書きに | ユーティリティバー「縦書き」（1）<br>画面のボタン「縦書き」（1）<br>画面のボタン／行の操作（1）<br>アプリケーションメニュー「書式」>「書き出しを縦書きに」（2） | Menu →「その他」→ ボタン（3） | 届く（既存） |
@@ -217,9 +221,9 @@
 
 | 項目 | 件数 |
 | --- | --- |
-| 総数（public コマンド、静的 id） | 193 |
+| 総数（public コマンド、静的 id） | 197 |
 | 既存のマウス入口で届く | 101 |
-| 機能一覧で初めて届く | 92 |
+| 機能一覧で初めて届く | 96 |
 | 届かない | 0 |
 | （参考）登録宣言を検出できず入口のみで拾った id | 0 |
 | （参考）internal で対象外 | 13 |
@@ -232,9 +236,9 @@
 | パターン | タイトルの形 | 宣言位置 |
 | --- | --- | --- |
 | `maginalia.editor.setHeading${heading}` | Set Heading ${heading} | apps/desktop/src/renderer/core-commands.ts:55 |
-| `maginalia.explorer.new${documentType[0]!.toUpperCase()}${documentType.slice(1)}` | 新しい${({ body: "本文", memo: "メモ", draft: "下書き", other: "その他の文書" } as const)[documentType]} | apps/desktop/src/renderer/main.ts:2911 |
+| `maginalia.explorer.new${documentType[0]!.toUpperCase()}${documentType.slice(1)}` | 新しい${({ body: "本文", memo: "メモ", draft: "下書き", other: "その他の文書" } as const)[documentType]} | apps/desktop/src/renderer/main.ts:2895 |
 | `maginalia.view.show.${view.id}` | Show ${view.title} | apps/desktop/src/renderer/workbench-commands.ts:42 |
-| `maginalia.workdesk.new${documentType[0]!.toUpperCase()}${documentType.slice(1)}` | New Research Table ${documentType} | apps/desktop/src/renderer/main.ts:3084 |
+| `maginalia.workdesk.new${documentType[0]!.toUpperCase()}${documentType.slice(1)}` | New Research Table ${documentType} | apps/desktop/src/renderer/main.ts:3068 |
 | `maginalia.theme.use-<name>` | テーマごとに動的生成 | `apps/desktop/src/features/theme/manifest.ts`（`builtinThemeCommandId`） |
 | MOD が登録するコマンド | MOD の宣言による | `apps/desktop/src/renderer/mod-contribution-bridge.ts`（origin `mod`） |
 
@@ -247,18 +251,18 @@ MOD の登録コマンドは、MOD を読み込むたびに registry へ出入�
 | id | タイトル | 宣言位置 |
 | --- | --- | --- |
 | `maginalia.document.activate` | タブを切り替える | `apps/desktop/src/renderer/document-tab-commands.ts:38` |
-| `maginalia.editor.revealLine` | 指定した行へ移動 | `apps/desktop/src/renderer/main.ts:1835` |
-| `maginalia.explorer.cancelName` | 名前の入力をやめる | `apps/desktop/src/renderer/main.ts:3032` |
-| `maginalia.explorer.commitName` | 入力した名前にする | `apps/desktop/src/renderer/main.ts:3024` |
-| `maginalia.explorer.key` | 一覧の行でキーを押す | `apps/desktop/src/renderer/main.ts:3002` |
-| `maginalia.explorer.move` | ファイルやフォルダーを移す | `apps/desktop/src/renderer/main.ts:3013` |
-| `maginalia.explorer.select` | ファイルやフォルダーを選ぶ | `apps/desktop/src/renderer/main.ts:2969` |
-| `maginalia.explorer.toggleSection` | 一覧の見出しを開く・たたむ | `apps/desktop/src/renderer/main.ts:2992` |
+| `maginalia.editor.revealLine` | 指定した行へ移動 | `apps/desktop/src/renderer/main.ts:1819` |
+| `maginalia.explorer.cancelName` | 名前の入力をやめる | `apps/desktop/src/renderer/main.ts:3016` |
+| `maginalia.explorer.commitName` | 入力した名前にする | `apps/desktop/src/renderer/main.ts:3008` |
+| `maginalia.explorer.key` | 一覧の行でキーを押す | `apps/desktop/src/renderer/main.ts:2986` |
+| `maginalia.explorer.move` | ファイルやフォルダーを移す | `apps/desktop/src/renderer/main.ts:2997` |
+| `maginalia.explorer.select` | ファイルやフォルダーを選ぶ | `apps/desktop/src/renderer/main.ts:2953` |
+| `maginalia.explorer.toggleSection` | 一覧の見出しを開く・たたむ | `apps/desktop/src/renderer/main.ts:2976` |
 | `maginalia.link.openExternal` | Open External Link | `apps/desktop/src/renderer/link-commands.ts:111` |
 | `maginalia.link.openInTab` | Open Internal Link in Tab | `apps/desktop/src/renderer/link-commands.ts:81` |
-| `maginalia.repository.history.select` | 保存した版を選ぶ | `apps/desktop/src/renderer/main.ts:6196` |
+| `maginalia.repository.history.select` | 保存した版を選ぶ | `apps/desktop/src/renderer/main.ts:6201` |
 | `maginalia.shelf.selectResult` | Shelf の結果を選択 | `apps/desktop/src/renderer/search-commands.ts:49` |
-| `maginalia.workdesk.removeProject` | Remove Project from Research Table | `apps/desktop/src/renderer/main.ts:2782` |
+| `maginalia.workdesk.removeProject` | Remove Project from Research Table | `apps/desktop/src/renderer/main.ts:2766` |
 
 ## 6. 届かない機能
 
@@ -281,8 +285,8 @@ MOD の登録コマンドは、MOD を読み込むたびに registry へ出入�
 - `maginalia.editor.preferences.v1`（`apps/desktop/src/features/cm6-editor/shared/editor-preferences.ts:12`）
 - `maginalia.exo.active.v1`（`apps/desktop/src/renderer/exo-selection.ts:14`）
 - `maginalia.exo.scale.v1`（`apps/desktop/src/renderer/exo-scale.ts:14`）
-- `maginalia.explorer.collapsedSections`（`apps/desktop/src/renderer/main.ts:3947`）
-- `maginalia.explorer.showAllFiles`（`apps/desktop/src/renderer/main.ts:3945`）
+- `maginalia.explorer.collapsedSections`（`apps/desktop/src/renderer/main.ts:3952`）
+- `maginalia.explorer.showAllFiles`（`apps/desktop/src/renderer/main.ts:3950`）
 - `maginalia.export.body-font`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:119`）
 - `maginalia.export.citation-notation`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:122`）
 - `maginalia.export.columns`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:138`）

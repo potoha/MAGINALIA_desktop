@@ -188,6 +188,7 @@ export function panelContent(sources: ExoUiSources, id: string): ExoPanelContent
             asksName(act("名前を変更…", "maginalia.explorer.rename")),
             act("ごみ箱へ移動…", "maginalia.explorer.delete")
           ]),
+          act("別の Project の文書を見る…", "maginalia.referenceView.open"),
           act("Project を開く", "maginalia.project.open"),
           act("Research Table に戻る", "maginalia.workdesk.return")
         ]

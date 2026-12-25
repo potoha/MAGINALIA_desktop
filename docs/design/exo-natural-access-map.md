@@ -2,7 +2,7 @@
 
 <!-- このファイルは生成物です。直接編集しないでください。再生成: node exo/natural/scripts/build-access-map.mjs -->
 
-natural の画面から、マウスだけで各機能に何回押せば届くか。**届かない機能: 0 件**（対象 218 件）。
+natural の画面から、マウスだけで各機能に何回押せば届くか。**届かない機能: 0 件**（対象 222 件）。
 
 - 「メニュー」の置き場所は、画面のメニューと「機能の一覧」パネルを作っている表（`packages/toolkit/src/functions.ts`）そのもの。推定ではない。
 - 回数は、メニュー名を押すところから数える。横に開く組は、組を押すのを 1 回と数える。
@@ -12,8 +12,8 @@ natural の画面から、マウスだけで各機能に何回押せば届くか
 
 | 数えたもの | 件数 |
 | --- | --- |
-| メニューと「機能の一覧」から届く | 204 |
-| うち近道もある | 97 |
+| メニューと「機能の一覧」から届く | 208 |
+| うち近道もある | 98 |
 | classic の画面だけのもの（natural では出さず、代わりがある） | 14 |
 | 引数が要る内部用（対象外） | 13 |
 | 届かない | 0 |
@@ -44,6 +44,10 @@ natural の画面から、マウスだけで各機能に何回押せば届くか
 | 開く | `maginalia.explorer.open` | ファイル → ファイルとフォルダー（3） | 「ファイル」の行を右クリック（2） |
 | 名前を変更 | `maginalia.explorer.rename` | ファイル → ファイルとフォルダー（3） | 「ファイル」のボタン（1）<br>「ファイル」の行を右クリック（2） |
 | すべてのファイルを表示 | `maginalia.explorer.toggleShowAll` | ファイル → ファイルとフォルダー（3） | 「ファイル」のボタン（1） |
+| 横の文書を閉じる | `maginalia.referenceView.close` | ファイル → 別の Project の文書（3） |  |
+| 別の Project の文書を見る… | `maginalia.referenceView.open` | ファイル → 別の Project の文書（3） | 「ファイル」のボタン（1） |
+| 横の文書を読み直す | `maginalia.referenceView.reload` | ファイル → 別の Project の文書（3） |  |
+| 横の文書の Project に切り替える | `maginalia.referenceView.switchProject` | ファイル → 別の Project の文書（3） |  |
 | Project を開く… | `maginalia.project.open` | ファイル → Project（3） | 「ファイル」のボタン（1） |
 | Project の文書を開く… | `maginalia.project.openFile` | ファイル → Project（3） | 「ファイル」の行（1）<br>「Project 内を探す」の行（1） |
 | この文書を Project へコピー… | `maginalia.workdesk.copyToProject` | ファイル → Research Table（3） |  |

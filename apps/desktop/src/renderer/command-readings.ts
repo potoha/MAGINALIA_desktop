@@ -178,6 +178,10 @@ export const COMMAND_READINGS: Readonly<Record<string, readonly string[]>> = Obj
   "maginalia.exportPreset.saveCurrent": ["いまのかきだしせっていをぷりせっととしてほぞん", "ぷりせっと"],
   "maginalia.exportPreset.next": ["つぎのかきだしぷりせっとをてきよう", "ぷりせっと"],
   "maginalia.exportPreset.applyDefault": ["ぷろじぇくときていのかきだしぷりせっとをてきよう", "ぷりせっと"],
+  "maginalia.referenceView.open": ["べつのぷろじぇくとのぶんしょをみる", "よこにひらく", "ならべる", "みるだけ"],
+  "maginalia.referenceView.reload": ["よこのぶんしょをよみなおす", "よみなおす"],
+  "maginalia.referenceView.switchProject": ["よこのぶんしょのぷろじぇくとにきりかえる", "きりかえる"],
+  "maginalia.referenceView.close": ["よこのぶんしょをとじる", "とじる"],
   "maginalia.documentHistory.open": ["このぶんしょのまえのじょうたいをみる", "まえのじょうたい", "りれき", "もどす", "ふくげん"],
   // Backup and history (PR #162)
   "maginalia.sync.setup": ["ばっくあっぷ・きょうゆうをはじめる", "ばっくあっぷ"],
