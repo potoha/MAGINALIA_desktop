@@ -27,8 +27,8 @@ type LoadedExoId = Exclude<ExoId, "classic">;
 
 /** Protocol range each shipped exo accepts. */
 export const EXO_PROTOCOL_RANGES: Readonly<Record<LoadedExoId, string>> = Object.freeze({
-  natural: "^1.5",
-  simple: "^1.4",
+  natural: "^1.7",
+  simple: "^1.7",
   rescue: "^1.0"
 });
 

@@ -66,6 +66,7 @@ import { createRendererExoWindows, exoChildIdOf, focusedExoChild } from "./exo-w
 import { createServiceViews } from "./service-views";
 import { createReviewerWindowView } from "./reviewer-window-view";
 import { createDocumentThemeSource, createExoFlushRegistry, createExoHost, moveEditorInto, panelsFromViews } from "./exo-host";
+import { exportPanelFields, SET_EXPORT_FIELD_COMMAND_ID, setExportPanelField } from "./export-panel-fields";
 import { createExoUiState, type ExoUiController } from "./exo-ui-state";
 import { askYesNo, openNameDialog, type NameDialogRequest } from "./name-dialog";
 import type { PanelCategoryProvider } from "../features/settings-panel/renderer/panel/category-provider";
@@ -1931,6 +1932,7 @@ exoUi = createExoUiState({
     const state = referencesController?.getState();
     return state === undefined ? { message: "文書を開くと、引用の状態が出ます。", unresolvedCount: 0 } : { message: state.message, unresolvedCount: state.unresolvedCount };
   },
+  exportFields: (tab) => exportPanelFields(settingsRegistry, tab),
   properties: () => {
     const current = controller.getDocumentState();
     if (current === null || propertiesFormTarget === null || !ownsCurrentPropertiesTarget(propertiesFormTarget, current)) return null;
@@ -2272,6 +2274,14 @@ registerExportPresentationSettings(settingsRegistry, {
   get: () => currentExportPresentationSettings,
   update: updateExportPresentationSettings
 });
+settingsRegistry.onDidChange(() => exoUi?.changed());
+commandRegistry.register({
+  id: SET_EXPORT_FIELD_COMMAND_ID,
+  title: "書き出しの設定を変える",
+  category: "Export",
+  // Requires the setting and its value, which a panel's field passes.
+  visibility: "internal"
+}, (args?: CommandArgs) => setExportPanelField(settingsRegistry, args));
 commandRegistry.register({
   id: "maginalia.document.applyProperties",
   title: "Apply Properties",

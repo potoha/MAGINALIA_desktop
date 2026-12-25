@@ -34,8 +34,8 @@
 - テスト：`export-renderer.test.ts`、`build-preview.test.ts`
 
 ### PRV-05 更新の契機と性能
-- 受け入れ条件：文書の変更・書き出し設定の変更・出典の表記の変更・Shelf の更新・同期ブロックの子の変更で、約 0.7 秒の debounce の後に組み直す。隠れている間は組まない。古い組み立ての結果は捨てる。プレビューと印刷ビューの切り替えでは組み直さない。
-- テスト：`features/export-preview/renderer/controller.test.ts`
+- 受け入れ条件：文書の変更・書き出し設定の変更・出典の表記の変更・Shelf の更新・同期ブロックの子の変更で、約 0.7 秒の debounce の後に組み直す。隠れている間は組まない。古い組み立ての結果は捨てる。印刷ビューは文書ごとに新しい iframe で組むので、組んでいる途中で設定を変えても（縦→横など）前の組版が次に残らない。プレビューと印刷ビューの切り替えでは組み直さない。
+- テスト：`features/export-preview/renderer/controller.test.ts`、`test/note-format-smoke.mjs`（組んでいる途中の縦→横）
 
 ### PRV-06 ソースコードモード
 - 受け入れ条件：コマンド `maginalia.renderer.showSource` かボタンで、マーカー（引用・同期ブロック・参考文献）・front matter・記号がすべて文字のまま見え、行番号と等幅になり、編集できる。「ライブプレビュー」「字下げ」の保存設定は変わらない。書くに戻すと部品表示に戻り、元に戻す履歴は続く。

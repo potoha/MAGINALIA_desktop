@@ -85,13 +85,13 @@ const read = (...segments: string[]): string => readFileSync(path.join(srcRoot, 
 const count = (text: string, needle: string): number => text.split(needle).length - 1;
 
 describe("settings-panel module boundary: integration points (SET-12)", () => {
-  it("only three existing files reach into the module, each through one named entry", () => {
+  it("only four files outside reach into the module, each through one named entry", () => {
     const importers = allSourceFiles(srcRoot)
       .filter((file) => !file.startsWith(moduleRoot) && !file.endsWith(".test.ts"))
       .filter((file) => importSpecifiers(file).some((specifier) => /features\/settings-panel\//u.test(specifier)))
       .map((file) => path.relative(srcRoot, file).split(path.sep).join("/"))
       .sort();
-    expect(importers).toEqual(["main.ts", "preload-api.ts", "renderer/main.ts"]);
+    expect(importers).toEqual(["main.ts", "preload-api.ts", "renderer/export-panel-fields.ts", "renderer/main.ts"]);
   });
 
   it("renderer/main.ts: one registration call, no legacy SettingsCenter, and the two documented hooks", () => {

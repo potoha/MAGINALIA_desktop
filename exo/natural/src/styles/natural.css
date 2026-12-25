@@ -366,6 +366,46 @@ button.exo-natural-location-step,
   font: inherit;
 }
 
+.exo-natural-fields {
+  display: grid;
+  gap: 6px;
+  margin: 4px 0 12px;
+}
+
+.exo-natural-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-height: var(--exo-target-min);
+}
+
+.exo-natural-field[data-kind="switch"] {
+  grid-template-columns: auto minmax(0, 1fr);
+  cursor: pointer;
+}
+
+.exo-natural-field-name { overflow-wrap: anywhere; }
+
+.exo-natural-field-input:not([type="checkbox"]) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--exo-target-min);
+  padding: 0 8px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--exo-radius-field);
+  background: var(--color-surface-input);
+  color: inherit;
+  font: inherit;
+}
+
+.exo-natural-field-input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--color-accent);
+}
+
 .exo-natural-rows {
   margin: 4px 0 8px;
   padding: 0;
@@ -656,6 +696,7 @@ button.exo-natural-row:hover,
 .exo-natural-statusbar button:focus-visible,
 .exo-natural-row:focus-visible,
 .exo-natural-search:focus-visible,
+.exo-natural-field-input:focus-visible,
 .exo-natural-functions-group:focus-visible,
 button.exo-natural-location-step:focus-visible {
   outline: 2px solid var(--color-focus);
