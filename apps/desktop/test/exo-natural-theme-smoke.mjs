@@ -66,7 +66,7 @@ const check = (name, ok, detail = "") => report(name, ok ? "PASS" : "FAIL", deta
 
 // Spectrum parts inserted for the run. Japanese labels everywhere.
 const FIXTURE_HTML = `
-<div data-smoke-fixture style="position:absolute;right:16px;top:56px;z-index:10;display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:16px;width:640px;box-sizing:border-box;background:var(--exo-panel-bg);color:var(--exo-chrome-text);border:1px solid var(--exo-panel-border);border-radius:var(--exo-radius-panel)">
+<div data-smoke-fixture style="position:absolute;right:16px;top:56px;z-index:30;display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:16px;width:640px;box-sizing:border-box;background:var(--exo-panel-bg);color:var(--exo-chrome-text);border:1px solid var(--exo-panel-border);border-radius:var(--exo-radius-panel)">
   <div style="display:flex;flex-direction:column;gap:12px;min-width:0">
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <sp-button id="f-accent" variant="accent">保存する</sp-button>

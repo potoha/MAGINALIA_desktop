@@ -12,6 +12,12 @@ describe("the icon list", () => {
     expect(loaded).toEqual([...ICON_NAMES]);
   });
 
+  it("names no picture that Spectrum 2 lacks, which would be drawn as a plain ring", () => {
+    const elements = path.join(HERE, "../../../node_modules/@spectrum-web-components/icons-workflow/src/elements");
+    const source = (name: string) => readFileSync(path.join(elements, `Icon${name.replace(/(?:^|-)([a-z0-9])/gu, (_, letter: string) => letter.toUpperCase())}.js`), "utf8");
+    expect(ICON_NAMES.filter((name) => !source(name).includes("icons-s2/"))).toEqual([]);
+  });
+
   it("gives nothing for what it does not list, so that is shown in words only", () => {
     expect(iconForCommand("maginalia.document.save")).toBe("save-floppy");
     expect(iconForCommand("someone.mod.count")).toBeUndefined();

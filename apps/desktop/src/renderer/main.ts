@@ -30,7 +30,7 @@ import {
   type PreviewQuoteMap,
   type PreviewSyncedBlock
 } from "./markdown-renderer";
-import { collectMarkdownTables, insertMarkdownTable, transformMarkdownTable, type TableOperation } from "./markdown-table-commands";
+import { collectMarkdownTables, insertEmptyTable, insertMarkdownTable, requestedTableSize, transformMarkdownTable, type TableOperation } from "./markdown-table-commands";
 import { applyDocumentProperties, readDocumentProperties, type DocumentProperties, type DocumentPropertiesState } from "./document-properties";
 import { ownsCurrentPropertiesTarget, shouldPreserveUnappliedPropertiesForm, type PropertiesTarget } from "./properties-target";
 import { ownsCurrentTableTarget, type ActiveTableTarget } from "./table-target";
@@ -46,12 +46,12 @@ import {
   type SyncedBlockResolveResult
 } from "./synced-block";
 import { createLocalStorageRendererPreferenceStore, type WritingDirection } from "./renderer-preferences";
-import { createExportPresentationSettings, EXPORT_PAPER_SIZES } from "../export-presentation-settings";
+import { createExportPresentationSettings, EXPORT_PAPER_SIZES, type ExportPresentationSettings } from "../export-presentation-settings";
 import { bindExportSettingControls, EXPORT_SETTING_IDS, registerExportPresentationSettings, type ExportPresentationPatch } from "./export-settings-registration";
 import { resolvePreviewMedia } from "./project-media";
 import { imageAlignEdit, isImageAlign, readImageAlignment, singleSourceEdit, type ImageAlign } from "../features/image-size/shared/image-align";
-import { buildExportPreview } from "../features/export-preview/shared/build-preview";
-import { ExportPreviewController } from "../features/export-preview/renderer/controller";
+import { buildExportPreview, summarizeExportSettings, type BuiltPreview } from "../features/export-preview/shared/build-preview";
+import { ExportPreviewController, type PreviewDocumentSnapshot } from "../features/export-preview/renderer/controller";
 import { ExportPreviewView } from "../features/export-preview/renderer/view";
 import { resolvePreviewInternalLinks } from "./preview-links";
 import { importDroppedImageIntoDocument } from "./dropped-image";
@@ -120,6 +120,7 @@ import { registerExportPresets } from "../features/export-presets/renderer/regis
 import { registerKnowledge } from "../features/knowledge/renderer/register";
 import { registerModManager } from "../features/mod-manager/renderer/register";
 import { registerSpecialSyntax } from "../features/special-syntax/renderer/register";
+import { registerTextFormat } from "../features/text-format/renderer/register";
 import { createEditorSurface, registerCm6Editor } from "../features/cm6-editor/renderer/register";
 import { createSyncedPreviewMap } from "../features/cm6-editor/renderer/synced-card";
 import { registerQuoteInsertion } from "../features/quote-insertion/renderer/register";
@@ -135,10 +136,14 @@ import { registerCitationUses } from "../features/citation-uses/renderer/registe
 import { registerBibliography } from "../features/bibliography/renderer/register";
 import { registerLibraryIndex } from "../features/library-index/renderer/register";
 import { createBibliographyService } from "../features/bibliography/renderer/bibliography-service";
+import { measurePages } from "../features/manuscript-count/renderer/measure-pages";
+import { registerManuscriptCount } from "../features/manuscript-count/renderer/register";
+import type { ManuscriptCountService } from "../features/manuscript-count/renderer/service";
+import { countLine, countParts } from "../features/manuscript-count/shared/snapshot";
 import { registerWritingStats, type WritingStatsRegistration } from "../features/writing-stats/renderer/register";
 import { createWritingStatsStore } from "../features/writing-stats/renderer/stats-store";
 import { INLINE_QUOTE_LIMIT, displayedQuoteLength } from "../features/quote-insertion/shared/plan";
-import { serializeQuoteRef } from "@maginalia/writing-core";
+import { quoteTextFor, serializeQuoteRef } from "@maginalia/writing-core";
 import { SettingsRegistry } from "./settings-registry";
 import { formatKeybinding, parseKeyboardEvent, toPlatformKeybinding } from "./keybinding-service";
 import { decideNativeInputKeybinding } from "./native-input-keybinding";
@@ -406,6 +411,7 @@ app.innerHTML = `
           <span class="presentation-divider" aria-hidden="true"></span>
           <button id="document-horizontal" data-command-id="maginalia.renderer.setHorizontal" type="button" aria-pressed="true" title="書き出しの向きを横書きにする（プレビュー・印刷ビュー・PDF）">横書き</button>
           <button id="document-vertical" data-command-id="maginalia.renderer.setVertical" type="button" aria-pressed="false" title="書き出しの向きを縦書きにする（プレビュー・印刷ビュー・PDF）">縦書き</button>
+          <span id="manuscript-count" class="manuscript-count" role="group" hidden></span>
         </div>
         <section id="editor" class="editor" aria-label="Markdown editor"></section>
         <section id="central-service-view" class="central-service-view" data-workbench-service-view="reviewer" aria-label="Reviewer" hidden>
@@ -1351,6 +1357,7 @@ function requestSyncedBlockInsertion(candidate: { readonly projectId: string; re
 const bibliographyService = createBibliographyService(window.maginalia.bibliography);
 // 0.2.14 (#76): the writing record counts Markdown creations and exports only after they succeed.
 let writingStatsFeature: WritingStatsRegistration | null = null;
+let manuscriptCount: ManuscriptCountService | null = null;
 /**
  * A document without any QuoteRef needs no Reviewer: the export renderer already treats a resolution error as
  * "nothing to resolve" there. Doing the same before the bibliography is applied lets manual entries reach the
@@ -1497,12 +1504,36 @@ exportPreviewRoot.id = "export-preview";
 exportPreviewRoot.setAttribute("aria-label", "書き出しプレビュー（読み取り専用）");
 exportPreviewRoot.hidden = true;
 editorContainer.after(exportPreviewRoot);
+const PRINT_FRAME_URL = new URL("../vivliostyle/export-preview-frame.html", window.location.href).href;
 const exportPreviewView = new ExportPreviewView({
   root: exportPreviewRoot,
-  frameUrl: new URL("../vivliostyle/export-preview-frame.html", window.location.href).href,
+  frameUrl: PRINT_FRAME_URL,
   onOpenSettings: () => void executeCommand("maginalia.settings.open"),
-  onExportPdf: () => void executeCommand("maginalia.document.exportPdf")
+  onExportPdf: () => void executeCommand("maginalia.document.exportPdf"),
+  onPages: (built, settings, pages) => {
+    // Typing may have gone on since; the count then belongs to an older text and the next layout reports again.
+    const state = controller.getDocumentState(built.documentId);
+    if (state !== null && state.revision === built.revision) manuscriptCount?.pagesKnown(state, settings, pages);
+  }
 });
+/** The one way to an export HTML outside the export itself: プレビュー, 印刷ビュー and the page counter. */
+const buildPreview = (snapshot: PreviewDocumentSnapshot, settings: ExportPresentationSettings): Promise<BuiltPreview> => {
+  const projectId = projectController?.getState().project?.projectId ?? null;
+  return buildExportPreview({ ...snapshot, settings }, {
+    compose: composeSyncedMarkdown,
+    resolveReferences: previewApi === null
+      ? async () => ({ kind: "error", code: "reviewer-unavailable", message: "Reviewer に接続できません" }) as never
+      : (request) => previewApi.resolveReferences(request) as never,
+    resolveImage: async (target) => {
+      if (projectId === null || typeof window.maginalia.resolveProjectAsset !== "function") return null;
+      const asset = await window.maginalia.resolveProjectAsset({ projectId, relativePath: target });
+      if (asset.kind !== "resolved" || asset.assetKind !== "image") return null;
+      if (asset.mimeType !== "image/png" && asset.mimeType !== "image/jpeg" && asset.mimeType !== "image/webp") return null;
+      return { mimeType: asset.mimeType, dataUrl: asset.dataUrl };
+    },
+    ...(modManager.exportHooks === undefined ? {} : { modHooks: modManager.exportHooks })
+  });
+};
 const exportPreviewController = new ExportPreviewController({
   view: exportPreviewView,
   getDocument: () => {
@@ -1512,23 +1543,7 @@ const exportPreviewController = new ExportPreviewController({
       : { documentId: state.documentId, revision: state.revision, currentText: state.currentText };
   },
   getSettings: () => currentExportPresentationSettings,
-  build: (snapshot, settings) => {
-    const projectId = projectController?.getState().project?.projectId ?? null;
-    return buildExportPreview({ ...snapshot, settings }, {
-      compose: composeSyncedMarkdown,
-      resolveReferences: previewApi === null
-        ? async () => ({ kind: "error", code: "reviewer-unavailable", message: "Reviewer に接続できません" }) as never
-        : (request) => previewApi.resolveReferences(request) as never,
-      resolveImage: async (target) => {
-        if (projectId === null || typeof window.maginalia.resolveProjectAsset !== "function") return null;
-        const asset = await window.maginalia.resolveProjectAsset({ projectId, relativePath: target });
-        if (asset.kind !== "resolved" || asset.assetKind !== "image") return null;
-        if (asset.mimeType !== "image/png" && asset.mimeType !== "image/jpeg" && asset.mimeType !== "image/webp") return null;
-        return { mimeType: asset.mimeType, dataUrl: asset.dataUrl };
-      },
-      ...(modManager.exportHooks === undefined ? {} : { modHooks: modManager.exportHooks })
-    });
-  }
+  build: buildPreview
 });
 controller.onDocumentChange(() => exportPreviewController.invalidate());
 controller.onSessionChange(() => exportPreviewController.invalidate());
@@ -1943,6 +1958,10 @@ exoUi = createExoUiState({
     const menu = contextActionsAt().filter((item) => !bar.some((other) => other.command === item.command));
     return [...menu, ...bar];
   },
+  manuscriptCount: () => {
+    const snapshot = manuscriptCount?.get() ?? { file: null, project: null };
+    return { line: countLine(snapshot), parts: countParts(snapshot) };
+  },
   contextMenu: contextActionsAt
 });
 // An exo shows the status line's text, which many places write (autosave among them): follow the element itself.
@@ -2245,6 +2264,7 @@ function updateExportPresentationSettings(patch: ExportPresentationPatch): void 
   restoreExportSettingsControls();
   syncDirectionButtons();
   exportPreviewController.invalidate();
+  manuscriptCount?.invalidate();
 }
 
 registerExportPresentationSettings(settingsRegistry, {
@@ -2313,11 +2333,19 @@ commandRegistry.register({
   if (propertiesFormTarget?.stale !== true) return;
   reloadPropertiesPanel();
 });
-commandRegistry.register({ id: "maginalia.editor.insertTable", title: "Insert Table", category: "Editor", keywords: ["table", "insert", "markdown"], when: "editor.hasDocument" }, () => {
+commandRegistry.register({ id: "maginalia.editor.insertTable", title: "Insert Table", category: "Editor", keywords: ["table", "insert", "markdown"], when: "editor.hasDocument" }, (args?: CommandArgs) => {
   const target = controller.captureInsertionTarget();
   const documentState = controller.getDocumentState();
   if (target === null || documentState === null) {
     throw new Error("表を挿入する位置を特定できません。本文の挿入位置を選択してください。");
+  }
+  if (args?.columns !== undefined || args?.rows !== undefined) {
+    const size = requestedTableSize(args);
+    if (size === null) throw new Error("表は 1〜20 列、2〜100 行にしてください。");
+    const table = insertEmptyTable(documentState.currentText, target.range.end, size);
+    const made = controller.applyCommandEdit({ ...target, range: { start: table.at, end: table.at }, replacement: table.replacement }, { start: table.caret, end: table.caret });
+    if (made.kind !== "applied") throw new Error("文書が変更されたため表を挿入できませんでした。もう一度お試しください。");
+    return;
   }
   const inserted = insertMarkdownTable(documentState.currentText, target.range.start, target.range.end);
   const applied = controller.applySourceEdit({ ...target, replacement: inserted.replacement });
@@ -3147,7 +3175,7 @@ for (const contribution of [
   { id: "core.menu.caret.undo", location: "editor.caret", command: "maginalia.editor.undo", group: "history", order: 10 },
   { id: "core.menu.caret.redo", location: "editor.caret", command: "maginalia.editor.redo", group: "history", order: 20 },
   { id: "core.menu.caret.paragraph", location: "editor.caret", command: "maginalia.editor.setParagraph", group: "block", order: 10 },
-  { id: "core.menu.caret.heading", location: "editor.caret", command: "maginalia.editor.setHeading1", group: "block", order: 20 },
+  { id: "core.menu.caret.heading", location: "editor.caret", command: "maginalia.editor.cycleHeading", group: "block", order: 20 },
   { id: "core.menu.caret.bullets", location: "editor.caret", command: "maginalia.editor.toggleBulletList", group: "block", order: 30 },
   { id: "core.menu.caret.numbered", location: "editor.caret", command: "maginalia.editor.toggleNumberedList", group: "block", order: 40 },
   { id: "core.menu.caret.quote", location: "editor.caret", command: "maginalia.editor.toggleBlockquote", group: "block", order: 50 },
@@ -3182,6 +3210,7 @@ for (const [index, operation] of ["addRowAbove", "addRowBelow", "addColumnBefore
   }
 }
 registerSpecialSyntax({ commandRegistry, contextMenuRegistry, writing: controller });
+registerTextFormat({ commandRegistry, writing: controller });
 // 0.2.8 (#160): the toolbar entries (core ids kept, Japanese labels, grouped) live in the insertion UI.
 registerInsertionUi({ document, commandRegistry, contextMenuRegistry, utilityBar, writing: controller });
 registerImageSize({ document, commandRegistry, contextMenuRegistry, writing: controller });
@@ -3271,6 +3300,45 @@ writingStatsFeature = registerWritingStats({
   onUserEdit: (listener) => editorSurface.surface.onUserEdit(listener),
   reportStatus: ({ level, message }) => { if (level !== "info") documentStatus.dataset.state = "error"; documentStatus.textContent = message; }
 });
+// PO 2026-12-18: characters, 原稿用紙 and pages of the manuscript. Core counts; every exo only shows it.
+manuscriptCount = registerManuscriptCount({
+  document,
+  commandRegistry,
+  line: requiredElement<HTMLElement>("#manuscript-count"),
+  execute: (command) => void executeCommand(command),
+  onDidChange: () => exoUi?.changed(),
+  getDocument: () => controller.getDocumentState(),
+  expand: async (text, documentId) => {
+    const composed = await composeSyncedMarkdown(text, documentId);
+    return composed.kind === "composed" ? composed.text : null;
+  },
+  resolveQuotes: (text) => window.maginalia.resolveReferences({ text }),
+  quoteTextFor,
+  getProject: () => {
+    const state = projectController?.getState();
+    // The Research Table's own files are not one work. A folder it cannot manage is still a Project here.
+    return state?.project == null || state.project.projectId === activeWorkdesk?.workdesk.documentId ? null : { projectId: state.project.projectId, fileIds: state.files.map((file) => file.fileId) };
+  },
+  openFiles: () => controller.getDocumentSessions().flatMap((session) => {
+    const fileId = projectController?.getFileIdForSession(session.documentId) ?? null;
+    return fileId === null ? [] : [{ fileId, documentId: session.documentId, currentText: session.currentText, savedText: session.savedText }];
+  }),
+  countProject: (projectId) => window.maginalia.manuscriptCount.countProject(projectId),
+  getSettings: () => currentExportPresentationSettings,
+  describeSettings: summarizeExportSettings,
+  measurePages: async ({ documentId, currentText }, settings) => {
+    const built = await buildPreview({ documentId, currentText, revision: 0 }, settings);
+    return measurePages(document, PRINT_FRAME_URL, built.html);
+  }
+});
+controller.onDocumentChange(manuscriptCount.invalidate);
+controller.onSessionChange(manuscriptCount.invalidate);
+quoteResolveListeners.add(manuscriptCount.shelfChanged);
+/** A PDF export laid the document out: its pages are known, unless typing went on meanwhile. */
+function reportExportedPages(documentId: string, revision: number, settings: ExportPresentationSettings, pages: number): void {
+  const state = controller.getDocumentState(documentId);
+  if (state !== null && state.revision === revision) manuscriptCount?.pagesKnown(state, settings, pages);
+}
 // 0.2.13 (#57): check, correct and add reference-list entries (Project-local; the Shelf is never written).
 // 0.2.15 (#45): one search over the Private Shelf and every registered / open Project (a rebuildable cache).
 registerLibraryIndex({
@@ -4487,6 +4555,7 @@ const workspaceView: WorkspaceNavigationView = {
 const projectView: ProjectNavigationView = {
   setProjectState(state: ProjectNavigationState): void {
     queueMicrotask(() => exoUi?.changed());
+    queueMicrotask(() => manuscriptCount?.projectChanged());
     renderProjectState(state);
     refreshPropertiesPanel();
     updateCommandContext();
@@ -5280,7 +5349,10 @@ function getExportApi(): ExportControllerApi | null {
     },
     writeExport: async (request) => {
       const result = await writeExport(request);
-      if (result.kind === "exported") writingStatsFeature?.exported();
+      if (result.kind === "exported") {
+        writingStatsFeature?.exported();
+        if (result.pages !== undefined && request.settings !== undefined) reportExportedPages(request.documentId, request.revision, request.settings, result.pages);
+      }
       return result;
     }
   };

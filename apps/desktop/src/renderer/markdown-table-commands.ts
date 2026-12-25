@@ -203,6 +203,27 @@ export function insertMarkdownTable(text: string, start: number, end: number): {
   return { replacement: `${prefix}| Column 1 | Column 2 |${eol}| --- | --- |${eol}|  |  |${suffix}` };
 }
 
+/** The size a caller asked for, or null when it is not a table this app makes. */
+export function requestedTableSize(args: { readonly columns?: string; readonly rows?: string }): { readonly columns: number; readonly rows: number } | null {
+  const read = (value: string | undefined, low: number, high: number): number | null =>
+    value !== undefined && /^\d{1,3}$/u.test(value) && Number(value) >= low && Number(value) <= high ? Number(value) : null;
+  const columns = read(args.columns, 1, 20);
+  // The heading is one of the rows.
+  const rows = read(args.rows, 2, 100);
+  return columns === null || rows === null ? null : { columns, rows };
+}
+
+/** An empty table at `offset`, or after the table that stands there. The caret goes into its first cell. */
+export function insertEmptyTable(text: string, offset: number, size: { readonly columns: number; readonly rows: number }): { readonly at: number; readonly replacement: string; readonly caret: number } {
+  const around = collectMarkdownTables(text).find((table) => offset >= table.start && offset <= table.end);
+  const at = around?.end ?? offset;
+  const eol = documentLineEnding(text);
+  const { prefix, suffix } = blockPadding(text.slice(0, at), text.slice(at), eol);
+  const row = (cell: string): string => `|${` ${cell} |`.repeat(size.columns)}`;
+  const lines = [row(""), row("---"), ...Array.from({ length: size.rows - 1 }, () => row(""))];
+  return { at, replacement: `${prefix}${lines.join(eol)}${suffix}`, caret: at + prefix.length + 2 };
+}
+
 export function transformMarkdownTable(table: MarkdownTableTarget, rowKind: TableRowKind, rowIndex: number, columnIndex: number, operation: TableOperation): string | null {
   const header = [...table.header];
   const rows = table.rows.map((row) => [...row]);

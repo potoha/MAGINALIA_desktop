@@ -120,7 +120,9 @@ export function popupMenu(doc: Document, host: HTMLElement, x: number, y: number
     doc.removeEventListener("keydown", escape, true);
   };
   const outside = (event: Event): void => { if (!event.composedPath().includes(popup)) close(); };
-  const escape = (event: KeyboardEvent): void => { if (event.key === "Escape") { event.preventDefault(); close(); } };
+  // Escape goes back to where the person was: the button, or the manuscript when the mouse opened it.
+  const before = doc.activeElement as HTMLElement | null;
+  const escape = (event: KeyboardEvent): void => { if (event.key === "Escape") { event.preventDefault(); close(); before?.focus?.({ preventScroll: true }); } };
   menu.append(...menuItems(doc, entries, close));
   popup.append(menu);
   host.append(popup);

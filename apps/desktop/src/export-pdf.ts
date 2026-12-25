@@ -93,6 +93,7 @@ function isVivliostylePageStatus(value: unknown): value is VivliostylePageStatus
  * and the packaged app use the same code path, so the output is the same, and
  * no separate Chromium or CLI has to be installed. All artifacts stay outside
  * the user's Project; the destination is replaced only after a valid PDF exists.
+ * Returns the number of pages laid out.
  */
 export async function writePdfWithVivliostyleEngine(
   outputPath: string,
@@ -102,7 +103,7 @@ export async function writePdfWithVivliostyleEngine(
   pageScriptPath: string,
   timeoutMs = 120_000,
   images: ExportImageAssets = new Map(),
-): Promise<void> {
+): Promise<number> {
   const documentHtml = renderExportDocumentHtml(model, settings, images);
   const temporaryRoot = await mkdtemp(path.join(tmpdir(), "maginalia-vivliostyle-pdf-日本語-"));
   const hostPath = path.join(temporaryRoot, "host.html");
@@ -136,6 +137,7 @@ export async function writePdfWithVivliostyleEngine(
     }
     await writeFile(stagedPdfPath, bytes, { flag: "wx" });
     await commitPdf(stagedPdfPath, outputPath);
+    return status.pages;
   } finally {
     if (window !== undefined && !window.isDestroyed()) window.destroy();
     await rm(temporaryRoot, { recursive: true, force: true });

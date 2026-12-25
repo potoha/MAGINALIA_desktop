@@ -2,7 +2,7 @@ import type { ExoAction, ExoPanelContent, ExoProtocol } from "@maginalia/exo-pro
 import type { Region } from "./rules";
 import { functionGroups, wordsForCommand, type FunctionGroup } from "@maginalia/toolkit";
 import { iconElement, iconForCommand, iconForGroup } from "./icons";
-import { button, el, popupMenu } from "./ui";
+import { el, popupMenu } from "./ui";
 
 export type PanelRegion = Exclude<Region, "center">;
 
@@ -13,7 +13,7 @@ export interface NaturalPanelDefinition {
   readonly defaultArea: PanelRegion;
   readonly canFloat: boolean;
   readonly canWindow: boolean;
-  /** Commands shown in the context bar while this panel has the focus. */
+  /** The panel's own commands, first in its 操作 menu. */
   readonly contextActions: readonly string[];
 }
 
@@ -21,6 +21,11 @@ const AREA: Readonly<Record<string, PanelRegion>> = {
   workspace: "left", outline: "left", library: "right", references: "right", properties: "right",
   record: "right", intake: "left", preflight: "bottom", screen: "right", search: "left", history: "right", functions: "left"
 };
+/** Shown as a row of pictures at the top of the panel, each named by its tooltip; the panel's other actions keep their words. */
+const PICTURE_ROW: ReadonlySet<string> = new Set([
+  "maginalia.explorer.newBody", "maginalia.explorer.newMemo", "maginalia.explorer.newFolder", "maginalia.explorer.rename", "maginalia.explorer.delete",
+  "maginalia.workdesk.createProject", "maginalia.workdesk.registerProject"
+]);
 const CONTEXT: Readonly<Record<string, readonly string[]>> = {
   workspace: ["maginalia.explorer.newBody", "maginalia.explorer.newMemo", "maginalia.explorer.newFolder", "maginalia.explorer.rename", "maginalia.explorer.delete", "maginalia.explorer.insertSyncedBlock", "maginalia.project.open", "maginalia.workdesk.return"],
   search: ["maginalia.project.insertExcerpt"],
@@ -102,6 +107,21 @@ export function createPanelView(doc: Document, run: (action: ExoAction) => unkno
     details.append(summary, list);
     return details;
   }
+  function drawActions(actions: readonly ExoAction[], disabled: ReadonlySet<string>, pictures: boolean): HTMLElement {
+    const box = el(doc, "div", pictures ? "exo-natural-panel-pictures" : "exo-natural-panel-actions");
+    for (const action of actions) {
+      const item = el(doc, "button", pictures ? "exo-natural-tool" : "exo-natural-panel-action");
+      item.type = "button";
+      item.disabled = disabled.has(action.command);
+      const icon = iconForCommand(action.command);
+      if (icon !== undefined) item.append(iconElement(doc, icon));
+      if (pictures) { item.title = action.label; item.setAttribute("aria-label", action.label); }
+      else item.append(el(doc, "span", undefined, action.label));
+      item.addEventListener("click", () => run(action));
+      box.append(item);
+    }
+    return box;
+  }
   const view: PanelInstance = {
     element,
     update(content, disabled) {
@@ -177,16 +197,10 @@ export function createPanelView(doc: Document, run: (action: ExoAction) => unkno
       }
       const focusedFunction = doc.activeElement?.closest?.("[data-function]")?.getAttribute("data-function") ?? null;
       for (const group of content.groups ?? []) children.push(drawGroup(group));
-      if (content.actions.length > 0) {
-        const actions = el(doc, "div", "exo-natural-panel-actions");
-        for (const action of content.actions) {
-          const item = button(doc, action.label, () => run(action), { tag: "sp-button", className: "exo-natural-panel-action" });
-          item.toggleAttribute("disabled", disabled.has(action.command));
-          actions.append(item);
-        }
-        for (const item of actions.children) { item.setAttribute("variant", "secondary"); item.setAttribute("size", "s"); }
-        children.push(actions);
-      }
+      const pictures = content.actions.filter((action) => PICTURE_ROW.has(action.command));
+      const worded = content.actions.filter((action) => !PICTURE_ROW.has(action.command));
+      if (pictures.length > 0) children.unshift(drawActions(pictures, disabled, true));
+      if (worded.length > 0) children.push(drawActions(worded, disabled, false));
       element.replaceChildren(...children);
       if (refocus) element.querySelector<HTMLInputElement>("input.exo-natural-search")?.focus();
       if (focusedFunction !== null) element.querySelector<HTMLElement>(`[data-function="${focusedFunction}"]`)?.focus();

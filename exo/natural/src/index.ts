@@ -65,7 +65,7 @@ export const natural: ExoModule = {
       dockHost.className = "exo-natural-dock";
       const overlay = doc.createElement("div");
       overlay.className = "exo-natural-overlay";
-      overlay.append(chrome.contextBar);
+      overlay.append(chrome.toolbar);
       spTheme.element.append(chrome.header, dockHost, chrome.footer, overlay);
       root.append(spTheme.element);
       disposers.push(() => chrome.dispose());

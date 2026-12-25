@@ -84,7 +84,8 @@ describe("Markdown preview parser", () => {
     expect(table.header.map((cell) => cell[0]?.kind === "text" ? cell[0].text : "")).toEqual(["作品", "評価"]);
     expect(table.rows[1]?.[0]?.[0]).toMatchObject({ kind: "text", text: "A|B" });
     expect(table.rows[2]?.map((cell) => cell[0]?.kind === "text" ? cell[0].text : "")).toEqual(["A\\", "B"]);
-    expect(table.rows[3]?.map((cell) => cell[0]?.kind === "text" ? cell[0].text : "")).toEqual(["A\\|B", "odd slash run"]);
+    // An escaped character is a node of its own; what the cell reads is the nodes together.
+    expect(table.rows[3]?.map((cell) => cell.map((node) => node.kind === "text" ? node.text : "").join(""))).toEqual(["A\\|B", "odd slash run"]);
     expect(table.rows[4]?.[0]?.[0]).toMatchObject({ kind: "text", text: "terminal escaped|" });
   });
 

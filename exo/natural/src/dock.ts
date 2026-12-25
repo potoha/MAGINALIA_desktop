@@ -18,8 +18,9 @@ import { isDocumentSlot, sanitizeDock } from "./layout/format";
 import { DOCUMENT_COMPONENT as DOCUMENT, PANEL_COMPONENT as PANEL, type DockLayout } from "./layout/types";
 import { createPanelView, panelContent, panelDefinitions, type NaturalPanelDefinition, type PanelInstance, type PanelRegion } from "./panels";
 import type { Destination, PaneSection } from "./windows/return-place";
+import { iconForCommand } from "./icons";
 import { MAX_SIDE_SECTIONS, canDrop, firstLeaf, maxBottomHeight, regionOf, splitTree, type Box, type DropPosition, type Region, type SplitTree, type Verdict } from "./rules";
-import { disabledCommands, type Run } from "@maginalia/toolkit";
+import { disabledCommands, wordsForCommand, type Run } from "@maginalia/toolkit";
 import type { DockForWindows, PanelWindowsController } from "./windows/panel-windows";
 import { NaturalTab, TAB_COMPONENT } from "./tab";
 import { actionMenu, el, popupMenu, type MenuEntry } from "./ui";
@@ -42,7 +43,7 @@ export interface NaturalDock {
   attachWindows(windows: PanelWindowsController): DockForWindows;
   /** The panel commands act on: the last one that had the focus. */
   targetPanel(): string | null;
-  /** Actions for the context bar: the focused panel's, or null while a document has the focus. */
+  /** The focused panel's own commands, or null while a document has the focus. */
   focusedPanelActions(): readonly string[] | null;
   focusedDocumentGroup(): HTMLElement | null;
   show(id: string): void;
@@ -193,10 +194,19 @@ export function createNaturalDock(exo: ExoProtocol, doc: Document, host: HTMLEle
     const region = regionOfPanel(id);
     const move = (target: PanelRegion, label: string): MenuEntry =>
       ({ label, disabled: region === target, run: () => run(`natural.panel.move${target === "left" ? "Left" : target === "right" ? "Right" : "Bottom"}`, { panel: id }) });
+    // What the panel itself can do comes first (the bar over the manuscript has it only while the panel is focused), then where it stands.
+    const titles = new Map(exo.commands.list({ includeDisabled: true }).map((entry) => [entry.id, wordsForCommand(entry.id, entry.title)]));
+    const off = disabledCommands(exo);
+    const own = (definition(id)?.contextActions ?? []).flatMap((command): MenuEntry[] => {
+      const label = titles.get(command);
+      const icon = iconForCommand(command);
+      return label === undefined ? [] : [{ label, command, disabled: off.has(command), ...(icon === undefined ? {} : { icon }), run: () => run(command) }];
+    });
     return [
-      region === "float"
+      ...own,
+      { divider: own.length > 0, ...(region === "float"
         ? { label: "ペインに戻す", run: () => run("natural.panel.dock", { panel: id }) }
-        : { label: "浮かせる", run: () => run("natural.panel.float", { panel: id }) },
+        : { label: "浮かせる", run: () => run("natural.panel.float", { panel: id }) }) },
       ...windowEntries(id),
       move("right", "右ペインへ移す"),
       move("left", "左ペインへ移す"),

@@ -152,6 +152,7 @@ describe("preload boundary", () => {
       "shelfCapture",
       "quoteCorrection",
       "bibliography",
+      "manuscriptCount",
       "libraryIndex"
     ]);
     await api.getFirstRunStatus();

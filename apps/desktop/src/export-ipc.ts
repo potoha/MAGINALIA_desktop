@@ -89,6 +89,8 @@ export interface ExportWriteFailure {
 export interface ExportWriteSuccess {
   readonly kind: "exported";
   readonly fileName: string;
+  /** PDF only: the pages the engine laid out. */
+  readonly pages?: number;
 }
 
 export type WriteExportResult = ExportWriteSuccess | ExportCancelled | ExportWriteFailure;
@@ -123,12 +125,13 @@ export interface ExportHandlerDependencies {
     event: ExportInvokeEvent,
     format: ExportFormat
   ) => ExportSaveDialogResult | Promise<ExportSaveDialogResult>;
+  /** Resolves to the number of pages when the engine tells it. */
   readonly writePdf?: (
     outputPath: string,
     document: ExportDocumentModel,
     settings: ExportPresentationSettings,
     images: ExportImageAssets
-  ) => Promise<void>;
+  ) => Promise<number | void>;
   readonly writeDocx?: (
     outputPath: string,
     document: ExportDocumentModel,
@@ -396,6 +399,7 @@ export class ExportService {
       };
     }
 
+    let pages: number | void = undefined;
     try {
       if (format === "pdf") {
         if (this.dependencies.writePdf === undefined) {
@@ -412,7 +416,7 @@ export class ExportService {
           document,
           this.dependencies.resolveProjectAsset
         );
-        await this.dependencies.writePdf(outputPath, document, settings, images);
+        pages = await this.dependencies.writePdf(outputPath, document, settings, images);
       } else if (format === "docx") {
         if (this.dependencies.writeDocx === undefined) {
           return {
@@ -443,7 +447,7 @@ export class ExportService {
       };
     }
     this.pendingByOwner.get(owner)?.delete(request.exportId);
-    return { kind: "exported", fileName: path.basename(outputPath) };
+    return { kind: "exported", fileName: path.basename(outputPath), ...(typeof pages === "number" ? { pages } : {}) };
   }
 
   public dispose(): void {

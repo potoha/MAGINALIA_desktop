@@ -146,6 +146,25 @@ describe("Pandoc DOCX adapter", () => {
     expect(document).not.toMatch(/&lt;&lt;|《《/u);
   });
 
+  pandocIt("writes strike, underline, highlight, check boxes and rules as Word formatting", async () => {
+    const { output } = await fixture();
+    await writeDocxWithPandoc(output, model("---\ntitle: 題\n---\n---\n\n~~消~~と<u>下線</u>と==**色**==、a == b と `==c==`\n\n---\n\n- [ ] まだ\n- [x] 済み\n"), createExportPresentationSettings(), pandoc!);
+    const files = unzipSync(await readFile(output));
+    const document = strFromU8(files["word/document.xml"]!);
+    const run = (text: string): string => new RegExp(`<w:r>(?:(?!</w:r>)[\\s\\S])*>${text}</w:t>`, "u").exec(document)?.[0] ?? "";
+    expect(run("消")).toContain("<w:strike");
+    expect(run("下線")).toContain("<w:u ");
+    expect(run("色")).toMatch(/<w:b\s*\/>[\s\S]*<w:highlight/u);
+    expect(run("==c==")).toContain("VerbatimChar");
+    expect(document.replace(/<[^>]+>/gu, "")).toContain("a == b");
+    expect(document.match(/o:hr="t"/gu)).toHaveLength(2);
+    // Pandoc up to 3.1 writes the boxes into the text; newer releases make them the list's bullets (numbering.xml).
+    const boxes = document + strFromU8(files["word/numbering.xml"]!);
+    expect(boxes).toContain("☐");
+    expect(boxes).toContain("☒");
+    expect(document).not.toMatch(/~~|&lt;u&gt;/u);
+  });
+
   pandocIt("maps every paper size to its intended dimensions and respects orientation", async () => {
     const { output } = await fixture();
     const dimensions = {

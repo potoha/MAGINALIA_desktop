@@ -9,6 +9,7 @@ import type {
   ExoPanelContent,
   ExoPanelInfo,
   ExoPanelRow,
+  ExoStatusPart,
   ExoUiSnapshot,
   ExoUiState
 } from "@maginalia/exo-protocol";
@@ -37,6 +38,8 @@ export interface ExoUiSources {
   readonly viewMode: () => ExoUiSnapshot["viewMode"];
   readonly saveStatus: () => string;
   readonly shelfName: () => string;
+  /** The manuscript counter; no line without a document. */
+  readonly manuscriptCount: () => { readonly line: string | undefined; readonly parts: readonly ExoStatusPart[] };
   readonly contextBar: () => readonly ExoAction[];
   readonly contextMenu: () => readonly ExoAction[];
 }
@@ -268,6 +271,7 @@ export function createExoUiState(sources: ExoUiSources, schedule: (run: () => vo
       if (project !== null) location.push({ label: project, action: act("Project の一覧", "natural.panel.show", { panel: "workspace" }) });
       if (active !== undefined) location.push({ label: active.title });
       const history = sources.history();
+      const count = sources.manuscriptCount();
       return {
         documents: documents.map(({ id, title, dirty, active: isActive }) => ({ id, title, dirty, active: isActive })),
         location,
@@ -277,7 +281,8 @@ export function createExoUiState(sources: ExoUiSources, schedule: (run: () => vo
         saveStatus: sources.saveStatus(),
         shelfName: sources.shelfName(),
         attentionCount: sources.references().unresolvedCount,
-        notice: sources.notice()
+        notice: sources.notice(),
+        ...(count.line === undefined ? {} : { manuscriptCount: count.line, manuscriptCountParts: count.parts })
       };
     },
     panels: () => [...BUILT_IN_PANELS, ...sources.mods().map((mod) => ({ id: mod.viewId, title: mod.title }))],

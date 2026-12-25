@@ -18,6 +18,17 @@ export function parseMarkdownListItem(line: string): MarkdownListItem | null {
     };
 }
 
+/** A list item that is a check box: `[ ] 買う`, `[x] 済んだ` (the content after the list mark). */
+export function parseTaskItem(content: string): { readonly checked: boolean; readonly content: string } | null {
+  const match = /^\[([ xX])\]\s+(.+)$/u.exec(content);
+  return match === null ? null : { checked: match[1] !== " ", content: match[2]! };
+}
+
+/** `---`, `***` or `___` alone on a line. Under a line of text it is not a rule. */
+export function isMarkdownRule(line: string): boolean {
+  return /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/u.test(line);
+}
+
 export function isMarkdownBlockquoteLine(line: string): boolean {
   return line.startsWith(">");
 }

@@ -11,7 +11,8 @@
 import { type EditorState, type Extension, type Range, StateField, type Transaction } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, WidgetType } from "@codemirror/view";
 import { collectMarkdownTables, type MarkdownTableTarget, type TableAlignment } from "../../../renderer/markdown-table-commands";
-import { parseMarkdownInlines, type MarkdownInline } from "../../../renderer/markdown-inline";
+import { parseSpecialSyntax, rewrite } from "../../special-syntax/shared/special-syntax";
+import { inlineSourceOfCell, parseMarkdownInlines, type MarkdownInline } from "../../../renderer/markdown-inline";
 
 export interface TableRange {
   readonly from: number;
@@ -29,18 +30,37 @@ function touched(state: EditorState, range: TableRange): boolean {
   return state.selection.ranges.some((selection) => selection.from <= range.to && selection.to >= range.from);
 }
 
-function appendInlines(parent: HTMLElement, nodes: readonly MarkdownInline[]): void {
+const MARK_CLASSES = { strike: "cm-md-strike", underline: "cm-md-underline", highlight: "cm-md-highlight" } as const;
+
+/** A cell with its marks: they are put aside while the ordinary notation is read, as the export does. */
+function appendCell(parent: HTMLElement, value: string): void {
+  const aside: HTMLElement[] = [];
+  const spans = /[\uE000-\uF8FF]/u.test(value) ? [] : parseSpecialSyntax(value).filter((span) => span.kind === "mark");
+  const source = rewrite(value, spans, (span) => {
+    if (span.kind !== "mark") return "";
+    const element = document.createElement("span");
+    element.className = MARK_CLASSES[span.mark];
+    appendCell(element, value.slice(span.bodyFrom, span.bodyTo));
+    aside.push(element);
+    return String.fromCharCode(0xe000 + aside.length - 1);
+  });
+  appendInlines(parent, parseMarkdownInlines(source), aside);
+}
+
+function appendInlines(parent: HTMLElement, nodes: readonly MarkdownInline[], aside: readonly HTMLElement[]): void {
   for (const node of nodes) {
-    if (node.kind === "text") parent.append(document.createTextNode(node.text));
+    if (node.kind === "text") {
+      for (const part of node.text.split(/([\uE000-\uF8FF])/u)) if (part !== "") parent.append(aside[part.charCodeAt(0) - 0xe000] ?? document.createTextNode(part));
+    }
     else if (node.kind === "code") { const code = document.createElement("code"); code.textContent = node.text; parent.append(code); }
     else if (node.kind === "strong" || node.kind === "emphasis") {
       const element = document.createElement(node.kind === "strong" ? "strong" : "em");
-      appendInlines(element, node.children);
+      appendInlines(element, node.children, aside);
       parent.append(element);
     } else if (node.kind === "link" || node.kind === "internal-link") {
       const element = document.createElement("span");
       element.className = "cm-md-link";
-      appendInlines(element, node.label);
+      appendInlines(element, node.label, aside);
       parent.append(element);
     } else if (node.kind === "local-media") {
       const element = document.createElement("span");
@@ -76,7 +96,7 @@ export class TableWidget extends WidgetType {
         const cell = document.createElement(rowKind === "header" ? "th" : "td");
         const align = ALIGN[table.alignments[columnIndex] ?? "none"];
         if (align.length > 0) cell.style.textAlign = align;
-        appendInlines(cell, parseMarkdownInlines(value));
+        appendCell(cell, inlineSourceOfCell(value));
         const target = cellAt(rowKind, rowIndex, columnIndex);
         if (target !== undefined) cell.dataset.cellPos = String(target.start);
         tr.append(cell);

@@ -9,7 +9,7 @@
  * Design: docs/design/ui-exo-layers.md §4 and docs/design/exo-natural.md §3.
  */
 
-export const EXO_PROTOCOL_VERSION = "1.4";
+export const EXO_PROTOCOL_VERSION = "1.5";
 
 /** The exo that ship with the app. Installed exo (userData/exo/<id>) are out of scope for 1.0. */
 export const EXO_IDS = ["classic", "natural", "simple", "rescue"] as const;
@@ -117,6 +117,16 @@ export interface ExoAction {
   readonly group?: string;
 }
 
+/** 1.5: a piece of the status line that can be pressed. Core writes the words; an exo only draws them. */
+export interface ExoStatusPart {
+  readonly label: string;
+  /** Tooltip. */
+  readonly title?: string;
+  /** Out of date: shown weaker. */
+  readonly dim?: boolean;
+  readonly action: ExoAction;
+}
+
 export interface ExoUiSnapshot {
   readonly documents: readonly ExoDocumentTab[];
   /** Workdesk › Project › document; a step with a command can be pressed. */
@@ -128,8 +138,10 @@ export interface ExoUiSnapshot {
   readonly shelfName: string;
   /** Quotations that could not be resolved. */
   readonly attentionCount: number;
-  /** Text of the character counter; undefined until core has one. */
+  /** The manuscript counter as one line of text; undefined without a document. */
   readonly manuscriptCount?: string;
+  /** 1.5: the same in pressable parts: characters and 原稿用紙, pages, the Project. */
+  readonly manuscriptCountParts?: readonly ExoStatusPart[];
   /** 1.4: the last problem or result core reported outside the save state ("" when none). */
   readonly notice?: string;
 }

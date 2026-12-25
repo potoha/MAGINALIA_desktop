@@ -2,7 +2,7 @@
 
 <!-- このファイルは生成物です。直接編集しないでください。再生成: node exo/natural/scripts/build-access-map.mjs -->
 
-natural の画面から、マウスだけで各機能に何回押せば届くか。**届かない機能: 0 件**（対象 202 件）。
+natural の画面から、マウスだけで各機能に何回押せば届くか。**届かない機能: 0 件**（対象 216 件）。
 
 - 「メニュー」の置き場所は、画面のメニューと「機能の一覧」パネルを作っている表（`packages/toolkit/src/functions.ts`）そのもの。推定ではない。
 - 回数は、メニュー名を押すところから数える。横に開く組は、組を押すのを 1 回と数える。
@@ -12,8 +12,8 @@ natural の画面から、マウスだけで各機能に何回押せば届くか
 
 | 数えたもの | 件数 |
 | --- | --- |
-| メニューと「機能の一覧」から届く | 188 |
-| うち近道もある | 50 |
+| メニューと「機能の一覧」から届く | 202 |
+| うち近道もある | 95 |
 | classic の画面だけのもの（natural では出さず、代わりがある） | 14 |
 | 引数が要る内部用（対象外） | 8 |
 | 届かない | 0 |
@@ -95,66 +95,78 @@ natural の画面から、マウスだけで各機能に何回押せば届くか
 | 本文内を検索 | `maginalia.editor.findInDocument` | 編集 → さがす（3） |  |
 | 本文内を置換 | `maginalia.editor.replaceInDocument` | 編集 → さがす（3） |  |
 | ライブラリ索引を作り直す | `maginalia.libraryIndex.rebuild` | 編集 → さがす（3） |  |
-| ライブラリ索引で探す… | `maginalia.libraryIndex.search` | 編集 → さがす（3） |  |
+| ライブラリ索引で探す… | `maginalia.libraryIndex.search` | 編集 → さがす（3） | 原稿のツールバー（1） |
 | Project 内の Markdown を検索 | `maginalia.search.projectMarkdown` | 編集 → さがす（3） | 「Project 内を探す」の検索欄（1） |
 | この画像を中央に揃える | `maginalia.editor.alignImageCenter` | 編集 → 画像の大きさと揃え（3） |  |
 | この画像の揃えを文書の設定に戻す | `maginalia.editor.alignImageDefault` | 編集 → 画像の大きさと揃え（3） |  |
 | この画像を左に揃える | `maginalia.editor.alignImageLeft` | 編集 → 画像の大きさと揃え（3） |  |
 | この画像を右に揃える | `maginalia.editor.alignImageRight` | 編集 → 画像の大きさと揃え（3） |  |
 | 画像の大きさを変える… | `maginalia.editor.setImageSize` | 編集 → 画像の大きさと揃え（3） |  |
-| この段落は字下げしない（切り替え） | `maginalia.authoring.toggleNoIndent` | 編集 → 書式（3） |  |
-| 見出し 1 にする | `maginalia.editor.setHeading1` | 編集 → 書式（3） |  |
-| 見出し 2 にする | `maginalia.editor.setHeading2` | 編集 → 書式（3） |  |
-| 見出し 3 にする | `maginalia.editor.setHeading3` | 編集 → 書式（3） |  |
-| 見出し 4 にする | `maginalia.editor.setHeading4` | 編集 → 書式（3） |  |
-| 見出し 5 にする | `maginalia.editor.setHeading5` | 編集 → 書式（3） |  |
-| 見出し 6 にする | `maginalia.editor.setHeading6` | 編集 → 書式（3） |  |
-| 本文にする | `maginalia.editor.setParagraph` | 編集 → 書式（3） |  |
-| 引用の段落 | `maginalia.editor.toggleBlockquote` | 編集 → 書式（3） |  |
-| 太字 | `maginalia.editor.toggleBold` | 編集 → 書式（3） |  |
-| 箇条書き | `maginalia.editor.toggleBulletList` | 編集 → 書式（3） |  |
+| この段落は字下げしない（切り替え） | `maginalia.authoring.toggleNoIndent` | 編集 → 書式（3） | 原稿のツールバーの一覧（2） |
+| 書式を消す | `maginalia.editor.clearFormatting` | 編集 → 書式（3） | 原稿のツールバー（1） |
+| 見出し（押すたびにレベルを下げる） | `maginalia.editor.cycleHeading` | 編集 → 書式（3） | 原稿のツールバー（1） |
+| 見出し 1 にする | `maginalia.editor.setHeading1` | 編集 → 書式（3） | 原稿のツールバーの一覧（2） |
+| 見出し 2 にする | `maginalia.editor.setHeading2` | 編集 → 書式（3） | 原稿のツールバー（1）<br>原稿のツールバーの一覧（2） |
+| 見出し 3 にする | `maginalia.editor.setHeading3` | 編集 → 書式（3） | 原稿のツールバー（1）<br>原稿のツールバーの一覧（2） |
+| 見出し 4 にする | `maginalia.editor.setHeading4` | 編集 → 書式（3） | 原稿のツールバーの一覧（2） |
+| 見出し 5 にする | `maginalia.editor.setHeading5` | 編集 → 書式（3） | 原稿のツールバーの一覧（2） |
+| 見出し 6 にする | `maginalia.editor.setHeading6` | 編集 → 書式（3） | 原稿のツールバーの一覧（2） |
+| 本文にする | `maginalia.editor.setParagraph` | 編集 → 書式（3） | 原稿のツールバーの一覧（2） |
+| 字下げ（引用の段落） | `maginalia.editor.toggleBlockquote` | 編集 → 書式（3） | 原稿のツールバー（1）<br>原稿のツールバーの一覧（2） |
+| 太字 | `maginalia.editor.toggleBold` | 編集 → 書式（3） | 原稿のツールバー（1） |
+| 箇条書き | `maginalia.editor.toggleBulletList` | 編集 → 書式（3） | 原稿のツールバー（1）<br>原稿のツールバーの一覧（2） |
+| チェックリストにする・外す | `maginalia.editor.toggleChecklist` | 編集 → 書式（3） | 原稿のツールバーの一覧（2） |
+| ハイライトを付ける・外す | `maginalia.editor.toggleHighlight` | 編集 → 書式（3） | 原稿のツールバー（1） |
 | コード | `maginalia.editor.toggleInlineCode` | 編集 → 書式（3） |  |
-| 斜体 | `maginalia.editor.toggleItalic` | 編集 → 書式（3） |  |
-| 番号付きの箇条書き | `maginalia.editor.toggleNumberedList` | 編集 → 書式（3） |  |
+| 斜体 | `maginalia.editor.toggleItalic` | 編集 → 書式（3） | 原稿のツールバー（1） |
+| 番号付きの箇条書き | `maginalia.editor.toggleNumberedList` | 編集 → 書式（3） | 原稿のツールバーの一覧（2） |
+| 打ち消し線を付ける・外す | `maginalia.editor.toggleStrikethrough` | 編集 → 書式（3） | 原稿のツールバー（1） |
+| 下線を付ける・外す | `maginalia.editor.toggleUnderline` | 編集 → 書式（3） | 原稿のツールバー（1） |
 | 右に列を足す | `maginalia.table.addColumnAfter` | 編集 → 表（3） |  |
 | 左に列を足す | `maginalia.table.addColumnBefore` | 編集 → 表（3） |  |
 | 上に行を足す | `maginalia.table.addRowAbove` | 編集 → 表（3） |  |
 | 下に行を足す | `maginalia.table.addRowBelow` | 編集 → 表（3） |  |
 | 列を消す | `maginalia.table.deleteColumn` | 編集 → 表（3） |  |
 | 行を消す | `maginalia.table.deleteRow` | 編集 → 表（3） |  |
-| 選択範囲を半角にする | `maginalia.authoring.toHalfWidth` | 編集 → 表記（3） |  |
+| 選択範囲の余分な空白をまとめる | `maginalia.authoring.collapseSpaces` | 編集 → 表記（3） | 原稿のツールバーの一覧（2） |
+| 選択範囲の行を結合 | `maginalia.authoring.joinLines` | 編集 → 表記（3） | 原稿のツールバーの一覧（2） |
+| 選択範囲の空行を削除 | `maginalia.authoring.removeBlankLines` | 編集 → 表記（3） | 原稿のツールバーの一覧（2） |
+| 選択範囲の空白をすべて削除 | `maginalia.authoring.removeSpaces` | 編集 → 表記（3） | 原稿のツールバーの一覧（2） |
+| 選択範囲を全角にする | `maginalia.authoring.toFullWidth` | 編集 → 表記（3） | 原稿のツールバーの一覧（2） |
+| 選択範囲を半角にする | `maginalia.authoring.toHalfWidth` | 編集 → 表記（3） | 原稿のツールバーの一覧（2） |
 | 算用数字を漢数字にする（1 件ずつ確認） | `maginalia.notation.arabicToKanji` | 編集 → 表記（3） |  |
-| 和暦・西暦を換算（この箇所） | `maginalia.notation.convertEra` | 編集 → 表記（3） |  |
+| 和暦・西暦を換算（この箇所） | `maginalia.notation.convertEra` | 編集 → 表記（3） | 原稿のツールバーの一覧（2） |
 | 数字の除外辞書を編集 | `maginalia.notation.editDictionary` | 編集 → 表記（3） |  |
 | 漢数字を算用数字にする（1 件ずつ確認） | `maginalia.notation.kanjiToArabic` | 編集 → 表記（3） |  |
 | 漢数字の書き方を揃える（二九八〇／二千九百八十） | `maginalia.notation.unifyKanji` | 編集 → 表記（3） |  |
 | 英数字の半角・全角を揃える | `maginalia.notation.unifyWidth` | 編集 → 表記（3） |  |
 | カーソルの所の外部リンクを開く | `maginalia.link.openExternalAtCursor` | 編集 → リンク（3） |  |
 | カーソルの所の文書リンクを開く | `maginalia.link.openInternalAtCursor` | 編集 → リンク（3） |  |
-| （傍点引用者）を付ける | `maginalia.authoring.insertEmphasisNote` | 挿入（2） |  |
-| 脚注を入れる | `maginalia.authoring.insertFootNote` | 挿入（2） |  |
-| 頭注を入れる | `maginalia.authoring.insertHeadNote` | 挿入（2） |  |
-| 注を入れる | `maginalia.authoring.insertNote` | 挿入（2） |  |
-| 注番号を入れて本文を書く | `maginalia.authoring.insertNumberedNote` | 挿入（2） |  |
-| ルビを付ける… | `maginalia.authoring.insertRuby` | 挿入（2） |  |
-| （ママ）を付ける | `maginalia.authoring.insertSic` | 挿入（2） |  |
-| 〔 〕で補う | `maginalia.authoring.insertSupplement` | 挿入（2） |  |
-| 傍点を付ける・外す | `maginalia.authoring.toggleBouten` | 挿入（2） |  |
-| 退避・メモを切り替え（%%） | `maginalia.authoring.toggleRetreat` | 挿入（2） |  |
+| （傍点引用者）を付ける | `maginalia.authoring.insertEmphasisNote` | 挿入（2） | 原稿のツールバーの一覧（2） |
+| 脚注を入れる | `maginalia.authoring.insertFootNote` | 挿入（2） | 原稿のツールバーの一覧（2） |
+| 頭注を入れる | `maginalia.authoring.insertHeadNote` | 挿入（2） | 原稿のツールバーの一覧（2） |
+| 注を入れる | `maginalia.authoring.insertNote` | 挿入（2） | 原稿のツールバーの一覧（2） |
+| 注番号を入れて本文を書く | `maginalia.authoring.insertNumberedNote` | 挿入（2） | 原稿のツールバーの一覧（2） |
+| ルビを付ける… | `maginalia.authoring.insertRuby` | 挿入（2） | 原稿のツールバー（1） |
+| （ママ）を付ける | `maginalia.authoring.insertSic` | 挿入（2） | 原稿のツールバーの一覧（2） |
+| 〔 〕で補う | `maginalia.authoring.insertSupplement` | 挿入（2） | 原稿のツールバーの一覧（2） |
+| 傍点を付ける・外す | `maginalia.authoring.toggleBouten` | 挿入（2） | 原稿のツールバー（1） |
+| コメントにする・外す | `maginalia.authoring.toggleRetreat` | 挿入（2） | 原稿のツールバー（1） |
 | 同期ブロックとして挿入 | `maginalia.explorer.insertSyncedBlock` | 挿入 → 引用と同期ブロック（3） | 「ファイル」の行を右クリック（2） |
 | Project の文書の一部を挿入… | `maginalia.project.insertExcerpt` | 挿入 → 引用と同期ブロック（3） | 「Project 内を探す」のボタン（1） |
 | この引用の誤りを直す… | `maginalia.quote.correctAtCursor` | 挿入 → 引用と同期ブロック（3） |  |
 | この引用から一部を切り出す… | `maginalia.quote.excerptAtCursor` | 挿入 → 引用と同期ブロック（3） |  |
-| 選んだ引用を文中に挿入 | `maginalia.quote.insertSelectedInline` | 挿入 → 引用と同期ブロック（3） |  |
-| 選んだ引用の一部を挿入… | `maginalia.quote.insertSelectedPart` | 挿入 → 引用と同期ブロック（3） |  |
-| 引用を文中／段落で切り替え | `maginalia.quote.toggleDisplay` | 挿入 → 引用と同期ブロック（3） |  |
+| 選んだ引用を文中に挿入 | `maginalia.quote.insertSelectedInline` | 挿入 → 引用と同期ブロック（3） | 原稿のツールバーの一覧（2） |
+| 選んだ引用の一部を挿入… | `maginalia.quote.insertSelectedPart` | 挿入 → 引用と同期ブロック（3） | 原稿のツールバーの一覧（2） |
+| 引用を文中／段落で切り替え | `maginalia.quote.toggleDisplay` | 挿入 → 引用と同期ブロック（3） | 原稿のツールバーの一覧（2） |
 | 選択した引用を挿入 | `maginalia.shelf.insertSelectedQuote` | 挿入 → 引用と同期ブロック（3） | 「本棚」のボタン（1） |
 | 文書を同期ブロックとして挿入 | `maginalia.syncedBlock.insertDocument` | 挿入 → 引用と同期ブロック（3） |  |
 | 同期ブロックの元の文書を開く | `maginalia.syncedBlock.openSource` | 挿入 → 引用と同期ブロック（3） |  |
-| 画像を入れる… | `maginalia.editor.importImage` | 挿入 → 画像・リンク・表（3） |  |
-| 外部へのリンクを入れる | `maginalia.editor.insertExternalLink` | 挿入 → 画像・リンク・表（3） |  |
-| 文書へのリンクを入れる | `maginalia.editor.insertInternalLink` | 挿入 → 画像・リンク・表（3） |  |
-| 表を入れる | `maginalia.editor.insertTable` | 挿入 → 画像・リンク・表（3） |  |
+| 画像を入れる… | `maginalia.editor.importImage` | 挿入 → 画像・リンク・表（3） | 原稿のツールバー（1） |
+| 外部へのリンクを入れる | `maginalia.editor.insertExternalLink` | 挿入 → 画像・リンク・表（3） | 原稿のツールバー（1） |
+| 区切り線を入れる | `maginalia.editor.insertHorizontalRule` | 挿入 → 画像・リンク・表（3） | 原稿のツールバーの一覧（2） |
+| 文書へのリンクを入れる | `maginalia.editor.insertInternalLink` | 挿入 → 画像・リンク・表（3） | 原稿のツールバーの一覧（2） |
+| 表を入れる | `maginalia.editor.insertTable` | 挿入 → 画像・リンク・表（3） | 原稿のツールバー（1） |
 | 参考文献を手で追加… | `maginalia.bibliography.addManual` | 挿入 → 出典と参考文献（3） |  |
 | 参考文献の不足を確かめる | `maginalia.bibliography.check` | 挿入 → 出典と参考文献（3） |  |
 | 参考文献を見る・直す… | `maginalia.bibliography.edit` | 挿入 → 出典と参考文献（3） |  |
@@ -175,6 +187,8 @@ natural の画面から、マウスだけで各機能に何回押せば届くか
 | テーマを開く | `maginalia.theme.open` | 表示 → テーマと大きさ（3） |  |
 | 文字とボタンの大きさを切り替える | `natural.scale.toggle` | 表示 → テーマと大きさ（3） |  |
 | 画面の形を切り替える… | `exo.switch` | 表示 → 画面の形（3） |  |
+| ページ数を数える | `maginalia.manuscriptCount.countPages` | 表示 → 文字数とページ数（3） |  |
+| 文字数の内訳を見る | `maginalia.manuscriptCount.open` | 表示 → 文字数とページ数（3） |  |
 | 執筆の記録を消す… | `maginalia.writingStats.clear` | 表示 → 執筆の記録（3） |  |
 | 執筆の記録を見る | `maginalia.writingStats.open` | 表示 → 執筆の記録（3） | 「執筆の記録」のボタン（1） |
 | 称号を見る | `maginalia.writingStats.openTitles` | 表示 → 執筆の記録（3） | 「執筆の記録」のボタン（1） |
