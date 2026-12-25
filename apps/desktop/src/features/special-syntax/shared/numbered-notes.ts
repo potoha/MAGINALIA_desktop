@@ -85,16 +85,25 @@ export interface NoteNumbers extends NumberedNotes {
   readonly numbers: ReadonlyMap<number, number>;
 }
 
-/** The numbers readers will see: document order over both kinds. Retreated text and notes without a body are not counted. */
-export function numberNotes(text: string, spans: readonly SpecialSyntaxSpan[] = parseSpecialSyntax(text)): NoteNumbers {
+/**
+ * The numbers readers will see: document order over both kinds. Retreated text and notes without a body are not counted.
+ * As printed, 頭注 (`^["…]`), 脚注 (`^[_…]`) and the notes of the 注 section each count from 1 (SYN-12, NTF). Not
+ * `collected`: the other notes are 脚注 too, and share their count.
+ */
+export function numberNotes(text: string, spans: readonly SpecialSyntaxSpan[] = parseSpecialSyntax(text), collected = true): NoteNumbers {
   const notes = parseNumberedNotes(text);
   const retreats = spans.filter((span) => span.kind === "retreat-paragraph" || span.kind === "retreat-inline");
   const skipped = [...retreats, ...notes.definitions.values()];
+  const placements = new Map(spans.flatMap((span) => (span.kind === "note" ? [[span.from, span.placement] as const] : [])));
   const starts = [
     ...spans.filter((span) => span.kind === "note").map((span) => span.from),
     ...notes.references.filter((reference) => (notes.definitions.get(reference.id)?.body ?? "").length > 0).map((reference) => reference.from)
   ].filter((from) => !skipped.some((range) => from >= range.from && from < range.to)).sort((left, right) => left - right);
-  return { ...notes, numbers: new Map(starts.map((from, index) => [from, index + 1])) };
+  const counts = { default: 0, head: 0, foot: 0 };
+  return { ...notes, numbers: new Map(starts.map((from) => {
+    const placement = placements.get(from) ?? "default";
+    return [from, counts[placement === "default" && !collected ? "foot" : placement] += 1];
+  })) };
 }
 
 function balancedBrackets(body: string): boolean {

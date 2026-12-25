@@ -52,6 +52,8 @@ function textDifference(before: string, after: string): UserEdit {
 export interface CodeMirrorSurfaceOptions {
   readonly livePreview: boolean;
   readonly outlineIndent: boolean;
+  /** SYN-12: false when every note is set at the foot of the page. Default true. */
+  readonly collectedNotes?: boolean;
 }
 
 const SEARCH_KEYS = new Set(["Escape", "F3", "Shift-F3", "Enter", "Shift-Enter"]);
@@ -119,7 +121,7 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
       quotePreviewField,
       syncedPreviewField,
       mediaPreviewField,
-      this.livePreviewCompartment.of(livePreview(this.options.livePreview && !this.sourceView)),
+      this.livePreviewCompartment.of(livePreview(this.options.livePreview && !this.sourceView, this.options.collectedNotes)),
       this.outlineCompartment.of(outlineIndent(this.options.outlineIndent && !this.sourceView)),
       this.sourceCompartment.of(sourceViewExtensions(this.sourceView)),
       EditorView.editorAttributes.of({ class: "maginalia-cm6" }),
@@ -301,7 +303,14 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
 
   public setLivePreview(enabled: boolean): void {
     this.options = { ...this.options, livePreview: enabled };
-    this.view.dispatch({ effects: this.livePreviewCompartment.reconfigure(livePreview(enabled && !this.sourceView)) });
+    this.view.dispatch({ effects: this.livePreviewCompartment.reconfigure(livePreview(enabled && !this.sourceView, this.options.collectedNotes)) });
+  }
+
+  /** SYN-12: number the notes as the current 注の置き場所 prints them. */
+  public setCollectedNotes(collected: boolean): void {
+    if ((this.options.collectedNotes ?? true) === collected) return;
+    this.options = { ...this.options, collectedNotes: collected };
+    this.setLivePreview(this.options.livePreview);
   }
 
   public setOutlineIndent(enabled: boolean): void {
@@ -319,7 +328,7 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
     this.sourceView = enabled;
     this.view.dispatch({
       effects: [
-        this.livePreviewCompartment.reconfigure(livePreview(this.options.livePreview && !enabled)),
+        this.livePreviewCompartment.reconfigure(livePreview(this.options.livePreview && !enabled, this.options.collectedNotes)),
         this.outlineCompartment.reconfigure(outlineIndent(this.options.outlineIndent && !enabled)),
         this.pairsCompartment.reconfigure(enabled ? [] : japanesePairs()),
         this.sourceCompartment.reconfigure(sourceViewExtensions(enabled))

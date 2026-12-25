@@ -21,6 +21,8 @@ export type ExportDocumentBlockKind =
   | "code"
   | "table"
   | "rule"
+  /** One entry of the 注 section; only `collectNotes` (SYN-12) makes it. */
+  | "note"
   | "raw";
 
 export interface ExportDocumentBlock {
@@ -28,6 +30,8 @@ export interface ExportDocumentBlock {
   readonly markdown: string;
   readonly level?: number;
   readonly ordered?: boolean;
+  /** The printed number of a `note` block. */
+  readonly noteNumber?: number;
   /** Canonical parsed table data, populated by the shared table parser. */
   readonly table?: ExportDocumentTable;
 }

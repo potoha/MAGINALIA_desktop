@@ -135,12 +135,18 @@ describe("Pandoc DOCX adapter", () => {
 
   pandocIt("writes 傍点, notes and the no-indent mark as Word formatting, without any image", async () => {
     const { output } = await fixture();
-    await writeDocxWithPandoc(output, model("本文の《《傍点》》^[注の本文]。\n\n<< 字下げなし\n"), createExportPresentationSettings(), pandoc!);
+    await writeDocxWithPandoc(output, model("本文の《《傍点》》^[_脚注の本文]と(note)^[集めた注]。\n\n<< 字下げなし\n"), createExportPresentationSettings(), pandoc!);
     const files = unzipSync(await readFile(output));
     const document = strFromU8(files["word/document.xml"]!);
     expect(document).toMatch(/<w:rStyle w:val="Bouten"\s*\/>/u);
     expect(strFromU8(files["word/styles.xml"]!)).toMatch(/w:styleId="Bouten"[\s\S]*?<w:em w:val="dot"\s*\/>/u);
-    expect(document).toContain("footnoteReference");
+    expect(document.replace(/<w:r>[\s\S]*?<\/w:r>/gu, (run) => run.includes("footnoteReference") ? "※" : run)).toContain("※");
+    expect(strFromU8(files["word/footnotes.xml"]!)).toContain("脚注の本文");
+    // SYN-12: the call is superscript text and the entry stands under an automatic 注 heading.
+    expect(document).toMatch(/<w:rStyle w:val="NoteCall"\s*\/>[\s\S]{0,80}注1/u);
+    expect(document.replace(/<[^>]+>/gu, "")).toContain("(note)注1。");
+    expect(document.replace(/<[^>]+>/gu, "")).toMatch(/字下げなし\s*注\s*注1　集めた注/u);
+    expect(document).toMatch(/<w:pStyle w:val="Heading2"\s*\/>/u);
     expect(document).toContain("字下げなし");
     expect(document).toMatch(/<w:pStyle w:val="NoIndent"\s*\/>/u);
     expect(document).not.toMatch(/&lt;&lt;|《《/u);

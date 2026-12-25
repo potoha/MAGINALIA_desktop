@@ -6,6 +6,7 @@ import {
   EXPORT_PAPER_SIZES,
   EXPORT_FONT_FAMILIES,
   createExportPresentationSettings,
+  effectiveNoteFormat,
   isExportPresentationSettings,
   isExportOrientation,
   isExportPaperSize
@@ -26,8 +27,34 @@ describe("ExportPresentationSettings", () => {
       lineHeight: 1.7,
       writingMode: "horizontal",
       columns: 1,
-      citationNotation: "author-date"
+      citationNotation: "author-date",
+      notePlacement: "end",
+      noteSectionLevel: 2,
+      noteFormat: false,
+      headNoteShare: 20,
+      footNoteShare: 20,
+      headNoteFontSize: 8,
+      footNoteFontSize: 8,
+      noteRule: true
     });
+  });
+
+  it("keeps the note format apart until it is switched on (NTF)", () => {
+    const own = { headNoteShare: 10, footNoteShare: 35, headNoteFontSize: 7, footNoteFontSize: 9, noteRule: false };
+    expect(effectiveNoteFormat(createExportPresentationSettings(own))).toEqual(effectiveNoteFormat(DEFAULT_EXPORT_PRESENTATION_SETTINGS));
+    expect(effectiveNoteFormat(createExportPresentationSettings({ ...own, noteFormat: true }))).toMatchObject({ headShare: 10, footShare: 35, headFontSize: 7, footFontSize: 9, rule: false });
+    for (const wrong of [{ headNoteShare: 4 }, { footNoteShare: 41 }, { headNoteFontSize: 4 }, { footNoteFontSize: 17 }]) {
+      expect(() => createExportPresentationSettings(wrong)).toThrow(RangeError);
+    }
+    expect(() => createExportPresentationSettings({ noteFormat: "true" })).toThrow(TypeError);
+  });
+
+  it("accepts the three places of the notes and heading levels 1 to 6 (SYN-12)", () => {
+    expect(createExportPresentationSettings({ notePlacement: "section", noteSectionLevel: 6 })).toMatchObject({ notePlacement: "section", noteSectionLevel: 6 });
+    expect(() => createExportPresentationSettings({ notePlacement: "margin" })).toThrow(RangeError);
+    for (const noteSectionLevel of [0, 7, "2"]) expect(() => createExportPresentationSettings({ noteSectionLevel })).toThrow(RangeError);
+    expect(isExportPresentationSettings({ ...DEFAULT_EXPORT_PRESENTATION_SETTINGS, notePlacement: undefined, noteSectionLevel: undefined })).toBe(true);
+    expect(isExportPresentationSettings({ ...DEFAULT_EXPORT_PRESENTATION_SETTINGS, noteSectionLevel: 7 })).toBe(false);
   });
 
   it("accepts vertical writing and 1 to 3 columns only (EXP-10, EXP-11)", () => {

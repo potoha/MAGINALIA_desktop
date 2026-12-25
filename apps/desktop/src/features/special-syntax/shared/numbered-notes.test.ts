@@ -14,9 +14,10 @@ describe("numbered notes (#174)", () => {
   it("ignores code, comments, front matter and escapes", () => {
     expect(parseNumberedNotes("---\na: \"[^1]\"\n---\n`[^1]` \\[^1]\n\n```\n[^1]\n```\n<!-- [^1] -->\n").references).toEqual([]);
   });
-  it("numbers both kinds of note in one sequence, without retreats and unwritten notes", () => {
+  it("numbers both kinds of note in one sequence and page notes in another, without retreats and unwritten notes", () => {
     const text = "あ^[一]い[^x]う^[_三]え[^none]\n\n%%退避^[なし]\n\nお^[四]\n\n[^x]: 二\n[^none]: \n";
-    expect(numbered(text)).toEqual([["^[一]", 1], ["[^x]", 2], ["^[_三", 3], ["^[四]", 4]]);
+    expect(numbered(text)).toEqual([["^[一]", 1], ["[^x]", 2], ["^[_三", 1], ["^[四]", 3]]);
+    expect([...numberNotes(text, undefined, false).numbers.values()]).toEqual([1, 2, 3, 4]);
   });
   it("gives the same numbers as the exported notes", () => {
     const text = "あ[^b]い^[二]\n\n%%退避^[なし]\n\nう[^a]\n\n[^a]: 三\n[^b]: 一\n";
