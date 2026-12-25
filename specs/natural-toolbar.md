@@ -57,7 +57,7 @@
 - テスト：`renderer/markdown-table-commands.test.ts`、`exo/natural/src/toolbar.test.ts`、`test/exo-natural-toolbar-smoke.mjs`
 
 ### NTB-06 表を直接直す
-- 今は作らない（別に決める）。
+- `specs/cm6-editor.md` の EDT-18 で作った（どの画面の形でも同じに動く）。
 
 ### NTB-07 新しい書式の書き出し
 - 受け入れ条件：NTB-03 の記法が、PDF・プレビュー・DOCX・縦書き・書く画面（表のマスの中も）で同じ意味に見える。書く画面は、カーソルを置いた所だけ記号に戻る。`a == b`、`x==1`、コードの中、`<u>` 以外の HTML タグは文字のまま。引用の文にある `==` は飾りにならない。チェックの印と区切り線は文字数に数えない。`---`・`***`・`___` だけの行は、前に空行があれば区切り線になる。

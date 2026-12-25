@@ -2,7 +2,7 @@
 
 <!-- このファイルは生成物です。直接編集しないでください。再生成: node exo/natural/scripts/build-access-map.mjs -->
 
-natural の画面から、マウスだけで各機能に何回押せば届くか。**届かない機能: 0 件**（対象 222 件）。
+natural の画面から、マウスだけで各機能に何回押せば届くか。**届かない機能: 0 件**（対象 234 件）。
 
 - 「メニュー」の置き場所は、画面のメニューと「機能の一覧」パネルを作っている表（`packages/toolkit/src/functions.ts`）そのもの。推定ではない。
 - 回数は、メニュー名を押すところから数える。横に開く組は、組を押すのを 1 回と数える。
@@ -12,7 +12,7 @@ natural の画面から、マウスだけで各機能に何回押せば届くか
 
 | 数えたもの | 件数 |
 | --- | --- |
-| メニューと「機能の一覧」から届く | 208 |
+| メニューと「機能の一覧」から届く | 220 |
 | うち近道もある | 98 |
 | classic の画面だけのもの（natural では出さず、代わりがある） | 14 |
 | 引数が要る内部用（対象外） | 13 |
@@ -132,8 +132,20 @@ natural の画面から、マウスだけで各機能に何回押せば届くか
 | 左に列を足す | `maginalia.table.addColumnBefore` | 編集 → 表（3） |  |
 | 上に行を足す | `maginalia.table.addRowAbove` | 編集 → 表（3） |  |
 | 下に行を足す | `maginalia.table.addRowBelow` | 編集 → 表（3） |  |
+| 列を中央揃え | `maginalia.table.alignCenter` | 編集 → 表（3） |  |
+| 列を左揃え | `maginalia.table.alignLeft` | 編集 → 表（3） |  |
+| 列を右揃え | `maginalia.table.alignRight` | 編集 → 表（3） |  |
+| 表を消す | `maginalia.table.delete` | 編集 → 表（3） |  |
 | 列を消す | `maginalia.table.deleteColumn` | 編集 → 表（3） |  |
 | 行を消す | `maginalia.table.deleteRow` | 編集 → 表（3） |  |
+| 列を複製 | `maginalia.table.duplicateColumn` | 編集 → 表（3） |  |
+| 行を複製 | `maginalia.table.duplicateRow` | 編集 → 表（3） |  |
+| 列を左へ | `maginalia.table.moveColumnLeft` | 編集 → 表（3） |  |
+| 列を右へ | `maginalia.table.moveColumnRight` | 編集 → 表（3） |  |
+| 行を下へ | `maginalia.table.moveRowDown` | 編集 → 表（3） |  |
+| 行を上へ | `maginalia.table.moveRowUp` | 編集 → 表（3） |  |
+| 小さい順に並べ替え | `maginalia.table.sortAscending` | 編集 → 表（3） |  |
+| 大きい順に並べ替え | `maginalia.table.sortDescending` | 編集 → 表（3） |  |
 | 選択範囲の余分な空白をまとめる | `maginalia.authoring.collapseSpaces` | 編集 → 表記（3） | 原稿のツールバーの一覧（2） |
 | 選択範囲の行を結合 | `maginalia.authoring.joinLines` | 編集 → 表記（3） | 原稿のツールバーの一覧（2） |
 | 選択範囲の空行を削除 | `maginalia.authoring.removeBlankLines` | 編集 → 表記（3） | 原稿のツールバーの一覧（2） |

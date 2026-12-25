@@ -67,8 +67,15 @@ function nextEscape(text: string, from: number): number {
   return index;
 }
 
+/** `<br>` in a table cell, where the notation has no other line break. In code it stays as written. */
+export const CELL_BREAK_NOTATION = /`[^`]+`|<br[ \t]*\/?>/giu;
+/** The line break inside a cell while it is read: a character of its own, so that marks around it still pair. */
+export const CELL_BREAK = "\u2028";
+
 /** A table cell is decoded already, so `\|` in it is a printed backslash and a pipe, not an escape. */
-export const inlineSourceOfCell = (cell: string): string => cell.replace(/\\\|/gu, String.raw`\\\|`);
+export const inlineSourceOfCell = (cell: string): string => cell
+  .replace(/\\\|/gu, String.raw`\\\|`)
+  .replace(CELL_BREAK_NOTATION, (found) => (found.startsWith("`") ? found : CELL_BREAK));
 
 /** What stands between two marks: escaped characters go in pairs, so an escaped mark never closes. */
 const BODY = String.raw`((?:\\.|[^\n\\])+?)`;
