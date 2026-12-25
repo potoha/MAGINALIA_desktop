@@ -10,12 +10,10 @@ export interface ToolItem extends Omit<ToolEntry, "command"> {
   readonly menu?: readonly ToolEntry[];
   /** Opens the table window instead of a list. */
   readonly table?: true;
-  /** Works on what is shown, not on the text: stays usable in the reading views. */
-  readonly anywhere?: true;
 }
 
 const entry = (label: string, command: string, icon: string): ToolEntry => ({ label, command, icon });
-const tool = (label: string, command: string, icon: string, more: Pick<ToolItem, "menu" | "table" | "anywhere"> = {}): ToolItem => ({ label, command, icon, ...more });
+const tool = (label: string, command: string, icon: string, more: Pick<ToolItem, "menu" | "table"> = {}): ToolItem => ({ label, command, icon, ...more });
 const list = (label: string, icon: string, menu: readonly ToolEntry[]): ToolItem => ({ label, icon, menu });
 
 export const TOOL_GROUPS: readonly (readonly ToolItem[])[] = [
@@ -67,7 +65,7 @@ export const TOOL_GROUPS: readonly (readonly ToolItem[])[] = [
       entry("本棚の引用の一部を入れる…", "maginalia.quote.insertSelectedPart", "mg-quote"),
       entry("引用を文中と段落で切り替える", "maginalia.quote.toggleDisplay", "mg-quote")
     ] }),
-    tool("本棚と Project をまとめて探す…", "maginalia.libraryIndex.search", "search", { anywhere: true })
+    tool("本棚と Project をまとめて探す…", "maginalia.libraryIndex.search", "search")
   ],
   [
     tool("表…", "maginalia.editor.insertTable", "table", { table: true }),
@@ -103,6 +101,14 @@ const everyEntry: readonly { readonly command?: string; readonly icon: string }[
   [...TOOL_GROUPS.flat().flatMap((item) => [item, ...(item.menu ?? [])]), ...MORE_ENTRIES];
 export const TOOL_ICONS: readonly string[] = [...new Set([...everyEntry.map((item) => item.icon), "more"])];
 export const TOOL_COMMANDS: readonly string[] = [...new Set(everyEntry.flatMap((item) => item.command ?? []))];
+
+/** What the bar is for: the panel that has the focus, the quotation or image the caret is on, or else writing. */
+export type BarMode = "writing" | "quotation" | "image" | "panel";
+export function barMode(panelFocused: boolean, context: Readonly<Record<string, unknown>>): BarMode {
+  if (panelFocused) return "panel";
+  if ((context["editor.mediaType"] ?? "none") !== "none") return "image";
+  return context["editor.hasQuoteRef"] === true ? "quotation" : "writing";
+}
 
 /** How many groups' items fit: indexes of the items that go behind ほか. The last ones go first. */
 export function overflowFrom(widths: readonly number[], room: number): number {

@@ -254,7 +254,13 @@ describe("preload boundary", () => {
         columns: 1,
         citationNotation: "author-date",
         notePlacement: "end",
-        noteSectionLevel: 2
+        noteSectionLevel: 2,
+        noteFormat: false,
+        headNoteShare: 20,
+        footNoteShare: 20,
+        headNoteFontSize: 8,
+        footNoteFontSize: 8,
+        noteRule: true
       }
     });
     await api.resolveInternalLink({ projectId: "77777777-7777-4777-8777-777777777777", target: "notes/eco.md" });
@@ -427,7 +433,13 @@ describe("preload boundary", () => {
             columns: 1,
             citationNotation: "author-date",
         notePlacement: "end",
-        noteSectionLevel: 2
+        noteSectionLevel: 2,
+        noteFormat: false,
+        headNoteShare: 20,
+        footNoteShare: 20,
+        headNoteFontSize: 8,
+        footNoteFontSize: 8,
+        noteRule: true
           }
         }]
       },

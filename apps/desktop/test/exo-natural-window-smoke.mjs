@@ -237,7 +237,7 @@ const workScenarios = {
     await command("maginalia.export.openSettings");
     check("opening 書き出し again adds no window", (await childWindows()).length === 2);
     const categories = await child.locator(".settings-panel-nav-item").allTextContents();
-    check("the export window has the export rows and presets only", categories.join() === "書き出し,書き出しプリセット", categories.join());
+    check("the export window has the export rows, 注の書式設定 and presets only", categories.join() === "書き出し,注の書式設定,書き出しプリセット", categories.join());
     await shot(child, "export-960");
     await child.locator('select[data-setting-id="maginalia.export.orientation"]').selectOption("landscape");
     await page.waitForTimeout(500);
@@ -383,11 +383,12 @@ const mainAction = (name, value) => app.evaluate(({ BrowserWindow }, [action, ar
   if (action === "close") window.close();
 }, [name, value]);
 const windowEntries = async (project) => JSON.parse(await readFile(path.join(project, ".maginalia", "exo", "natural", "layout.json"), "utf8")).windows;
-/** The toolbar: one row between the header and the frames. */
+/** The context bar floats inside the frame that holds the editor, in its middle and above the text. */
 const barPlace = () => page.evaluate(() => {
   const bar = document.querySelector(".exo-natural-toolbar").getBoundingClientRect();
   const frame = document.querySelector("[data-exo-editor-host]").closest(".dv-groupview").getBoundingClientRect();
-  return { above: bar.bottom <= frame.top + 1, wide: Math.round(bar.width) === window.innerWidth, height: Math.round(bar.height) };
+  const text = document.querySelector("[data-exo-editor-host] .cm-editor").getBoundingClientRect();
+  return { off: Math.round(bar.x + bar.width / 2 - (frame.x + frame.width / 2)), inside: bar.x >= frame.x && bar.right <= frame.right && bar.top > frame.top, clear: bar.bottom <= text.top, height: Math.round(bar.height) };
 });
 
 // ------------------------------------------------------------ the header, the context bar, places and quotations
@@ -417,7 +418,7 @@ async function extraScenarios(project) {
   await mainAction("setBounds", { x: 20, y: 20, width: 1440, height: 860 });
   await page.waitForTimeout(1200);
   const wide = await barPlace();
-  check("at 1440 the toolbar is a full row above the manuscript's frame", wide.above && wide.wide, JSON.stringify(wide));
+  check("at 1440 the context bar floats in the middle of the manuscript's frame, clear of the text", Math.abs(wide.off) <= 1 && wide.inside && wide.clear, JSON.stringify(wide));
   const location = await page.evaluate(() => {
     const node = document.querySelector(".exo-natural-location");
     return { text: node.textContent, cut: [node, ...node.children].some((part) => part.scrollWidth > part.clientWidth + 1), width: Math.round(node.getBoundingClientRect().width) };
@@ -427,7 +428,7 @@ async function extraScenarios(project) {
   await mainAction("setBounds", { x: 20, y: 20, width: 1100, height: 720 });
   await page.waitForTimeout(1200);
   const narrow = await barPlace();
-  check("after a resize the toolbar is still one row above the frame", narrow.above && narrow.wide && narrow.height === wide.height, JSON.stringify(narrow));
+  check("after a resize the context bar is still there, as one row", Math.abs(narrow.off) <= 1 && narrow.inside && narrow.clear && narrow.height === wide.height, JSON.stringify(narrow));
 
   // Return places: floating and bottom.
   const floating = () => page.locator('.dv-resize-container [data-tab-panel="record"]').count();

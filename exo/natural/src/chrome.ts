@@ -1,4 +1,4 @@
-/** Header, footer and the manuscript toolbar. Everything here calls commands; nothing is implemented here. */
+/** Header, footer and the floating context bar. Everything here calls commands; nothing is implemented here. */
 import type { ExoCommandArgs, ExoProtocol } from "@maginalia/exo-protocol";
 import type { NaturalDock } from "./dock";
 import type { LayoutController } from "./layout/controller";
@@ -40,7 +40,7 @@ export function createChrome(exo: ExoProtocol, doc: Document): Chrome {
   const run = (command: string, args?: ExoCommandArgs): void => { void execute(command, args); };
   let dock: NaturalDock | null = null;
   let layouts: LayoutController | null = null;
-  const toolbar = createToolbar(exo, doc, execute);
+  const toolbar = createToolbar(exo, doc, execute, () => dock);
 
   // ------------------------------------------------------------ header
   const header = el(doc, "header", "exo-natural-topbar");
@@ -192,6 +192,9 @@ export function createChrome(exo: ExoProtocol, doc: Document): Chrome {
 
   const offCommands = exo.commands.onDidChange(update);
   const offContext = exo.state.context.onDidChange(() => queueMicrotask(update));
+  const view = doc.defaultView;
+  const reposition = (): void => toolbar.update();
+  view?.addEventListener("resize", reposition);
   let offDock: () => void = () => undefined;
   let offLayouts: () => void = () => undefined;
 
@@ -218,6 +221,7 @@ export function createChrome(exo: ExoProtocol, doc: Document): Chrome {
       offContext();
       offDock();
       offLayouts();
+      view?.removeEventListener("resize", reposition);
       toolbar.dispose();
     }
   };

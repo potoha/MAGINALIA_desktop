@@ -15,8 +15,8 @@ import {
 
 describe("exo protocol version", () => {
   it("is 1.5 and parses as major.minor", () => {
-    expect(EXO_PROTOCOL_VERSION).toBe("1.6");
-    expect(parseExoProtocolVersion(EXO_PROTOCOL_VERSION)).toEqual({ major: 1, minor: 6 });
+    expect(EXO_PROTOCOL_VERSION).toBe("1.7");
+    expect(parseExoProtocolVersion(EXO_PROTOCOL_VERSION)).toEqual({ major: 1, minor: 7 });
     expect(parseExoProtocolVersion("1")).toBeNull();
     expect(parseExoProtocolVersion("1.0.0")).toBeNull();
     expect(parseExoProtocolVersion("x.y")).toBeNull();
@@ -27,7 +27,7 @@ describe("exo protocol version", () => {
     expect(isExoProtocolCompatible("^1.0", "1.4")).toBe(true);
     expect(isExoProtocolCompatible("^1.2", "1.1")).toBe(false);
     expect(isExoProtocolCompatible("^2.0")).toBe(false);
-    expect(isExoProtocolCompatible("1.6")).toBe(true);
+    expect(isExoProtocolCompatible("1.7")).toBe(true);
     expect(isExoProtocolCompatible("1.0", "1.1")).toBe(false);
     expect(isExoProtocolCompatible("latest")).toBe(false);
     expect(isExoProtocolCompatible("^1.0", "broken")).toBe(false);
