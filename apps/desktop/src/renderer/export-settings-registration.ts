@@ -4,8 +4,10 @@ import {
   EXPORT_FONT_SIZE_RANGE_PT,
   EXPORT_LINE_HEIGHT_RANGE,
   EXPORT_MARGIN_RANGE_MM,
+  EXPORT_NOTE_FONT_SIZE_RANGE_PT,
   EXPORT_NOTE_PLACEMENTS,
   EXPORT_NOTE_SECTION_LEVELS,
+  EXPORT_NOTE_SHARE_RANGE,
   EXPORT_WRITING_MODES,
   EXPORT_PAPER_SIZES,
   type ExportPresentationMargins,
@@ -34,8 +36,18 @@ export const EXPORT_SETTING_IDS = Object.freeze({
   columns: "maginalia.export.columns",
   citationNotation: "maginalia.export.citation-notation",
   notePlacement: "maginalia.export.note-placement",
-  noteSectionLevel: "maginalia.export.note-section-level"
+  noteSectionLevel: "maginalia.export.note-section-level",
+  noteFormat: "maginalia.export.note-format",
+  headNoteShare: "maginalia.export.head-note-share",
+  footNoteShare: "maginalia.export.foot-note-share",
+  headNoteFontSize: "maginalia.export.head-note-font-size",
+  footNoteFontSize: "maginalia.export.foot-note-font-size",
+  noteRule: "maginalia.export.note-rule"
 } as const);
+
+/** Setting categories: the rows of the two tabs 「書き出し」「注の書式設定」. */
+export const EXPORT_SETTINGS_CATEGORY = "書き出し";
+export const NOTE_FORMAT_CATEGORY = "注の書式設定";
 
 export type ExportSettingId = typeof EXPORT_SETTING_IDS[keyof typeof EXPORT_SETTING_IDS];
 
@@ -55,6 +67,12 @@ export interface ExportPresentationPatch {
   readonly citationNotation?: string;
   readonly notePlacement?: string;
   readonly noteSectionLevel?: number;
+  readonly noteFormat?: boolean;
+  readonly headNoteShare?: number;
+  readonly footNoteShare?: number;
+  readonly headNoteFontSize?: number;
+  readonly footNoteFontSize?: number;
+  readonly noteRule?: boolean;
 }
 
 export interface ExportPresentationSettingsStore {
@@ -69,7 +87,7 @@ export interface ExportPresentationSettingsStore {
  * is a single writer and both surfaces see the same persistence failures.
  */
 export function registerExportPresentationSettings(registry: SettingsRegistry, store: ExportPresentationSettingsStore): void {
-  const common = { category: "書き出し", scope: "user", owner: "maginalia.core.export" } as const;
+  const common = { category: EXPORT_SETTINGS_CATEGORY, scope: "user", owner: "maginalia.core.export" } as const;
   registry.register({
     id: EXPORT_SETTING_IDS.paperSize,
     title: "用紙サイズ",
@@ -251,10 +269,19 @@ function registerExtendedExportSettings(
     getValue: () => store.get().citationNotation,
     setValue: (value: string) => store.update({ citationNotation: value })
   });
+  registerNoteFormatSettings(registry, store, { ...common, category: NOTE_FORMAT_CATEGORY });
+}
+
+/** 注の書式設定（SYN-12、NTF）. The rows after the switch have an effect only while it is on; off is the default. */
+function registerNoteFormatSettings(
+  registry: SettingsRegistry,
+  store: ExportPresentationSettingsStore,
+  common: { readonly category: string; readonly scope: "user"; readonly owner: string }
+): void {
   registry.register({
     id: EXPORT_SETTING_IDS.notePlacement,
-    title: "注の書式：置き場所",
-    description: "書いた注を仕上がりのどこに置くかを選びます。「注」の見出しは自動で作ります。脚注と頭注は、いつもページの下です。",
+    title: "注の置き場所",
+    description: "書いた注を仕上がりのどこに置くかを選びます。「注」の見出しは自動で作ります。頭注はページの上、脚注はページの下に置きます。",
     type: "enum",
     options: EXPORT_NOTE_PLACEMENTS,
     defaultValue: DEFAULT_EXPORT_PRESENTATION_SETTINGS.notePlacement,
@@ -265,7 +292,7 @@ function registerExtendedExportSettings(
   });
   registry.register({
     id: EXPORT_SETTING_IDS.noteSectionLevel,
-    title: "注の書式：まとめる見出しレベル",
+    title: "まとめる見出しレベル",
     description: "「セクションごとにまとめる」のとき、どの見出しの区切りごとに「注」を作るかを選びます。",
     type: "enum",
     options: EXPORT_NOTE_SECTION_LEVELS.map(String),
@@ -274,6 +301,56 @@ function registerExtendedExportSettings(
   }, {
     getValue: () => String(store.get().noteSectionLevel),
     setValue: (value: string) => store.update({ noteSectionLevel: Number(value) })
+  });
+  registry.register({
+    id: EXPORT_SETTING_IDS.noteFormat,
+    title: "頭注・脚注の書式を自分で決める",
+    description: "オンにすると、下の割合・文字サイズ・線の設定を PDF と印刷ビューに使います。オフのあいだは、標準の組み方です。",
+    type: "boolean",
+    defaultValue: DEFAULT_EXPORT_PRESENTATION_SETTINGS.noteFormat,
+    ...common
+  }, {
+    getValue: () => store.get().noteFormat,
+    setValue: (value: boolean) => store.update({ noteFormat: value })
+  });
+  for (const [key, name, place] of [["headNoteShare", "頭注", "上"], ["footNoteShare", "脚注", "下"]] as const) {
+    registry.register({
+      id: EXPORT_SETTING_IDS[key],
+      title: `${name}の割合（%）`,
+      description: `1 ページの本文領域（余白の内側）のうち、${place}の${name}に使ってよい高さの上限です（${EXPORT_NOTE_SHARE_RANGE.min}〜${EXPORT_NOTE_SHARE_RANGE.max}）。入りきらない分は次のページに続きます。`,
+      type: "number",
+      defaultValue: DEFAULT_EXPORT_PRESENTATION_SETTINGS[key],
+      validate: rangeValidator(EXPORT_NOTE_SHARE_RANGE, "%"),
+      ...common
+    }, {
+      getValue: () => store.get()[key],
+      setValue: (value: number) => store.update({ [key]: value })
+    });
+  }
+  for (const [key, name] of [["headNoteFontSize", "頭注"], ["footNoteFontSize", "脚注"]] as const) {
+    registry.register({
+      id: EXPORT_SETTING_IDS[key],
+      title: `${name}の文字サイズ`,
+      description: `${name}の文字サイズをポイントで指定します（${EXPORT_NOTE_FONT_SIZE_RANGE_PT.min}〜${EXPORT_NOTE_FONT_SIZE_RANGE_PT.max}）。`,
+      type: "number",
+      defaultValue: DEFAULT_EXPORT_PRESENTATION_SETTINGS[key],
+      validate: rangeValidator(EXPORT_NOTE_FONT_SIZE_RANGE_PT, "pt"),
+      ...common
+    }, {
+      getValue: () => store.get()[key],
+      setValue: (value: number) => store.update({ [key]: value })
+    });
+  }
+  registry.register({
+    id: EXPORT_SETTING_IDS.noteRule,
+    title: "注と本文の間に線を引く",
+    description: "頭注と本文の間、本文と脚注の間に細い線を引きます。",
+    type: "boolean",
+    defaultValue: DEFAULT_EXPORT_PRESENTATION_SETTINGS.noteRule,
+    ...common
+  }, {
+    getValue: () => store.get().noteRule,
+    setValue: (value: boolean) => store.update({ noteRule: value })
   });
 }
 

@@ -121,6 +121,13 @@
 .exo-simple-message { margin: 0 0 12px; color: var(--color-ink-secondary); overflow-wrap: anywhere; }
 .exo-simple-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
 
+.exo-simple-fields { display: grid; gap: 10px; margin: 0 0 16px; }
+.exo-simple-fields[hidden] { display: none; }
+.exo-simple-field { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 12px; min-height: var(--exo-simple-target); }
+.exo-simple-field[data-kind="switch"] { grid-template-columns: auto minmax(0, 1fr); cursor: pointer; }
+.exo-simple-field-input:not([type="checkbox"]) { box-sizing: border-box; width: 100%; min-width: 0; min-height: var(--exo-simple-target); padding: 0 12px; border: 1px solid var(--color-border-strong); border-radius: 8px; background: var(--color-surface-input); color: inherit; font: inherit; }
+.exo-simple-field-input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--color-accent); }
+
 .exo-simple-search { display: flex; gap: 8px; margin: 0 0 12px; }
 
 .exo-simple-search-input {

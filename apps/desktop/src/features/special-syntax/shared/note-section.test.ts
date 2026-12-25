@@ -54,8 +54,8 @@ describe("collected notes (SYN-12)", () => {
 
   it("is numbered like the editor", () => {
     const text = "あ[^x]い^[_脚]う^[乙]え^[\"頭]\n\n[^x]: 甲\n";
-    expect([...numberNotes(text).numbers.values()]).toEqual([1, 1, 2, 2]);
-    expect([...numberNotes(text, undefined, false).numbers.values()]).toEqual([1, 2, 3, 4]);
+    expect([...numberNotes(text).numbers.values()]).toEqual([1, 1, 2, 1]);
+    expect([...numberNotes(text, undefined, false).numbers.values()]).toEqual([1, 2, 3, 1]);
     expect(printed(inlineNumberedNotes(text))).toEqual(["あ〔1〕い^[_脚]う〔2〕え^[\"頭]", "## 注", "1=甲", "2=乙"]);
   });
 

@@ -73,7 +73,11 @@ describe("flow layout", () => {
     const horizontal = createExportPresentationSettings({ paperSize: "A4", margins: { top: 20, right: 25, bottom: 20, left: 25 } });
     expect(flowLayoutCss(horizontal)).toContain("inline-size: 160mm");
     const vertical = createExportPresentationSettings({ paperSize: "A4", writingMode: "vertical", margins: { top: 20, right: 25, bottom: 20, left: 25 } });
-    expect(flowLayoutCss(vertical)).toContain("block-size: 257mm");
+    const css = flowLayoutCss(vertical);
+    expect(css).toContain("; inline-size: 257mm; max-inline-size: calc(100% - 40mm);");
+    // In vertical text the block size is the width: fixing it cuts the paper off behind the text.
+    expect(css).toContain("; min-block-size: 160mm;");
+    expect(css).not.toMatch(/[{;] block-size:/u);
   });
 
   it("adds the flow style to the same HTML the page view uses", async () => {

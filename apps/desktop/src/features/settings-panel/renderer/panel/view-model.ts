@@ -10,7 +10,7 @@ import {
   EXPORT_FONT_FAMILY_LABELS,
   EXPORT_FONT_SIZE_RANGE_PT,
   EXPORT_LINE_HEIGHT_RANGE,
-  EXPORT_MARGIN_RANGE_MM
+  EXPORT_MARGIN_RANGE_MM, EXPORT_NOTE_FONT_SIZE_RANGE_PT, EXPORT_NOTE_SHARE_RANGE
 } from "../../../../export-presentation-settings";
 import type {
   SettingMetadata,
@@ -127,6 +127,9 @@ const VALUE_LABELS: Readonly<Record<string, Readonly<Record<string, string>>>> =
 
 const MARGIN_CONSTRAINTS: NumberConstraints = { min: EXPORT_MARGIN_RANGE_MM.min, max: EXPORT_MARGIN_RANGE_MM.max, step: 1 };
 
+const SHARE_CONSTRAINTS: NumberConstraints = { min: EXPORT_NOTE_SHARE_RANGE.min, max: EXPORT_NOTE_SHARE_RANGE.max, step: 5 };
+const NOTE_FONT_CONSTRAINTS: NumberConstraints = { min: EXPORT_NOTE_FONT_SIZE_RANGE_PT.min, max: EXPORT_NOTE_FONT_SIZE_RANGE_PT.max, step: 0.5 };
+
 /** Bounds of the registered number settings (0.2.4 export settings), used when the caller injects none. */
 const NUMBER_CONSTRAINTS: Readonly<Record<string, NumberConstraints>> = {
   "maginalia.export.margin-top": MARGIN_CONSTRAINTS,
@@ -135,6 +138,10 @@ const NUMBER_CONSTRAINTS: Readonly<Record<string, NumberConstraints>> = {
   "maginalia.export.margin-left": MARGIN_CONSTRAINTS,
   "maginalia.export.font-size": { min: EXPORT_FONT_SIZE_RANGE_PT.min, max: EXPORT_FONT_SIZE_RANGE_PT.max, step: 0.5 },
   "maginalia.export.line-height": { min: EXPORT_LINE_HEIGHT_RANGE.min, max: EXPORT_LINE_HEIGHT_RANGE.max, step: 0.05 },
+  "maginalia.export.head-note-share": SHARE_CONSTRAINTS,
+  "maginalia.export.foot-note-share": SHARE_CONSTRAINTS,
+  "maginalia.export.head-note-font-size": NOTE_FONT_CONSTRAINTS,
+  "maginalia.export.foot-note-font-size": NOTE_FONT_CONSTRAINTS,
   "maginalia.export.columns": { min: 1, max: 3, step: 1 }
 };
 
