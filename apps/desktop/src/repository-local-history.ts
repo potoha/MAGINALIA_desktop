@@ -1,4 +1,4 @@
-import * as git from "isomorphic-git";
+import type * as Git from "isomorphic-git";
 import type { CommitObject, FsClient, TreeObject } from "isomorphic-git";
 import { createHash, randomUUID } from "node:crypto";
 import { promises as fs, type Dirent, type Stats } from "node:fs";
@@ -18,6 +18,7 @@ import {
   type RepositoryFilesystemLimits,
 } from "./repository-filesystem.js";
 import { RepositoryFilesystemError } from "./repository-filesystem.js";
+import { git } from "./lazy-modules.js";
 
 type ParseIdentity = typeof import("@maginalia/repository-core", { with: { "resolution-mode": "import" } })["parseIdentity"];
 type ParseFolderMarker = typeof import("@maginalia/repository-core", { with: { "resolution-mode": "import" } })["parseFolderMarkerText"];
@@ -373,7 +374,7 @@ export async function readIdentity(
 
 async function listRefs(root: string, filepath: string): Promise<string[]> {
   try {
-    const refs = await git.listRefs({ fs: GIT_FS, dir: root, filepath });
+    const refs = await git().listRefs({ fs: GIT_FS, dir: root, filepath });
     return refs.map((ref) => {
       if (ref.startsWith("refs/")) return ref;
       if (filepath === "refs") return "refs/" + ref;
@@ -723,9 +724,9 @@ async function readHeadTree(
 ): Promise<TreeReadResult> {
   const limits = mergeLimits(inputLimits);
   if (!SHA1.test(head)) fail("unsafe-tree", UNSAFE_TREE_MESSAGE);
-  let commit: Awaited<ReturnType<typeof git.readCommit>>;
+  let commit: Awaited<ReturnType<typeof Git.readCommit>>;
   try {
-    commit = await git.readCommit({ fs: GIT_FS, dir: rootReal, oid: head });
+    commit = await git().readCommit({ fs: GIT_FS, dir: rootReal, oid: head });
   } catch {
     fail("unsafe-tree", UNSAFE_TREE_MESSAGE);
   }
@@ -740,9 +741,9 @@ async function readHeadTree(
     if (!SHA1.test(treeOid)) fail("unsafe-tree", UNSAFE_TREE_MESSAGE);
     const depth = prefix.length === 0 ? 0 : prefix.split("/").length;
     if (depth > limits.maxDepth) fail("limits-exceeded", LIMIT_MESSAGE);
-    let entries: Awaited<ReturnType<typeof git.readTree>>["tree"];
+    let entries: Awaited<ReturnType<typeof Git.readTree>>["tree"];
     try {
-      entries = (await git.readTree({ fs: GIT_FS, dir: rootReal, oid: treeOid })).tree;
+      entries = (await git().readTree({ fs: GIT_FS, dir: rootReal, oid: treeOid })).tree;
     } catch {
       fail("unsafe-tree", UNSAFE_TREE_MESSAGE);
     }
@@ -775,7 +776,7 @@ async function readHeadTree(
       }
       let blob: Uint8Array;
       try {
-        blob = new Uint8Array((await git.readBlob({ fs: GIT_FS, dir: rootReal, oid: entry.oid })).blob);
+        blob = new Uint8Array((await git().readBlob({ fs: GIT_FS, dir: rootReal, oid: entry.oid })).blob);
       } catch {
         fail("unsafe-tree", UNSAFE_TREE_MESSAGE);
       }
@@ -810,7 +811,7 @@ function makeIgnorePredicate(rootReal: string): (pathValue: string) => Promise<b
     validateRepositoryPath(pathValue);
     if (pathValue === IDENTITY_PATH || isRootFolderMarkerPath(pathValue)) return false;
     try {
-      return await git.isIgnored({ fs: GIT_FS, dir: rootReal, filepath: pathValue });
+      return await git().isIgnored({ fs: GIT_FS, dir: rootReal, filepath: pathValue });
     } catch {
       return false;
     }
@@ -831,7 +832,7 @@ async function inspectInternal(
 
   let head: string;
   try {
-    head = await git.resolveRef({ fs: GIT_FS, dir: rootReal, ref: MAIN_REF });
+    head = await git().resolveRef({ fs: GIT_FS, dir: rootReal, ref: MAIN_REF });
   } catch {
     fail("unsupported-state", UNSUPPORTED_MESSAGE);
   }
@@ -968,9 +969,9 @@ export async function listLocalHistory(
   const boundedLimit = validateHistoryListLimit(limit);
   try {
     const inspection = await inspectRepository(root, options);
-    let commits: Awaited<ReturnType<typeof git.log>>;
+    let commits: Awaited<ReturnType<typeof Git.log>>;
     try {
-      commits = await git.log({
+      commits = await git().log({
         fs: GIT_FS,
         dir: inspection.canonicalRoot,
         ref: MAIN_REF,
@@ -1017,7 +1018,7 @@ export async function listLocalHistory(
 
     let activeHead: string;
     try {
-      activeHead = await git.resolveRef({ fs: GIT_FS, dir: inspection.canonicalRoot, ref: MAIN_REF });
+      activeHead = await git().resolveRef({ fs: GIT_FS, dir: inspection.canonicalRoot, ref: MAIN_REF });
     } catch {
       fail("changed", CHANGED_MESSAGE);
     }
@@ -1226,7 +1227,7 @@ async function readMaterializationObject(
     readonly object?: unknown;
   };
   try {
-    raw = await git.readObject({ fs: GIT_FS, dir: rootReal, oid, format: "content" });
+    raw = await git().readObject({ fs: GIT_FS, dir: rootReal, oid, format: "content" });
   } catch {
     fail("unsafe-tree", UNSAFE_TREE_MESSAGE);
   }
@@ -1274,9 +1275,9 @@ async function readMaterializationTree(
   treeStack.add(treeOid);
   try {
     const raw = await readMaterializationObject(rootReal, treeOid, "tree", graph);
-    let treeResult: Awaited<ReturnType<typeof git.readTree>>;
+    let treeResult: Awaited<ReturnType<typeof Git.readTree>>;
     try {
-      treeResult = await git.readTree({ fs: GIT_FS, dir: rootReal, oid: treeOid });
+      treeResult = await git().readTree({ fs: GIT_FS, dir: rootReal, oid: treeOid });
     } catch {
       fail("unsafe-tree", UNSAFE_TREE_MESSAGE);
     }
@@ -1329,9 +1330,9 @@ async function readMaterializationTree(
         fail("unsafe-tree", UNSAFE_TREE_MESSAGE);
       }
       const blobObject = await readMaterializationObject(rootReal, entry.oid, "blob", graph);
-      let blobResult: Awaited<ReturnType<typeof git.readBlob>>;
+      let blobResult: Awaited<ReturnType<typeof Git.readBlob>>;
       try {
-        blobResult = await git.readBlob({ fs: GIT_FS, dir: rootReal, oid: entry.oid });
+        blobResult = await git().readBlob({ fs: GIT_FS, dir: rootReal, oid: entry.oid });
       } catch {
         fail("unsafe-tree", UNSAFE_TREE_MESSAGE);
       }
@@ -1384,9 +1385,9 @@ async function readMaterializationCommit(
   const cached = graph.commits.get(oid);
   if (cached) return cached;
   await readMaterializationObject(rootReal, oid, "commit", graph);
-  let parsed: Awaited<ReturnType<typeof git.readCommit>>;
+  let parsed: Awaited<ReturnType<typeof Git.readCommit>>;
   try {
-    parsed = await git.readCommit({ fs: GIT_FS, dir: rootReal, oid });
+    parsed = await git().readCommit({ fs: GIT_FS, dir: rootReal, oid });
   } catch {
     fail("unsafe-tree", UNSAFE_TREE_MESSAGE);
   }
@@ -1621,13 +1622,13 @@ export async function materializeHistoryCommit(
     const objects = [...reachableMaterializationObjects(selected.oid, graph)]
       .sort((left, right) => left.oid.localeCompare(right.oid));
     const destinationReal = await assertFreshMaterializationDestination(sourceReal, destinationRoot);
-    await git.init({ fs: GIT_FS, dir: destinationReal, defaultBranch: "main" });
+    await git().init({ fs: GIT_FS, dir: destinationReal, defaultBranch: "main" });
     maybeInterruptMaterialization("after-git-init", options);
 
     for (const object of objects) {
       let written: string;
       try {
-        written = await git.writeObject({
+        written = await git().writeObject({
           fs: GIT_FS,
           dir: destinationReal,
           type: object.type,
@@ -1647,7 +1648,7 @@ export async function materializeHistoryCommit(
     const prepared = await prepareFiles(destinationReal, selected.files);
     await writeInitialIndex(destinationReal, prepared);
     maybeInterruptMaterialization("after-index-write", options);
-    await git.writeRef({
+    await git().writeRef({
       fs: GIT_FS,
       dir: destinationReal,
       ref: MAIN_REF,
@@ -1765,7 +1766,7 @@ export async function readLocalHistoryGraph(
 
 async function resolveMainHeadWithoutValidation(rootReal: string): Promise<string | null> {
   try {
-    return await git.resolveRef({ fs: GIT_FS, dir: rootReal, ref: MAIN_REF });
+    return await git().resolveRef({ fs: GIT_FS, dir: rootReal, ref: MAIN_REF });
   } catch (error) {
     if (
       isMissing(error)
@@ -1796,7 +1797,7 @@ async function prepareFiles(
 ): Promise<readonly PreparedFile[]> {
   const prepared: PreparedFile[] = [];
   for (const file of files) {
-    const { oid } = await git.hashBlob({ object: file.bytes });
+    const { oid } = await git().hashBlob({ object: file.bytes });
     prepared.push({ ...file, oid });
   }
   return prepared;
@@ -1839,7 +1840,7 @@ async function writeTree(rootReal: string, files: readonly PreparedFile[]): Prom
     }
     const ordinaryFiles = [...node.files.entries()].sort(([left], [right]) => left.localeCompare(right));
     for (const [name, file] of ordinaryFiles) {
-      const actualOid = await git.writeBlob({ fs: GIT_FS, dir: rootReal, blob: file.bytes });
+      const actualOid = await git().writeBlob({ fs: GIT_FS, dir: rootReal, blob: file.bytes });
       if (actualOid !== file.oid) fail("changed", CHANGED_MESSAGE);
       entries.push({
         mode: file.mode,
@@ -1848,7 +1849,7 @@ async function writeTree(rootReal: string, files: readonly PreparedFile[]): Prom
         type: "blob",
       });
     }
-    return git.writeTree({ fs: GIT_FS, dir: rootReal, tree: entries });
+    return git().writeTree({ fs: GIT_FS, dir: rootReal, tree: entries });
   }
   return writeNode(root);
 }
@@ -1867,7 +1868,7 @@ async function writeInitialIndex(
   files: readonly PreparedFile[],
 ): Promise<void> {
   for (const file of files) {
-    await git.updateIndex({
+    await git().updateIndex({
       fs: GIT_FS,
       dir: rootReal,
       filepath: file.path,
@@ -1892,12 +1893,12 @@ async function initializeInternal(
     allowIncompleteMarker: true,
   });
   await identityFromTreeFiles(rootReal, captured.files);
-  await git.init({ fs: GIT_FS, dir: rootReal, defaultBranch: "main" });
+  await git().init({ fs: GIT_FS, dir: rootReal, defaultBranch: "main" });
   const prepared = await prepareFiles(rootReal, captured.files);
   const tree = await writeTree(rootReal, prepared);
   await writeInitialIndex(rootReal, prepared);
   const author = commitAuthor();
-  const commit = await git.writeCommit({
+  const commit = await git().writeCommit({
     fs: GIT_FS,
     dir: rootReal,
     commit: {
@@ -1908,7 +1909,7 @@ async function initializeInternal(
       committer: author,
     },
   });
-  await git.writeRef({
+  await git().writeRef({
     fs: GIT_FS,
     dir: rootReal,
     ref: MAIN_REF,
@@ -2182,9 +2183,9 @@ async function validateSnapshotJournalIntegrity(
   }
 
   const oldTree = await readHeadTree(rootReal, journal.oldHead);
-  let newCommit: Awaited<ReturnType<typeof git.readCommit>>;
+  let newCommit: Awaited<ReturnType<typeof Git.readCommit>>;
   try {
-    newCommit = await git.readCommit({ fs: GIT_FS, dir: rootReal, oid: journal.newHead });
+    newCommit = await git().readCommit({ fs: GIT_FS, dir: rootReal, oid: journal.newHead });
   } catch {
     fail("unsupported-state", UNSUPPORTED_MESSAGE);
   }
@@ -2345,7 +2346,7 @@ async function synchronizeIndex(
 ): Promise<void> {
   let indexed: string[] = [];
   try {
-    indexed = await git.listFiles({ fs: GIT_FS, dir: rootReal, gitdir });
+    indexed = await git().listFiles({ fs: GIT_FS, dir: rootReal, gitdir });
   } catch (error) {
     if (!isMissing(error)) fail("unsupported-state", UNSUPPORTED_MESSAGE);
   }
@@ -2354,7 +2355,7 @@ async function synchronizeIndex(
     [...indexed, ...previousFiles.map((file) => file.path)].filter((pathValue) => !next.has(pathValue)),
   );
   for (const pathValue of [...remove].sort()) {
-    await git.updateIndex({
+    await git().updateIndex({
       fs: GIT_FS,
       dir: rootReal,
       gitdir,
@@ -2364,7 +2365,7 @@ async function synchronizeIndex(
     });
   }
   for (const file of nextFiles) {
-    await git.updateIndex({
+    await git().updateIndex({
       fs: GIT_FS,
       dir: rootReal,
       gitdir,
@@ -2604,7 +2605,7 @@ async function prepareSnapshotFiles(
 ): Promise<readonly PreparedFile[]> {
   const prepared: PreparedFile[] = [];
   for (const file of files) {
-    const oid = await git.writeBlob({ fs: GIT_FS, dir: rootReal, blob: file.bytes });
+    const oid = await git().writeBlob({ fs: GIT_FS, dir: rootReal, blob: file.bytes });
     prepared.push({ ...file, oid });
   }
   return prepared;
@@ -2703,7 +2704,7 @@ export async function createHistorySnapshot(
 
         const treeOid = await writeTree(rootReal, prepared);
         const author = commitAuthor();
-        const newHead = await git.writeCommit({
+        const newHead = await git().writeCommit({
           fs: GIT_FS,
           dir: rootReal,
           commit: {

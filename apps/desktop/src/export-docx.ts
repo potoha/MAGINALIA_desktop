@@ -6,7 +6,8 @@ import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
-import sharp, { type Metadata } from "sharp";
+import type { Metadata } from "sharp";
+import { sharp } from "./lazy-modules";
 
 import { commitStagedArtifact } from "./export-artifact-transaction";
 import type { ExportPresentationSettings, ExportPaperSize } from "./export-presentation-settings";
@@ -349,7 +350,7 @@ async function materializeDocxImages(
     if (image === undefined) throw new Error(`Project内の画像「${target}」を確認できないため、書き出せませんでした。`);
     const bytes = dataUrlBytes(image);
     let metadata: Metadata;
-    try { metadata = await sharp(bytes, { failOn: "error" }).metadata(); }
+    try { metadata = await sharp()(bytes, { failOn: "error" }).metadata(); }
     catch { throw new Error(`画像「${target}」を読み取れませんでした。画像ファイルを確認してください。`); }
     if (!metadata.width || !metadata.height || metadata.width < 1 || metadata.height < 1) {
       throw new Error(`画像「${target}」の大きさを確認できませんでした。`);
@@ -361,7 +362,7 @@ async function materializeDocxImages(
     let outputBytes = bytes;
     let extension = image.mimeType === "image/jpeg" ? "jpg" : image.mimeType === "image/png" ? "png" : "png";
     if (image.mimeType === "image/webp") {
-      try { outputBytes = await sharp(bytes, { failOn: "error" }).png().toBuffer(); }
+      try { outputBytes = await sharp()(bytes, { failOn: "error" }).png().toBuffer(); }
       catch { throw new Error(`画像「${target}」をDOCX用に変換できませんでした。WebP画像を確認してください。`); }
     }
     const fileName = `image-${index + 1}.${extension}`;

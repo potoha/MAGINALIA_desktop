@@ -3,7 +3,7 @@ import * as path from "node:path";
 import type { BrowserWindow } from "electron";
 import { readIdentity as readFolderIdentity } from "./repository-filesystem";
 import { gitFs, MAIN_REF } from "./repository-local-history";
-import * as git from "isomorphic-git";
+import { git } from "./lazy-modules";
 
 const POLL_INTERVAL_MS = 25;
 const STATE_TIMEOUT_MS = 20_000;
@@ -203,7 +203,7 @@ async function findRepository(
 async function readSnapshot(root: string): Promise<RepositorySnapshot> {
   const identity = await readIdentity(root);
   if (!identity) throw new Error("Repository smoke could not read the repository identity.");
-  const head = await git.resolveRef({ fs: gitFs(), dir: root, ref: MAIN_REF });
+  const head = await git().resolveRef({ fs: gitFs(), dir: root, ref: MAIN_REF });
   return {
     identityId: identity.id,
     head,
