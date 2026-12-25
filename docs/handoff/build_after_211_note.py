@@ -12,7 +12,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE / "after-211-human-notes.ipynb"
-TARGET = subprocess.run(["git", "rev-parse", "429df4e"], cwd=HERE, capture_output=True, text=True, check=True).stdout.strip()
+TARGET = subprocess.run(["git", "rev-parse", "91de531"], cwd=HERE, capture_output=True, text=True, check=True).stdout.strip()
 OLD_TARGET = "3d2d3e87179d118b114639e5444768ba7592692e"
 OLD = ["".join(cell["source"]) for cell in json.loads((HERE / "combined-check-human-notes.ipynb").read_text(encoding="utf-8"))["cells"]]
 
@@ -61,7 +61,7 @@ md(f"""
 
 前の「まとめ実機確認」(版 `3d2d3e8`) のあとに増えた分だけを、この 1 冊で確かめます (版 `{TARGET[:7]}`)。
 
-- ロゴと、原稿のタブの × (#211 に後から入れたもの)
+- #211 に後から入れたもの: ロゴ、原稿のタブの ×、前のノートの結果を受けた直し
 - 履歴 (#212)、ツールバーと文字数 (#213)、注のまとめ (#214)、ファイル一覧 (#215)、入力の速さ (#216)
 
 **上から 1 セルずつ実行してください (「すべて実行」はしない)。**
@@ -83,19 +83,22 @@ md(OLD[2])
 reuse(3)
 reuse(4)
 reuse(5)
-reuse(6, ("単体テストを全部実行する (#205 の確認を兼ねる)。Linux では 2,544 件成功", "単体テストを全部実行する。Linux では 2,645 件成功"))
+reuse(6, ("単体テストを全部実行する (#205 の確認を兼ねる)。Linux では 2,544 件成功", "単体テストを全部実行する。Linux では 2,648 件成功"),
+      ('"vitest.config.mts", "--reporter=dot"', '"vitest.config.mts", "--maxWorkers=2", "--reporter=dot"'))
 md("""
 ### スモーク (アプリを自動で動かす確認)
 
 次のセルは、アプリの窓を何度も開け閉めします。**終わるまでマウスとキーボードに触れないでください。** 席を外してかまいません。クリップボードの中身は上書きされます。
 """)
+SMOKES = ("document-history-smoke", "document-history-formats-smoke", "exo-natural-toolbar-smoke", "manuscript-count-smoke", "notes-smoke",
+          "export-preview-smoke", "exo-natural-explorer-smoke", "explorer-smoke", "exo-natural-dock-smoke", "exo-simple-smoke", "mod-manager-smoke",
+          "editor-cm6-render-smoke", "exo-natural-window-smoke")
 smoke = OLD[9]
 start, end = smoke.index("def smoke("), smoke.index("for name in (")
 code("""
-# 何をするか: スモーク。履歴、書式のボタンと取り消し、ツールバー、文字数、注、書き出しのプレビュー、ファイル一覧 (natural とクラシック)、タブの ×、シンプル、MOD。
+# 何をするか: スモーク。履歴、書式のボタンと取り消し、ツールバー、文字数、注、書き出しのプレビュー、ファイル一覧 (natural とクラシック)、タブの ×、シンプル、MOD、表、別のウィンドウ。最後の 1 本だけで 5 分ほどかかる。
 # 戻し方: 不要 (自前の一時データで動く)。
-""" + smoke[start:end] + """for name in ("document-history-smoke", "document-history-formats-smoke", "exo-natural-toolbar-smoke", "manuscript-count-smoke", "notes-smoke",
-             "export-preview-smoke", "exo-natural-explorer-smoke", "explorer-smoke", "exo-natural-dock-smoke", "exo-simple-smoke", "mod-manager-smoke"):
+""" + smoke[start:end] + f"""for name in {SMOKES}:
     smoke(name)
 """)
 md("""
@@ -147,7 +150,9 @@ section("1. 見た目とツールバー", "窓を最大化し、`研究A` の `�
     ("T5", "#213", "見出しの順送り", "「見出しにする行」を押し、見出し (H) のボタンを 7 回押す", "見出し 1 から 6 まで順に下がり、7 回目で本文に戻る"),
     ("T6", "#213", "下線など", "残りの 3 つの文を選び、下線・打ち消し線・ハイライトを 1 つずつ付ける", "書く画面でも、そのとおりに見える"),
     ("T7", "#213", "表", "「表はこの行の下に…」の行の終わりを押し、表のボタンのマス目で 3 × 4 を選ぶ。そのまま日本語で打つ", "表が入り、左上のマスに字が入る"),
-    ("T8", "#213", "道具箱", "「つなぐ行」の 2 行を選び、「道具箱 ▾」→「行を結合」。そのあと Ctrl+Z を 1 回", "1 行になり、1 回で元に戻る"),
+    ("T8", "#211 #213", "表に行を足す", "表の中を右クリック →「表: 下に行を足す」。そのあと Ctrl+Z を 1 回", "行が 1 つ増え、1 回で元に戻る"),
+    ("T9", "#213", "道具箱", "「つなぐ行」の 2 行を選び、「道具箱 ▾」→「行を結合」。そのあと Ctrl+Z を 1 回", "1 行になり、1 回で元に戻る"),
+    ("T10", "#211", "夜のテーマで選ぶ", "「表示 ▾」のテーマを夜にして、原稿の文を何行かドラッグで選ぶ。見たら紙に戻す", "選んだ所の色がはっきり分かり、文字も読める (選んだまま検索の欄などへ移ると、文字が見えにくくなることは分かっています。これは FAIL にしなくて大丈夫です)"),
 ])
 section("2. 注・仕上がり・文字数", "1 章で付けた下線・打ち消し・ハイライト・表が残った `本稿.md` を使います。", [
     ("O1", "#214 #213", "仕上がり (横書き)", "原稿の右上の「▤」を押し、最後までスクロールする", "本文に上付きの「注1」「注2」があり、最後の「注」の見出しの下に 2 つの注の文が並ぶ。下線・打ち消し・ハイライト・表も見える"),
@@ -170,8 +175,9 @@ section("4. ファイル一覧", "左の「ファイル」パネルで確かめ�
     ("F4", "#215", "ドラッグで移す", "`Memo.md` の行を「資料」へドラッグする。次に「資料」の中から、一覧のフォルダーでない所へドラッグする", "「資料」に点線が出て中へ移る。2 回目で、いちばん上へ戻る"),
     ("F5", "#215", "原稿へドラッグ", "`本稿.md` を開き、`Memo.md` の行を原稿の中へドラッグする", "メモの中身が入り (同期ブロック)、`Memo.md` は一覧に残る"),
     ("F6", "#215", "ごみ箱", "「図版」の行を押して Delete。確認で移す。Windows のごみ箱を開き、「元に戻す」", "一覧から消えて、ごみ箱にある。元に戻すと、フォルダーがまたある"),
-    ("F7", "#215", "開き直しても覚えている", "「すべてのファイルを表示」に印を付け、「資料」を開く。**アプリを開き直し**、`研究A` を開く", "`集計.csv` が見えたままで、「資料」も開いている"),
-    ("F8", "#215", "メニューキー", "一覧の行を押し、メニューキー (無ければ Shift+F10) を押す", "その行の操作の一覧が出る"),
+    ("F7", "#211", "ごみ箱のあとに打てる", "F6 のあと、**アプリを開き直さずに**「編集 ▾」→「さがす」→「Project 内の Markdown を検索」。欄に日本語で「本文」と打って Enter", "すぐに字が打てて、結果が出る"),
+    ("F8", "#215", "開き直しても覚えている", "「すべてのファイルを表示」に印を付け、「資料」を開く。**アプリを開き直し**、`研究A` を開く", "`集計.csv` が見えたままで、「資料」も開いている"),
+    ("F9", "#215", "メニューキー", "一覧の行を押し、メニューキー (無ければ Shift+F10) を押す", "その行の操作の一覧が出る"),
 ])
 code('''
 # 何をするか: 見本の Project に余計なファイルができていないかと、履歴の大きさを見る。読むだけ。
@@ -189,6 +195,7 @@ section("5. 入力の速さとボタン", "ふつうに使うつもりで、待�
     ("S3", "#216", "文書が無いとき", "原稿のタブを全部閉じ、「書き出す ▾」を開く。`本稿.md` を開いて、もう一度「書き出す ▾」を開く", "文書が無い間は「PDF にする」「Word（DOCX）にする」などが薄くて押せず、文書を開くと押せる"),
     ("S4", "#216", "MOD の有効・無効", "「ファイル ▾」→「MOD」→「MOD の一覧と管理…」で「MOD の作り方の見本」を無効にする。Ctrl+Shift+P で「囲む」と打つ。有効に戻して、もう一度", "無効の間は「選択範囲を「」で囲む（MOD の見本）」が出ず、有効にするとすぐ出る"),
     ("S5", "#216", "別の窓のボタン", "右の「本棚」の「操作 ▾」→「別のウィンドウで開く（このパネルだけ）」。その窓で「思想」をさがし、引用を 1 つ選ぶ。メインで原稿のタブを全部閉じ、また `本稿.md` を開く。最後にその窓の × を押す", "「選んだ引用を挿入」が、引用を選ぶと使え、文書を閉じると薄くなり、開くとまた使える"),
+    ("S6", "#211", "設定を開き直す", "「設定」を開き、× で閉じて、すぐにまた「設定」を押す。3 回くり返す", "毎回、設定の窓が開く"),
 ])
 section("6. ほかの画面", "「表示 ▾」→「画面の形」→「画面の形を切り替える…」で切り替えます。", [
     ("K1", "#211 #213 #212", "クラシック", "クラシックにし、上のロゴと、原稿の上の文字数の行を見る。1 行書き、別の文書へ行って戻り、Ctrl+Z", "ロゴと字数が見える。書いた行が取り消せる"),
@@ -200,7 +207,30 @@ md("""
 
 次のセルが、全部の結果を一覧にします。`after-211-result.json` をスレッドに送ってください。途中までの結果でもかまいません。
 """)
-reuse(len(OLD) - 1, ("(アプリを閉じてから。11 章の写しが要らなくなってから)", "(アプリを閉じてから)"))
+sections = {}
+for before, cell in zip(cells, cells[1:]):
+    found = [line for line in cell["source"] if cell["cell_type"] == "code" and line.startswith('    "') and '": "",' in line]
+    if found:
+        sections[before["source"][0].strip("# \n")] = {line.split('"')[1]: line.split("# ", 1)[1].strip() for line in found}
+last = OLD[-1]
+for before, after in (("(アプリを閉じてから。11 章の写しが要らなくなってから)", "(アプリを閉じてから)"),
+                      ("save()\n", "AUTO_ITEMS = " + json.dumps(["tools", "checkout", "install", "build", "typecheck", "unit_tests", *SMOKES, "sample", "launch", "history_place"])
+                       + "\nITEMS = {\n" + "".join(f"    {json.dumps(title, ensure_ascii=False)}: {json.dumps(items, ensure_ascii=False)},\n" for title, items in sections.items()) + "}\n"),
+                      ('print(f"■ PASS:', """left = {title: [f"{key} {name}" for key, name in items.items() if key not in HUMAN] for title, items in ITEMS.items()}
+left["自動の確認"] = [item for item in AUTO_ITEMS if item not in AUTO]
+STATE["not_recorded"] = {title: names for title, names in left.items() if names}
+save()
+if any(left.values()):
+    print("■ まだ記録していないもの (答えを書いたのに出ていたら、その表のすぐ下のセルを実行してから、このセルをもう一度実行してください)")
+    for title, names in left.items():
+        if names:
+            print(f"  {title}: " + "、".join(names))
+else:
+    print("■ 自動も画面も、全部記録してあります")
+print(f"■ PASS:""")):
+    assert last.count(before) == 1, before
+    last = last.replace(before, after)
+code(last)
 
 ids = [line.split('"')[1] for cell in cells if cell["cell_type"] == "code" for line in cell["source"] if line.startswith('    "') and '": "",' in line]
 assert len(ids) == len(set(ids)), "duplicate ids"
