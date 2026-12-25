@@ -38,6 +38,8 @@ export class ExportPreviewView implements ExportPreviewViewPort {
   private frame: HTMLIFrameElement | null = null;
   private frameLayout: PreviewLayout | null = null;
   private frameReady = false;
+  /** The frame has been given a document to lay out. */
+  private frameUsed = false;
   private pendingHtml: string | null = null;
   private renderId = 0;
   private busy = false;
@@ -125,6 +127,7 @@ export class ExportPreviewView implements ExportPreviewViewPort {
     this.frame = null;
     this.frameLayout = null;
     this.frameReady = false;
+    this.frameUsed = false;
     this.pendingHtml = null;
   }
 
@@ -162,6 +165,9 @@ export class ExportPreviewView implements ExportPreviewViewPort {
   }
 
   private showPages(html: string): void {
+    // A layout cannot be stopped, and it would go on writing its pages (in the former direction or paper size) between
+    // the new ones. The frame goes away with it; the next document gets a new frame.
+    if (this.frameUsed) this.dropFrame();
     const frame = this.ensureFrame("pages");
     this.pendingHtml = html;
     this.pageStatus = "組版中…";
@@ -171,6 +177,7 @@ export class ExportPreviewView implements ExportPreviewViewPort {
   private flushPages(frame: HTMLIFrameElement): void {
     if (this.pendingHtml === null) return;
     this.renderId += 1;
+    this.frameUsed = true;
     frame.contentWindow?.postMessage({ type: "maginalia-preview-render", id: this.renderId, html: this.pendingHtml }, "*");
     this.pendingHtml = null;
   }

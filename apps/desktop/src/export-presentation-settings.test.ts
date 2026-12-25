@@ -6,6 +6,7 @@ import {
   EXPORT_PAPER_SIZES,
   EXPORT_FONT_FAMILIES,
   createExportPresentationSettings,
+  effectiveNoteFormat,
   isExportPresentationSettings,
   isExportOrientation,
   isExportPaperSize
@@ -28,8 +29,24 @@ describe("ExportPresentationSettings", () => {
       columns: 1,
       citationNotation: "author-date",
       notePlacement: "end",
-      noteSectionLevel: 2
+      noteSectionLevel: 2,
+      noteFormat: false,
+      headNoteShare: 20,
+      footNoteShare: 20,
+      headNoteFontSize: 8,
+      footNoteFontSize: 8,
+      noteRule: true
     });
+  });
+
+  it("keeps the note format apart until it is switched on (NTF)", () => {
+    const own = { headNoteShare: 10, footNoteShare: 35, headNoteFontSize: 7, footNoteFontSize: 9, noteRule: false };
+    expect(effectiveNoteFormat(createExportPresentationSettings(own))).toEqual(effectiveNoteFormat(DEFAULT_EXPORT_PRESENTATION_SETTINGS));
+    expect(effectiveNoteFormat(createExportPresentationSettings({ ...own, noteFormat: true }))).toMatchObject({ headShare: 10, footShare: 35, headFontSize: 7, footFontSize: 9, rule: false });
+    for (const wrong of [{ headNoteShare: 4 }, { footNoteShare: 41 }, { headNoteFontSize: 4 }, { footNoteFontSize: 17 }]) {
+      expect(() => createExportPresentationSettings(wrong)).toThrow(RangeError);
+    }
+    expect(() => createExportPresentationSettings({ noteFormat: "true" })).toThrow(TypeError);
   });
 
   it("accepts the three places of the notes and heading levels 1 to 6 (SYN-12)", () => {

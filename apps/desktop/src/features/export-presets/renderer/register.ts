@@ -7,6 +7,7 @@
  * 4. returns the settings-panel category ("書き出しプリセット").
  */
 import type { CommandRegistry } from "../../../renderer/command-registry";
+import { EXPORT_SETTINGS_CATEGORY } from "../../../renderer/export-settings-registration";
 import type { SettingsRegistry } from "../../../renderer/settings-registry";
 import type { PanelCategoryProvider } from "../../settings-panel/renderer/panel/category-provider";
 import { EXPORT_PRESETS_COMMANDS, EXPORT_PRESETS_COMMAND_CATEGORY } from "../manifest";
@@ -16,8 +17,6 @@ import { createExportPresetsService, suggestPresetName, type ExportPresetsNotice
 import { createRegistryExportSettingsPort } from "./export-settings-port";
 import "./export-presets.css";
 
-/** The registered category the export setting rows live in (renderer/export-settings-registration.ts). */
-export const EXPORT_SETTINGS_CATEGORY = "書き出し";
 
 export interface RegisterExportPresetsDeps {
   readonly commandRegistry: CommandRegistry;

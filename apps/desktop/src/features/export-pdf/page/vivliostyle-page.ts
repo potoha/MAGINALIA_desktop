@@ -8,7 +8,7 @@
  * Chromium's `printToPDF({ preferCSSPageSize: true })`, so the same engine is
  * used in development and in the packaged app.
  */
-import { CoreViewer, ReadyState } from "@vivliostyle/core";
+import { typesetPages } from "./typeset-pages";
 
 type VivliostyleStatus =
   | { readonly state: "loading" }
@@ -38,27 +38,10 @@ function start(): void {
   // printToPDF writes this page's title as the PDF's Title (otherwise it would be the temporary host file name).
   const heading = documentObject.querySelector("h1, h2, h3")?.textContent?.replace(/\s+/gu, " ").trim();
   document.title = documentObject.title.trim() || heading || "MAGINALIA";
-  const viewer = new CoreViewer({ viewportElement: viewport, window }, {
-    renderAllPages: true,
-    autoResize: false,
-    allowScripts: false,
-    pageBorderWidth: 0
-  });
-  let pages = 0;
-  viewer.addListener("error", (payload) => {
-    const content = payload.content as { error?: { message?: string } } | undefined;
-    setStatus({ state: "error", message: content?.error?.message ?? "Vivliostyle could not lay out the document." });
-  });
-  viewer.addListener("nav", (payload) => {
-    if (typeof payload.epageCount === "number") pages = payload.epageCount;
-  });
-  viewer.addListener("readystatechange", () => {
-    if (viewer.readyState === ReadyState.COMPLETE && host.__MAGINALIA_VIVLIOSTYLE_STATUS__?.state !== "error") {
-      const rendered = document.querySelectorAll("[data-vivliostyle-page-container]").length;
-      setStatus({ state: "complete", pages: Math.max(pages, rendered) });
-    }
-  });
-  viewer.loadDocument({ url: new URL("resolved.html", window.location.href).href }, { documentObject });
+  typesetPages(documentObject, { viewport }).then(
+    (pages) => setStatus({ state: "complete", pages }),
+    (error: unknown) => setStatus({ state: "error", message: error instanceof Error ? error.message : "Vivliostyle could not lay out the document." })
+  );
 }
 
 start();
