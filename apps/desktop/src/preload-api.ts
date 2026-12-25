@@ -216,6 +216,7 @@ import { createExoStoragePreloadApi, type ExoStoragePreloadApi } from "./feature
 import { createExoWindowsPreloadApi, type ExoWindowsPreloadApi } from "./features/exo-windows/shared/preload-api";
 import { createManuscriptCountPreloadApi, type ManuscriptCountPreloadApi } from "./features/manuscript-count/shared/ipc-contract";
 import { createBibliographyPreloadApi, type BibliographyPreloadApi } from "./features/bibliography/shared/preload-api";
+import { createReferenceViewPreloadApi, type ReferenceViewPreloadApi } from "./features/reference-view/shared/preload-api";
 import { createLibraryIndexPreloadApi, type LibraryIndexPreloadApi } from "./features/library-index/shared/preload-api";
 import { createKnowledgePreloadApi, type KnowledgePreloadApi } from "./features/knowledge/shared/preload-api";
 import { createModManagerPreloadApi, type ModManagerPreloadApi } from "./features/mod-manager/shared/preload-api";
@@ -548,6 +549,7 @@ export type CompleteMarkdownPreloadApi = MarkdownPreloadApi & {
   bibliography: BibliographyPreloadApi;
   manuscriptCount: ManuscriptCountPreloadApi;
   libraryIndex: LibraryIndexPreloadApi;
+  referenceView: ReferenceViewPreloadApi;
 };
 
 export type MarkdownInvoke = (channel: string, ...args: readonly unknown[]) => Promise<unknown>;
@@ -743,5 +745,6 @@ export function createMarkdownPreloadApi(
     bibliography: createBibliographyPreloadApi(invoke),
     manuscriptCount: createManuscriptCountPreloadApi(invoke),
     libraryIndex: createLibraryIndexPreloadApi(invoke),
+    referenceView: createReferenceViewPreloadApi(invoke),
   };
 }

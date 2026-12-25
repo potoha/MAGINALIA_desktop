@@ -24,6 +24,40 @@ function opened(result: DocumentWorkspaceResult): DocumentWorkspaceOpened {
 }
 
 describe("Document workspace service", () => {
+  it("keeps each owner's root when another owner opens, replaces or validates the same folder", async () => {
+    await withTempDirectory(async (base) => {
+      const left = path.join(base, "甲");
+      const right = path.join(base, "乙");
+      await mkdir(left);
+      await mkdir(right);
+      await writeFile(path.join(left, "本文.md"), "甲", "utf8");
+      const service = new DocumentWorkspaceService();
+      const window = {};
+      const validation = {};
+      const documentId = opened(await service.openForOwner(window, left)).document.documentId;
+      expect(opened(await service.openForOwner(validation, left)).document.documentId).toBe(documentId);
+      expect((await service.resolveDocumentRoot(window, documentId)).kind).toBe("resolved");
+      // The other owner moves on; the window's folder stays usable, and only the other owner loses it.
+      await service.openForOwner(validation, right);
+      expect((await service.refreshForOwner(window, documentId)).kind).toBe("opened");
+      expect(await service.resolveDocumentRoot(validation, documentId)).toMatchObject({ kind: "error", code: "document-not-owned" });
+    });
+  });
+
+  it("does not bring back the previous root when the owner switches during a refresh", async () => {
+    await withTempDirectory(async (base) => {
+      const left = path.join(base, "甲");
+      const right = path.join(base, "乙");
+      await mkdir(left);
+      await mkdir(right);
+      const service = new DocumentWorkspaceService();
+      const owner = {};
+      const first = opened(await service.openForOwner(owner, left)).document.documentId;
+      const [, second] = await Promise.all([service.refreshForOwner(owner, first), service.openForOwner(owner, right)]);
+      expect((await service.resolveDocumentRoot(owner, opened(second).document.documentId)).kind).toBe("resolved");
+    });
+  });
+
   it("lists safe hierarchical metadata while hiding dot names and leading-quote directories only in Explorer", async () => {
     await withTempDirectory(async (root) => {
       for (const name of [".maginalia", ".git", ".codex", ".研究", "'temp", "'資料", "Alice's notes", "資料", "assets", "projects"]) {
