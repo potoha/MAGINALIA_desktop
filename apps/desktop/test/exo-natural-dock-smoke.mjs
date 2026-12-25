@@ -104,8 +104,10 @@ try {
   await page.keyboard.press("Control+Home"); await page.keyboard.press("Shift+End");
   await page.waitForTimeout(500);
   check("太字 of the toolbar is dim without a selection and usable with one", caret === "true" && await off() === "false", `${caret} / ${await off()}`);
+  const bar = page.locator(".exo-natural-toolbar");
   await tab("library").click();
   await page.waitForTimeout(500);
+  check("the context bar shows the panel's own actions while a panel has the focus", await bar.getAttribute("data-mode") === "panel" && (await bar.innerText()).includes("本棚"), (await bar.innerText()).replace(/\n/g, " "));
   await page.locator(".exo-natural .dv-groupview", { has: page.locator('[data-tab-panel="library"]') }).locator("sp-action-menu.exo-natural-ops").click();
   await page.waitForTimeout(500);
   check("操作 begins with the panel's own actions", await page.locator("sp-action-menu.exo-natural-ops sp-menu-item[data-command]:visible").count() > 0);
@@ -113,6 +115,7 @@ try {
 
   await page.locator('.exo-natural [data-tab-panel^="doc:"]').first().click();
   await page.waitForTimeout(500);
+  check("and the writing tools again back in the document", await bar.getAttribute("data-mode") === "writing" && await bold.isVisible());
   await page.locator(".exo-natural .cm-content").click({ button: "right" });
   await page.waitForTimeout(500);
   const popup = page.locator(".exo-natural-popup");

@@ -192,7 +192,7 @@
 | IUI-06 | 引用者注記のコマンド（〔 〕・（ママ）・（傍点引用者）） | specs/insertion-ui.md | 実装済み |
 | IUI-07 | 見出しは押すたびに下がる | specs/insertion-ui.md | 実装済み |
 | IUI-08 | 浮いたリボンの順番と名前 | specs/insertion-ui.md | 廃止 |
-| NTB-01 | natural のアイコンのツールバー | specs/natural-toolbar.md | 実装済み |
+| NTB-01 | natural の中央ペインに浮くバー | specs/natural-toolbar.md | 実装済み |
 | NTB-02 | ツールバーを押したときの動き | specs/natural-toolbar.md | 実装済み |
 | NTB-03 | 新しい書式のコマンド | specs/natural-toolbar.md | 実装済み |
 | NTB-04 | 道具箱 | specs/natural-toolbar.md | 実装済み |
