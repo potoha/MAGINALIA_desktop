@@ -99,7 +99,12 @@ answer({{
 }}, prs={json.dumps({i: "EDT-18" for i, *_ in CHECKS})})
 """)
 add("markdown", "# まとめ\n\n次のセルが結果を一覧にします。`table-edit-result.json` をスレッドに送ってください。途中までの結果でもかまいません。")
-reuse(25)
+# The summary lists what is not recorded yet, so the item lists have to be this notebook's own.
+summary = OLD[25]
+auto_items = ["tools", "checkout", "install", "build", "typecheck", "editor-table-smoke", "editor-cm6-render-smoke", "sample", "launch"]
+items = {"画面の確認": {i: name for i, name, *_ in CHECKS}}
+reuse(25, (summary[summary.index("AUTO_ITEMS = "):summary.index("rows = ")],
+           f"AUTO_ITEMS = {json.dumps(auto_items)}\nITEMS = {json.dumps(items, ensure_ascii=False)}\n"))
 for cell in cells:
     if cell["cell_type"] == "code":
         compile("".join(cell["source"]), cell["id"], "exec")
