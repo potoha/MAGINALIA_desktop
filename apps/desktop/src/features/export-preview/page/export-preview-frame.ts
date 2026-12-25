@@ -1,11 +1,13 @@
 /**
  * Print view frame (印刷ビュー): the Vivliostyle page shown inside a sandboxed iframe of the main window.
  *
+ * One frame lays out one document: the view makes a new frame for the next one (a layout cannot be stopped halfway).
  * It receives the export HTML by postMessage (never from the network), lays it out with the same engine
  * and version as the PDF writer, and reports the status back. The frame has no allow-same-origin, so it
  * cannot reach the app's data or API. Read only: nothing here writes or navigates.
  */
-import { CoreViewer, PageViewMode, ReadyState } from "@vivliostyle/core";
+import { PageViewMode } from "@vivliostyle/core";
+import { typesetPages } from "../../export-pdf/page/typeset-pages";
 
 interface RenderMessage {
   readonly type: "maginalia-preview-render";
@@ -19,9 +21,8 @@ type Status =
   | { readonly type: "maginalia-preview-status"; readonly id: number; readonly state: "error"; readonly message: string };
 
 const viewport = document.getElementById("vivliostyle-viewport") as HTMLElement;
-let viewer: CoreViewer | null = null;
-let currentId = 0;
-let pages = 0;
+/** Pages are measured while they are laid out, so the zoom waits until that is done. */
+let laidOut = false;
 
 function post(status: Status): void {
   window.parent.postMessage(status, "*");
@@ -30,6 +31,7 @@ function post(status: Status): void {
 /** Shrink the pages to the frame width (never enlarge), keeping a little room around them. */
 function fitToWidth(): void {
   const page = viewport.querySelector<HTMLElement>("[data-vivliostyle-page-container]");
+  if (!laidOut) return;
   viewport.style.zoom = "1";
   if (page === null) return;
   const width = page.getBoundingClientRect().width;
@@ -38,35 +40,17 @@ function fitToWidth(): void {
 }
 
 function render(message: RenderMessage): void {
-  currentId = message.id;
-  pages = 0;
-  post({ type: "maginalia-preview-status", id: message.id, state: "loading" });
+  const { id } = message;
+  post({ type: "maginalia-preview-status", id, state: "loading" });
   const documentObject = new DOMParser().parseFromString(message.html, "text/html");
-  viewport.replaceChildren();
-  viewer = new CoreViewer({ viewportElement: viewport, window }, {
-    renderAllPages: true,
-    // One page per row: the frame stacks every page (see export-preview-frame.html), never a two-page spread.
-    pageViewMode: PageViewMode.SINGLE_PAGE,
-    autoResize: false,
-    allowScripts: false,
-    pageBorderWidth: 0
-  });
-  const id = message.id;
-  viewer.addListener("error", (payload) => {
-    if (id !== currentId) return;
-    const content = payload.content as { error?: { message?: string } } | undefined;
-    post({ type: "maginalia-preview-status", id, state: "error", message: content?.error?.message ?? "組版できませんでした" });
-  });
-  viewer.addListener("nav", (payload) => {
-    if (typeof payload.epageCount === "number") pages = payload.epageCount;
-  });
-  viewer.addListener("readystatechange", () => {
-    if (id !== currentId || viewer?.readyState !== ReadyState.COMPLETE) return;
+  // One page per row: the frame stacks every page (see export-preview-frame.html), never a two-page spread.
+  typesetPages(documentObject, { viewport, viewer: { pageViewMode: PageViewMode.SINGLE_PAGE } }).then((pages) => {
+    laidOut = true;
     fitToWidth();
-    const rendered = viewport.querySelectorAll("[data-vivliostyle-page-container]").length;
-    post({ type: "maginalia-preview-status", id, state: "complete", pages: Math.max(pages, rendered) });
+    post({ type: "maginalia-preview-status", id, state: "complete", pages });
+  }, (error: unknown) => {
+    post({ type: "maginalia-preview-status", id, state: "error", message: error instanceof Error ? error.message : "組版できませんでした" });
   });
-  viewer.loadDocument({ url: new URL("resolved.html", window.location.href).href }, { documentObject });
 }
 
 window.addEventListener("message", (event: MessageEvent) => {

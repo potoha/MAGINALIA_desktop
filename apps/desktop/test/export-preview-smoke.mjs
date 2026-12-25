@@ -121,6 +121,20 @@ try {
   await page.waitForFunction(() => document.querySelector("#document-vertical")?.getAttribute("aria-pressed") === "true");
   const writingMode = await flowFrame.locator("html").evaluate((element) => getComputedStyle(element).writingMode);
   check("縦書き: the preview follows the export direction", writingMode === "vertical-rl", writingMode);
+  const paper = await flowFrame.locator("html").evaluate((html) => {
+    const body = document.body.getBoundingClientRect();
+    const texts = Array.from(document.body.children, (element) => element.getBoundingClientRect());
+    return { paperLeft: body.left, paperRight: body.right, textLeft: Math.min(...texts.map((rect) => rect.left)), textBottom: Math.max(...texts.map((rect) => rect.bottom)), paperBottom: body.bottom, view: html.clientWidth, scrollLeft: window.scrollX, overflowY: html.scrollHeight - html.clientHeight, width: html.scrollWidth };
+  });
+  check("縦書き: the white paper lies behind all of the text", paper.width > paper.view && paper.paperLeft <= paper.textLeft && paper.paperBottom >= paper.textBottom, JSON.stringify(paper));
+  check("縦書き: the preview opens at the first line and only scrolls sideways", paper.scrollLeft === 0 && Math.abs(paper.paperRight - paper.view) < 1 && paper.overflowY <= 1, JSON.stringify(paper));
+  if (shotsDir) {
+    await page.screenshot({ path: path.join(shotsDir, "preview-flow-vertical-start.png") });
+    await flowFrame.locator("html").evaluate(() => window.scrollTo(-1100, 0));
+    await page.screenshot({ path: path.join(shotsDir, "preview-flow-vertical.png") });
+    await flowFrame.locator("html").evaluate(() => window.scrollTo(-1e6, 0));
+    await page.screenshot({ path: path.join(shotsDir, "preview-flow-vertical-end.png") });
+  }
   await palette("印刷ビュー（読み取り専用）");
   await page.waitForFunction(() => /\d+ ページ/u.test(document.querySelector("#export-preview .export-preview-status")?.textContent ?? ""), undefined, { timeout: 60_000 }).catch(() => undefined);
   const verticalStatus = await page.locator("#export-preview .export-preview-status").innerText();

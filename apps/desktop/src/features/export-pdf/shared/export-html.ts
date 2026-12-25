@@ -8,7 +8,8 @@ import { parseMarkdownListItem, parseTaskItem } from "../../../renderer/markdown
 import { collectNotes, fillNoteCalls } from "../../special-syntax/shared/note-section";
 import { parseSpecialSyntax, rewrite } from "../../special-syntax/shared/special-syntax";
 import type { ExportDocumentBlock, ExportDocumentModel, ExportDocumentTable } from "../../../renderer/export-document-model";
-import { EXPORT_FONT_STACKS, type ExportPresentationSettings, type ExportPaperSize } from "../../../export-presentation-settings";
+import { effectiveNoteFormat, EXPORT_FONT_STACKS, type ExportPresentationSettings, type ExportPaperSize } from "../../../export-presentation-settings";
+import { bandNoteMark, renderBandNotes, type NoteBandSpec } from "./note-bands";
 
 /**
  * Pure (no Node, no Electron) HTML generation shared by the PDF writer (main process) and the export preview
@@ -88,7 +89,7 @@ const MARK_TAGS = { strike: "del", underline: "u", highlight: "mark" } as const;
 
 /**
  * Inline Markdown with the special syntax (#120): ruby becomes `<ruby>` (mono ruby one `<rt>` per character),
- * notes become Vivliostyle footnotes. Each construct is swapped for a private-use placeholder before the
+ * notes are marked for the page typesetting (note-bands.ts). Each construct is swapped for a private-use placeholder before the
  * ordinary inline parse, so emphasis around it still pairs, and is rendered back into the escaped output.
  */
 function inline(value: string, images: ExportImageAssets): string {
@@ -109,7 +110,7 @@ function inline(value: string, images: ExportImageAssets): string {
       rendered.push(`<${tag}>${inline(value.slice(span.bodyFrom, span.bodyTo), images)}</${tag}>`);
     } else if (span.kind === "note") {
       const body = inline(value.slice(span.bodyFrom, span.bodyTo), images);
-      rendered.push(`<span class="footnote note-${span.placement}">${body}</span>`);
+      rendered.push(bandNoteMark(span.placement === "head" ? "head" : "foot", body));
     }
     return String.fromCharCode(PLACEHOLDER_BASE + rendered.length - 1);
   });
@@ -212,7 +213,7 @@ export function renderExportDocumentHtml(
   ].join("\n");
   const metadata = model.blocks.find((block) => block.kind === "metadata");
   const alignment = metadata === undefined ? NO_IMAGE_ALIGNMENT : readImageAlignment(metadata.markdown);
-  const body = fillNoteCalls(model.blocks.map((block) => blockHtml(block, images, alignment)).join("\n"), noteCallHtml);
+  const blocks = fillNoteCalls(model.blocks.map((block) => blockHtml(block, images, alignment)).join("\n"), noteCallHtml);
   const [shortHeight, longHeight] = PAGE_DIMENSIONS[settings.paperSize];
   const pageHeight = settings.orientation === "portrait" ? longHeight : shortHeight;
   const { margins } = settings;
@@ -222,12 +223,27 @@ export function renderExportDocumentHtml(
   const bodyFont = EXPORT_FONT_STACKS[settings.bodyFont];
   const headingFont = EXPORT_FONT_STACKS[settings.headingFont];
   const vertical = settings.writingMode === "vertical";
+  const notes = effectiveNoteFormat(settings);
+  const textHeight = pageHeight - margins.top - margins.bottom;
+  const bands: NoteBandSpec = {
+    vertical,
+    columns: settings.columns,
+    margins,
+    width: pageWidth - margins.left - margins.right,
+    height: textHeight,
+    head: { max: textHeight * notes.headShare / 100, fontSize: notes.headFontSize },
+    foot: { max: textHeight * notes.footShare / 100, fontSize: notes.footFontSize },
+    rule: notes.rule
+  };
+  // Horizontal 脚注 are the engine's own footnotes; everything else at the edge of a page is set in a band.
+  const { body, attributes, style: bandStyle } = renderBandNotes(blocks, bands, bodyFont);
+  const footnoteArea = settings.noteFormat ? `max-height: ${bands.foot.max}mm;` : "";
   // Running headers and page numbers stay horizontal, also on vertical pages.
   const marginBox = `font-family: ${bodyFont}; font-size: 9pt; writing-mode: horizontal-tb;`;
-  return `<!doctype html><html lang="ja"><head><meta charset="utf-8"><style>
+  return `<!doctype html><html lang="ja"><head><meta charset="utf-8">${bandStyle}<style>
 @page { size: ${pageSize(settings)}; margin: ${margins.top}mm ${margins.right}mm ${margins.bottom}mm ${margins.left}mm; ${headerCss} }
 @page { @top-left { ${marginBox} } @top-center { ${marginBox} } @top-right { ${marginBox} } @bottom-center { ${marginBox} } }
-html { font-family: ${bodyFont}; font-size: ${settings.fontSize}pt;${vertical ? " writing-mode: vertical-rl; text-orientation: mixed;" : ""} }
+${footnoteArea === "" ? "" : `@page { @footnote { ${footnoteArea} } }\n`}${notes.rule ? "" : "@footnote ::before { border-block-start-width: 0; border-block-start-style: none; }\n"}html { font-family: ${bodyFont}; font-size: ${settings.fontSize}pt;${vertical ? " writing-mode: vertical-rl; text-orientation: mixed;" : ""} }
 body { color: #111; line-height: ${settings.lineHeight}; margin: 0;${settings.columns > 1 ? ` column-count: ${settings.columns}; column-gap: 2em;` : ""} }
 p { margin: 0 0 0.5em; }
 .body-paragraph { white-space: pre-wrap; ${settings.paragraphIndent ? "text-indent: 1em;" : ""} }
@@ -251,7 +267,7 @@ th, td { border: 1px solid #888; padding: 0.25em 0.5em; vertical-align: top; ove
 th { background: #eee; }
 .cell-short { white-space: nowrap; overflow-wrap: normal; }
 td img, th img { max-inline-size: 100%; }
-.footnote { float: footnote; font-size: 0.8em; line-height: 1.5; text-indent: 0; }
+.footnote { float: footnote; font-size: ${notes.footFontSize}pt; line-height: 1.5; text-indent: 0; }
 .note-call { font-size: 0.65em; font-style: normal; font-weight: normal; line-height: 0; white-space: nowrap; text-emphasis: none; }
 .note-item { font-size: 0.9em; margin-block: 0 0.3em; margin-inline: 0; padding-inline-start: 3em; text-indent: -3em; white-space: pre-wrap; }
 .note-label { display: inline-block; min-inline-size: 3em; text-indent: 0; }
@@ -259,5 +275,5 @@ ${vertical ? ".note-number { text-combine-upright: all; }\n" : ""}ruby rt { font
 .bouten { font-style: normal; text-emphasis: filled ${vertical ? "sesame" : "dot"}; }
 ${vertical ? "pre { writing-mode: horizontal-tb; }\nem { font-style: normal; text-emphasis: filled sesame; }\n" : ""}img { max-width: 100%; max-height: ${printableImageHeight}mm; width: auto; height: auto; object-fit: contain; vertical-align: middle; break-inside: avoid; }
 ${vertical ? `img.sized { max-width: ${printableImageWidth}mm; }\n` : ""}
-</style></head><body>${body}</body></html>`;
+</style></head><body${attributes}>${body}</body></html>`;
 }

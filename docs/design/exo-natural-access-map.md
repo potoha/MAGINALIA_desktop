@@ -13,9 +13,9 @@ natural の画面から、マウスだけで各機能に何回押せば届くか
 | 数えたもの | 件数 |
 | --- | --- |
 | メニューと「機能の一覧」から届く | 204 |
-| うち近道もある | 97 |
+| うち近道もある | 99 |
 | classic の画面だけのもの（natural では出さず、代わりがある） | 14 |
-| 引数が要る内部用（対象外） | 13 |
+| 引数が要る内部用（対象外） | 14 |
 | 届かない | 0 |
 
 ## 1. 機能ごとの行き方
@@ -27,14 +27,14 @@ natural の画面から、マウスだけで各機能に何回押せば届くか
 | 保存 | `maginalia.document.save` | ファイル（2） | 上と下の帯（1） |
 | この文書の前の状態を見る… | `maginalia.documentHistory.open` | ファイル（2） | 「保存した版」のボタン（1） |
 | 名前で文書を開く… | `maginalia.workbench.showQuickOpen` | ファイル（2） |  |
-| Markdown に書き出す | `maginalia.document.export` | ファイル → 書き出し（3） | 「書き出す」メニュー（2） |
-| Word（DOCX）に書き出す | `maginalia.document.exportDocx` | ファイル → 書き出し（3） | 「書き出す」メニュー（2） |
-| PDF に書き出す | `maginalia.document.exportPdf` | ファイル → 書き出し（3） | 「書き出す」メニュー（2） |
-| 書き出し前のチェック | `maginalia.document.preflight` | ファイル → 書き出し（3） | 「書き出し前のチェック」のボタン（1）<br>「書き出す」メニュー（2） |
+| Markdown に書き出す | `maginalia.document.export` | ファイル → 書き出し（3） | 「書き出し」のボタン（1）<br>「書き出す」メニュー（2） |
+| Word（DOCX）に書き出す | `maginalia.document.exportDocx` | ファイル → 書き出し（3） | 「書き出し」のボタン（1）<br>「書き出す」メニュー（2） |
+| PDF に書き出す | `maginalia.document.exportPdf` | ファイル → 書き出し（3） | 「書き出し」のボタン（1）<br>「書き出す」メニュー（2） |
+| 書き出し前のチェック | `maginalia.document.preflight` | ファイル → 書き出し（3） | 「書き出し前のチェック」のボタン（1）<br>「書き出し」のボタン（1）<br>「書き出す」メニュー（2） |
 | 書き出し設定を開く | `maginalia.export.openSettings` | ファイル → 書き出し（3） | 「書き出す」メニュー（2） |
 | プロジェクト既定の書き出しプリセットを適用 | `maginalia.exportPreset.applyDefault` | ファイル → 書き出し（3） |  |
 | 次の書き出しプリセットを適用 | `maginalia.exportPreset.next` | ファイル → 書き出し（3） |  |
-| 書き出しプリセットを開く | `maginalia.exportPreset.open` | ファイル → 書き出し（3） |  |
+| 書き出しプリセットを開く | `maginalia.exportPreset.open` | ファイル → 書き出し（3） | 「書き出し」のボタン（1） |
 | 現在の書き出し設定をプリセットとして保存 | `maginalia.exportPreset.saveCurrent` | ファイル → 書き出し（3） |  |
 | 書き出しを横書きに | `maginalia.renderer.setHorizontal` | ファイル → 書き出し（3） |  |
 | 書き出しを縦書きに | `maginalia.renderer.setVertical` | ファイル → 書き出し（3） |  |
@@ -181,7 +181,7 @@ natural の画面から、マウスだけで各機能に何回押せば届くか
 | 見出しに合わせた字下げを切り替え | `maginalia.editor.toggleOutlineIndent` | 表示 → 原稿の見え方（3） |  |
 | 書く（エディタ） | `maginalia.renderer.showEdit` | 表示 → 原稿の見え方（3） | 文書の枠の切り替えボタン（1） |
 | プレビュー（読み取り専用） | `maginalia.renderer.showPreview` | 表示 → 原稿の見え方（3） |  |
-| 印刷ビュー（読み取り専用） | `maginalia.renderer.showPrintView` | 表示 → 原稿の見え方（3） |  |
+| 印刷ビュー（読み取り専用） | `maginalia.renderer.showPrintView` | 表示 → 原稿の見え方（3） | 「書き出し」のボタン（1）<br>「noteFormat」のボタン（1） |
 | ソースコードモード | `maginalia.renderer.showSource` | 表示 → 原稿の見え方（3） | 「文書の情報」のボタン（1）<br>文書の枠の切り替えボタン（1） |
 | テーマを書き出す | `maginalia.theme.export` | 表示 → テーマと大きさ（3） |  |
 | テーマを読み込む | `maginalia.theme.import` | 表示 → テーマと大きさ（3） |  |
@@ -271,6 +271,7 @@ classic の部品を動かすだけなので、natural では何も起きない�
 | `maginalia.explorer.move` | core の中、または natural のマウス操作 |
 | `maginalia.explorer.select` | 「ファイル」の行（1） |
 | `maginalia.explorer.toggleSection` | 「ファイル」の行（1） |
+| `maginalia.export.setValue` | core の中、または natural のマウス操作 |
 | `maginalia.link.openExternal` | core の中、または natural のマウス操作 |
 | `maginalia.link.openInTab` | core の中、または natural のマウス操作 |
 | `maginalia.repository.history.select` | 「保存した版」の行（1） |
