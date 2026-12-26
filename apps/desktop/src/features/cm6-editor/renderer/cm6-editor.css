@@ -166,3 +166,11 @@
 .maginalia-cm6 .cm-mg-image-line.cm-mg-align-left { text-align: left; }
 .maginalia-cm6 .cm-mg-image-line.cm-mg-align-center { text-align: center; }
 .maginalia-cm6 .cm-mg-image-line.cm-mg-align-right { text-align: right; }
+
+/* Chapter numbers and moving by the outline (outline-drag.ts). */
+.maginalia-cm6 .cm-mg-chapter-number { user-select: none; }
+.cm-mg-outline-handle { position: absolute; z-index: 3; box-sizing: border-box; width: 18px; height: 22px; margin: 0; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--color-ink-secondary); font: 14px/22px var(--font-family-ui); text-align: center; cursor: grab; touch-action: none; }
+.cm-mg-outline-handle[hidden], .cm-mg-outline-drop[hidden] { display: none; }
+.cm-mg-outline-handle:hover { background: var(--color-selection); color: var(--color-ink-primary); }
+.cm-mg-outline-dragging, .cm-mg-outline-dragging .cm-mg-outline-handle { cursor: grabbing; }
+.cm-mg-outline-drop { position: absolute; z-index: 3; height: 3px; background: var(--color-accent); pointer-events: none; }

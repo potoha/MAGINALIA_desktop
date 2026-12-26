@@ -63,6 +63,7 @@
     "smoke:settings": "npm run build && node test/settings-smoke.mjs",
     "smoke:editor": "npm run build && node test/editor-cm6-smoke.mjs",
     "smoke:editor-table": "npm run build && node test/editor-table-smoke.mjs",
+    "smoke:chapter-outline": "npm run build && node test/chapter-outline-smoke.mjs",
     "smoke:editor-default": "npm run build && node test/editor-cm6-default-smoke.mjs",
     "smoke:quote-insertion": "npm run build && node test/quote-insertion-smoke.mjs",
     "smoke:insertion-ui": "npm run build && node test/insertion-ui-smoke.mjs",

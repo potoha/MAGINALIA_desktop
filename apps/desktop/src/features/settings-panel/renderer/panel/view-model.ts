@@ -120,6 +120,7 @@ const VALUE_LABELS: Readonly<Record<string, Readonly<Record<string, string>>>> =
   "maginalia.export.heading-font": EXPORT_FONT_FAMILY_LABELS,
   "maginalia.export.writing-mode": { horizontal: "横書き", vertical: "縦書き" },
   "maginalia.export.citation-notation": CITATION_NOTATION_LABELS,
+  "maginalia.export.heading-number-separator": { "-": "ハイフン（1-1）", ",": "カンマ（1,1）", ".": "ピリオド（1.1）" },
   "maginalia.export.note-placement": { end: "文書の最後にまとめる", section: "セクションごとにまとめる", page: "ページの下（脚注）" },
   "maginalia.export.note-section-level": Object.fromEntries([1, 2, 3, 4, 5, 6].map((level) => [level, `見出し${level}ごと`])),
   "maginalia.exo.scale": { medium: "ふつう", large: "大きめ" }

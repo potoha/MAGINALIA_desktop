@@ -42,7 +42,9 @@ function entries(settings: ExportPresentationSettings): ReadonlyArray<readonly [
     [EXPORT_SETTING_IDS.footNoteShare, settings.footNoteShare],
     [EXPORT_SETTING_IDS.headNoteFontSize, settings.headNoteFontSize],
     [EXPORT_SETTING_IDS.footNoteFontSize, settings.footNoteFontSize],
-    [EXPORT_SETTING_IDS.noteRule, settings.noteRule]
+    [EXPORT_SETTING_IDS.noteRule, settings.noteRule],
+    [EXPORT_SETTING_IDS.headingNumbers, settings.headingNumbers],
+    [EXPORT_SETTING_IDS.headingNumberSeparator, settings.headingNumberSeparator]
   ];
 }
 
@@ -78,7 +80,9 @@ export function createRegistryExportSettingsPort(registry: Pick<SettingsRegistry
         columns: value(EXPORT_SETTING_IDS.columns),
         citationNotation: value(EXPORT_SETTING_IDS.citationNotation),
         notePlacement: value(EXPORT_SETTING_IDS.notePlacement),
-        noteSectionLevel: noteSectionLevel === undefined ? undefined : Number(noteSectionLevel)
+        noteSectionLevel: noteSectionLevel === undefined ? undefined : Number(noteSectionLevel),
+        headingNumbers: value(EXPORT_SETTING_IDS.headingNumbers),
+        headingNumberSeparator: value(EXPORT_SETTING_IDS.headingNumberSeparator)
       });
     },
     apply(settings) {
