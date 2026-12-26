@@ -11,6 +11,7 @@
  *   5. register it machine-locally, then run the first Sync (initial push).
  */
 
+import git from "isomorphic-git";
 import { INCOMPLETE_MARKER, createHistorySnapshot, initializeExistingRepository, readIdentity } from "../repository-local-history.js";
 import { promises as fs } from "node:fs";
 import { join } from "node:path";
@@ -58,7 +59,19 @@ export async function setupBackupDestination(
     // 0. A complete folder without History yet (e.g. the tutorial project)
     //    starts History here; setup is an explicit user action. The backup
     //    .gitignore is written first so excluded files never enter History.
-    const hadHistory = await pathExists(join(root, ".git"));
+    const gitdir = join(root, ".git");
+    let hadHistory = await pathExists(gitdir);
+    if (hadHistory) {
+      const hasMain = await readMain(root).then(() => true, () => false);
+      if (!hasMain) {
+        const refs = await git.listRefs({ fs: { promises: fs }, dir: root, filepath: "refs" }).catch(() => null);
+        if (refs !== null && refs.length === 0) {
+          // A previous setup crashed between git.init and creating refs/heads/main.
+          await fs.rm(gitdir, { recursive: true, force: true });
+          hadHistory = false;
+        }
+      }
+    }
     if (!hadHistory && await pathExists(join(root, INCOMPLETE_MARKER))) {
       throw new SyncFailure("local-history");
     }
@@ -86,12 +99,17 @@ export async function setupBackupDestination(
       const same = await deps.hosting.getRepository(token, login, name);
       if (same) {
         // An earlier attempt may have created it and then lost the connection:
-        // our own private, still empty backup is taken up and finished. Anything
-        // with content or a different shape is never reused.
+        // our own private, completely empty backup (no branches or tags) is
+        // taken up and finished. Anything with content or a different shape is
+        // never reused.
+        const remoteTarget = { url: deps.endpoints.gitUrl(same.owner, same.repo), token };
+        const empty = deps.transport.isRemoteEmpty
+          ? await deps.transport.isRemoteEmpty(remoteTarget)
+          : await deps.transport.remoteMain(remoteTarget) === null;
         const unfinished = same.isPrivate
           && same.ownerId === accountId
           && same.description === BACKUP_REPOSITORY_DESCRIPTION
-          && await deps.transport.remoteMain({ url: deps.endpoints.gitUrl(same.owner, same.repo), token }) === null;
+          && empty;
         if (unfinished) created = same;
         else if (attempt === 1) return { kind: "existing-repository", owner: same.owner, repo: same.repo };
         continue;
@@ -101,7 +119,9 @@ export async function setupBackupDestination(
     if (!created) return { kind: "failed", code: "name-conflict" };
     // 4. SEC-07 was checked by createPrivateRepository; check again from a fresh read.
     const confirmed = await deps.hosting.getRepository(token, created.owner, created.repo);
-    if (!confirmed || !confirmed.isPrivate) return { kind: "failed", code: "repository-not-private" };
+    if (!confirmed) return { kind: "failed", code: "not-found" };
+    if (!confirmed.isPrivate) return { kind: "failed", code: "repository-not-private" };
+    if (confirmed.ownerId !== accountId) return { kind: "failed", code: "invalid-response" };
     const deleteBranchOnMerge = await deps.hosting.enableDeleteBranchOnMerge(token, created.owner, created.repo);
 
     // 5. Register and send the first backup.

@@ -28,7 +28,7 @@ export interface HostingRepository {
 
 export interface HostingProvider {
   getAccount(token: string): Promise<HostingAccount>;
-  getRepository(token: string, owner: string, repo: string): Promise<HostingRepository | null>;
+  getRepository(token: string, owner: string, repo: string, signal?: AbortSignal): Promise<HostingRepository | null>;
   listRepositories(token: string): Promise<readonly HostingRepository[]>;
   /** Returns null when the name is taken (422), so the caller can add a suffix. */
   createPrivateRepository(token: string, name: string, description: string): Promise<HostingRepository | null>;
@@ -78,9 +78,12 @@ export class GitHubHostingProvider implements HostingProvider {
     method: string,
     path: string,
     body?: unknown,
+    signal?: AbortSignal,
   ): Promise<{ status: number; json: unknown }> {
     const url = `${this.endpoints.apiBase}${path}`;
     assertAllowedUrl(url, this.endpoints);
+    const timeoutSignal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+    const combinedSignal = signal ? AbortSignal.any([timeoutSignal, signal]) : timeoutSignal;
     let response;
     try {
       response = await this.fetchImpl(url, {
@@ -93,9 +96,10 @@ export class GitHubHostingProvider implements HostingProvider {
         },
         body: body === undefined ? undefined : JSON.stringify(body),
         redirect: "error",
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        signal: combinedSignal,
       });
     } catch {
+      if (signal?.aborted) throw new SyncFailure("aborted");
       throw new SyncFailure("offline");
     }
     let json: unknown = null;
@@ -118,9 +122,9 @@ export class GitHubHostingProvider implements HostingProvider {
     return Object.freeze({ accountId: String(record.id), login: record.login });
   }
 
-  async getRepository(token: string, owner: string, repo: string): Promise<HostingRepository | null> {
+  async getRepository(token: string, owner: string, repo: string, signal?: AbortSignal): Promise<HostingRepository | null> {
     assertOwnerAndRepo(owner, repo);
-    const { status, json } = await this.request(token, "GET", `/repos/${owner}/${repo}`);
+    const { status, json } = await this.request(token, "GET", `/repos/${owner}/${repo}`, undefined, signal);
     if (status === 404) return null;
     if (status !== 200) throw statusFailure(status);
     return parseRepository(json);

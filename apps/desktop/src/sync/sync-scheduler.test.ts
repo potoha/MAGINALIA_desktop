@@ -167,4 +167,47 @@ describe("SyncScheduler triggers", () => {
     await flush();
     expect(seen).toEqual(["SYNCING", "SYNCED"]);
   });
+
+  it("keeps LOCAL_ONLY_SAVED when a save happens during an in-flight sync", async () => {
+    const h = harness();
+    h.hold(true);
+    const seen: string[] = [];
+    h.scheduler.onStateChange((_root, state) => seen.push(state.state));
+    const running = h.scheduler.request("/r", "periodic");
+    h.scheduler.noteSaved("/r", { chars: 5, fileAddedOrRemoved: false });
+    h.hold(false);
+    h.release();
+    await running;
+    expect(h.scheduler.lastResult("/r")?.state.state).toBe("LOCAL_ONLY_SAVED");
+    expect(seen).toEqual(["SYNCING", "LOCAL_ONLY_SAVED"]);
+  });
+
+  it("does not accumulate ticks while manual before switching to every-60", async () => {
+    let mode: "manual" | "every-60" = "manual";
+    const h = harness({ sendMode: async () => mode });
+    h.scheduler.start();
+    h.scheduler.noteSaved("/r", { chars: 1, fileAddedOrRemoved: false });
+    for (let i = 0; i < 5; i += 1) {
+      h.timers.advance(10 * 60 * 1000);
+      await flush();
+    }
+    mode = "every-60";
+    h.timers.advance(10 * 60 * 1000);
+    await flush();
+    expect(h.calls).toEqual([]);
+    for (let i = 0; i < 5; i += 1) {
+      h.timers.advance(10 * 60 * 1000);
+      await flush();
+    }
+    expect(h.calls).toEqual(["periodic"]);
+  });
+
+  it("markUnsent triggers a shutdown send and recordResult keeps SYNCED after setup", async () => {
+    const h = harness();
+    h.scheduler.recordResult("/r", synced());
+    expect(h.scheduler.lastResult("/r")?.state.state).toBe("SYNCED");
+    h.scheduler.markUnsent("/r");
+    await h.scheduler.shutdown();
+    expect(h.budgeted).toEqual(["shutdown"]);
+  });
 });

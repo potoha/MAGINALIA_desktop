@@ -63,7 +63,7 @@ export async function writeFile(root: string, relative: string, contents: string
 
 // Async on purpose: the fake host runs in this same process, so a blocking
 // spawnSync would deadlock against it.
-function gitCli(args: string[], cwd?: string): Promise<string> {
+export function gitCli(args: string[], cwd?: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const child = spawn("git", args, {
       cwd,

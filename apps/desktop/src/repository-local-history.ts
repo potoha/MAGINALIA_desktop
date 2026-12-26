@@ -2,7 +2,7 @@ import * as git from "isomorphic-git";
 import type { CommitObject, FsClient, TreeObject } from "isomorphic-git";
 import { createHash, randomUUID } from "node:crypto";
 import { promises as fs, type Dirent, type Stats } from "node:fs";
-import { tmpdir, uptime } from "node:os";
+import { tmpdir } from "node:os";
 import { basename, join, parse, relative, sep } from "node:path";
 import type { FolderMarker, RepositoryIdentity } from "@maginalia/repository-core" with { "resolution-mode": "import" };
 import {
@@ -19,7 +19,7 @@ import {
 } from "./repository-filesystem.js";
 import { RepositoryFilesystemError } from "./repository-filesystem.js";
 import { recoverPendingReceive } from "./repository-receive.js";
-import { CREDENTIAL_NAME_PATTERN, SECRET_FILE_PATTERNS, containsSecretMarker } from "./secret-patterns.js";
+import { containsSecretMarker, isSecretFileName } from "./secret-patterns.js";
 
 type ParseIdentity = typeof import("@maginalia/repository-core", { with: { "resolution-mode": "import" } })["parseIdentity"];
 type ParseFolderMarker = typeof import("@maginalia/repository-core", { with: { "resolution-mode": "import" } })["parseFolderMarkerText"];
@@ -135,6 +135,7 @@ export interface LocalHistorySnapshot {
   readonly head: string;
   readonly fingerprint: string;
   readonly created: boolean;
+  readonly recoveredReceive?: boolean;
 }
 
 /**
@@ -463,7 +464,6 @@ async function assertGitState(
   allowedLockPaths: ReadonlySet<string> = new Set(),
 ): Promise<void> {
   const gitdir = join(rootReal, ".git");
-  await reclaimStaleLocks(gitdir);
   await validateAdministrativeTree(rootReal, gitdir, allowedLockPaths);
 
   const headPath = join(gitdir, "HEAD");
@@ -709,7 +709,7 @@ interface TreeReadResult {
 
 function isSecretPath(pathValue: string): boolean {
   const fileName = pathValue.split("/").at(-1) ?? "";
-  return CREDENTIAL_NAME_PATTERN.test(fileName) || SECRET_FILE_PATTERNS.some((pattern) => pattern.test(fileName));
+  return isSecretFileName(fileName);
 }
 
 function checkSecret(pathValue: string, bytes: Uint8Array): void {
@@ -2474,7 +2474,7 @@ async function prepareSnapshotJournal(
 
 async function acquireOwnedFileLock(lockPath: string, operation: string): Promise<() => Promise<void>> {
   const token = randomUUID();
-  const body = `${JSON.stringify({ token, pid: process.pid, startedAt: new Date().toISOString(), operation })}\n`;
+  const body = `${JSON.stringify({ owner: "maginalia", token, pid: process.pid, startedAt: new Date().toISOString(), operation })}\n`;
   try {
     await fs.writeFile(lockPath, body, { encoding: "utf8", flag: "wx", mode: 0o600 });
   } catch (error) {
@@ -2496,20 +2496,40 @@ async function acquireOwnedFileLock(lockPath: string, operation: string): Promis
  * Remove our own lock files left by a process that no longer exists (a crash,
  * a power cut, or a quit while Sync was running). Only locks in the JSON form
  * written above are touched, so another tool's `index.lock` is left alone.
+ * Live PIDs are never removed based on wall-clock differences, and claiming is
+ * done via rename + re-read to prevent cross-process TOCTOU unlink races.
  */
 async function reclaimStaleLocks(gitdir: string): Promise<void> {
-  const bootedAt = Date.now() - uptime() * 1000;
   for (const name of OWNED_LOCK_PATHS) {
     const lockPath = join(gitdir, ...name.split("/"));
     try {
       const stat = await fs.lstat(lockPath);
       if (!stat.isFile() || stat.size > 1024) continue;
-      const body = JSON.parse(await fs.readFile(lockPath, "utf8")) as { token?: unknown; pid?: unknown; startedAt?: unknown };
-      if (typeof body.token !== "string" || !Number.isSafeInteger(body.pid) || (body.pid as number) <= 0) continue;
-      // A lock from before the last boot is stale even if its PID was reused.
-      const beforeBoot = Date.parse(String(body.startedAt)) < bootedAt - 60_000;
-      if (body.pid === process.pid || (!beforeBoot && processExists(body.pid as number))) continue;
-      await fs.unlink(lockPath);
+      const raw = await fs.readFile(lockPath, "utf8");
+      const body = JSON.parse(raw) as { owner?: unknown; token?: unknown; pid?: unknown; operation?: unknown };
+      if (
+        typeof body.token !== "string"
+        || typeof body.operation !== "string"
+        || !Number.isSafeInteger(body.pid)
+        || (body.pid as number) <= 0
+        || (body.owner !== undefined && body.owner !== "maginalia")
+      ) {
+        continue;
+      }
+      if (body.pid === process.pid || processExists(body.pid as number)) continue;
+      const claimed = `${lockPath}.reclaim-${process.pid}-${randomUUID()}`;
+      await fs.rename(lockPath, claimed);
+      try {
+        const claimedRaw = await fs.readFile(claimed, "utf8");
+        if (claimedRaw === raw) {
+          await fs.unlink(claimed);
+        } else {
+          await fs.link(claimed, lockPath).catch(() => undefined);
+          await fs.unlink(claimed).catch(() => undefined);
+        }
+      } catch {
+        await fs.unlink(claimed).catch(() => undefined);
+      }
     } catch {
       // Missing or unreadable: leave it; the normal checks report it.
     }
@@ -2671,7 +2691,7 @@ async function prepareSnapshotFiles(
 async function withRepositoryOperation<T>(
   rootReal: string,
   operation: string,
-  work: () => Promise<T>,
+  work: (recoveredReceive: boolean) => Promise<T>,
 ): Promise<T> {
   const queueKey = process.platform === "win32" ? rootReal.toLowerCase() : rootReal;
   const previous = snapshotQueues.get(queueKey) ?? Promise.resolve();
@@ -2684,15 +2704,16 @@ async function withRepositoryOperation<T>(
   await previous;
   let releaseOperation: (() => Promise<void>) | undefined;
   try {
+    await reclaimStaleLocks(join(rootReal, ".git"));
     await assertGitState(rootReal);
     releaseOperation = await acquireOwnedFileLock(
       join(rootReal, ".git", "maginalia-operation.lock"),
       operation,
     );
     await recoverPendingSnapshot(rootReal);
-    const blocked = await recoverPendingReceive(rootReal);
+    const { blocked, recovered } = await recoverPendingReceive(rootReal);
     if (blocked.length > 0) throw new LocalRepositoryError("receive-blocked", RECEIVE_BLOCKED_MESSAGE, blocked);
-    return await work();
+    return await work(recovered);
   } finally {
     try {
       if (releaseOperation) await releaseOperation();
@@ -2710,7 +2731,7 @@ export async function createHistorySnapshot(
   try {
     const rootReal = await assertFilesystemRoot(root);
     await rejectMarker(rootReal);
-    return await withRepositoryOperation(rootReal, "snapshot", async () => {
+    return await withRepositoryOperation(rootReal, "snapshot", async (recoveredReceive) => {
       return withSnapshotPublicationLocks(rootReal, "snapshot", async () => {
         await assertGitState(rootReal, OWNED_LOCK_PATHS);
         if (await readSnapshotJournal(rootReal)) fail("unsupported-state", UNSUPPORTED_MESSAGE);
@@ -2758,7 +2779,7 @@ export async function createHistorySnapshot(
           if (finalCapture.fingerprint !== captured.fingerprint) fail("changed", CHANGED_MESSAGE);
           if (await resolveMainHeadWithoutValidation(rootReal) !== head) fail("changed", CHANGED_MESSAGE);
           if (!matchesIndex(await readIndexBytes(rootReal), oldIndex.hash)) fail("changed", CHANGED_MESSAGE);
-          return Object.freeze({ head, fingerprint: captured.fingerprint, created: false });
+          return Object.freeze({ head, fingerprint: captured.fingerprint, created: false, ...(recoveredReceive ? { recoveredReceive: true } : {}) });
         }
 
         const treeOid = await writeTree(rootReal, prepared);
@@ -2809,7 +2830,7 @@ export async function createHistorySnapshot(
             fail("changed", CHANGED_MESSAGE);
           }
           await cleanupSnapshotArtifacts(rootReal, journal);
-          return Object.freeze({ head: newHead, fingerprint: captured.fingerprint, created: true });
+          return Object.freeze({ head: newHead, fingerprint: captured.fingerprint, created: true, ...(recoveredReceive ? { recoveredReceive: true } : {}) });
         } catch (error) {
           if (!headPublicationStarted && !indexPublicationStarted) {
             await cleanupSnapshotArtifacts(rootReal, journal).catch(() => undefined);
@@ -2833,7 +2854,7 @@ export async function createHistorySnapshot(
 export async function withLocalHistoryOperation<T>(
   root: string,
   operation: string,
-  work: (rootReal: string) => Promise<T>,
+  work: (rootReal: string, recoveredReceive: boolean) => Promise<T>,
 ): Promise<T> {
   if (!/^[a-z][a-z0-9-]{0,40}$/.test(operation)) fail("unsupported-state", UNSUPPORTED_MESSAGE);
   // Errors thrown by `work` are the caller's own and pass through unchanged;
@@ -2842,9 +2863,9 @@ export async function withLocalHistoryOperation<T>(
   try {
     const rootReal = await assertFilesystemRoot(root);
     await rejectMarker(rootReal);
-    return await withRepositoryOperation(rootReal, operation, async () => {
+    return await withRepositoryOperation(rootReal, operation, async (recoveredReceive) => {
       try {
-        return await work(rootReal);
+        return await work(rootReal, recoveredReceive);
       } catch (error) {
         workFailure.failed = true;
         workFailure.error = error;

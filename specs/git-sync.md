@@ -55,7 +55,7 @@
 - 状態：実装済み（模擬サーバーで確認。実 GitHub は未確認）
 
 ### SYNC-05 repo 名は `maginalia-<kind>-<UUID先頭8桁>`。衝突は接尾辞、同名の既存 repo は再対応の候補
-- 受け入れ条件：名前と説明（`MAGINALIA backup`）に私的な語を含めない。422 は `-2` 以降で最大5回。同名の repo が「非公開・接続中のアカウントの持ち物・説明が一致・`main` が無い」ときは、途中で切れた前回の作成の続きとして使う。それ以外で、1回目に同名の repo があれば作成せず `existing-repository` を返す。
+- 受け入れ条件：名前と説明（`MAGINALIA backup`）に私的な語を含めない。422 は `-2` 以降で最大5回。同名の repo が「非公開・接続中のアカウントの持ち物・説明が一致・ブランチやタグが一切無い空のリポジトリ」ときは、途中で切れた前回の作成の続きとして使う。それ以外で、1回目に同名の repo があれば作成せず `existing-repository` を返す。
 - 関連コード：`apps/desktop/src/sync/sync-data-boundary.ts:210`（`backupRepositoryName`）、`apps/desktop/src/sync/sync-setup.ts:39`
 - テスト：`sync-orchestrator.test.ts`（「repo names carry no private words」「offers an existing same-name repository for re-linking instead of creating (SYNC-05)」）
 - 状態：実装済み
@@ -214,8 +214,8 @@
 
 ### SYNC-30 push 前の検査（除外パターン、100 MiB 超、秘密情報）
 - 受け入れ条件：該当があれば push せず NEEDS_REVIEW。パス名は画面に出すがログに残さない。50 MiB 超は警告のみ。
-- 秘密情報の規則は `secret-patterns.ts` の 1 か所（ローカル History と共通）。NUL を除いて全体を調べる（UTF-16 と大きいファイルを含む）。`.gitignore` で無視していて追跡していないファイルは読まない。
-- 原因が未送信の履歴にだけ残っている（利用者がファイルを外した）場合は、未送信分を今のフォルダの 1 つの版にまとめてから検査し直し、通れば送る。送信済みの履歴は変えない。
+- 秘密情報の規則は `secret-patterns.ts` の 1 か所（ローカル History・作業ツリー取得・push 前スキャンで `isSecretFileName` と `containsSecretMarker` を共通利用）。UTF-8/ASCII に加え UTF-16LE/BE（日本語などの非 ASCII 文字がトークンに隣接しても境界判定が壊れないようデコードして検査）と大きいファイル全体を調べる。`.gitignore` で無視していて追跡していないファイルは読まない。
+- 原因が未送信の履歴にだけ残っている（利用者がファイルを外した）場合は、未送信分を今のフォルダの 1 つの版にまとめて検査し直し、リモートの事前確認がすべて通ってから `main` を切り替えて送る（オフラインや競合時は未送信のローカル履歴を保持する）。送信済みの履歴は変えない。
 - 関連コード：`apps/desktop/src/sync/sync-data-boundary.ts:145`（`scanOutgoing`）
 - テスト：`sync-orchestrator.test.ts`（「excluded content committed later blocks the push even without .gitignore (SYNC-30)」「logs never contain the token, the repo name or folder paths (SEC-04)」）
 - 状態：実装済み

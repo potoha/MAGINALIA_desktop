@@ -186,4 +186,35 @@ describe("Markdown file service", () => {
       expect(await readFile(filePath)).toEqual(Buffer.from(savedText, "utf8"));
     });
   });
+
+  it("scopes changedOnDiskForOwner to underRoot, detects deleted files, and serializes acceptForOwner", async () => {
+    await withTempDirectory(async (directory) => {
+      const rootA = path.join(directory, "project-a");
+      const rootB = path.join(directory, "project-b");
+      const { mkdir } = await import("node:fs/promises");
+      await mkdir(rootA, { recursive: true });
+      await mkdir(rootB, { recursive: true });
+      const fileA = path.join(rootA, "a.md");
+      const fileB = path.join(rootB, "b.md");
+      await writeFile(fileA, "old-a", "utf8");
+      await writeFile(fileB, "old-b", "utf8");
+      const service = new MarkdownFileService();
+      const owner = {};
+      const sessionA = opened(await service.openForOwner(owner, fileA));
+      await service.openForOwner(owner, fileB);
+
+      await rm(fileA);
+      await writeFile(fileB, "changed-b", "utf8");
+      expect(await service.changedOnDiskForOwner(owner, rootA)).toEqual([sessionA.sessionId]);
+
+      await writeFile(fileA, "received-a", "utf8");
+      const [accepted, saveResult] = await Promise.all([
+        service.acceptForOwner(owner, sessionA.sessionId, "received-a"),
+        service.saveForOwner(owner, { sessionId: sessionA.sessionId, text: "next-a" })
+      ]);
+      expect(accepted).toBe(true);
+      expect(saveResult).toMatchObject({ kind: "saved", text: "next-a" });
+      expect(await readFile(fileA, "utf8")).toBe("next-a");
+    });
+  });
 });

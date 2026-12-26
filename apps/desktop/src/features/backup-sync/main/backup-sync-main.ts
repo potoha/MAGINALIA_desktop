@@ -21,9 +21,11 @@ import type { SyncSendMode } from "../../../sync/sync-remotes-schema";
 import { SyncRemoteRegistry } from "../../../sync/sync-remotes";
 import { listRestoreCandidates, restoreBackup } from "../../../sync/sync-restore";
 import { SyncScheduler } from "../../../sync/sync-scheduler";
+import { readMain } from "../../../sync/sync-repository";
 import { setupBackupDestination, type SetupOutcome } from "../../../sync/sync-setup";
 import type { DerivedSyncState } from "../../../sync/sync-state";
 import { readIdentity } from "../../../repository-local-history";
+import { hasPendingReceive } from "../../../repository-receive";
 import {
   BACKUP_CREATE_DESTINATION_CHANNEL,
   BACKUP_ACCEPT_DOCUMENT_CHANNEL,
@@ -88,7 +90,7 @@ export interface RegisterBackupSyncMainOptions {
   readonly isTrustedSender: (sender: object) => boolean;
   /** Opened documents, so a receive can be shown without reopening them. */
   readonly documents?: {
-    changedOnDisk(owner: object): Promise<readonly string[]>;
+    changedOnDisk(owner: object, underRoot?: string): Promise<readonly string[]>;
     peek(owner: object, sessionId: string): Promise<string | null>;
     accept(owner: object, sessionId: string, text: string): Promise<boolean>;
   };
@@ -214,23 +216,42 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
 
   // The scheduler is created lazily too, but its object must exist for callers.
   let schedulerInstance: SyncScheduler | null = null;
+  const notifiedRuns = new WeakSet<SyncRunResult>();
+  const pendingReceived = new Map<SyncRunResult, Promise<void>>();
+
+  function notifyReceived(root: string, run: SyncRunResult, fallbackOwner?: object): Promise<void> {
+    const existing = pendingReceived.get(run);
+    if (existing) return existing;
+    if (notifiedRuns.has(run)) return Promise.resolve();
+    const folder = folderOwners.get(root);
+    const owner = folder?.owner ?? fallbackOwner;
+    if (!owner) return Promise.resolve();
+    notifiedRuns.add(run);
+    const promise = (async () => {
+      await showReceived(owner, root).catch(() => undefined);
+      if (folder && folder.target !== "project" && options.afterFastForward) {
+        await options.afterFastForward(owner, folder.target).catch(() => undefined);
+      }
+    })().finally(() => {
+      pendingReceived.delete(run);
+    });
+    pendingReceived.set(run, promise);
+    return promise;
+  }
+
   function scheduler(): SyncScheduler {
     if (!schedulerInstance) {
       schedulerInstance = new SyncScheduler(ensureDeps(), { sendMode: async (root) => (await entryFor(root))?.send ?? "manual" });
       schedulerInstance.onStateChange((root, _state, run) => {
-        const folder = folderOwners.get(root);
-        if (run?.action !== "fast-forward" || !folder) return;
-        void showReceived(folder.owner).catch(() => undefined);
-        if (folder.target !== "project" && options.afterFastForward) {
-          void options.afterFastForward(folder.owner, folder.target).catch(() => undefined);
-        }
+        if ((run?.action !== "fast-forward" && !run?.recoveredReceive) || !run) return;
+        void notifyReceived(root, run);
       });
     }
     return schedulerInstance;
   }
 
-  async function showReceived(owner: object): Promise<void> {
-    const changed = await options.documents?.changedOnDisk(owner) ?? [];
+  async function showReceived(owner: object, root?: string): Promise<void> {
+    const changed = await options.documents?.changedOnDisk(owner, root) ?? [];
     const sender = owner as { send?: (channel: string, value: unknown) => void; isDestroyed?: () => boolean };
     if (changed.length > 0 && !sender.isDestroyed?.()) sender.send?.(BACKUP_RECEIVED_CHANNEL, changed);
   }
@@ -241,7 +262,28 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
     return resolution.kind === "registered" ? resolution.entry : null;
   }
 
+  async function syncUnsentFlag(root: string, entry: { readonly send?: SyncSendMode; readonly lastSyncedCommit: string | null }): Promise<void> {
+    if ((entry.send ?? "manual") === "manual") return;
+    const head = await readMain(root).catch(() => null);
+    if (head && head !== entry.lastSyncedCommit) scheduler().markUnsent(root);
+  }
+
   let startupChecked = false;
+  async function ensureStartupWatched(owner: object): Promise<void> {
+    if (startupChecked) return;
+    startupChecked = true;
+    for (const target of ["workdesk", "shelf"] as const) {
+      const folder = await rootFor(owner, { projectId: null, target });
+      if (!folder) continue;
+      const entry = await entryFor(folder).catch(() => null);
+      if (!entry) continue;
+      scheduler().watch(folder);
+      scheduler().start();
+      await syncUnsentFlag(folder, entry);
+      scheduler().folderOpened(folder, "startup");
+    }
+  }
+
   async function isRegistered(root: string): Promise<boolean> {
     try {
       const identity = await readIdentity(root);
@@ -270,11 +312,24 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
       }
       const root = options.resolveFolderRoot ? await options.resolveFolderRoot(sender, target) : null;
       if (typeof root !== "string" || root.length === 0) return null;
-      // The folder must really be of the asked kind (Workdesk = "workbench" in .magi).
-      const identity = await readIdentity(root);
+      // The folder must really be of the asked kind (Workdesk = "workbench" in .magi),
+      // unless a pending receive journal exists and the user moved .magi aside to recover.
+      let identity;
+      try {
+        identity = await readIdentity(root);
+      } catch {
+        if (await hasPendingReceive(root)) {
+          folderOwners.set(root, { owner: sender, target });
+          return root;
+        }
+        return null;
+      }
       if (identity.kind !== (target === "workdesk" ? "workbench" : "shelf")) return null;
       folderOwners.set(root, { owner: sender, target });
-      if (await isRegistered(root)) scheduler().watch(root);
+      if (await isRegistered(root)) {
+        scheduler().watch(root);
+        scheduler().start();
+      }
       return root;
     } catch {
       return null;
@@ -305,7 +360,9 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
           derived = { state: "NEEDS_REVIEW", reviewCause: "remote-missing" };
         }
       } catch {
-        derived = { state: "NOT_CONFIGURED", reviewCause: null };
+        derived = await hasPendingReceive(root)
+          ? (last ? last.state : { state: "NEEDS_REVIEW", reviewCause: "interrupted-receive" })
+          : { state: "NOT_CONFIGURED", reviewCause: null };
       }
     }
     const view = describeSyncState(derived);
@@ -347,7 +404,9 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
   const { ipcMain } = options;
   ipcMain.handle(BACKUP_STATUS_CHANNEL, guarded<BackupStatusView>(unavailableStatus, async (event, request) => {
     if (!isBackupProjectRequest(request)) return unavailableStatus;
-    return statusFor(await rootFor(event.sender, request));
+    const root = await rootFor(event.sender, request);
+    void ensureStartupWatched(event.sender).catch(() => undefined);
+    return statusFor(root);
   }));
 
   ipcMain.handle(BACKUP_SIGN_IN_BEGIN_CHANNEL, guarded<BackupSignInBeginResult>({ kind: "error", message: FAILURE_MESSAGES.unknown }, async () => {
@@ -393,6 +452,7 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
     try {
       outcome = await setupBackupDestination(root, ensureDeps(), request.send);
       if (outcome.kind === "created") {
+        scheduler().recordResult(root, outcome.sync);
         scheduler().start();
         if (backupTargetOf(request) !== "project") scheduler().watch(root);
       }
@@ -409,9 +469,11 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
     const root = await rootFor(event.sender, request);
     const entry = root ? await entryFor(root) : null;
     if (!root || !entry) return genericError;
-    const saved = await ensureDeps().registry.register({ ...entry, send: request.send }, root);
+    const updatedEntry = { ...entry, send: request.send };
+    const saved = await ensureDeps().registry.register(updatedEntry, root);
     if (saved.kind !== "done") return genericError;
     scheduler().start();
+    await syncUnsentFlag(root, updatedEntry);
     return { kind: "done", message: "送り方を変更しました。", status: await statusFor(root) };
   }));
 
@@ -431,6 +493,9 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
     if (!root) return { kind: "error", message: OPEN_FIRST[backupTargetOf(request)].sync, status: null };
     unsavedByRoot.set(root, request.unsaved);
     const run = await scheduler().request(root, "explicit");
+    if (run.action === "fast-forward" || run.recoveredReceive) {
+      await notifyReceived(root, run, event.sender);
+    }
     const status = await statusFor(root, run);
     const view = describeSyncState(run.state);
     return { kind: run.state.state === "SYNCED" ? "done" : "error", message: status.detail ?? view.label, status };
@@ -459,16 +524,10 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
     const root = await rootFor(event.sender, request);
     if (!root) return;
     scheduler().start();
+    const entry = await entryFor(root).catch(() => null);
+    if (entry) await syncUnsentFlag(root, entry);
     scheduler().folderOpened(root, "project-open");
-    // The Workdesk and the Shelf are checked once per launch (startup trigger),
-    // only when they already have a backup destination.
-    if (!startupChecked) {
-      startupChecked = true;
-      for (const target of ["workdesk", "shelf"] as const) {
-        const folder = await rootFor(event.sender, { projectId: null, target });
-        if (folder && await isRegistered(folder)) scheduler().folderOpened(folder, "startup");
-      }
-    }
+    await ensureStartupWatched(event.sender);
   }));
 
   ipcMain.handle(BACKUP_RESTORE_LIST_CHANNEL, guarded<BackupRestoreListResult>({ kind: "error", message: FAILURE_MESSAGES.unknown }, async () => {

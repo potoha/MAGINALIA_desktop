@@ -126,7 +126,7 @@ async function readMarkdown(filePath: string): Promise<ReadMarkdownResult> {
 export class MarkdownFileService {
   private readonly sessions = new Map<string, MarkdownSession>();
   private owners = new Map<object, Map<string, MarkdownSession>>();
-  private readonly saveQueues = new Map<string, Promise<SaveMarkdownResult>>();
+  private readonly saveQueues = new Map<string, Promise<unknown>>();
 
   public async openForOwner(owner: object, filePath: string, projectId?: string): Promise<OpenMarkdownResult> {
     if (!isMarkdownPath(filePath)) return INVALID_EXTENSION;
@@ -176,12 +176,25 @@ export class MarkdownFileService {
     };
   }
 
-  /** Opened documents whose file no longer matches what was last read or saved. */
-  public async changedOnDiskForOwner(owner: object): Promise<readonly string[]> {
+  /** Opened documents whose file no longer matches what was last read or saved (or was removed). */
+  public async changedOnDiskForOwner(owner: object, underRoot?: string): Promise<readonly string[]> {
     const changed: string[] = [];
+    const normalizedRoot = underRoot === undefined
+      ? undefined
+      : (process.platform === "win32" ? path.resolve(underRoot).toLowerCase() : path.resolve(underRoot));
     for (const session of this.owners.get(owner)?.values() ?? []) {
+      if (normalizedRoot !== undefined) {
+        const candidate = process.platform === "win32" ? path.resolve(session.filePath).toLowerCase() : path.resolve(session.filePath);
+        const rel = path.relative(normalizedRoot, candidate);
+        if (rel === "" || rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) continue;
+      }
       const current = await readMarkdown(session.filePath);
-      if (current.kind === "read" && current.text !== session.savedText) changed.push(session.sessionId);
+      if (
+        (current.kind === "read" && current.text !== session.savedText)
+        || (current.kind === "error" && current.code === "missing-file")
+      ) {
+        changed.push(session.sessionId);
+      }
     }
     return changed;
   }
@@ -195,13 +208,28 @@ export class MarkdownFileService {
   }
 
   /**
-   * Move the save baseline to `text`, which the editor now shows. Refused when
-   * the file holds something else, so a later save never overwrites unseen text.
+   * Move the save baseline to `text`, which the editor now shows. Serialized
+   * with saves and refused when the file holds something else, so a later save
+   * never overwrites unseen text.
    */
-  public async acceptForOwner(owner: object, sessionId: string, text: string): Promise<boolean> {
-    if (await this.peekForOwner(owner, sessionId) !== text) return false;
-    this.sessions.get(sessionId)!.savedText = text;
-    return true;
+  public acceptForOwner(owner: object, sessionId: string, text: string): Promise<boolean> {
+    const session = this.sessions.get(sessionId);
+    if (!session || session.owner !== owner) return Promise.resolve(false);
+    const previous = this.saveQueues.get(session.sessionId);
+    const operation = (previous ? previous.catch(() => undefined) : Promise.resolve(undefined))
+      .then(async () => {
+        const live = this.sessions.get(sessionId);
+        if (!live || live.owner !== owner) return false;
+        const current = await readMarkdown(live.filePath);
+        if (current.kind !== "read" || current.text !== text) return false;
+        live.savedText = text;
+        return true;
+      });
+    const tracked = operation.finally(() => {
+      if (this.saveQueues.get(session.sessionId) === tracked) this.saveQueues.delete(session.sessionId);
+    });
+    this.saveQueues.set(session.sessionId, tracked);
+    return tracked;
   }
 
   public saveForOwner(owner: object, request: SaveMarkdownRequest): Promise<SaveMarkdownResult> {

@@ -2422,10 +2422,17 @@ const backupSync = registerBackupSync({
   replaceDocument: (documentId, text) => {
     // A document that is no longer open has nothing on screen to protect.
     if (!controller.getDocumentState(documentId)) return true;
-    if (!controller.replaceFromDisk(documentId, text)) return false;
+    const hadPrevious = lastSavedText.has(documentId);
+    const previous = lastSavedText.get(documentId);
     lastSavedText.set(documentId, text);
+    if (!controller.replaceFromDisk(documentId, text)) {
+      if (hadPrevious && previous !== undefined) lastSavedText.set(documentId, previous);
+      else lastSavedText.delete(documentId);
+      return false;
+    }
     return true;
   },
+  isDocumentOpen: (documentId) => Boolean(controller.getDocumentState(documentId)),
   reportStatus: (message) => {
     documentStatus.textContent = message;
   }
@@ -2451,8 +2458,8 @@ const autosaveHistory = registerAutosaveHistory({
     if (previous !== session.savedText) {
       // Approximate characters changed by this save.
       backupSync.noteSaved(previous === undefined ? 1 : Math.max(1, Math.abs(session.savedText.length - previous.length)), false);
+      autosaveHistory.noteSaved();
     }
-    autosaveHistory.noteSaved();
   });
   commandContext.onDidChange(() => backupSync.projectChanged());
 }

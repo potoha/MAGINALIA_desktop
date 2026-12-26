@@ -7,6 +7,8 @@ import { startFakeGitHost, type FakeGitHost } from "../../../../test/fake-git-ho
 import git from "isomorphic-git";
 import { TempDirs, makeHistoryRoot, writeFile, bareHead, commitFromOtherDevice } from "../../../sync/sync-fixtures.test-helper";
 import { gitFs } from "../../../repository-local-history";
+import { IsomorphicGitTransport } from "../../../sync/git-transport";
+import { loopbackTestEndpoints } from "../../../sync/hosting-endpoints";
 import { allSyncMessageStrings } from "../../../sync/sync-messages";
 import { readMain } from "../../../sync/sync-repository";
 import type { EncryptionBackend } from "../../../sync/credential-store";
@@ -182,6 +184,54 @@ describe("backup IPC end to end against the local test host", () => {
     expect(readFileSync(join(shelf, "books", "b2.json"), "utf8")).toContain("isbn:2");
     expect(reloaded).toContain("shelf");
 
+    registration.dispose();
+  });
+
+  it("reloads documents and Shelf after completing an interrupted receive", async () => {
+    const ipc = fakeIpc();
+    const trusted = {};
+    const userData = await temp.make("maginalia-userdata-");
+    const shelf = await makeHistoryRoot(temp, "shelf", "書架復旧", "abcdef40-2222-4333-8444-555555555555");
+    const reloaded: string[] = [];
+    const checkedRoots: Array<string | undefined> = [];
+    const registration = registerBackupSyncMain({
+      ipcMain: ipc,
+      getUserDataPath: () => userData,
+      safeStorage: backend,
+      openExternal: async () => undefined,
+      chooseEmptyFolder: async () => null,
+      resolveProjectRoot: async () => ({ kind: "error" }),
+      resolveFolderRoot: async (_owner, target) => (target === "shelf" ? shelf : null),
+      afterFastForward: async (_owner, target) => { reloaded.push(target); },
+      documents: {
+        changedOnDisk: async (_owner, underRoot) => { checkedRoots.push(underRoot); return []; },
+        peek: async () => null,
+        accept: async () => false
+      },
+      isTrustedSender: (sender) => sender === trusted,
+      isPackaged: false,
+      env: { MAGINALIA_TEST_SYNC_HOST: host.url, MAGINALIA_TEST_SYNC_CLIENT_ID: host.clientId },
+      log: () => undefined
+    });
+    await ipc.invoke(trusted, BACKUP_SIGN_IN_BEGIN_CHANNEL);
+    host.controls.device("approved");
+    await ipc.invoke(trusted, BACKUP_SIGN_IN_WAIT_CHANNEL);
+    await ipc.invoke<BackupActionResult>(trusted, BACKUP_CREATE_DESTINATION_CHANNEL, { projectId: null, target: "shelf", send: "manual" });
+
+    const { beginReceive } = await import("../../../repository-receive");
+    const from = await readMain(shelf);
+    const to = await commitFromOtherDevice(temp, host.gitUrl(host.login, "maginalia-shelf-abcdef40"), host.controls.issueToken(), "books/b3.json", "{\"type\":\"book\",\"version\":\"0.1\",\"id\":\"isbn:3\"}\n");
+    await new IsomorphicGitTransport(loopbackTestEndpoints(host.url, host.clientId)).fetchMain(shelf, {
+      url: host.gitUrl(host.login, "maginalia-shelf-abcdef40"),
+      token: host.controls.issueToken()
+    });
+    await beginReceive(shelf, from, to);
+
+    const synced = await ipc.invoke<BackupActionResult>(trusted, BACKUP_SYNC_NOW_CHANNEL, { projectId: null, unsaved: false, target: "shelf" });
+    expect(synced.status?.state).toBe("SYNCED");
+    expect(readFileSync(join(shelf, "books", "b3.json"), "utf8")).toContain("isbn:3");
+    expect(checkedRoots).toContain(shelf);
+    expect(reloaded).toContain("shelf");
     registration.dispose();
   });
 

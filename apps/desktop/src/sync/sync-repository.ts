@@ -12,7 +12,7 @@ import { join } from "node:path";
 import git from "isomorphic-git";
 
 import { MAIN_REF, SYNC_TRACKING_REF } from "../repository-local-history.js";
-import { applyReceive, beginReceive, endReceive } from "../repository-receive.js";
+import { applyReceive, beginReceive, endReceive, writeDurableFile } from "../repository-receive.js";
 import type { FetchedRelation } from "./sync-decision.js";
 import { SyncFailure } from "./sync-redaction.js";
 
@@ -77,7 +77,8 @@ export async function fastForwardMain(rootReal: string, expectedLocal: string, t
   const changes = await workingTreeChanges(rootReal);
   if (changes.modified > 0) return false;
   // Any path the fast-forward would newly create must not exist on disk yet
-  // (covers ignored files). A rename that only changes case is not a collision.
+  // (covers ignored files). A rename that only changes case, or a tracked
+  // directory whose removed children give way to a file, is verified in applyReceive.
   const current = new Set(await git.listFiles({ fs, dir: rootReal, ref: expectedLocal }));
   const incoming = new Set(await git.listFiles({ fs, dir: rootReal, ref: target }));
   const removed = [...current].filter((path) => !incoming.has(path));
@@ -85,7 +86,8 @@ export async function fastForwardMain(rootReal: string, expectedLocal: string, t
   for (const path of incoming) {
     if (current.has(path) || removedKeys.has(path.toLowerCase())) continue;
     try {
-      await nodeFs.lstat(join(rootReal, ...path.split("/")));
+      const stat = await nodeFs.lstat(join(rootReal, ...path.split("/")));
+      if (stat.isDirectory() && removed.some((gone) => gone.startsWith(`${path}/`))) continue;
       return false;
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
@@ -120,5 +122,6 @@ export async function writeSquashed(rootReal: string, head: string, base: string
 }
 
 export async function publishSquashed(rootReal: string, oid: string): Promise<void> {
-  await git.writeRef({ fs, dir: rootReal, ref: MAIN_REF, value: oid, force: true });
+  if (!SHA1.test(oid)) throw new SyncFailure("local-history");
+  await writeDurableFile(join(rootReal, ".git", "refs", "heads", "main"), `${oid}\n`);
 }

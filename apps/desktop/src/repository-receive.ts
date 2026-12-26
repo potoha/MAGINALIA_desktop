@@ -11,6 +11,7 @@
  * Callers hold the History operation lock around every function here.
  */
 
+import { randomUUID } from "node:crypto";
 import { promises as fs, type Stats } from "node:fs";
 import { dirname, join } from "node:path";
 
@@ -30,26 +31,54 @@ interface Entry {
 
 const journalPath = (root: string) => join(root, ".git", RECEIVE_JOURNAL_NAME);
 
+/** Write `bytes` to a unique temp file in the same directory, fsync, and atomically rename into place. */
+export async function writeDurableFile(targetPath: string, bytes: Uint8Array | string): Promise<void> {
+  const temporary = `${targetPath}.${process.pid}.${randomUUID()}.tmp`;
+  try {
+    const handle = await fs.open(temporary, "wx", 0o600);
+    try {
+      await handle.writeFile(bytes);
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    await fs.rename(temporary, targetPath);
+  } catch (error) {
+    await fs.rm(temporary, { force: true }).catch(() => undefined);
+    throw error;
+  }
+}
+
+export async function hasPendingReceive(root: string): Promise<boolean> {
+  return (await statOrNull(journalPath(root))) !== null;
+}
+
 export async function beginReceive(root: string, from: string, to: string): Promise<void> {
-  const temporary = `${journalPath(root)}.tmp`;
-  await fs.writeFile(temporary, `${JSON.stringify({ version: 1, from, to })}\n`, "utf8");
-  await fs.rename(temporary, journalPath(root));
+  await writeDurableFile(journalPath(root), `${JSON.stringify({ version: 1, from, to })}\n`);
 }
 
 export async function endReceive(root: string): Promise<void> {
   await fs.rm(journalPath(root), { force: true });
 }
 
+export interface ReceiveRecoveryResult {
+  readonly blocked: readonly string[];
+  readonly recovered: boolean;
+}
+
 /**
  * Finish a receive that was interrupted. Returns the paths that stop it (the
- * journal is kept so it can be retried), or an empty list.
+ * journal is kept so it can be retried) and whether recovery actually applied
+ * changes. When `main` and the index already match `to`, the receive had
+ * finished before the crash and only the journal is cleared so post-receive
+ * user edits are never overwritten or falsely blocked.
  */
-export async function recoverPendingReceive(root: string): Promise<readonly string[]> {
+export async function recoverPendingReceive(root: string): Promise<ReceiveRecoveryResult> {
   let text: string;
   try {
     text = await fs.readFile(journalPath(root), "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { blocked: [], recovered: false };
     throw error;
   }
   const journal = JSON.parse(text) as { version?: unknown; from?: unknown; to?: unknown };
@@ -60,11 +89,15 @@ export async function recoverPendingReceive(root: string): Promise<readonly stri
   const head = await git.resolveRef({ fs: GIT_FS, dir: root, ref: "refs/heads/main" });
   if (head !== from && head !== to) {
     await endReceive(root);
-    return [];
+    return { blocked: [], recovered: false };
+  }
+  if (head === to && await indexMatchesCommit(root, to)) {
+    await endReceive(root);
+    return { blocked: [], recovered: false };
   }
   const blocked = await applyReceive(root, from, to);
   if (blocked.length === 0) await endReceive(root);
-  return blocked;
+  return { blocked, recovered: blocked.length === 0 };
 }
 
 /** Apply `from` → `to`. Writes nothing and returns the paths when blocked. */
@@ -73,33 +106,46 @@ export async function applyReceive(root: string, from: string, to: string): Prom
   const after = await filesOf(root, to);
   const changed = [...new Set([...before.keys(), ...after.keys()])]
     .filter((path) => before.get(path)?.oid !== after.get(path)?.oid || before.get(path)?.mode !== after.get(path)?.mode);
+  const removedPaths = changed.filter((candidate) => !after.has(candidate));
+  const removedByLower = new Map(removedPaths.map((candidate) => [candidate.toLowerCase(), candidate]));
 
   const blocked: string[] = [];
   for (const path of changed) {
     validateRepositoryPath(path);
-    if (await hasLinkedParent(root, path)) {
-      blocked.push(path);
+    const parentBlocker = await checkParents(root, path, before, after);
+    if (parentBlocker !== null) {
+      blocked.push(parentBlocker);
       continue;
     }
-    const stat = await statOrNull(join(root, ...path.split("/")));
+    const absolute = join(root, ...path.split("/"));
+    const stat = await statOrNull(absolute);
     if (!stat) continue;
     if (stat.isDirectory()) {
-      const prefix = `${path}/`;
-      if (![...before.keys(), ...after.keys()].some((other) => other.startsWith(prefix))) blocked.push(path);
+      const hasRemovableChild = [...before.keys()].some((other) => other.startsWith(`${path}/`) && !after.has(other));
+      if (!after.has(path) || !hasRemovableChild) {
+        blocked.push(path);
+        continue;
+      }
+      await collectDirectoryBlockers(root, path, before, after, blocked);
       continue;
     }
     if (!stat.isFile()) {
       blocked.push(path);
       continue;
     }
-    const { oid } = await git.hashBlob({ object: await fs.readFile(join(root, ...path.split("/"))) });
-    if (oid !== before.get(path)?.oid && oid !== after.get(path)?.oid) blocked.push(path);
+    const { oid } = await git.hashBlob({ object: await fs.readFile(absolute) });
+    if (oid === before.get(path)?.oid || oid === after.get(path)?.oid) continue;
+    const caseAliasBefore = !before.has(path) ? removedByLower.get(path.toLowerCase()) : undefined;
+    if (caseAliasBefore !== undefined && await isCaseAliasFile(root, caseAliasBefore, stat)) {
+      if (oid === before.get(caseAliasBefore)?.oid) continue;
+    }
+    blocked.push(path);
   }
-  if (blocked.length > 0) return blocked.sort();
+  if (blocked.length > 0) return [...new Set(blocked)].sort();
 
   // Removals first, so a rename that only changes case, or a file that became
   // a folder, does not collide with what replaces it.
-  for (const path of changed.filter((candidate) => !after.has(candidate))) {
+  for (const path of removedPaths) {
     const target = join(root, ...path.split("/"));
     if ((await statOrNull(target))?.isFile()) await fs.unlink(target);
     for (let parent = dirname(target); parent.length > root.length; parent = dirname(parent)) {
@@ -111,19 +157,138 @@ export async function applyReceive(root: string, from: string, to: string): Prom
     }
     await git.updateIndex({ fs: GIT_FS, dir: root, filepath: path, remove: true, force: true });
   }
-  const temporary = join(root, ".git", "maginalia-receive.file");
   for (const path of changed.filter((candidate) => after.has(candidate))) {
     const entry = after.get(path)!;
     const target = join(root, ...path.split("/"));
     const { blob } = await git.readBlob({ fs: GIT_FS, dir: root, oid: entry.oid });
     await fs.mkdir(dirname(target), { recursive: true });
-    await fs.writeFile(temporary, blob);
-    if (entry.mode === "100755") await fs.chmod(temporary, 0o755);
-    await fs.rename(temporary, target);
+    if ((await statOrNull(target))?.isDirectory()) {
+      await fs.rmdir(target);
+    }
+    const temporary = join(root, ".git", `maginalia-receive-${process.pid}-${randomUUID()}.tmp`);
+    try {
+      await fs.writeFile(temporary, blob);
+      if (entry.mode === "100755") await fs.chmod(temporary, 0o755);
+      await fs.rename(temporary, target);
+    } finally {
+      await fs.rm(temporary, { force: true }).catch(() => undefined);
+    }
     await git.updateIndex({ fs: GIT_FS, dir: root, filepath: path, add: true, oid: entry.oid, mode: Number.parseInt(entry.mode, 8) });
   }
-  await git.writeRef({ fs: GIT_FS, dir: root, ref: "refs/heads/main", value: to, force: true });
+  await writeDurableFile(join(root, ".git", "refs", "heads", "main"), `${to}\n`);
   return [];
+}
+
+async function indexMatchesCommit(root: string, commit: string): Promise<boolean> {
+  let matches = true;
+  try {
+    await git.walk({
+      fs: GIT_FS,
+      dir: root,
+      trees: [git.STAGE(), git.TREE({ ref: commit })],
+      map: async (filepath, [stage, tree]) => {
+        if (filepath === ".") return undefined;
+        if (!matches) return null;
+        const stageType = stage ? await stage.type() : null;
+        const treeType = tree ? await tree.type() : null;
+        if (stageType === "tree" || treeType === "tree") {
+          if (stageType === "tree" && treeType === "tree") return undefined;
+          matches = false;
+          return null;
+        }
+        if (!stage || !tree) {
+          matches = false;
+          return null;
+        }
+        if ((await stage.oid()) !== (await tree.oid()) || (await stage.mode()) !== (await tree.mode())) {
+          matches = false;
+          return null;
+        }
+        return null;
+      },
+    });
+    return matches;
+  } catch {
+    return false;
+  }
+}
+
+async function checkParents(
+  root: string,
+  path: string,
+  before: ReadonlyMap<string, Entry>,
+  after: ReadonlyMap<string, Entry>,
+): Promise<string | null> {
+  const segments = path.split("/");
+  for (let depth = 1; depth < segments.length; depth += 1) {
+    const prefix = segments.slice(0, depth).join("/");
+    const pStat = await statOrNull(join(root, ...segments.slice(0, depth)));
+    if (!pStat) return null;
+    if (pStat.isSymbolicLink()) return path;
+    if (pStat.isFile()) {
+      const replacedTrackedFile = after.has(path) && before.has(prefix) && !after.has(prefix);
+      if (!replacedTrackedFile) return prefix;
+      continue;
+    }
+    if (!pStat.isDirectory()) return prefix;
+  }
+  return null;
+}
+
+async function collectDirectoryBlockers(
+  root: string,
+  dirRel: string,
+  before: ReadonlyMap<string, Entry>,
+  after: ReadonlyMap<string, Entry>,
+  blocked: string[],
+): Promise<boolean> {
+  const dirAbs = join(root, ...dirRel.split("/"));
+  const entries = await fs.readdir(dirAbs, { withFileTypes: true });
+  const prefix = `${dirRel}/`;
+  const expectsRemovedChild = [...before.keys()].some((other) => other.startsWith(prefix) && !after.has(other));
+  if (entries.length === 0) return expectsRemovedChild;
+
+  let hasRemovable = false;
+  for (const entry of entries) {
+    const childRel = `${dirRel}/${entry.name}`;
+    const childAbs = join(root, ...childRel.split("/"));
+    const childStat = await statOrNull(childAbs);
+    if (!childStat) continue;
+    if (childStat.isSymbolicLink()) {
+      blocked.push(childRel);
+      continue;
+    }
+    if (childStat.isDirectory()) {
+      const removable = await collectDirectoryBlockers(root, childRel, before, after, blocked);
+      if (!removable) blocked.push(childRel);
+      else hasRemovable = true;
+      continue;
+    }
+    if (!childStat.isFile()) {
+      blocked.push(childRel);
+      continue;
+    }
+    if (!before.has(childRel) || after.has(childRel)) {
+      blocked.push(childRel);
+      continue;
+    }
+    const { oid } = await git.hashBlob({ object: await fs.readFile(childAbs) });
+    if (oid !== before.get(childRel)?.oid) {
+      blocked.push(childRel);
+      continue;
+    }
+    hasRemovable = true;
+  }
+  return hasRemovable;
+}
+
+async function isCaseAliasFile(root: string, oldPath: string, targetStat: Stats): Promise<boolean> {
+  const oldStat = await statOrNull(join(root, ...oldPath.split("/")));
+  if (!oldStat || !oldStat.isFile()) return false;
+  if (targetStat.ino !== 0 && oldStat.ino !== 0) {
+    return oldStat.dev === targetStat.dev && oldStat.ino === targetStat.ino;
+  }
+  return process.platform === "win32";
 }
 
 async function filesOf(root: string, commit: string): Promise<Map<string, Entry>> {
@@ -149,12 +314,4 @@ async function statOrNull(path: string): Promise<Stats | null> {
     if (code === "ENOENT" || code === "ENOTDIR") return null;
     throw error;
   }
-}
-
-async function hasLinkedParent(root: string, path: string): Promise<boolean> {
-  const segments = path.split("/");
-  for (let depth = 1; depth < segments.length; depth += 1) {
-    if ((await statOrNull(join(root, ...segments.slice(0, depth))))?.isSymbolicLink()) return true;
-  }
-  return false;
 }

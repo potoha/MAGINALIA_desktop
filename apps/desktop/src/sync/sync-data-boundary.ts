@@ -17,7 +17,7 @@ import { join } from "node:path";
 import git from "isomorphic-git";
 
 
-import { SECRET_FILE_PATTERNS, containsSecretMarker } from "../secret-patterns.js";
+import { containsSecretMarker, isSecretFileName } from "../secret-patterns.js";
 import type { NeedsReviewCause } from "./sync-state.js";
 
 const fs = { promises: nodeFs };
@@ -176,7 +176,7 @@ export async function scanOutgoing(
       if (entry.type !== "blob") continue;
       const name = entry.path;
       if (isExcludedPath(kind, path)) findings.set(`excluded:${path}`, { kind: "excluded", path });
-      if (SECRET_FILE_PATTERNS.some((pattern) => pattern.test(name))) findings.set(`secret:${path}`, { kind: "secret", path });
+      if (isSecretFileName(name)) findings.set(`secret:${path}`, { kind: "secret", path });
       if (seenBlobs.has(entry.oid)) continue;
       seenBlobs.add(entry.oid);
       const { blob } = await git.readBlob({ fs, dir: rootReal, oid: entry.oid });

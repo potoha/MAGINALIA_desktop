@@ -15,6 +15,7 @@
 
 import type { SyncSendMode } from "./sync-remotes-schema.js";
 import { LocalRepositoryError, createHistorySnapshot, readIdentity, withLocalHistoryOperation, type LocalRepositoryOptions } from "../repository-local-history.js";
+import { hasPendingReceive } from "../repository-receive.js";
 import type { CredentialStore } from "./credential-store.js";
 import type { GitTransport, RemoteTarget } from "./git-transport.js";
 import type { HostingEndpoints } from "./hosting-endpoints.js";
@@ -63,6 +64,8 @@ export interface SyncRunResult {
   readonly localHead: string | null;
   readonly remoteHead: string | null;
   readonly lastSyncAt: string | null;
+  /** True when this run finished a previously interrupted receive. */
+  readonly recoveredReceive?: boolean;
 }
 
 export function toFolderKind(kind: RepositoryKind): SyncFolderKind {
@@ -91,6 +94,7 @@ function result(
     localHead: extra.localHead ?? null,
     remoteHead: extra.remoteHead ?? null,
     lastSyncAt: extra.lastSyncAt ?? null,
+    ...(extra.recoveredReceive ? { recoveredReceive: true } : {}),
   });
 }
 
@@ -131,30 +135,51 @@ export function sendAllows(send: SyncSendMode, trigger: SyncTrigger): boolean {
 export async function runSync(root: string, deps: SyncDeps, options: SyncRunOptions): Promise<SyncRunResult> {
   const { logger } = deps;
   const now = deps.now ?? (() => new Date());
+  let recoveredReceive = false;
   try {
     // Identity and remote registration.
     let identity;
     try {
       identity = await readIdentity(root);
     } catch {
-      return result(state("PENDING"), "skipped", { code: "local-history" });
+      // If a pending receive touched the .magi marker and the user moved it
+      // aside as instructed, an explicit sync can still finish the recovery.
+      if (options.trigger === "explicit" && await hasPendingReceive(root)) {
+        try {
+          recoveredReceive = await withLocalHistoryOperation(root, "sync-recover", async (_rootReal, recovered) => recovered);
+          identity = await readIdentity(root);
+        } catch (recoverError) {
+          if (recoverError instanceof LocalRepositoryError && recoverError.code === "receive-blocked") {
+            return result(state("NEEDS_REVIEW", "interrupted-receive"), "blocked", {
+              code: "local-history",
+              findings: recoverError.paths.map((path) => ({ kind: "excluded" as const, path })),
+            });
+          }
+          return result(state("PENDING"), "skipped", { code: "local-history" });
+        }
+      } else {
+        return result(state("PENDING"), "skipped", { code: "local-history" });
+      }
     }
     const resolution = await deps.registry.resolveFolder(identity.id, root);
-    if (resolution.kind === "unregistered") return result(state("NOT_CONFIGURED"), "skipped");
-    if (resolution.kind === "needs-review") return result(state("NEEDS_REVIEW", "remote-missing"), "skipped");
-    if (resolution.kind !== "registered") return result(state("PENDING"), "skipped", { code: "unknown" });
+    if (resolution.kind === "unregistered") return result(state("NOT_CONFIGURED"), "skipped", { recoveredReceive });
+    if (resolution.kind === "needs-review") return result(state("NEEDS_REVIEW", "remote-missing"), "skipped", { recoveredReceive });
+    if (resolution.kind !== "registered") return result(state("PENDING"), "skipped", { code: "unknown", recoveredReceive });
     const entry = resolution.entry;
     // Manual is the default: nothing talks to the network, and no file moves,
     // unless the person asked for this run or chose an automatic setting.
-    if (!sendAllows(entry.send ?? "manual", options.trigger)) return result(state("PENDING"), "skipped");
+    if (!sendAllows(entry.send ?? "manual", options.trigger)) return result(state("PENDING"), "skipped", { recoveredReceive });
 
     // Credentials and account (F15, F21).
     const loaded = await deps.credentials.load();
     if (loaded.status !== "ok") {
-      return result(state("RECONNECT"), "skipped", { code: loaded.status === "unreadable" ? "credentials-unreadable" : "auth-required" });
+      return result(state("RECONNECT"), "skipped", {
+        code: loaded.status === "unreadable" ? "credentials-unreadable" : "auth-required",
+        recoveredReceive,
+      });
     }
     if (loaded.credential.accountId !== entry.accountId) {
-      return result(state("NEEDS_REVIEW", "account-mismatch"), "skipped");
+      return result(state("NEEDS_REVIEW", "account-mismatch"), "skipped", { recoveredReceive });
     }
     const target: RemoteTarget = { url: deps.endpoints.gitUrl(entry.owner, entry.repo), token: loaded.credential.token };
 
@@ -167,7 +192,8 @@ export async function runSync(root: string, deps: SyncDeps, options: SyncRunOpti
       }
     }
     try {
-      await createHistorySnapshot(root, await deps.historyOptions?.(root));
+      const snapshot = await createHistorySnapshot(root, await deps.historyOptions?.(root));
+      if (snapshot.recoveredReceive) recoveredReceive = true;
     } catch (error) {
       if (error instanceof LocalRepositoryError && error.code === "receive-blocked") {
         return result(state("NEEDS_REVIEW", "interrupted-receive"), "blocked", {
@@ -176,18 +202,20 @@ export async function runSync(root: string, deps: SyncDeps, options: SyncRunOpti
         });
       }
       if (error instanceof LocalRepositoryError && (error.code === "unsafe-secret" || error.code === "unsafe-path")) {
-        return result(state("NEEDS_REVIEW", "secret-detected"), "blocked", { code: "local-history" });
+        return result(state("NEEDS_REVIEW", "secret-detected"), "blocked", { code: "local-history", recoveredReceive });
       }
       const failure = failureFromHistory(error);
       logger.log({ event: "checkpoint.failed", code: failure.code });
-      return result(stateForFailure(failure.code), "skipped", { code: failure.code });
+      return result(stateForFailure(failure.code), "skipped", { code: failure.code, recoveredReceive });
     }
-    if (options.signal?.aborted) return result(state("PENDING"), "skipped", { code: "aborted" });
+    if (options.signal?.aborted) return result(state("PENDING"), "skipped", { code: "aborted", recoveredReceive });
 
     // 3..6 under the History operation lock (SYNC-23, F8).
-    return await withLocalHistoryOperation(root, "sync", async (rootReal) => {
+    return await withLocalHistoryOperation(root, "sync", async (rootReal, recovered) => {
+      if (recovered) recoveredReceive = true;
       for (let round = 1; round <= MAX_DECISION_ROUNDS; round += 1) {
         let localHead = await readMain(rootReal);
+        const originalLocalHead = localHead;
         const fetched = await deps.transport.fetchMain(rootReal, target, options.signal).catch((error: unknown) => {
           const failure = toSyncFailure(error);
           if (failure.code === "not-found") return null;
@@ -203,38 +231,41 @@ export async function runSync(root: string, deps: SyncDeps, options: SyncRunOpti
 
         switch (decision.action.kind) {
           case "none":
-            return await finish(deps, root, entry, localHead, localHead, "none", now);
+            return await finish(deps, root, entry, localHead, localHead, "none", now, recoveredReceive);
           case "keep-both":
-            return result(state("NEEDS_REVIEW", "diverged"), "keep-both", { localHead, remoteHead });
+            return result(state("NEEDS_REVIEW", "diverged"), "keep-both", { localHead, remoteHead, recoveredReceive });
           case "guide-relink":
-            return result(state("NEEDS_REVIEW", "remote-missing"), "guide-relink", { localHead, remoteHead });
+            return result(state("NEEDS_REVIEW", "remote-missing"), "guide-relink", { localHead, remoteHead, recoveredReceive });
           case "wait-for-save":
-            return result(state("PENDING"), "wait-for-save", { localHead, remoteHead });
+            return result(state("PENDING"), "wait-for-save", { localHead, remoteHead, recoveredReceive });
           case "fast-forward": {
             if (!remoteHead) throw new SyncFailure("invalid-response");
             // Background triggers never rewrite files under an open editor:
             // only an explicit Sync, opening a folder, or launch fast-forwards.
             if (!FAST_FORWARD_TRIGGERS.has(options.trigger)) {
-              return result(state("PENDING"), "wait-for-save", { localHead, remoteHead });
+              return result(state("PENDING"), "wait-for-save", { localHead, remoteHead, recoveredReceive });
             }
+            if (options.signal?.aborted) return result(state("PENDING"), "skipped", { code: "aborted", recoveredReceive });
             const moved = await fastForwardMain(rootReal, localHead, remoteHead);
-            if (!moved) return result(state("PENDING"), "wait-for-save", { localHead, remoteHead });
+            if (!moved) return result(state("PENDING"), "wait-for-save", { localHead, remoteHead, recoveredReceive });
             if (await readMain(rootReal) !== remoteHead) throw new SyncFailure("local-history");
-            return await finish(deps, root, entry, remoteHead, remoteHead, "fast-forward", now);
+            return await finish(deps, root, entry, remoteHead, remoteHead, "fast-forward", now, recoveredReceive);
           }
           case "push":
           case "initial-push": {
             const kind = decision.action.kind;
             // SYNC-30/31: scan everything that would leave the machine.
             let report = await scanOutgoing(rootReal, toRepositoryKind(entry.kind), localHead, remoteHead);
+            let pendingSquash: string | null = null;
             if (report.blocked && remoteHead) {
               // The cause may only be in unsent snapshots (the person has since
-              // removed the file). Fold them into one snapshot of the folder as
-              // it is now; no file changes, and the scan decides again.
+              // removed the file). Prepare one snapshot of the folder as it is
+              // now; wait to update `main` until all remote pre-checks pass so
+              // an offline or failed push never drops local History commits.
               const squashed = await writeSquashed(rootReal, localHead, remoteHead);
               const again = await scanOutgoing(rootReal, toRepositoryKind(entry.kind), squashed, remoteHead);
               if (!again.blocked) {
-                await publishSquashed(rootReal, squashed);
+                pendingSquash = squashed;
                 localHead = squashed;
                 report = again;
               }
@@ -246,23 +277,36 @@ export async function runSync(root: string, deps: SyncDeps, options: SyncRunOpti
                 warnings: report.warnings,
                 localHead,
                 remoteHead,
+                recoveredReceive,
               });
             }
             // SYNC-04 / F18: the destination must still exist and be private.
-            const repository = await deps.hosting.getRepository(target.token, entry.owner, entry.repo);
-            if (!repository) return result(state("NEEDS_REVIEW", "remote-missing"), "guide-relink", { localHead, remoteHead });
-            if (!repository.isPrivate) return result(state("NEEDS_REVIEW", "remote-public"), "blocked", { localHead, remoteHead });
-            if (repository.ownerId !== entry.accountId) return result(state("NEEDS_REVIEW", "account-mismatch"), "skipped");
+            const repository = await deps.hosting.getRepository(target.token, entry.owner, entry.repo, options.signal);
+            if (!repository) return result(state("NEEDS_REVIEW", "remote-missing"), "guide-relink", { localHead: originalLocalHead, remoteHead, recoveredReceive });
+            if (!repository.isPrivate) return result(state("NEEDS_REVIEW", "remote-public"), "blocked", { localHead: originalLocalHead, remoteHead, recoveredReceive });
+            if (repository.ownerId !== entry.accountId) return result(state("NEEDS_REVIEW", "account-mismatch"), "skipped", { recoveredReceive });
             // EXT-02 pre-check: the remote is still where the decision saw it.
             const before = await deps.transport.remoteMain(target, options.signal);
             if (before !== remoteHead) {
               logger.log({ event: "push.remote-moved", fields: { round } });
               continue;
             }
+            if (options.signal?.aborted) return result(state("PENDING"), "skipped", { code: "aborted", recoveredReceive });
+            if (pendingSquash) {
+              await publishSquashed(rootReal, pendingSquash);
+            }
             try {
               await deps.transport.pushMain(rootReal, target, options.signal);
             } catch (error) {
               const failure = toSyncFailure(error);
+              if (pendingSquash) {
+                const confirmedUnchanged = failure.code === "rejected"
+                  || await deps.transport.remoteMain(target, options.signal).then((head) => head === remoteHead, () => false);
+                if (confirmedUnchanged) {
+                  await publishSquashed(rootReal, originalLocalHead);
+                  localHead = originalLocalHead;
+                }
+              }
               if (failure.code === "rejected" && round < MAX_DECISION_ROUNDS) {
                 // F6: the remote moved first. Fetch and decide again; never force.
                 logger.log({ event: "push.rejected", fields: { round } });
@@ -273,21 +317,25 @@ export async function runSync(root: string, deps: SyncDeps, options: SyncRunOpti
             // EXT-02 post-check: the remote's main is exactly our main.
             const after = await deps.transport.remoteMain(target, options.signal);
             if (after !== localHead) {
+              if (pendingSquash && after === remoteHead) {
+                await publishSquashed(rootReal, originalLocalHead);
+                localHead = originalLocalHead;
+              }
               logger.log({ event: "push.verify-failed" });
-              return result(state("PENDING"), kind, { code: "invalid-response", localHead, remoteHead: after });
+              return result(state("PENDING"), kind, { code: "invalid-response", localHead, remoteHead: after, recoveredReceive });
             }
-            const finished = await finish(deps, root, entry, localHead, localHead, kind, now);
+            const finished = await finish(deps, root, entry, localHead, localHead, kind, now, recoveredReceive);
             return { ...finished, warnings: report.warnings };
           }
         }
       }
-      return result(state("PENDING"), "skipped", { code: "rejected" });
+      return result(state("PENDING"), "skipped", { code: "rejected", recoveredReceive });
     });
   } catch (error) {
     const failure = error instanceof LocalRepositoryError ? failureFromHistory(error) : toSyncFailure(error);
-    if (options.signal?.aborted) return result(state("PENDING"), "skipped", { code: "aborted" });
+    if (options.signal?.aborted) return result(state("PENDING"), "skipped", { code: "aborted", recoveredReceive });
     logger.log({ event: "sync.failed", code: failure.code, fields: failure.detail === null ? {} : { status: failure.detail } });
-    return result(stateForFailure(failure.code), "skipped", { code: failure.code });
+    return result(stateForFailure(failure.code), "skipped", { code: failure.code, recoveredReceive });
   }
 }
 
@@ -299,12 +347,13 @@ async function finish(
   remoteHead: string,
   action: SyncRunResult["action"],
   now: () => Date,
+  recoveredReceive = false,
 ): Promise<SyncRunResult> {
   const lastSyncAt = now().toISOString();
   const updated: SyncRemoteEntry = { ...entry, lastSyncedCommit: localHead, lastSyncAt };
   const written = await deps.registry.register(updated, root);
   if (written.kind !== "done") deps.logger.log({ event: "registry.update-failed" });
-  return result(state("SYNCED"), action, { localHead, remoteHead, lastSyncAt });
+  return result(state("SYNCED"), action, { localHead, remoteHead, lastSyncAt, recoveredReceive });
 }
 
 /**

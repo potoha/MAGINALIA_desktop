@@ -134,13 +134,31 @@ export class SyncScheduler {
     if (!this.stopped) this.folder(root).unreported = true;
   }
 
+  /** Record a run completed outside the scheduler (e.g. destination creation). */
+  recordResult(root: string, result: SyncRunResult): void {
+    if (this.stopped) return;
+    const state = this.folder(root);
+    state.last = result;
+    if (result.state.state === "SYNCED") state.savedSinceSync = false;
+  }
+
+  /** Mark a folder as having unsent local commits (e.g. across restart). */
+  markUnsent(root: string): void {
+    if (!this.stopped) this.folder(root).savedSinceSync = true;
+  }
+
   private periodicTick(): void {
     for (const [root, state] of this.folders) {
       if (!state.savedSinceSync && !state.unreported) continue;
-      state.ticks += 1;
       void this.options.sendMode(root).then((mode) => {
+        if (this.stopped) return;
         const due = TICKS_PER_SEND[mode];
-        if (due !== undefined && state.ticks >= due && !this.stopped) {
+        if (due === undefined) {
+          state.ticks = 0;
+          return;
+        }
+        state.ticks += 1;
+        if (state.ticks >= due) {
           state.ticks = 0;
           void this.request(root, "periodic");
         }
@@ -162,8 +180,13 @@ export class SyncScheduler {
     state.running = this.run(root, this.deps, { trigger, signal: abort.signal }).then((result) => {
       // A run the folder's setting refused did nothing: keep what is known.
       const refused = result.action === "skipped" && result.code === null && result.state.state === "PENDING";
-      if (!refused || !state.last) state.last = result;
-      if (result.state.state === "SYNCED" && state.saves === baseline) state.savedSinceSync = false;
+      const savedDuringRun = state.saves !== baseline;
+      if (!refused || !state.last) {
+        state.last = result.state.state === "SYNCED" && savedDuringRun
+          ? { ...result, state: { state: "LOCAL_ONLY_SAVED", reviewCause: null } }
+          : result;
+      }
+      if (result.state.state === "SYNCED" && !savedDuringRun) state.savedSinceSync = false;
       return result;
     }).finally(() => {
       state.running = null;

@@ -1885,7 +1885,7 @@ function registerMarkdownIpc(): void {
       return identity.kind === "workbench" ? { excludedDirectories: await workdeskService.historyExcludedChildDirectories(root, identity) } : undefined;
     },
     documents: {
-      changedOnDisk: (owner) => markdownFileService.changedOnDiskForOwner(owner),
+      changedOnDisk: (owner, underRoot) => markdownFileService.changedOnDiskForOwner(owner, underRoot),
       peek: (owner, sessionId) => markdownFileService.peekForOwner(owner, sessionId),
       accept: (owner, sessionId, text) => markdownFileService.acceptForOwner(owner, sessionId, text)
     },

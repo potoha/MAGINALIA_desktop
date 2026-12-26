@@ -40,6 +40,7 @@ export interface FetchResult {
 export interface GitTransport {
   fetchMain(rootReal: string, target: RemoteTarget, signal?: AbortSignal): Promise<FetchResult>;
   remoteMain(target: RemoteTarget, signal?: AbortSignal): Promise<string | null>;
+  isRemoteEmpty?(target: RemoteTarget, signal?: AbortSignal): Promise<boolean>;
   pushMain(rootReal: string, target: RemoteTarget, signal?: AbortSignal): Promise<void>;
   cloneMain(emptyDir: string, target: RemoteTarget, signal?: AbortSignal): Promise<string>;
 }
@@ -215,6 +216,22 @@ export class IsomorphicGitTransport implements GitTransport {
       if (!main) return null;
       if (!SHA1.test(main.oid)) throw new SyncFailure("invalid-response");
       return main.oid;
+    } catch (error) {
+      throw classifyTransportError(error, signal);
+    }
+  }
+
+  async isRemoteEmpty(target: RemoteTarget, signal?: AbortSignal): Promise<boolean> {
+    assertAllowedUrl(target.url, this.endpoints);
+    try {
+      const info = await git.getRemoteInfo2({
+        http: createSyncHttpClient(this.endpoints, signal),
+        url: target.url,
+        protocolVersion: 1,
+        ...this.auth(target),
+      });
+      const refs = (info.refs ?? []).filter((ref) => ref.ref !== "HEAD");
+      return refs.length === 0;
     } catch (error) {
       throw classifyTransportError(error, signal);
     }

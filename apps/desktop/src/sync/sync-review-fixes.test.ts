@@ -1,6 +1,8 @@
 /** Regression tests for the 2026-12-26 review findings (prompt items 1-8). */
+import { spawn } from "node:child_process";
 import { execFileSync } from "node:child_process";
 import { promises as fs } from "node:fs";
+import { uptime } from "node:os";
 import { join } from "node:path";
 
 import git from "isomorphic-git";
@@ -8,19 +10,21 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { startFakeGitHost, type FakeGitHost } from "../../test/fake-git-host.mjs";
 import { MarkdownFileService } from "../markdown-file-service.js";
-import { MAIN_REF, createHistorySnapshot, gitFs } from "../repository-local-history.js";
-import { beginReceive } from "../repository-receive.js";
+import { MAIN_REF, createHistorySnapshot, gitFs, inspectRepository, listLocalHistory } from "../repository-local-history.js";
+import { applyReceive, beginReceive, recoverPendingReceive } from "../repository-receive.js";
+import { containsSecretMarker } from "../secret-patterns.js";
 import { MemoryCredentialStore } from "./credential-store.js";
 import type { FetchLike } from "./device-flow.js";
 import { IsomorphicGitTransport } from "./git-transport.js";
 import { loopbackTestEndpoints } from "./hosting-endpoints.js";
 import { GitHubHostingProvider } from "./hosting-provider.js";
+import { scanOutgoing } from "./sync-data-boundary.js";
 import { runSync, type SyncDeps, type SyncTrigger } from "./sync-orchestrator.js";
 import { createSyncLogger } from "./sync-redaction.js";
 import { SyncRemoteRegistry } from "./sync-remotes.js";
-import { readMain } from "./sync-repository.js";
+import { fastForwardMain, readMain } from "./sync-repository.js";
 import { setupBackupDestination } from "./sync-setup.js";
-import { TempDirs, bareHead, commitFromOtherDevice, makeHistoryRoot, writeFile } from "./sync-fixtures.test-helper.js";
+import { TempDirs, bareHead, commitFromOtherDevice, gitCli, makeHistoryRoot, writeFile } from "./sync-fixtures.test-helper.js";
 
 const temp = new TempDirs();
 let host: FakeGitHost;
@@ -101,10 +105,24 @@ describe("1: a destination left half-made is finished on retry", () => {
     expect((await setupBackupDestination(root, deps)).kind).toBe("existing-repository");
   });
 
+  it("does not take up one with content only on a non-main branch", async () => {
+    const { deps, root, name } = await halfMade();
+    execFileSync("git", ["-C", root, "push", "-q", host.controls.repoPath(host.login, name), "main:refs/heads/master"]);
+    expect((await setupBackupDestination(root, deps)).kind).toBe("existing-repository");
+  });
+
   it("does not take up a public one", async () => {
     const { deps, root, name } = await halfMade();
     host.controls.setPrivate(host.login, name, false);
     expect((await setupBackupDestination(root, deps)).kind).toBe("existing-repository");
+  });
+
+  it("recovers from an empty .git left by an interrupted init", async () => {
+    const deps = await makeDeps();
+    const root = await makeHistoryRoot(temp, "project", "途中init", uniqueId(), { withoutHistory: true });
+    await git.init({ fs: gitFs(), dir: root, defaultBranch: "main" });
+    const outcome = await setupBackupDestination(root, deps);
+    expect(outcome).toMatchObject({ kind: "created", sync: { state: { state: "SYNCED" } } });
   });
 });
 
@@ -124,6 +142,7 @@ describe("2: an interrupted receive finishes by itself", () => {
     if (point === "file written") await writeFile(root, "notes/別端末.md", "別\n");
     const run = await runSync(root, deps, { trigger: "explicit" });
     expect(run.state.state).toBe("SYNCED");
+    expect(run.recoveredReceive).toBe(true);
     expect(await readMain(root)).toBe(to);
     expect(await read(root, "notes/別端末.md")).toBe("別\n");
     await expect(fs.lstat(join(root, ".git", "maginalia-receive.json"))).rejects.toThrow();
@@ -143,6 +162,128 @@ describe("2: an interrupted receive finishes by itself", () => {
     expect(await read(root, "notes/別端末.md")).toBe("別\n");
     expect(await read(root, "notes/退避.md")).toBe("自分で書いた\n");
   });
+
+  it("clears the journal without touching post-receive edits, reverts, or deletes when main and index already match to", async () => {
+    const all = await configured("project", "manual");
+    const original = await read(all.root, "manuscript.md");
+    const from = await readMain(all.root);
+    const to = await commitFromOtherDevice(temp, all.url, all.token, "manuscript.md", "受け取った本文\n");
+    await all.deps.transport.fetchMain(all.root, { url: all.url, token: all.token });
+
+    await beginReceive(all.root, from, to);
+    expect(await applyReceive(all.root, from, to)).toEqual([]);
+
+    // Post-receive edit is not flagged as interrupted-receive.
+    await writeFile(all.root, "manuscript.md", "受け取り後の編集\n");
+    const edited = await runSync(all.root, all.deps, { trigger: "explicit" });
+    expect(edited.state.reviewCause).toBeNull();
+    expect(await read(all.root, "manuscript.md")).toBe("受け取り後の編集\n");
+
+    // Post-receive revert to `from` is not silently overwritten back to `to`.
+    const to2 = await commitFromOtherDevice(temp, all.url, all.token, "manuscript.md", "さらに新しい本文\n");
+    await all.deps.transport.fetchMain(all.root, { url: all.url, token: all.token });
+    await beginReceive(all.root, await readMain(all.root), to2);
+    expect(await applyReceive(all.root, await readMain(all.root), to2)).toEqual([]);
+    await writeFile(all.root, "manuscript.md", original);
+    await createHistorySnapshot(all.root);
+    expect(await read(all.root, "manuscript.md")).toBe(original);
+
+    // Post-receive delete is not silently recreated.
+    const to3 = await commitFromOtherDevice(temp, all.url, all.token, "manuscript.md", "三つ目の本文\n");
+    await all.deps.transport.fetchMain(all.root, { url: all.url, token: all.token });
+    await beginReceive(all.root, await readMain(all.root), to3);
+    expect(await applyReceive(all.root, await readMain(all.root), to3)).toEqual([]);
+    await fs.unlink(join(all.root, "manuscript.md"));
+    await createHistorySnapshot(all.root);
+    await expect(fs.lstat(join(all.root, "manuscript.md"))).rejects.toThrow();
+  });
+
+  it("handles clean dir-to-file replacement and blocks untracked children or parent file collisions", async () => {
+    const all = await configured("project", "manual");
+    await writeFile(all.root, "notes/a.md", "a\n");
+    await createHistorySnapshot(all.root);
+    await runSync(all.root, all.deps, { trigger: "explicit" });
+    const from = await readMain(all.root);
+    const other = await temp.make("maginalia-dirfile-");
+    const header = `http.extraHeader=Authorization: Basic ${Buffer.from(`x-access-token:${all.token}`).toString("base64")}`;
+    await gitCli(["-c", header, "clone", "-q", all.url, other]);
+    await fs.rm(join(other, "notes"), { recursive: true, force: true });
+    await writeFile(other, "notes", "now a file\n");
+    await gitCli(["add", "-A"], other);
+    await gitCli(["-c", "user.name=o", "-c", "user.email=o@example.invalid", "commit", "-q", "-m", "dir-to-file"], other);
+    await gitCli(["-c", header, "push", "-q", "origin", "main"], other);
+    const to = await gitCli(["rev-parse", "HEAD"], other);
+    await all.deps.transport.fetchMain(all.root, { url: all.url, token: all.token });
+
+    // Untracked file inside directory blocks recovery without deleting tracked notes/a.md.
+    await beginReceive(all.root, from, to);
+    await writeFile(all.root, "notes/untracked.md", "keep\n");
+    const blocked = await recoverPendingReceive(all.root);
+    expect(blocked.blocked).toEqual(["notes/untracked.md"]);
+    expect(await read(all.root, "notes/a.md")).toBe("a\n");
+
+    // Once the untracked file is moved away, clean fastForwardMain replaces dir with file.
+    await fs.rm(join(all.root, "notes/untracked.md"));
+    await fs.rm(join(all.root, ".git", "maginalia-receive.json"));
+    expect(await fastForwardMain(all.root, from, to)).toBe(true);
+    expect(await read(all.root, "notes")).toBe("now a file\n");
+
+    // Untracked regular file at parent path blocks instead of throwing EEXIST.
+    const from2 = await readMain(all.root);
+    const to2 = await commitFromOtherDevice(temp, all.url, all.token, "sub/new.md", "hi\n");
+    await all.deps.transport.fetchMain(all.root, { url: all.url, token: all.token });
+    await beginReceive(all.root, from2, to2);
+    await writeFile(all.root, "sub", "my file\n");
+    const parentBlocked = await recoverPendingReceive(all.root);
+    expect(parentBlocked.blocked).toEqual(["sub"]);
+    expect(await read(all.root, "sub")).toBe("my file\n");
+  });
+
+  it("allows case-only rename with content edit when old and new paths reference the same file", async () => {
+    const all = await configured("project", "manual");
+    await writeFile(all.root, "Chapter1.md", "old body\n");
+    await createHistorySnapshot(all.root);
+    await runSync(all.root, all.deps, { trigger: "explicit" });
+    const from = await readMain(all.root);
+    const other = await temp.make("maginalia-case-");
+    const header = `http.extraHeader=Authorization: Basic ${Buffer.from(`x-access-token:${all.token}`).toString("base64")}`;
+    await gitCli(["-c", header, "clone", "-q", all.url, other]);
+    await gitCli(["mv", "Chapter1.md", "chapter1.tmp"], other);
+    await gitCli(["mv", "chapter1.tmp", "chapter1.md"], other);
+    await writeFile(other, "chapter1.md", "edited body\n");
+    await gitCli(["add", "-A"], other);
+    await gitCli(["-c", "user.name=o", "-c", "user.email=o@example.invalid", "commit", "-q", "-m", "case-rename"], other);
+    await gitCli(["-c", header, "push", "-q", "origin", "main"], other);
+    const to = await gitCli(["rev-parse", "HEAD"], other);
+    await all.deps.transport.fetchMain(all.root, { url: all.url, token: all.token });
+
+    // Simulate case-insensitive filesystem alias via hardlink (same dev/ino).
+    if (!(await fs.lstat(join(all.root, "chapter1.md")).then(() => true, () => false))) {
+      await fs.link(join(all.root, "Chapter1.md"), join(all.root, "chapter1.md"));
+    }
+    expect(await applyReceive(all.root, from, to)).toEqual([]);
+    expect(await read(all.root, "chapter1.md")).toBe("edited body\n");
+  });
+
+  it("recovers project.magi after the user moves the conflicting marker aside", async () => {
+    const all = await configured("project", "manual");
+    const magiOrig = await read(all.root, "project.magi");
+    const from = await readMain(all.root);
+    const to = await commitFromOtherDevice(temp, all.url, all.token, "project.magi", `${magiOrig}\n`);
+    await all.deps.transport.fetchMain(all.root, { url: all.url, token: all.token });
+    await beginReceive(all.root, from, to);
+    await writeFile(all.root, "project.magi", `${magiOrig}\n# local\n`);
+
+    const blocked = await runSync(all.root, all.deps, { trigger: "explicit" });
+    expect(blocked.state).toEqual({ state: "NEEDS_REVIEW", reviewCause: "interrupted-receive" });
+    expect(blocked.findings.map((finding) => finding.path)).toEqual(["project.magi"]);
+
+    await fs.rename(join(all.root, "project.magi"), join(all.root, "project.magi.bak"));
+    const recovered = await runSync(all.root, all.deps, { trigger: "explicit" });
+    expect(recovered.state.state).toBe("SYNCED");
+    expect(recovered.recoveredReceive).toBe(true);
+    expect(await read(all.root, "project.magi")).toBe(`${magiOrig}\n`);
+  });
 });
 
 describe("4: locks left by a dead process", () => {
@@ -157,6 +298,23 @@ describe("4: locks left by a dead process", () => {
     await writeFile(root, "m.md", "m\n");
     await expect(createHistorySnapshot(root)).rejects.toBeTruthy();
     expect(await read(root, ".git/index.lock")).toBe("");
+  });
+
+  it("never removes a live process lock even with an old startedAt, and inspectRepository never deletes locks", async () => {
+    const { root } = await configured();
+    const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"]);
+    try {
+      const lock = join(root, ".git", "maginalia-operation.lock");
+      const oldStartedAt = new Date(Date.now() - uptime() * 1000 - 120_000).toISOString();
+      const lockBody = `${JSON.stringify({ owner: "maginalia", token: "live", pid: child.pid, startedAt: oldStartedAt, operation: "sync" })}\n`;
+      await fs.writeFile(lock, lockBody);
+      await expect(inspectRepository(root)).rejects.toBeTruthy();
+      expect(await fs.readFile(lock, "utf8")).toBe(lockBody);
+      await expect(createHistorySnapshot(root)).rejects.toMatchObject({ code: "unsupported-state" });
+      expect(await fs.readFile(lock, "utf8")).toBe(lockBody);
+    } finally {
+      child.kill();
+    }
   });
 });
 
@@ -179,11 +337,16 @@ describe("7: secrets in other encodings and formats are not sent", () => {
   const key = "-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----\n";
   it.each([
     ["utf16", "memo.md", Buffer.from(`﻿${key}`, "utf16le")],
+    ["utf16le japanese + ghp", "notes/memo-utf16.md", Buffer.from("﻿トークンはghp_1234567890abcdefghij1234567890\n", "utf16le")],
+    ["utf16le fullwidth space + ghp", "notes/fw-utf16.md", Buffer.from("﻿　ghp_1234567890abcdefghij1234567890\n", "utf16le")],
+    ["utf16le japanese + akia", "notes/aws-utf16.md", Buffer.from("﻿メモ：AKIAIOSFODNN7EXAMPLEです\n", "utf16le")],
+    ["utf16be japanese + ghp", "notes/be-utf16.md", Buffer.from("﻿トークンはghp_1234567890abcdefghij1234567890\n", "utf16le").swap16()],
     ["pgp", "memo.md", Buffer.from("-----BEGIN PGP PRIVATE KEY BLOCK-----\n")],
     ["ppk by name", "server.ppk", Buffer.from("x\n")],
     ["ppk by content", "memo.md", Buffer.from("PuTTY-User-Key-File-3: ssh-ed25519\n")],
     ["token past 2 MiB", "long.md", Buffer.from(`${"a ".repeat(1_100_000)}ghu_abcdefghij1234567890\n`)],
   ])("%s", async (_name, path, bytes) => {
+    expect(containsSecretMarker(bytes) || path.endsWith(".ppk")).toBe(true);
     const { deps, root, bare } = await configured();
     const before = bareHead(bare);
     await writeFile(root, path, bytes);
@@ -191,15 +354,37 @@ describe("7: secrets in other encodings and formats are not sent", () => {
     expect(run.state.state).toBe("NEEDS_REVIEW");
     expect(bareHead(bare)).toBe(before);
   });
+
+  it("blocks pre-committed credential filenames in scanOutgoing", async () => {
+    const root = await makeHistoryRoot(temp, "project", "認証", uniqueId());
+    await writeFile(root, "credentials.json", "{\"password\":\"super-secret\"}\n");
+    execFileSync("git", ["-C", root, "add", "credentials.json"]);
+    execFileSync("git", ["-C", root, "-c", "user.name=u", "-c", "user.email=u@e.invalid", "commit", "-q", "-m", "ext"]);
+    const report = await scanOutgoing(root, "project", await readMain(root), null);
+    expect(report.blocked).toBe(true);
+    expect(report.findings.map((finding) => finding.path)).toContain("credentials.json");
+  });
 });
 
 describe("8: removing the offending file clears the block", () => {
-  it("sends the folder as it is now, without the removed file anywhere in it", async () => {
+  it("preserves intermediate local History when offline and sends squashed commit only after pre-checks pass", async () => {
     const { deps, root, bare } = await configured("shelf");
     await writeFile(root, "README", "x\n");
+    await writeFile(root, "note.md", "draft 1\n");
+    await createHistorySnapshot(root);
     expect((await runSync(root, deps, { trigger: "explicit" })).state.reviewCause).toBe("excluded-content");
     expect(await read(root, "README")).toBe("x\n");
     await fs.rm(join(root, "README"));
+    await writeFile(root, "note.md", "draft 2\n");
+    await createHistorySnapshot(root);
+    const beforeHistory = (await listLocalHistory(root)).entries.length;
+
+    host.controls.apiFault("offline");
+    const offline = await runSync(root, deps, { trigger: "explicit" });
+    expect(offline.state.state).toBe("PENDING");
+    expect((await listLocalHistory(root)).entries.length).toBe(beforeHistory);
+
+    host.controls.apiFault(null);
     const run = await runSync(root, deps, { trigger: "explicit" });
     expect(run.state.state).toBe("SYNCED");
     expect(execFileSync("git", ["-C", bare, "log", "--all", "--name-only", "--format="]).toString().split("\n")).not.toContain("README");

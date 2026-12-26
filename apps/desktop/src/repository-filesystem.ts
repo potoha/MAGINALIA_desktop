@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { promises as fs, type Dirent, type Stats } from "node:fs";
 import { basename, join, parse, relative, resolve, sep } from "node:path";
-import { CREDENTIAL_NAME_PATTERN, SECRET_FILE_PATTERNS, containsSecretMarker } from "./secret-patterns.js";
+import { containsSecretMarker, isSecretFileName } from "./secret-patterns.js";
 import type { FolderMarker } from "@maginalia/repository-core" with { "resolution-mode": "import" };
 import type { RepositoryIdentity } from "@maginalia/repository-core" with { "resolution-mode": "import" };
 
@@ -275,8 +275,7 @@ export function validateRepositoryPath(pathValue: unknown): readonly string[] {
 export const validateGitPath = validateRepositoryPath;
 
 function isSecretPath(pathValue: string): boolean {
-  const fileName = basename(pathValue);
-  return CREDENTIAL_NAME_PATTERN.test(fileName) || SECRET_FILE_PATTERNS.some((pattern) => pattern.test(fileName));
+  return isSecretFileName(basename(pathValue));
 }
 
 function checkSecret(pathValue: string, bytes: Uint8Array): void {

@@ -44,6 +44,8 @@ export interface RegisterBackupSyncDeps {
   readonly reportStatus: (message: string) => void;
   /** Show received text in an open document; false when it has unsaved edits. */
   readonly replaceDocument?: (documentId: string, text: string) => boolean;
+  /** True when the document is currently open in the renderer. */
+  readonly isDocumentOpen?: (documentId: string) => boolean;
   /** Re-check interval for the status button, ms. */
   readonly refreshMs?: number;
 }
@@ -348,12 +350,21 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
 
   async function showReceived(ids: readonly string[]): Promise<void> {
     if (!api) return;
+    let keptUnsaved = false;
+    let missing = false;
     for (const id of ids) {
       const text = await api.peekDocument(id);
+      if (text === null) {
+        if (deps.isDocumentOpen?.(id)) missing = true;
+        continue;
+      }
       // The editor changes first: until the baseline moves, a save is refused
       // rather than overwriting what was received.
-      if (text !== null && deps.replaceDocument?.(id, text)) await api.acceptDocument(id, text);
+      if (deps.replaceDocument?.(id, text)) await api.acceptDocument(id, text);
+      else if (deps.replaceDocument) keptUnsaved = true;
     }
+    if (keptUnsaved) deps.reportStatus("別の端末の変更を受け取りましたが、編集中の文書は上書きせず残しました。");
+    else if (missing) deps.reportStatus("別の端末で削除された文書が開いたままになっています。");
   }
 
   async function syncNow(): Promise<void> {
