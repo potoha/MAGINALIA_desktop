@@ -2,7 +2,7 @@
 
 <!-- このファイルは生成物です。直接編集しないでください。再生成: node exo/natural/scripts/build-access-map.mjs -->
 
-natural の画面から、マウスだけで各機能に何回押せば届くか。**届かない機能: 0 件**（対象 217 件）。
+natural の画面から、マウスだけで各機能に何回押せば届くか。**届かない機能: 0 件**（対象 218 件）。
 
 - 「メニュー」の置き場所は、画面のメニューと「機能の一覧」パネルを作っている表（`packages/toolkit/src/functions.ts`）そのもの。推定ではない。
 - 回数は、メニュー名を押すところから数える。横に開く組は、組を押すのを 1 回と数える。
@@ -12,10 +12,10 @@ natural の画面から、マウスだけで各機能に何回押せば届くか
 
 | 数えたもの | 件数 |
 | --- | --- |
-| メニューと「機能の一覧」から届く | 203 |
-| うち近道もある | 98 |
+| メニューと「機能の一覧」から届く | 204 |
+| うち近道もある | 99 |
 | classic の画面だけのもの（natural では出さず、代わりがある） | 14 |
-| 引数が要る内部用（対象外） | 14 |
+| 引数が要る内部用（対象外） | 17 |
 | 届かない | 0 |
 
 ## 1. 機能ごとの行き方
@@ -25,6 +25,7 @@ natural の画面から、マウスだけで各機能に何回押せば届くか
 | アクティブなタブを閉じる | `maginalia.document.closeView` | ファイル（2） | 見出し（タブ）と文書の枠（1） |
 | ドキュメントを開く | `maginalia.document.open` | ファイル（2） |  |
 | 保存 | `maginalia.document.save` | ファイル（2） | 上と下の帯（1） |
+| この文書の前の状態を見る… | `maginalia.documentHistory.open` | ファイル（2） | 「historyTree」のボタン（1）<br>「保存した版」のボタン（1） |
 | 名前で文書を開く… | `maginalia.workbench.showQuickOpen` | ファイル（2） |  |
 | Markdown に書き出す | `maginalia.document.export` | ファイル → 書き出し（3） | 「書き出し」のボタン（1）<br>「書き出す」メニュー（2） |
 | Word（DOCX）に書き出す | `maginalia.document.exportDocx` | ファイル → 書き出し（3） | 「書き出し」のボタン（1）<br>「書き出す」メニュー（2） |
@@ -271,6 +272,9 @@ classic の部品を動かすだけなので、natural では何も起きない�
 | `maginalia.explorer.select` | 「ファイル」の行（1） |
 | `maginalia.explorer.toggleSection` | 「ファイル」の行（1） |
 | `maginalia.export.setValue` | core の中、または natural のマウス操作 |
+| `maginalia.historyTree.jump` | core の中、または natural のマウス操作 |
+| `maginalia.historyTree.more` | core の中、または natural のマウス操作 |
+| `maginalia.historyTree.toggle` | core の中、または natural のマウス操作 |
 | `maginalia.link.openExternal` | core の中、または natural のマウス操作 |
 | `maginalia.link.openInTab` | core の中、または natural のマウス操作 |
 | `maginalia.repository.history.select` | 「保存した版」の行（1） |

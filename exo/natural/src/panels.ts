@@ -20,7 +20,7 @@ export interface NaturalPanelDefinition {
 
 const AREA: Readonly<Record<string, PanelRegion>> = {
   workspace: "left", outline: "left", library: "right", references: "right", properties: "right",
-  record: "right", intake: "left", preflight: "bottom", export: "right", noteFormat: "right", screen: "right", search: "left", history: "right", functions: "left"
+  record: "right", intake: "left", preflight: "bottom", export: "right", noteFormat: "right", screen: "right", search: "left", history: "right", historyTree: "right", functions: "left"
 };
 /** Shown as a row of pictures at the top of the panel, each named by its tooltip; the panel's other actions keep their words. */
 const PICTURE_ROW: ReadonlySet<string> = new Set([
@@ -30,7 +30,7 @@ const PICTURE_ROW: ReadonlySet<string> = new Set([
 const CONTEXT: Readonly<Record<string, readonly string[]>> = {
   workspace: ["maginalia.explorer.newBody", "maginalia.explorer.newMemo", "maginalia.explorer.newFolder", "maginalia.explorer.rename", "maginalia.explorer.delete", "maginalia.explorer.insertSyncedBlock", "maginalia.project.open", "maginalia.workdesk.return"],
   search: ["maginalia.project.insertExcerpt"],
-  history: ["maginalia.repository.history.record", "maginalia.repository.history.openCopy", "maginalia.repository.history.refresh"],
+  history: ["maginalia.documentHistory.open", "maginalia.repository.history.record", "maginalia.repository.history.openCopy", "maginalia.repository.history.refresh"],
   library: ["maginalia.shelf.insertSelectedQuote", "maginalia.shelf.refresh", "maginalia.shelf.openReviewer"],
   references: ["maginalia.references.refresh", "maginalia.document.preflight"],
   properties: ["maginalia.renderer.showSource"],

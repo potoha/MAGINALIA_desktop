@@ -42,7 +42,7 @@ import {
   OPEN_DOCUMENT_CHANNEL,
   OPEN_MANUSCRIPT_CHANNEL
 } from "./document-workspace-ipc";
-import { MarkdownFileService } from "./markdown-file-service";
+import { MarkdownFileService, sessionKeyForPath } from "./markdown-file-service";
 import {
   CREATE_PROJECT_CHANNEL,
   CREATE_PROJECT_FILE_CHANNEL,
@@ -65,6 +65,10 @@ import { registerKnowledgeMain } from "./features/knowledge/main/knowledge-main"
 import { createModStateStore, electronModManagerUi, registerModManagerMain } from "./features/mod-manager/main/mod-manager-main";
 import { createNdlocrEngine } from "./features/knowledge/main/ocr/ndlocr-engine";
 import { commitShelfQuoteWithNativeLock } from "./shelf-native-write-lock";
+import { DocumentHistory } from "./features/document-history/main/document-history";
+import { registerDocumentHistoryMain } from "./features/document-history/main/document-history-main";
+import { findDocumentHome } from "./features/document-history/main/document-home";
+import { HistoryStore } from "./features/document-history/main/history-store";
 import { registerQuoteCorrectionMain } from "./features/quote-correction/main/quote-correction-main";
 import { registerShelfCaptureMain, ShelfCaptureTargetError, type ShelfCaptureTarget } from "./features/shelf-capture/main/shelf-capture-main";
 import { correctShelfQuote, readCorrectableShelfQuote } from "./shelf-quote-correction";
@@ -339,7 +343,10 @@ const smokeMode = quickSmokeMode
   || brandProgressSmoke
   || firstRunSmoke
   || firstRunRestoreSmoke;
-const markdownFileService = new MarkdownFileService();
+// Earlier states of every document (#64), in the app's own folder on this PC: never in a Project, never sent anywhere.
+const documentHistoryStore = new HistoryStore({ root: path.join(userDataPath, "document-history"), findHome: findDocumentHome });
+const documentHistory = new DocumentHistory(documentHistoryStore);
+const markdownFileService = new MarkdownFileService(documentHistory);
 const workspaceStateStore = new FileWorkspaceStateStore(path.join(userDataPath, "workspace-state.json"));
 const workspaceStateHandlers = createWorkspaceStateHandlers({
   load: () => workspaceStateStore.load(),
@@ -905,6 +912,7 @@ const explorerHandlers = createExplorerHandlers({
     const detached = source.kind === "resolved"
       ? await markdownFileService.detachSessionsUnder(owner, source.canonicalPath)
       : undefined;
+    const sourceKey = source.kind === "resolved" ? await sessionKeyForPath(source.canonicalPath) : null;
     const moved = await documentWorkspaceService.moveExplorerEntryForOwner(
       owner,
       request.documentId,
@@ -918,6 +926,10 @@ const explorerHandlers = createExplorerHandlers({
     }
     if (moved.kind !== "moved") return moved;
     const changed = moved.previousRelativeName !== moved.entry.relativeName;
+    if (changed && source.kind === "resolved" && sourceKey !== null) {
+      const root = path.resolve(source.canonicalPath, ...moved.previousRelativeName.split("/").map(() => ".."));
+      await documentHistory.moved(sourceKey, await sessionKeyForPath(path.join(root, moved.entry.relativeName)));
+    }
     const referencingFileCount = changed && moved.entry.kind !== "file"
       ? await projectService.countPathReferencesForOwner(owner, request.documentId, moved.previousRelativeName, moved.entry.kind === "folder").catch(() => 0)
       : 0;
@@ -1967,6 +1979,13 @@ function registerMarkdownIpc(): void {
     resolveTarget: resolveShelfWriteTarget,
     // The Collector's quote writer under the native Shelf mutex (no second Shelf writer).
     writeQuote: (request) => commitShelfQuoteWithNativeLock(request)
+  });
+  registerDocumentHistoryMain({
+    ipcMain: mainWindowIpc,
+    isTrustedSender: isLiveMainWindowSender,
+    store: documentHistoryStore,
+    history: documentHistory,
+    savedState: (owner, sessionId) => markdownFileService.getSavedStateForOwner(owner, sessionId)
   });
   registerQuoteCorrectionMain({
     ipcMain,
@@ -3023,6 +3042,7 @@ const autosaveShutdown = new AutosaveShutdownCoordinator({
       ? true
       : await requestRendererAutosaveFlush(window);
     if (!autosaveFlushed) return false;
+    await documentHistory.flush();
     // before-quit is the real awaitable lifecycle boundary. The manager first
     // requests graceful sidecar shutdown and escalates only after its bound.
     try {

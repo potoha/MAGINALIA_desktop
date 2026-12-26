@@ -151,6 +151,7 @@ describe("preload boundary", () => {
       "modManager",
       "shelfCapture",
       "quoteCorrection",
+      "documentHistory",
       "bibliography",
       "manuscriptCount",
       "libraryIndex"

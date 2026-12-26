@@ -131,6 +131,9 @@ import { registerParagraphIndent } from "../features/paragraph-indent/renderer/r
 import { registerPreflight } from "../features/preflight/renderer/register";
 import { registerNumberNotation } from "../features/number-notation/renderer/register";
 import { registerShelfCapture } from "../features/shelf-capture/renderer/register";
+import { registerDocumentHistory, registerHistoryTree } from "../features/document-history/renderer/register";
+import { createTreeKeeper } from "../features/document-history/renderer/tree-keeper";
+import { createUndoKeeper } from "../features/document-history/renderer/undo-keeper";
 import { registerQuoteCorrection } from "../features/quote-correction/renderer/register";
 import { registerProjectExcerpt } from "../features/project-excerpt/renderer/register";
 import { registerCitationUses } from "../features/citation-uses/renderer/register";
@@ -1169,6 +1172,15 @@ const controller = new WritingController({
 
 const autosaveCoordinator = new AutosaveCoordinator({ writing: controller });
 controller.setAutosaveCoordinator(autosaveCoordinator);
+// #74: undo and redo per document, over a change of tab and over a restart.
+const undoKeeper = createUndoKeeper({ surface: editorSurface.surface, api: () => window.maginalia.documentHistory ?? null, onLoaded: () => exoUi?.changed() });
+const treeKeeper = createTreeKeeper({ surface: editorSurface.surface, api: () => window.maginalia.documentHistory ?? null, onChanged: () => exoUi?.changed() });
+controller.setSurfaceDocumentObserver({
+  leave: (documentId) => { undoKeeper.leave(documentId); treeKeeper.leave(documentId); },
+  // Undo steps first: putting them back can change nothing on the screen, so the tree sees the same text.
+  enter: (documentId) => { undoKeeper.enter(documentId); treeKeeper.enter(documentId); }
+});
+autosaveCoordinator.onStatusChange(({ documentId, status }) => { if (status.kind === "saved") { undoKeeper.saved(documentId); treeKeeper.saved(documentId); } });
 
 type PropertiesFormTarget = PropertiesTarget & {
   readonly fileName: string;
@@ -1868,6 +1880,7 @@ const contextActionsAt = (): { label: string; command: string; group?: string }[
   contextMenuRegistry.list(contextMenuLocation(), commandRegistry, commandContext.snapshot())
     .map((item) => ({ label: item.title, command: item.command, group: item.group }));
 exoUi = createExoUiState({
+  historyTree: () => treeKeeper.rows(),
   documents: () => mainTabDocumentIds().flatMap((id) => {
     const session = controller.getDocumentState(id);
     return session === null ? [] : [{
@@ -3356,6 +3369,16 @@ registerShelfCapture({
   api: () => window.maginalia.shelfCapture ?? null,
   refreshShelf: () => { void executeCommand("maginalia.shelf.refresh"); }
 });
+// #64: earlier states of the open document, kept on this PC by the main process at every save.
+registerHistoryTree({ commandRegistry, tree: treeKeeper, reportStatus: ({ message }) => { documentStatus.dataset.state = "saved"; documentStatus.textContent = message; }, focus: () => editorSurface.surface.focus?.() });
+registerDocumentHistory({
+  document,
+  commandRegistry,
+  writing: controller,
+  api: () => window.maginalia.documentHistory ?? null,
+  save: async (documentId) => ["saved", "clean"].includes((await autosaveCoordinator.flushDocument(documentId)).kind),
+  reportStatus: ({ level, message }) => { documentStatus.dataset.state = level === "error" ? "error" : "saved"; documentStatus.textContent = message; }
+});
 registerQuoteCorrection({
   document,
   commandRegistry,
@@ -3715,6 +3738,8 @@ editorContainer.addEventListener("drop", (event) => {
 
 async function flushAllAutosave(): Promise<boolean> {
   const results = await autosaveCoordinator.flushAll();
+  await undoKeeper.persist();
+  await treeKeeper.persist();
   return results.every((result) => result.kind === "saved" || result.kind === "clean");
 }
 

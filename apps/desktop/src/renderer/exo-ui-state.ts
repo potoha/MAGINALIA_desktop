@@ -19,8 +19,12 @@ import type {
 } from "@maginalia/exo-protocol";
 import { EXO_SCALE_TOGGLE_COMMAND_ID } from "./exo-scale";
 import { EXPLORER_KEYS } from "./explorer-tree-model";
+import { HISTORY_TREE_JUMP_COMMAND_ID, HISTORY_TREE_MORE_COMMAND_ID, HISTORY_TREE_TOGGLE_COMMAND_ID } from "../features/document-history/manifest";
+import type { TreeKeeper } from "../features/document-history/renderer/tree-keeper";
 
 export interface ExoUiSources {
+  /** The history tree of the document in the editor (#74); null without a document. */
+  readonly historyTree: () => ReturnType<TreeKeeper["rows"]>;
   readonly documents: () => readonly { readonly id: string; readonly title: string; readonly dirty: boolean; readonly text: string; readonly active: boolean }[];
   readonly workdeskName: () => string | null;
   readonly projectName: () => string | null;
@@ -66,6 +70,12 @@ const act = (label: string, command: string, args?: Record<string, string>): Exo
   args === undefined ? { label, command } : { label, command, args };
 const DOCUMENT_TYPES: Readonly<Record<string, string>> = { body: "本文", memo: "メモ", draft: "下書き", other: "その他" };
 const asksName = (action: ExoAction): ExoAction => ({ ...action, asksName: true });
+/** The time today, and the day too before that. */
+function clock(at: number): string {
+  const when = new Date(at);
+  const time = when.toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
+  return when.toDateString() === new Date().toDateString() ? time : `${when.getMonth() + 1}/${when.getDate()} ${time}`;
+}
 
 const BUILT_IN_PANELS: readonly ExoPanelInfo[] = Object.freeze([
   { id: "workspace", title: "ファイル" },
@@ -80,6 +90,7 @@ const BUILT_IN_PANELS: readonly ExoPanelInfo[] = Object.freeze([
   { id: "export", title: "書き出し" },
   { id: "noteFormat", title: "注の書式設定" },
   { id: "history", title: "保存した版" },
+  { id: "historyTree", title: "履歴ツリー" },
   { id: "screen", title: "画面の設定" }
 ]);
 
@@ -234,9 +245,32 @@ export function panelContent(sources: ExoUiSources, id: string): ExoPanelContent
         actions: [act("文書の一部を挿入…", "maginalia.project.insertExcerpt")]
       };
     }
+    case "historyTree": {
+      const history = sources.historyTree();
+      if (history === null) return { message: "文書を開くと、ここに履歴が出ます。", rows: [], actions: [] };
+      return {
+        ...(history.loading ? { message: "読み込んでいます…" } : history.steps === 0 ? { message: "書くと、ここに 1 手ずつ残ります。" } : {}),
+        rows: history.rows.map((row): ExoPanelRow => {
+          if (row.kind === "more") return { id: "more", label: "さらに前を表示", action: act("さらに前を表示", HISTORY_TREE_MORE_COMMAND_ID) };
+          const node = { node: String(row.node) };
+          if (row.kind === "branch") {
+            return {
+              id: `b${row.node}`, label: `${row.expanded ? "▼" : "▶"} 別の分岐（${row.steps} 手）`, detail: clock(row.at), depth: row.depth,
+              action: act(row.expanded ? "分岐をたたむ" : "分岐を開く", HISTORY_TREE_TOGGLE_COMMAND_ID, node)
+            };
+          }
+          return {
+            id: `n${row.node}`, label: row.current ? `● ${row.label}` : row.label, detail: clock(row.at), depth: row.depth, current: row.current,
+            action: act("この状態にする", HISTORY_TREE_JUMP_COMMAND_ID, node)
+          };
+        }),
+        actions: active === undefined ? [] : [act("この文書の前の状態を見る…", "maginalia.documentHistory.open")]
+      };
+    }
     case "history": {
       const repository = sources.repository();
-      if (repository === null) return { message: "保存した版は、この環境では使えません。", rows: [], actions: [] };
+      const earlier = active === undefined ? [] : [act("この文書の前の状態を見る…", "maginalia.documentHistory.open")];
+      if (repository === null) return { message: "保存した版は、この環境では使えません。", rows: [], actions: earlier };
       return {
         message: repository.error ?? (repository.ready
           ? repository.versions.length === 0 ? "版はまだありません。「今の状態を版として残す」で作れます。" : `「${repository.name}」の版です。選んで、写しとして開けます。`
@@ -246,6 +280,7 @@ export function panelContent(sources: ExoUiSources, id: string): ExoPanelContent
           action: act("この版を選ぶ", "maginalia.repository.history.select", { historyId: version.id })
         })),
         actions: [
+          ...earlier,
           act("今の状態を版として残す", "maginalia.repository.history.record"),
           act("選んだ版の写しを開く", "maginalia.repository.history.openCopy"),
           act("一覧を読み直す", "maginalia.repository.history.refresh"),
