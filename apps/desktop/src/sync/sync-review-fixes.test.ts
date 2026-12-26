@@ -11,7 +11,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { startFakeGitHost, type FakeGitHost } from "../../test/fake-git-host.mjs";
 import { MarkdownFileService } from "../markdown-file-service.js";
 import { MAIN_REF, createHistorySnapshot, gitFs, inspectRepository, listLocalHistory } from "../repository-local-history.js";
-import { applyReceive, beginReceive, recoverPendingReceive } from "../repository-receive.js";
+import { applyReceive, beginReceive, recoverPendingReceive, writeDurableFile } from "../repository-receive.js";
 import { containsSecretMarker } from "../secret-patterns.js";
 import { MemoryCredentialStore } from "./credential-store.js";
 import type { FetchLike } from "./device-flow.js";
@@ -435,5 +435,56 @@ describe("5: an open document follows a receive without ever being overwritten u
     expect((await service.saveForOwner(owner, { sessionId: opened.sessionId, text: "mine" })).kind).toBe("conflict");
     expect(await service.acceptForOwner(owner, opened.sessionId, "received\n")).toBe(true);
     expect((await service.saveForOwner(owner, { sessionId: opened.sessionId, text: "next" })).kind).toBe("saved");
+  });
+});
+
+describe("after 6b96744: nothing of the person's is deleted, and leftovers never stop History", () => {
+  const git$ = (root: string, ...args: string[]) => execFileSync("git", ["-C", root, ...args]).toString().trim();
+  const bare = async () => makeHistoryRoot(temp, "project", "手持ち", uniqueId(), { withoutHistory: true });
+
+  it("leaves a person's own .git with no refs untouched", async () => {
+    const deps = await makeDeps();
+    const root = await bare();
+    git$(root, "init", "-q", "-b", "work");
+    git$(root, "remote", "add", "origin", "https://example.invalid/mine.git");
+    git$(root, "add", "-A");
+    git$(root, "-c", "user.name=a", "-c", "user.email=a@example.invalid", "commit", "-qm", "mine");
+    const mine = git$(root, "rev-parse", "HEAD");
+    git$(root, "checkout", "-q", "--detach");
+    git$(root, "branch", "-qD", "work");
+    expect((await setupBackupDestination(root, deps)).kind).toBe("failed");
+    expect(() => git$(root, "cat-file", "-e", mine)).not.toThrow();
+    expect(await read(root, ".git/config")).toContain("example.invalid/mine.git");
+
+    const staged = await bare();
+    git$(staged, "init", "-q", "-b", "main");
+    expect((await setupBackupDestination(staged, deps)).kind).toBe("failed");
+  });
+
+  it("finishes a History that setup left without its first snapshot", async () => {
+    const deps = await makeDeps();
+    const root = await bare();
+    await git.init({ fs: gitFs(), dir: root, defaultBranch: "main" });
+    expect((await setupBackupDestination(root, deps)).kind).toBe("created");
+  });
+
+  it.each([
+    ["an empty operation lock", "maginalia-operation.lock", ""],
+    ["a lock made before a reboot by a reused PID", "maginalia-operation.lock", JSON.stringify({ owner: "maginalia", token: "t", pid: process.pid, uptime: 1e12, operation: "sync" })],
+  ])("recovers from %s", async (_name, file, body) => {
+    const { root } = await configured();
+    const lock = join(root, ".git", file);
+    await fs.writeFile(lock, body);
+    await fs.utimes(lock, new Date(0), new Date(0));
+    await writeFile(root, "n.md", "n\n");
+    expect((await createHistorySnapshot(root)).created).toBe(true);
+  });
+
+  it("writes main through a temp file outside refs/", async () => {
+    const { root } = await configured();
+    await writeDurableFile(root, "refs/heads/main", `${await readMain(root)}\n`);
+    await fs.writeFile(join(root, ".git", "maginalia-write-1-left.tmp"), "x");
+    expect(await fs.readdir(join(root, ".git", "refs", "heads"))).toEqual(["main"]);
+    expect((await createHistorySnapshot(root)).created).toBe(false);
   });
 });

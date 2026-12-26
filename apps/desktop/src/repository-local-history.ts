@@ -2,7 +2,7 @@ import * as git from "isomorphic-git";
 import type { CommitObject, FsClient, TreeObject } from "isomorphic-git";
 import { createHash, randomUUID } from "node:crypto";
 import { promises as fs, type Dirent, type Stats } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir, uptime } from "node:os";
 import { basename, join, parse, relative, sep } from "node:path";
 import type { FolderMarker, RepositoryIdentity } from "@maginalia/repository-core" with { "resolution-mode": "import" };
 import {
@@ -1889,7 +1889,11 @@ async function initializeInternal(
   else await rejectMarker(rootReal);
   const identity = await readFilesystemIdentity(rootReal, { allowIncompleteMarker: true });
   const gitdir = join(rootReal, ".git");
-  if (await exists(gitdir)) fail("target-exists", TARGET_EXISTS_MESSAGE);
+  // Only backup setup (no marker) may finish a History that an earlier setup
+  // left without its first snapshot. Nothing in that `.git` is deleted except
+  // the index, which is rebuilt from the folder.
+  const resume = !requireMarker && await isUnfinishedHistory(rootReal);
+  if (!resume && await exists(gitdir)) fail("target-exists", TARGET_EXISTS_MESSAGE);
 
   // An existing folder (no marker) may hold files its .gitignore excludes,
   // such as originals kept out of a backup; they must not enter History.
@@ -1900,6 +1904,10 @@ async function initializeInternal(
   });
   await identityFromTreeFiles(rootReal, captured.files);
   await git.init({ fs: GIT_FS, dir: rootReal, defaultBranch: "main" });
+  if (resume) {
+    await fs.writeFile(join(gitdir, "HEAD"), `ref: ${MAIN_REF}\n`, "utf8");
+    await fs.rm(join(gitdir, "index"), { force: true });
+  }
   const prepared = await prepareFiles(rootReal, captured.files);
   const tree = await writeTree(rootReal, prepared);
   await writeInitialIndex(rootReal, prepared);
@@ -1935,6 +1943,34 @@ async function initializeInternal(
     created: true,
     fingerprint: captured.fingerprint,
   });
+}
+
+/**
+ * True only for a `.git` that our own initialization could have left behind
+ * before its first snapshot. Anything a person or another tool may have made
+ * (any ref or reflog, `git init`'s description file or hooks, configuration
+ * beyond `[core]`, another HEAD) is not ours and is never taken over.
+ */
+export async function isUnfinishedHistory(root: string): Promise<boolean> {
+  const gitdir = join(root, ".git");
+  const ours = new Set(["HEAD", "config", "hooks", "index", "info", "objects", "refs"]);
+  try {
+    if (!(await fs.lstat(gitdir)).isDirectory()) return false;
+    const names = await fs.readdir(gitdir);
+    if (names.some((name) => !ours.has(name))) return false;
+    if (names.includes("hooks") && (await fs.readdir(join(gitdir, "hooks"))).length > 0) return false;
+    if (names.includes("HEAD")) {
+      const head = (await fs.readFile(join(gitdir, "HEAD"), "utf8")).trim();
+      if (head !== "" && head !== `ref: ${MAIN_REF}`) return false;
+    }
+    if (names.includes("config")) {
+      const config = await fs.readFile(join(gitdir, "config"), "utf8");
+      if ([...config.matchAll(/^\s*\[([^\]]*)\]/gm)].some((section) => section[1] !== "core")) return false;
+    }
+    return !names.includes("refs") || (await listRefs(root, "refs")).length === 0;
+  } catch {
+    return false;
+  }
 }
 
 export async function initializeRepository(
@@ -2474,7 +2510,7 @@ async function prepareSnapshotJournal(
 
 async function acquireOwnedFileLock(lockPath: string, operation: string): Promise<() => Promise<void>> {
   const token = randomUUID();
-  const body = `${JSON.stringify({ owner: "maginalia", token, pid: process.pid, startedAt: new Date().toISOString(), operation })}\n`;
+  const body = `${JSON.stringify({ owner: "maginalia", token, pid: process.pid, uptime: uptime(), startedAt: new Date().toISOString(), operation })}\n`;
   try {
     await fs.writeFile(lockPath, body, { encoding: "utf8", flag: "wx", mode: 0o600 });
   } catch (error) {
@@ -2496,8 +2532,10 @@ async function acquireOwnedFileLock(lockPath: string, operation: string): Promis
  * Remove our own lock files left by a process that no longer exists (a crash,
  * a power cut, or a quit while Sync was running). Only locks in the JSON form
  * written above are touched, so another tool's `index.lock` is left alone.
- * Live PIDs are never removed based on wall-clock differences, and claiming is
- * done via rename + re-read to prevent cross-process TOCTOU unlink races.
+ * The wall clock is never used to judge a lock with a PID: a reboot is proven
+ * by the machine's uptime being lower than when the lock was made, which also
+ * covers a PID reused since. Claiming is done via rename + re-read to prevent
+ * cross-process TOCTOU unlink races.
  */
 async function reclaimStaleLocks(gitdir: string): Promise<void> {
   for (const name of OWNED_LOCK_PATHS) {
@@ -2506,7 +2544,13 @@ async function reclaimStaleLocks(gitdir: string): Promise<void> {
       const stat = await fs.lstat(lockPath);
       if (!stat.isFile() || stat.size > 1024) continue;
       const raw = await fs.readFile(lockPath, "utf8");
-      const body = JSON.parse(raw) as { owner?: unknown; token?: unknown; pid?: unknown; operation?: unknown };
+      // A power cut can leave our own lock empty. The name is ours alone, and
+      // no operation lives this long, so an old empty one is removed.
+      if (raw.replaceAll("\0", "") === "" && name === OWNED_OPERATION_LOCK && Date.now() - stat.mtimeMs > 60_000) {
+        await fs.unlink(lockPath);
+        continue;
+      }
+      const body = JSON.parse(raw) as { owner?: unknown; token?: unknown; pid?: unknown; operation?: unknown; uptime?: unknown };
       if (
         typeof body.token !== "string"
         || typeof body.operation !== "string"
@@ -2516,15 +2560,16 @@ async function reclaimStaleLocks(gitdir: string): Promise<void> {
       ) {
         continue;
       }
-      if (body.pid === process.pid || processExists(body.pid as number)) continue;
-      const claimed = `${lockPath}.reclaim-${process.pid}-${randomUUID()}`;
+      const rebooted = typeof body.uptime === "number" && uptime() + 5 < body.uptime;
+      if (!rebooted && (body.pid === process.pid || processExists(body.pid as number))) continue;
+      const claimed = join(gitdir, `maginalia-reclaim-${process.pid}-${randomUUID()}.tmp`);
       await fs.rename(lockPath, claimed);
       try {
         const claimedRaw = await fs.readFile(claimed, "utf8");
         if (claimedRaw === raw) {
           await fs.unlink(claimed);
         } else {
-          await fs.link(claimed, lockPath).catch(() => undefined);
+          await fs.writeFile(lockPath, claimedRaw, { flag: "wx" }).catch(() => undefined);
           await fs.unlink(claimed).catch(() => undefined);
         }
       } catch {

@@ -11,8 +11,7 @@
  *   5. register it machine-locally, then run the first Sync (initial push).
  */
 
-import git from "isomorphic-git";
-import { INCOMPLETE_MARKER, createHistorySnapshot, initializeExistingRepository, readIdentity } from "../repository-local-history.js";
+import { INCOMPLETE_MARKER, createHistorySnapshot, initializeExistingRepository, isUnfinishedHistory, readIdentity } from "../repository-local-history.js";
 import { promises as fs } from "node:fs";
 import { join } from "node:path";
 import type { CredentialStore } from "./credential-store.js";
@@ -59,19 +58,7 @@ export async function setupBackupDestination(
     // 0. A complete folder without History yet (e.g. the tutorial project)
     //    starts History here; setup is an explicit user action. The backup
     //    .gitignore is written first so excluded files never enter History.
-    const gitdir = join(root, ".git");
-    let hadHistory = await pathExists(gitdir);
-    if (hadHistory) {
-      const hasMain = await readMain(root).then(() => true, () => false);
-      if (!hasMain) {
-        const refs = await git.listRefs({ fs: { promises: fs }, dir: root, filepath: "refs" }).catch(() => null);
-        if (refs !== null && refs.length === 0) {
-          // A previous setup crashed between git.init and creating refs/heads/main.
-          await fs.rm(gitdir, { recursive: true, force: true });
-          hadHistory = false;
-        }
-      }
-    }
+    const hadHistory = await pathExists(join(root, ".git")) && !await isUnfinishedHistory(root);
     if (!hadHistory && await pathExists(join(root, INCOMPLETE_MARKER))) {
       throw new SyncFailure("local-history");
     }

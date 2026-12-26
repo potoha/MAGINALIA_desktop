@@ -31,9 +31,14 @@ interface Entry {
 
 const journalPath = (root: string) => join(root, ".git", RECEIVE_JOURNAL_NAME);
 
-/** Write `bytes` to a unique temp file in the same directory, fsync, and atomically rename into place. */
-export async function writeDurableFile(targetPath: string, bytes: Uint8Array | string): Promise<void> {
-  const temporary = `${targetPath}.${process.pid}.${randomUUID()}.tmp`;
+/**
+ * Write `bytes` to a unique temp file directly in `.git`, fsync, and atomically
+ * rename into place. Never a sibling of the target: a temp file left in
+ * `refs/heads` would read as an extra branch and stop History for good.
+ */
+export async function writeDurableFile(root: string, name: string, bytes: Uint8Array | string): Promise<void> {
+  const targetPath = join(root, ".git", ...name.split("/"));
+  const temporary = join(root, ".git", `maginalia-write-${process.pid}-${randomUUID()}.tmp`);
   try {
     const handle = await fs.open(temporary, "wx", 0o600);
     try {
@@ -54,7 +59,7 @@ export async function hasPendingReceive(root: string): Promise<boolean> {
 }
 
 export async function beginReceive(root: string, from: string, to: string): Promise<void> {
-  await writeDurableFile(journalPath(root), `${JSON.stringify({ version: 1, from, to })}\n`);
+  await writeDurableFile(root, RECEIVE_JOURNAL_NAME, `${JSON.stringify({ version: 1, from, to })}\n`);
 }
 
 export async function endReceive(root: string): Promise<void> {
@@ -175,7 +180,7 @@ export async function applyReceive(root: string, from: string, to: string): Prom
     }
     await git.updateIndex({ fs: GIT_FS, dir: root, filepath: path, add: true, oid: entry.oid, mode: Number.parseInt(entry.mode, 8) });
   }
-  await writeDurableFile(join(root, ".git", "refs", "heads", "main"), `${to}\n`);
+  await writeDurableFile(root, "refs/heads/main", `${to}\n`);
   return [];
 }
 

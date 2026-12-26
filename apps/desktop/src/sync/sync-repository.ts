@@ -123,5 +123,5 @@ export async function writeSquashed(rootReal: string, head: string, base: string
 
 export async function publishSquashed(rootReal: string, oid: string): Promise<void> {
   if (!SHA1.test(oid)) throw new SyncFailure("local-history");
-  await writeDurableFile(join(rootReal, ".git", "refs", "heads", "main"), `${oid}\n`);
+  await writeDurableFile(rootReal, "refs/heads/main", `${oid}\n`);
 }
