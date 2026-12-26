@@ -1,33 +1,38 @@
 /**
- * When Sync runs (#65 S8 triggers, with the 2026-11-29 additions from #74).
+ * When Sync runs. Nothing is sent automatically unless the person chose it
+ * for the folder (`send` in the registry; the default is "manual").
  *
  *   explicit      `maginalia.sync.now`                         immediately
- *   idle          ~15 min after the last save, if anything changed
- *   periodic      every n min (default 10) when, since the last sync,
- *                 ~200+ characters were saved or a file was added/removed
- *   project-open  when a folder opens; never awaited by the open itself
- *   startup       at launch; same as project-open (local ahead → send)
+ *   periodic      every 10/30/60 min, if something was saved since the last send
+ *   project-open  when a folder opens (automatic settings only)
+ *   startup       at launch; same as project-open
  *   shutdown      at quit, after Autosave flush, within a budget (~5 s)
  *
- * One run per folder at a time; requests during a run are coalesced into a
- * single follow-up. The scheduler never awaits Sync on the save path.
+ * `runSync` itself refuses runs the folder's setting does not allow. One run
+ * per folder at a time; requests during a run are coalesced into a single
+ * follow-up. The scheduler never awaits Sync on the save path.
  */
 
 import { runSync, runSyncWithBudget, type SyncDeps, type SyncRunResult, type SyncTrigger } from "./sync-orchestrator.js";
+import type { SyncSendMode } from "./sync-remotes-schema.js";
 import type { DerivedSyncState } from "./sync-state.js";
 
 export interface SyncSchedulerOptions {
-  readonly idleMs?: number;
   readonly periodicMs?: number;
-  readonly periodicMinChars?: number;
   readonly shutdownBudgetMs?: number;
+  /** The folder's chosen setting; used only to pace periodic sends. */
+  readonly sendMode?: (root: string) => Promise<SyncSendMode>;
 }
 
 export const DEFAULT_SCHEDULER_OPTIONS = Object.freeze({
-  idleMs: 15 * 60 * 1000,
   periodicMs: 10 * 60 * 1000,
-  periodicMinChars: 200,
   shutdownBudgetMs: 5_000,
+});
+
+const TICKS_PER_SEND: Readonly<Partial<Record<SyncSendMode, number>>> = Object.freeze({
+  "every-10": 1,
+  "every-30": 3,
+  "every-60": 6,
 });
 
 export interface SchedulerTimers {
@@ -60,14 +65,16 @@ export interface SavedChange {
 }
 
 interface FolderState {
-  idleTimer: unknown;
-  pendingChars: number;
-  pendingFileChange: boolean;
   savedSinceSync: boolean;
+  /** Its saves are not reported (Workdesk, Shelf), so it may always have something unsent. */
+  unreported: boolean;
+  /** Counts saves, so a save during a run is not marked as sent by it. */
+  saves: number;
+  ticks: number;
   running: Promise<SyncRunResult> | null;
+  abort: AbortController | null;
   rerun: SyncTrigger | null;
   last: SyncRunResult | null;
-  syncing: boolean;
 }
 
 export type SyncStateListener = (root: string, state: DerivedSyncState, run: SyncRunResult | null) => void;
@@ -86,7 +93,7 @@ export class SyncScheduler {
     private readonly run: typeof runSync = runSync,
     private readonly runBudgeted: typeof runSyncWithBudget = runSyncWithBudget,
   ) {
-    this.options = { ...DEFAULT_SCHEDULER_OPTIONS, ...options };
+    this.options = { ...DEFAULT_SCHEDULER_OPTIONS, sendMode: async () => "manual", ...options };
   }
 
   onStateChange(listener: SyncStateListener): () => void {
@@ -97,7 +104,7 @@ export class SyncScheduler {
   private folder(root: string): FolderState {
     let state = this.folders.get(root);
     if (!state) {
-      state = { idleTimer: null, pendingChars: 0, pendingFileChange: false, savedSinceSync: false, running: null, rerun: null, last: null, syncing: false };
+      state = { savedSinceSync: false, unreported: false, saves: 0, ticks: 0, running: null, abort: null, rerun: null, last: null };
       this.folders.set(root, state);
     }
     return state;
@@ -110,24 +117,34 @@ export class SyncScheduler {
   }
 
   /** Called by Autosave after every successful save. Never awaits Sync. */
-  noteSaved(root: string, change: SavedChange): void {
+  noteSaved(root: string, _change: SavedChange): void {
     if (this.stopped) return;
     const state = this.folder(root);
-    state.pendingChars += Math.max(0, Math.floor(change.chars));
-    state.pendingFileChange ||= change.fileAddedOrRemoved;
     state.savedSinceSync = true;
-    if (state.idleTimer) this.timers.clearTimeout(state.idleTimer);
-    state.idleTimer = this.timers.setTimeout(() => {
-      state.idleTimer = null;
-      if (state.savedSinceSync) void this.request(root, "idle");
-    }, this.options.idleMs);
+    state.saves += 1;
+    // What was "synced" no longer is until the next send.
+    if (state.last?.state.state === "SYNCED" && !state.running) {
+      state.last = { ...state.last, state: { state: "LOCAL_ONLY_SAVED", reviewCause: null } };
+      this.emit(root, state.last.state, state.last);
+    }
+  }
+
+  /** Include a folder whose saves are not reported in periodic and quit sends. */
+  watch(root: string): void {
+    if (!this.stopped) this.folder(root).unreported = true;
   }
 
   private periodicTick(): void {
     for (const [root, state] of this.folders) {
-      if (state.pendingChars >= this.options.periodicMinChars || state.pendingFileChange) {
-        void this.request(root, "periodic");
-      }
+      if (!state.savedSinceSync && !state.unreported) continue;
+      state.ticks += 1;
+      void this.options.sendMode(root).then((mode) => {
+        const due = TICKS_PER_SEND[mode];
+        if (due !== undefined && state.ticks >= due && !this.stopped) {
+          state.ticks = 0;
+          void this.request(root, "periodic");
+        }
+      }).catch(() => undefined);
     }
   }
 
@@ -138,21 +155,19 @@ export class SyncScheduler {
       state.rerun = trigger;
       return state.running;
     }
-    state.syncing = true;
     this.emit(root, { state: "SYNCING", reviewCause: null }, null);
-    const baselineChars = state.pendingChars;
-    const baselineFile = state.pendingFileChange;
-    state.running = this.run(root, this.deps, { trigger }).then((result) => {
-      state.last = result;
-      if (result.state.state === "SYNCED") {
-        state.pendingChars = Math.max(0, state.pendingChars - baselineChars);
-        if (baselineFile) state.pendingFileChange = false;
-        state.savedSinceSync = state.pendingChars > 0 || state.pendingFileChange;
-      }
+    const baseline = state.saves;
+    const abort = new AbortController();
+    state.abort = abort;
+    state.running = this.run(root, this.deps, { trigger, signal: abort.signal }).then((result) => {
+      // A run the folder's setting refused did nothing: keep what is known.
+      const refused = result.action === "skipped" && result.code === null && result.state.state === "PENDING";
+      if (!refused || !state.last) state.last = result;
+      if (result.state.state === "SYNCED" && state.saves === baseline) state.savedSinceSync = false;
       return result;
     }).finally(() => {
       state.running = null;
-      state.syncing = false;
+      state.abort = null;
       if (state.last) this.emit(root, state.last.state, state.last);
       const next = state.rerun;
       state.rerun = null;
@@ -169,7 +184,6 @@ export class SyncScheduler {
 
   folderClosed(root: string): void {
     const state = this.folders.get(root);
-    if (state?.idleTimer) this.timers.clearTimeout(state.idleTimer);
     if (state && !state.running) this.folders.delete(root);
   }
 
@@ -187,10 +201,14 @@ export class SyncScheduler {
     this.periodicHandle = null;
     const runs: Promise<unknown>[] = [];
     for (const [root, state] of this.folders) {
-      if (state.idleTimer) this.timers.clearTimeout(state.idleTimer);
-      state.idleTimer = null;
-      if (!state.savedSinceSync || state.running) continue;
-      runs.push(this.runBudgeted(root, this.deps, "shutdown", this.options.shutdownBudgetMs).catch(() => undefined));
+      if (state.running) {
+        // Let it finish within the budget, then stop it so it releases its lock.
+        const abort = state.abort;
+        this.timers.setTimeout(() => abort?.abort(), this.options.shutdownBudgetMs);
+        runs.push(state.running.catch(() => undefined));
+      } else if (state.savedSinceSync || state.unreported) {
+        runs.push(this.runBudgeted(root, this.deps, "shutdown", this.options.shutdownBudgetMs).catch(() => undefined));
+      }
     }
     const budget = new Promise((resolve) => {
       this.timers.setTimeout(() => resolve(undefined), this.options.shutdownBudgetMs + 250);

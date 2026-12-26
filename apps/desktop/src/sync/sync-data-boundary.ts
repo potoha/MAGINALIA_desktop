@@ -17,6 +17,7 @@ import { join } from "node:path";
 import git from "isomorphic-git";
 
 
+import { SECRET_FILE_PATTERNS, containsSecretMarker } from "../secret-patterns.js";
 import type { NeedsReviewCause } from "./sync-state.js";
 
 const fs = { promises: nodeFs };
@@ -26,8 +27,6 @@ export type RepositoryKind = "project" | "workbench" | "shelf";
 
 export const BLOCK_BLOB_BYTES = 100 * 1024 * 1024;
 export const WARN_BLOB_BYTES = 50 * 1024 * 1024;
-/** Blobs larger than this are not read for secret patterns (size is still checked). */
-const SECRET_SCAN_MAX_BYTES = 2 * 1024 * 1024;
 
 const IMAGE_AND_PDF = ["pdf", "jpg", "jpeg", "png", "webp", "gif", "tif", "tiff", "bmp", "heic", "heif"];
 /** Other originals a Shelf may hold (media, office files, e-books, archives). Never sent. */
@@ -111,18 +110,6 @@ export function isExcludedPath(kind: RepositoryKind, path: string): boolean {
   }
 }
 
-const SECRET_FILE_PATTERNS = [
-  /^\.env(?:\..*)?$/i,
-  /^(?:\.npmrc|\.netrc|\.pypirc|\.dockerconfigjson)$/i,
-  /^(?:id_(?:rsa|dsa|ecdsa|ed25519)|authorized_keys)$/i,
-  /\.(?:pem|key|p12|pfx|jks|kdbx)$/i,
-];
-const SECRET_CONTENT_PATTERNS = [
-  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/,
-  /\b(?:ghp|gho|ghs|ghr|ghu)_[A-Za-z0-9_]{20,}\b/,
-  /\bgithub_pat_[A-Za-z0-9_]{20,}\b/,
-  /\bAKIA[0-9A-Z]{16}\b/,
-];
 
 export type BoundaryFindingKind = "excluded" | "too-large" | "secret";
 
@@ -196,12 +183,7 @@ export async function scanOutgoing(
       const bytes = blob.byteLength;
       if (bytes > BLOCK_BLOB_BYTES) findings.set(`large:${path}`, { kind: "too-large", path, bytes });
       else if (bytes > WARN_BLOB_BYTES) warnings.set(`large:${path}`, { kind: "too-large", path, bytes });
-      if (bytes <= SECRET_SCAN_MAX_BYTES) {
-        const text = Buffer.from(blob.buffer, blob.byteOffset, blob.byteLength).toString("latin1");
-        if (SECRET_CONTENT_PATTERNS.some((pattern) => pattern.test(text))) {
-          findings.set(`secret:${path}`, { kind: "secret", path });
-        }
-      }
+      if (containsSecretMarker(blob)) findings.set(`secret:${path}`, { kind: "secret", path });
     }
   }
 

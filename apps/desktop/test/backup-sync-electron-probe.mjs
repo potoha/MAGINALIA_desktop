@@ -103,6 +103,9 @@ try {
   await dlg.getByText("として接続しました").waitFor({ timeout: 40000 });
   check("approval detected; account name shown", (await text()).includes(`接続中のアカウント：${host.login}`), await text());
 
+  const picker = dlg.locator("select[data-backup-send]");
+  check("creation asks how to send; manual is preselected", (await picker.inputValue()) === "manual", await picker.locator("option:checked").textContent());
+  await shot(page, "backup-03b-send-choice.png");
   await dlg.getByRole("button", { name: "このプロジェクトのバックアップ先を作成" }).click();
   await dlg.getByText("最初のバックアップを送りました").waitFor({ timeout: 60000 }).catch(() => undefined);
   const created = await text();
@@ -131,6 +134,42 @@ try {
   const count = await gitLog();
   check("sync now sends the new file as a second commit", afterFiles.includes("notes/e2e-memo.md") && count === "2" && (await status.textContent()) === "同期済み", `commits=${count}`);
   await shot(page, "backup-05-synced.png");
+
+  // A change from "another device" reaches the document that is open here, and saving still works.
+  await picker.selectOption("every-30");
+  await dlg.getByText("送り方を変更しました").waitFor({ timeout: 10000 }).catch(() => undefined);
+  check("the setting can be changed after creation", (await dlg.locator("select[data-backup-send]").inputValue()) === "every-30", await text());
+  await dlg.getByRole("button", { name: "閉じる" }).click();
+  const editorText = () => page.locator(".cm-content, .monaco-editor .view-lines").filter({ visible: true }).first().innerText();
+  const openText = await editorText().catch((error) => `no editor: ${error.message}`);
+  const other = path.join(work, "other-device");
+  await execFileAsync("git", ["clone", "-q", repoDir, other]);
+  const tracked = (await execFileAsync("git", ["-C", other, "ls-files", "-z"])).stdout.split("\0");
+  // The visible editor starts with its file's opening lines.
+  const squash = (value) => value.replace(/\s+/g, "");
+  const shared = (name) => (squash(openText).startsWith(squash(fs.readFileSync(path.join(other, name), "utf8")).slice(0, 80)) ? 1 : 0);
+  const openFile = tracked.filter((name) => name.endsWith(".md")).sort((a, b) => shared(b) - shared(a))[0];
+  check("an editor document is open and tracked", Boolean(openFile) && shared(openFile) > 0, `${openFile} | ${openText.slice(0, 60)}`);
+  fs.writeFileSync(path.join(other, openFile), "別の端末で書いた行\n", "utf8");
+  await execFileAsync("git", ["-C", other, "-c", "user.name=o", "-c", "user.email=o@example.invalid", "commit", "-qam", "other"]);
+  await execFileAsync("git", ["-C", other, "push", "-q", "origin", "main"]);
+  await status.click();
+  await dlg.getByRole("button", { name: "今すぐ同期" }).click();
+  await page.waitForTimeout(6000);
+  await dlg.getByRole("button", { name: "閉じる" }).click();
+  const received = await editorText();
+  check("the open document shows the received text", received.includes("別の端末で書いた行"), received.slice(0, 80));
+  await shot(page, "backup-05b-received.png");
+  await page.locator(".cm-content, .monaco-editor .view-lines").filter({ visible: true }).first().click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type("jushingo");
+  await page.keyboard.press("Control+S");
+  await page.waitForTimeout(3000);
+  const openPath = path.join(docs, "pick1", "projects", fs.readdirSync(path.join(docs, "pick1", "projects"))[0], openFile);
+  check("saving after the receive works and keeps the received text", fs.readFileSync(openPath, "utf8").includes("jushingo") && fs.readFileSync(openPath, "utf8").includes("別の端末で書いた行"), fs.readFileSync(openPath, "utf8").slice(0, 80));
+  await status.click();
+  await dlg.getByRole("button", { name: "今すぐ同期" }).click();
+  await page.waitForTimeout(6000);
 
   // Workdesk and Shelf: switch the dialog's folder and create their destinations.
   const filesOf = async (name) => {

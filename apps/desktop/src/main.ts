@@ -1884,6 +1884,11 @@ function registerMarkdownIpc(): void {
       const identity = await readRepositoryIdentity(root);
       return identity.kind === "workbench" ? { excludedDirectories: await workdeskService.historyExcludedChildDirectories(root, identity) } : undefined;
     },
+    documents: {
+      changedOnDisk: (owner) => markdownFileService.changedOnDiskForOwner(owner),
+      peek: (owner, sessionId) => markdownFileService.peekForOwner(owner, sessionId),
+      accept: (owner, sessionId, text) => markdownFileService.acceptForOwner(owner, sessionId, text)
+    },
     afterFastForward: async (owner, target) => {
       if (target === "shelf") await libraryService.reloadForOwner(owner);
     },

@@ -31,7 +31,8 @@ export type NeedsReviewCause =
   | "excluded-content"
   | "file-too-large"
   | "secret-detected"
-  | "remote-public";
+  | "remote-public"
+  | "interrupted-receive";
 
 export type SyncState =
   | "NOT_CONFIGURED"

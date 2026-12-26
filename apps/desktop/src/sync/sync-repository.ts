@@ -12,6 +12,7 @@ import { join } from "node:path";
 import git from "isomorphic-git";
 
 import { MAIN_REF, SYNC_TRACKING_REF } from "../repository-local-history.js";
+import { applyReceive, beginReceive, endReceive } from "../repository-receive.js";
 import type { FetchedRelation } from "./sync-decision.js";
 import { SyncFailure } from "./sync-redaction.js";
 
@@ -76,33 +77,48 @@ export async function fastForwardMain(rootReal: string, expectedLocal: string, t
   const changes = await workingTreeChanges(rootReal);
   if (changes.modified > 0) return false;
   // Any path the fast-forward would newly create must not exist on disk yet
-  // (covers ignored files and case-insensitive file systems).
+  // (covers ignored files). A rename that only changes case is not a collision.
   const current = new Set(await git.listFiles({ fs, dir: rootReal, ref: expectedLocal }));
-  for (const path of await git.listFiles({ fs, dir: rootReal, ref: target })) {
-    if (current.has(path)) continue;
+  const incoming = new Set(await git.listFiles({ fs, dir: rootReal, ref: target }));
+  const removed = [...current].filter((path) => !incoming.has(path));
+  const removedKeys = new Set(removed.map((path) => path.toLowerCase()));
+  for (const path of incoming) {
+    if (current.has(path) || removedKeys.has(path.toLowerCase())) continue;
     try {
       await nodeFs.lstat(join(rootReal, ...path.split("/")));
       return false;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT" && (error as NodeJS.ErrnoException).code !== "ENOTDIR") return false;
+      const code = (error as NodeJS.ErrnoException).code;
+      // ENOTDIR: a parent is a file. Fine only if this receive removes it.
+      if (code === "ENOTDIR" && removed.some((gone) => path.startsWith(`${gone}/`))) continue;
+      if (code !== "ENOENT") return false;
     }
   }
 
-  await git.writeRef({ fs, dir: rootReal, ref: MAIN_REF, value: target, force: true });
+  // Journalled: a crash or a locked file part-way leaves the journal, and the
+  // next History operation finishes the job.
+  await beginReceive(rootReal, expectedLocal, target);
+  let blocked: readonly string[];
   try {
-    await git.checkout({ fs, dir: rootReal, ref: "main", noUpdateHead: true, dryRun: true });
+    blocked = await applyReceive(rootReal, expectedLocal, target);
   } catch {
-    // Put main back; the working tree is untouched by a failed dry run.
-    await git.writeRef({ fs, dir: rootReal, ref: MAIN_REF, value: expectedLocal, force: true });
-    return false;
-  }
-  try {
-    await git.checkout({ fs, dir: rootReal, ref: "main", noUpdateHead: true });
-  } catch {
-    // The real checkout may have changed files: do not hide that.
-    await git.writeRef({ fs, dir: rootReal, ref: MAIN_REF, value: expectedLocal, force: true });
     throw new SyncFailure("local-history");
   }
+  await endReceive(rootReal);
+  if (blocked.length > 0) return false;
   if (await readMain(rootReal) !== target) throw new SyncFailure("local-history");
   return true;
+}
+
+/**
+ * One commit holding `head`'s tree on top of `base`. The index keeps matching
+ * because the tree is the same. Only History that was never sent is folded.
+ */
+export async function writeSquashed(rootReal: string, head: string, base: string): Promise<string> {
+  const { commit } = await git.readCommit({ fs, dir: rootReal, oid: head });
+  return git.writeCommit({ fs, dir: rootReal, commit: { ...commit, parent: [base], gpgsig: undefined } });
+}
+
+export async function publishSquashed(rootReal: string, oid: string): Promise<void> {
+  await git.writeRef({ fs, dir: rootReal, ref: MAIN_REF, value: oid, force: true });
 }

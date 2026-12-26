@@ -55,7 +55,7 @@
 - 状態：実装済み（模擬サーバーで確認。実 GitHub は未確認）
 
 ### SYNC-05 repo 名は `maginalia-<kind>-<UUID先頭8桁>`。衝突は接尾辞、同名の既存 repo は再対応の候補
-- 受け入れ条件：名前と説明（`MAGINALIA backup`）に私的な語を含めない。422 は `-2` 以降で最大5回。1回目に同名の repo があれば作成せず `existing-repository` を返す。
+- 受け入れ条件：名前と説明（`MAGINALIA backup`）に私的な語を含めない。422 は `-2` 以降で最大5回。同名の repo が「非公開・接続中のアカウントの持ち物・説明が一致・`main` が無い」ときは、途中で切れた前回の作成の続きとして使う。それ以外で、1回目に同名の repo があれば作成せず `existing-repository` を返す。
 - 関連コード：`apps/desktop/src/sync/sync-data-boundary.ts:210`（`backupRepositoryName`）、`apps/desktop/src/sync/sync-setup.ts:39`
 - テスト：`sync-orchestrator.test.ts`（「repo names carry no private words」「offers an existing same-name repository for re-linking instead of creating (SYNC-05)」）
 - 状態：実装済み
@@ -144,9 +144,14 @@
 - 備考：#64 の autosave ref はまだ無い。
 
 ### SYNC-21 送るのは意味のある checkpoint だけ
-- 受け入れ条件：契機は明示操作、保存済みの未 checkpoint 変更があるときの Sync、終了時、起動時（project-open）。加えて idle（最後の保存から約15分）と定期（10分、約200文字以上または追加・削除があったとき。#74）。
+- 受け入れ条件（PO 2026-12-26）：送り方はフォルダごとに選び、既定は手動。作成の画面で尋ね、後から同じダイアログとコマンドパレットで変えられる。
+  - 手動：作成直後の 1 回と「今すぐ同期」以外では、通信もファイルの変更もしない。
+  - 自動（10・30・60 分ごと）：未送信の保存があれば選んだ間隔で送る。開いたときと起動時の確認、終了時の送信も行う。
+  - 自動（終了時のみ）：終了時だけ送る。
+  - 15分の idle の送信と「約200文字以上」の条件は廃止した。
+  - 保存先の項目は `sync-remotes.json` の `send`（`manual`・`every-10`・`every-30`・`every-60`・`on-close`）。項目が無い記録と復元したフォルダは手動。
 - 関連コード：`apps/desktop/src/sync/sync-scheduler.ts:75`
-- テスト：`sync-scheduler.test.ts`（6件）
+- テスト：`sync-scheduler.test.ts`、`sync-review-fixes.test.ts`
 - 状態：実装済み
 
 ### SYNC-22 checkpoint は既存の `createHistorySnapshot` を使う
@@ -190,6 +195,8 @@
 
 ### SYNC-28 fast-forward のみで進める
 - 受け入れ条件：behind のとき、作業ツリーに未保存の編集が無ければ fast-forward、あれば fast-forward せず保存を待って再判定する（「同期待ち」）。merge、rebase、reset に当たる動作は定義しない。
+- 途中停止からの復旧：書き換える前に `.git/maginalia-receive.json` に「どの版からどの版へ」を記録する。次の履歴の操作が、各ファイルが古い版か新しい版のどちらかである（または無い）ことを確かめて最後まで進める。どちらでもないファイルがあれば何も書かず、「確認が必要」にして名前を示す。
+- 受け取り後：開いている文書のうち未保存の編集が無いものは読み直す。編集があるものはそのままで、保存は外部変更として止まる（上書きしない）。
 - 関連コード：`apps/desktop/src/sync/sync-decision.ts:97`
 - テスト：`apps/desktop/src/sync/sync-decision.test.ts`
 - 状態：実装済み
@@ -207,6 +214,8 @@
 
 ### SYNC-30 push 前の検査（除外パターン、100 MiB 超、秘密情報）
 - 受け入れ条件：該当があれば push せず NEEDS_REVIEW。パス名は画面に出すがログに残さない。50 MiB 超は警告のみ。
+- 秘密情報の規則は `secret-patterns.ts` の 1 か所（ローカル History と共通）。NUL を除いて全体を調べる（UTF-16 と大きいファイルを含む）。`.gitignore` で無視していて追跡していないファイルは読まない。
+- 原因が未送信の履歴にだけ残っている（利用者がファイルを外した）場合は、未送信分を今のフォルダの 1 つの版にまとめてから検査し直し、通れば送る。送信済みの履歴は変えない。
 - 関連コード：`apps/desktop/src/sync/sync-data-boundary.ts:145`（`scanOutgoing`）
 - テスト：`sync-orchestrator.test.ts`（「excluded content committed later blocks the push even without .gitignore (SYNC-30)」「logs never contain the token, the repo name or folder paths (SEC-04)」）
 - 状態：実装済み
@@ -241,11 +250,11 @@
 ### 第2ブロック（S3〜S10）で決めたこと
 1. ローカル History は `refs/remotes/origin/main` だけを追加の ref として許容する（他の ref は従来どおり拒否）。
 2. fetch の refspec は仮想 fs でメモリ上だけで渡し、`.git/config` に書かない。復元の clone 後は config から remote/branch を削除する。
-3. 背景トリガー（idle・定期・終了時）は fast-forward しない（開いている文書の下でファイルを書き換えないため）。明示・project-open・起動時だけ fast-forward する。
+3. 背景トリガー（定期・終了時）は fast-forward しない（開いている文書の下でファイルを書き換えないため）。明示・project-open・起動時だけ fast-forward する。
 4. 除外の既定（SYNC-29 の備考）。
 5. コピーされたフォルダ（同じ UUID が別の場所）は NEEDS_REVIEW（remote-missing）として扱う。
 6. HTTPS の認証は username `x-access-token`、password にトークン（実 GitHub で要確認）。
-7. 定期トリガーの「約200文字」は、保存ごとの本文の長さの差で近似する。
-8. UI：ダイアログの上部で「プロジェクト / Workdesk / 書架」を切り替える（2026-12-07 追加）。ツールバーの状態ボタンは開いているプロジェクトの状態を表す。Workdesk と書架の場所は main プロセスが決める（`resolveFolderRoot`、`.magi` の種別も確認）。Workdesk・書架の同期の契機は、明示操作と起動時（設定済みのときだけ）。idle・定期・終了時はプロジェクトだけ。書架を fast-forward したら書架を読み直す。
+7. 持ち主のプロセスが終了しているロック（この端末のアプリが書いた形式のもの）は、次の履歴の操作で回収する。終了時は実行中の同期を予算内で待ち、超えたら中断させる。
+8. UI：ダイアログの上部で「プロジェクト / Workdesk / 書架」を切り替える（2026-12-07 追加）。ツールバーの状態ボタンは開いているプロジェクトの状態を表す。Workdesk と書架の場所は main プロセスが決める（`resolveFolderRoot`、`.magi` の種別も確認）。Workdesk・書架の同期の契機は、明示操作と起動時（設定済みのときだけ）。Workdesk・書架は保存の通知が無いので、自動の設定では間隔ごとと終了時に確認する。書架を fast-forward したら書架を読み直す。
 9. ローカル History の無いフォルダは、保存先作成のときに History を始める（`.gitignore` を書いてから。目印ファイル `MAGINALIA-INCOMPLETE.txt` があれば始めない）。
 10. SYNC-06 の再試行、SYNC-12 のアカウント作成ボタン、SYNC-17 の対応表の無効化、F3 の `Retry-After` は未実装。

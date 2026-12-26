@@ -176,6 +176,34 @@ export class MarkdownFileService {
     };
   }
 
+  /** Opened documents whose file no longer matches what was last read or saved. */
+  public async changedOnDiskForOwner(owner: object): Promise<readonly string[]> {
+    const changed: string[] = [];
+    for (const session of this.owners.get(owner)?.values() ?? []) {
+      const current = await readMarkdown(session.filePath);
+      if (current.kind === "read" && current.text !== session.savedText) changed.push(session.sessionId);
+    }
+    return changed;
+  }
+
+  /** Read the file of an opened document without moving its save baseline. */
+  public async peekForOwner(owner: object, sessionId: string): Promise<string | null> {
+    const session = this.sessions.get(sessionId);
+    if (!session || session.owner !== owner) return null;
+    const current = await readMarkdown(session.filePath);
+    return current.kind === "read" ? current.text : null;
+  }
+
+  /**
+   * Move the save baseline to `text`, which the editor now shows. Refused when
+   * the file holds something else, so a later save never overwrites unseen text.
+   */
+  public async acceptForOwner(owner: object, sessionId: string, text: string): Promise<boolean> {
+    if (await this.peekForOwner(owner, sessionId) !== text) return false;
+    this.sessions.get(sessionId)!.savedText = text;
+    return true;
+  }
+
   public saveForOwner(owner: object, request: SaveMarkdownRequest): Promise<SaveMarkdownResult> {
     const session = this.sessions.get(request.sessionId);
     if (!session || session.owner !== owner) return Promise.resolve(SESSION_NOT_OWNED);

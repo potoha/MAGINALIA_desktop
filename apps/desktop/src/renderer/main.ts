@@ -2407,6 +2407,8 @@ const settingsPanel = registerSettingsPanel({
   },
   onModalStateChange: () => refreshNativeApplicationMenu()
 });
+// Saved text per document, so that a "saved" notice with no change is not reported to Backup.
+const lastSavedText = new Map<string, string>();
 // Backup / Sync (#65 S9): status button beside the document status, the dialog and the Sync commands.
 const backupSync = registerBackupSync({
   document,
@@ -2417,6 +2419,13 @@ const backupSync = registerBackupSync({
   statusAnchor: document.querySelector<HTMLElement>("#workdesk-home"),
   statusPosition: "beforebegin",
   flushAll: async () => (await autosaveCoordinator.flushAll()).every((result) => result.kind !== "error"),
+  replaceDocument: (documentId, text) => {
+    // A document that is no longer open has nothing on screen to protect.
+    if (!controller.getDocumentState(documentId)) return true;
+    if (!controller.replaceFromDisk(documentId, text)) return false;
+    lastSavedText.set(documentId, text);
+    return true;
+  },
   reportStatus: (message) => {
     documentStatus.textContent = message;
   }
@@ -2433,16 +2442,16 @@ const autosaveHistory = registerAutosaveHistory({
   }
 });
 {
-  // Approximate characters changed per save for the periodic trigger (~200 chars, #74).
-  const lastSavedLength = new Map<string, number>();
   autosaveCoordinator.onStatusChange(({ documentId, status }) => {
     if (status.kind !== "saved") return;
     const session = controller.getDocumentState(documentId);
     if (!session) return;
-    const previous = lastSavedLength.get(documentId);
-    lastSavedLength.set(documentId, session.savedText.length);
-    const chars = previous === undefined ? 0 : Math.abs(session.savedText.length - previous);
-    backupSync.noteSaved(chars === 0 ? 1 : chars, false);
+    const previous = lastSavedText.get(documentId);
+    lastSavedText.set(documentId, session.savedText);
+    if (previous !== session.savedText) {
+      // Approximate characters changed by this save.
+      backupSync.noteSaved(previous === undefined ? 1 : Math.max(1, Math.abs(session.savedText.length - previous.length)), false);
+    }
     autosaveHistory.noteSaved();
   });
   commandContext.onDidChange(() => backupSync.projectChanged());

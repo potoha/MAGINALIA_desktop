@@ -74,7 +74,7 @@ async function tokenOf(deps: { credentials: MemoryCredentialStore }): Promise<st
 async function configured(kind: "project" | "shelf" | "workbench" = "project") {
   const deps = await makeDeps();
   const root = await makeHistoryRoot(temp, kind, "研究ノート", uniqueId());
-  const outcome = await setupBackupDestination(root, deps);
+  const outcome = await setupBackupDestination(root, deps, "every-10");
   if (outcome.kind !== "created") throw new Error(`setup failed: ${outcome.kind}`);
   return { deps, root, owner: outcome.owner, repo: outcome.repo, outcome, url: host.gitUrl(outcome.owner, outcome.repo), bare: host.controls.repoPath(outcome.owner, outcome.repo) };
 }
@@ -259,7 +259,7 @@ describe("runSync follows the decision table (S8)", () => {
   it("saved but uncheckpointed changes are checkpointed and pushed", async () => {
     const { deps, root, bare } = await configured();
     await writeFile(root, "notes/今日.md", "書いた\n");
-    const run = await runSync(root, deps, { trigger: "idle" });
+    const run = await runSync(root, deps, { trigger: "periodic" });
     expect(run.action).toBe("push");
     expect(run.state.state).toBe("SYNCED");
     expect(bareHead(bare)).toBe(await readMain(root));
@@ -276,11 +276,11 @@ describe("runSync follows the decision table (S8)", () => {
     expect(await fs.readFile(join(root, "notes", "別端末.md"), "utf8")).toBe("別\n");
   });
 
-  it("behind on a background trigger (idle/periodic/shutdown): never moves files under the editor", async () => {
+  it("behind on a background trigger (periodic/shutdown): never moves files under the editor", async () => {
     const { deps, root, url } = await configured();
     const before = await readMain(root);
     await commitFromOtherDevice(temp, url, await tokenOf(deps), "bg.md", "bg\n");
-    for (const trigger of ["idle", "periodic", "shutdown"] as const) {
+    for (const trigger of ["periodic", "shutdown"] as const) {
       const run = await runSync(root, deps, { trigger });
       expect(run.action).toBe("wait-for-save");
       expect(run.state.state).toBe("PENDING");
@@ -335,7 +335,7 @@ describe("runSync follows the decision table (S8)", () => {
     for (const fault of ["offline", "503"] as const) {
       host.controls.gitFault(fault);
       await writeFile(root, `notes/${fault}.md`, "x\n");
-      const run = await runSync(root, deps, { trigger: "idle" });
+      const run = await runSync(root, deps, { trigger: "periodic" });
       expect(run.state.state).toBe("PENDING");
       // Local History still advanced (the checkpoint happened before the network).
       expect((await createHistorySnapshot(root)).created).toBe(false);
@@ -343,7 +343,7 @@ describe("runSync follows the decision table (S8)", () => {
     host.controls.gitFault(null);
     host.controls.apiFault("rate-limit");
     await writeFile(root, "notes/rl.md", "x\n");
-    expect((await runSync(root, deps, { trigger: "idle" })).state.state).toBe("PENDING");
+    expect((await runSync(root, deps, { trigger: "periodic" })).state.state).toBe("PENDING");
     host.controls.apiFault(null);
     expect((await runSync(root, deps, { trigger: "explicit" })).state.state).toBe("SYNCED");
   });

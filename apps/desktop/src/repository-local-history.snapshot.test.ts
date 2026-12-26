@@ -183,10 +183,10 @@ describe("main-only local snapshot publication", () => {
   test("rejects unsafe content before advancing the head", async () => {
     const { root } = await makeRoot();
     const before = await head(root);
-    await fs.writeFile(join(root, ".env"), "TOKEN=not-a-real-secret\n", "utf8");
+    await fs.writeFile(join(root, "notes", "key.md"), "-----BEGIN PRIVATE KEY-----\n", "utf8");
     await expectCode(createHistorySnapshot(root), "unsafe-secret");
     expect(await head(root)).toBe(before);
-    await fs.unlink(join(root, ".env"));
+    await fs.unlink(join(root, "notes", "key.md"));
     await fs.writeFile(join(root, "notes", "safe.md"), "still safe\n", "utf8");
     await createHistorySnapshot(root);
     expect(await head(root)).not.toBe(before);
@@ -256,9 +256,9 @@ describe("main-only local snapshot publication", () => {
     expect(results[0].head).toBe(results[1].head);
     await expectCleanIndex(root);
 
-    await fs.writeFile(join(root, ".env"), "rejection\n", "utf8");
+    await fs.writeFile(join(root, "notes", "key.md"), "-----BEGIN PRIVATE KEY-----\n", "utf8");
     await expectCode(createHistorySnapshot(root), "unsafe-secret");
-    await fs.unlink(join(root, ".env"));
+    await fs.unlink(join(root, "notes", "key.md"));
     await fs.writeFile(join(root, "notes", "after-rejection.md"), "queue remains usable\n", "utf8");
     const after = await createHistorySnapshot(root);
     expect(after.created).toBe(true);

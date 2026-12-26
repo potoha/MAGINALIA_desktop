@@ -17,6 +17,7 @@ import { beginSignIn, disconnect, type SignInSession } from "../../../sync/sync-
 import { describeSyncState } from "../../../sync/sync-messages";
 import type { SyncDeps, SyncRunResult } from "../../../sync/sync-orchestrator";
 import { createSyncLogger, toSyncFailure, type SyncFailureCode } from "../../../sync/sync-redaction";
+import type { SyncSendMode } from "../../../sync/sync-remotes-schema";
 import { SyncRemoteRegistry } from "../../../sync/sync-remotes";
 import { listRestoreCandidates, restoreBackup } from "../../../sync/sync-restore";
 import { SyncScheduler } from "../../../sync/sync-scheduler";
@@ -25,7 +26,14 @@ import type { DerivedSyncState } from "../../../sync/sync-state";
 import { readIdentity } from "../../../repository-local-history";
 import {
   BACKUP_CREATE_DESTINATION_CHANNEL,
+  BACKUP_ACCEPT_DOCUMENT_CHANNEL,
   BACKUP_DISCONNECT_CHANNEL,
+  BACKUP_PEEK_DOCUMENT_CHANNEL,
+  BACKUP_RECEIVED_CHANNEL,
+  BACKUP_SET_SEND_CHANNEL,
+  isBackupAcceptRequest,
+  isBackupDocumentRequest,
+  isBackupSendRequest,
   BACKUP_FOLDER_OPENED_CHANNEL,
   BACKUP_NOTE_SAVED_CHANNEL,
   BACKUP_OPEN_ACCOUNT_SETTINGS_CHANNEL,
@@ -78,6 +86,12 @@ export interface RegisterBackupSyncMainOptions {
   readonly historyOptions?: SyncDeps["historyOptions"];
   readonly afterFastForward?: (owner: object, target: Exclude<BackupTarget, "project">) => Promise<void>;
   readonly isTrustedSender: (sender: object) => boolean;
+  /** Opened documents, so a receive can be shown without reopening them. */
+  readonly documents?: {
+    changedOnDisk(owner: object): Promise<readonly string[]>;
+    peek(owner: object, sessionId: string): Promise<string | null>;
+    accept(owner: object, sessionId: string, text: string): Promise<boolean>;
+  };
   /** `app.isPackaged`: the loopback test host can be used only in unpackaged builds. */
   readonly isPackaged: boolean;
   readonly env?: NodeJS.ProcessEnv;
@@ -93,7 +107,7 @@ export interface BackupSyncMainRegistration {
 
 const CHANNELS = [
   BACKUP_STATUS_CHANNEL, BACKUP_SIGN_IN_BEGIN_CHANNEL, BACKUP_SIGN_IN_WAIT_CHANNEL, BACKUP_SIGN_IN_CANCEL_CHANNEL,
-  BACKUP_CREATE_DESTINATION_CHANNEL, BACKUP_SYNC_NOW_CHANNEL, BACKUP_DISCONNECT_CHANNEL, BACKUP_NOTE_SAVED_CHANNEL,
+  BACKUP_CREATE_DESTINATION_CHANNEL, BACKUP_SET_SEND_CHANNEL, BACKUP_PEEK_DOCUMENT_CHANNEL, BACKUP_ACCEPT_DOCUMENT_CHANNEL, BACKUP_SYNC_NOW_CHANNEL, BACKUP_DISCONNECT_CHANNEL, BACKUP_NOTE_SAVED_CHANNEL,
   BACKUP_FOLDER_OPENED_CHANNEL, BACKUP_RESTORE_LIST_CHANNEL, BACKUP_RESTORE_CHANNEL, BACKUP_OPEN_ACCOUNT_SETTINGS_CHANNEL
 ] as const;
 
@@ -153,7 +167,7 @@ function runDetail(run: SyncRunResult | null): string | null {
     case "initial-push":
       return "この端末の変更を送りました。";
     case "fast-forward":
-      return "別の端末の変更を読み込みました。開いている文書は開き直してください。";
+      return "別の端末の変更を読み込みました。";
     case "wait-for-save":
       return "別の端末の変更があります。「今すぐ同期」で読み込みます。";
     default:
@@ -202,15 +216,29 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
   let schedulerInstance: SyncScheduler | null = null;
   function scheduler(): SyncScheduler {
     if (!schedulerInstance) {
-      schedulerInstance = new SyncScheduler(ensureDeps());
+      schedulerInstance = new SyncScheduler(ensureDeps(), { sendMode: async (root) => (await entryFor(root))?.send ?? "manual" });
       schedulerInstance.onStateChange((root, _state, run) => {
         const folder = folderOwners.get(root);
-        if (run?.action === "fast-forward" && folder && options.afterFastForward) {
+        if (run?.action !== "fast-forward" || !folder) return;
+        void showReceived(folder.owner).catch(() => undefined);
+        if (folder.target !== "project" && options.afterFastForward) {
           void options.afterFastForward(folder.owner, folder.target).catch(() => undefined);
         }
       });
     }
     return schedulerInstance;
+  }
+
+  async function showReceived(owner: object): Promise<void> {
+    const changed = await options.documents?.changedOnDisk(owner) ?? [];
+    const sender = owner as { send?: (channel: string, value: unknown) => void; isDestroyed?: () => boolean };
+    if (changed.length > 0 && !sender.isDestroyed?.()) sender.send?.(BACKUP_RECEIVED_CHANNEL, changed);
+  }
+
+  async function entryFor(root: string) {
+    const identity = await readIdentity(root);
+    const resolution = await ensureDeps().registry.resolveFolder(identity.id, root);
+    return resolution.kind === "registered" ? resolution.entry : null;
   }
 
   let startupChecked = false;
@@ -227,8 +255,8 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
   let restoreListing: readonly HostingRepository[] = [];
   const setupInFlight = new Set<string>();
 
-  /** Owner and kind of each Workdesk / Shelf root seen, for re-reading after a fast-forward. */
-  const folderOwners = new Map<string, { owner: object; target: Exclude<BackupTarget, "project"> }>();
+  /** Owner and kind of each folder root seen, for re-reading after a fast-forward. */
+  const folderOwners = new Map<string, { owner: object; target: BackupTarget }>();
 
   async function rootFor(sender: object, request: BackupProjectRequest): Promise<string | null> {
     const target = backupTargetOf(request);
@@ -236,7 +264,9 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
       if (target === "project") {
         if (request.projectId === null) return null;
         const resolved = await options.resolveProjectRoot(sender, request.projectId);
-        return resolved.kind === "resolved" && typeof resolved.canonicalRoot === "string" ? resolved.canonicalRoot : null;
+        if (resolved.kind !== "resolved" || typeof resolved.canonicalRoot !== "string") return null;
+        folderOwners.set(resolved.canonicalRoot, { owner: sender, target });
+        return resolved.canonicalRoot;
       }
       const root = options.resolveFolderRoot ? await options.resolveFolderRoot(sender, target) : null;
       if (typeof root !== "string" || root.length === 0) return null;
@@ -244,6 +274,7 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
       const identity = await readIdentity(root);
       if (identity.kind !== (target === "workdesk" ? "workbench" : "shelf")) return null;
       folderOwners.set(root, { owner: sender, target });
+      if (await isRegistered(root)) scheduler().watch(root);
       return root;
     } catch {
       return null;
@@ -258,6 +289,7 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
     tokenForRedaction = loaded.status === "ok" ? loaded.credential.token : null;
     let derived: DerivedSyncState = { state: "NOT_CONFIGURED", reviewCause: null };
     let lastSyncAt: string | null = null;
+    let send: SyncSendMode | null = null;
     const last = run ?? (root ? scheduler().lastResult(root) : null);
     if (root) {
       try {
@@ -265,6 +297,7 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
         const resolution = await d.registry.resolveFolder(identity.id, root);
         if (resolution.kind === "registered") {
           lastSyncAt = resolution.entry.lastSyncAt;
+          send = resolution.entry.send ?? "manual";
           if (loaded.status !== "ok") derived = { state: "RECONNECT", reviewCause: null };
           else if (loaded.credential.accountId !== resolution.entry.accountId) derived = { state: "NEEDS_REVIEW", reviewCause: "account-mismatch" };
           else derived = last ? last.state : { state: "PENDING", reviewCause: null };
@@ -283,6 +316,7 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
       accountLogin: loaded.status === "ok" ? loaded.credential.login : null,
       hasFolder: root !== null,
       state: derived.state,
+      send,
       reviewCause: derived.reviewCause,
       label: view.label,
       note: view.note,
@@ -306,7 +340,7 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
 
   const unavailableStatus: BackupStatusView = Object.freeze({
     available: false, unavailableReason: null, connected: false, accountLogin: null, hasFolder: false,
-    state: "NOT_CONFIGURED", reviewCause: null, label: "バックアップは未設定です", note: null, lastSyncAt: null, detail: null, findings: []
+    state: "NOT_CONFIGURED", send: null, reviewCause: null, label: "バックアップは未設定です", note: null, lastSyncAt: null, detail: null, findings: []
   });
   const genericError = { kind: "error", message: FAILURE_MESSAGES.unknown, status: null } as const;
 
@@ -350,20 +384,45 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
   }));
 
   ipcMain.handle(BACKUP_CREATE_DESTINATION_CHANNEL, guarded<BackupActionResult>(genericError, async (event, request) => {
-    if (!isBackupProjectRequest(request)) return genericError;
+    if (!isBackupSendRequest(request)) return genericError;
     const root = await rootFor(event.sender, request);
     if (!root) return { kind: "error", message: OPEN_FIRST[backupTargetOf(request)].create, status: null };
     if (setupInFlight.has(root)) return genericError;
     setupInFlight.add(root);
     let outcome;
     try {
-      outcome = await setupBackupDestination(root, ensureDeps());
+      outcome = await setupBackupDestination(root, ensureDeps(), request.send);
+      if (outcome.kind === "created") {
+        scheduler().start();
+        if (backupTargetOf(request) !== "project") scheduler().watch(root);
+      }
     } finally {
       setupInFlight.delete(root);
     }
     const message = setupMessage(outcome);
     const status = await statusFor(root, outcome.kind === "created" ? outcome.sync : null);
     return message.ok ? { kind: "done", message: message.message, status } : { kind: "error", message: message.message, status };
+  }));
+
+  ipcMain.handle(BACKUP_SET_SEND_CHANNEL, guarded<BackupActionResult>(genericError, async (event, request) => {
+    if (!isBackupSendRequest(request)) return genericError;
+    const root = await rootFor(event.sender, request);
+    const entry = root ? await entryFor(root) : null;
+    if (!root || !entry) return genericError;
+    const saved = await ensureDeps().registry.register({ ...entry, send: request.send }, root);
+    if (saved.kind !== "done") return genericError;
+    scheduler().start();
+    return { kind: "done", message: "送り方を変更しました。", status: await statusFor(root) };
+  }));
+
+  ipcMain.handle(BACKUP_PEEK_DOCUMENT_CHANNEL, guarded<string | null>(null, async (event, request) => {
+    if (!isBackupDocumentRequest(request)) return null;
+    return await options.documents?.peek(event.sender, request.sessionId) ?? null;
+  }));
+
+  ipcMain.handle(BACKUP_ACCEPT_DOCUMENT_CHANNEL, guarded<boolean>(false, async (event, request) => {
+    if (!isBackupAcceptRequest(request)) return false;
+    return await options.documents?.accept(event.sender, request.sessionId, request.text) ?? false;
   }));
 
   ipcMain.handle(BACKUP_SYNC_NOW_CHANNEL, guarded<BackupActionResult>(genericError, async (event, request) => {

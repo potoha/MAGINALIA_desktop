@@ -23,6 +23,15 @@ export interface SyncRemoteEntry {
   readonly lastSyncedCommit: string | null;
   /** UTC ISO 8601, e.g. 2026-11-29T10:00:00.000Z. */
   readonly lastSyncAt: string | null;
+  readonly send?: SyncSendMode;
+}
+
+/** When this folder is sent. Absent means "manual". */
+export const SYNC_SEND_MODES = ["manual", "every-10", "every-30", "every-60", "on-close"] as const;
+export type SyncSendMode = (typeof SYNC_SEND_MODES)[number];
+
+export function isSyncSendMode(value: unknown): value is SyncSendMode {
+  return (SYNC_SEND_MODES as readonly unknown[]).includes(value);
 }
 
 /** A stored entry plus the machine-local folder location it was registered at. */
@@ -77,6 +86,12 @@ function hasExactKeys(value: Record<string, unknown>, keys: readonly string[]): 
   return own.length === keys.length && keys.every((key) => Object.hasOwn(value, key));
 }
 
+/** `send` is the one optional key, so files written before it still load. */
+function withoutSend(value: Record<string, unknown>): Record<string, unknown> {
+  const { send: _send, ...rest } = value;
+  return rest;
+}
+
 function isSegment(value: unknown): value is string {
   return typeof value === "string" && SEGMENT_PATTERN.test(value) && value !== "." && value !== "..";
 }
@@ -92,7 +107,10 @@ function parseEntryFields(value: Record<string, unknown>): SyncRemoteEntry | und
   if (lastSyncAt !== null && (typeof lastSyncAt !== "string" || !isRealUtcTimestamp(lastSyncAt))) {
     return undefined;
   }
+  const send = value.send;
+  if (send !== undefined && !isSyncSendMode(send)) return undefined;
   return Object.freeze({
+    ...(send === undefined ? {} : { send }),
     folderId: folderId.toLowerCase(),
     kind,
     host: host.toLowerCase(),
@@ -106,7 +124,7 @@ function parseEntryFields(value: Record<string, unknown>): SyncRemoteEntry | und
 
 /** Validate caller input. Missing, extra (e.g. `token`) or malformed fields give `undefined`. */
 export function validateSyncRemoteEntry(value: unknown): SyncRemoteEntry | undefined {
-  if (!isPlainRecord(value) || !hasExactKeys(value, ENTRY_KEYS)) return undefined;
+  if (!isPlainRecord(value) || !hasExactKeys(withoutSend(value), ENTRY_KEYS)) return undefined;
   return parseEntryFields(value);
 }
 
@@ -130,7 +148,7 @@ export function parseSyncRemotes(source: string): SyncRemotesParseResult {
   const records: SyncRemoteRecord[] = [];
   const seen = new Set<string>();
   for (const item of value.remotes as unknown[]) {
-    if (!isPlainRecord(item) || !hasExactKeys(item, RECORD_KEYS)) return { kind: "invalid", reason: "corrupt" };
+    if (!isPlainRecord(item) || !hasExactKeys(withoutSend(item), RECORD_KEYS)) return { kind: "invalid", reason: "corrupt" };
     const entry = parseEntryFields(item);
     const root = item.root;
     if (entry === undefined || typeof root !== "string" || normalizeFolderRoot(root) !== root || seen.has(entry.folderId)) {
