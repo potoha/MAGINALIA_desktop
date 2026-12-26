@@ -1,0 +1,66 @@
+/* The tutorial's card and ring. Theme tokens only. */
+.tutorial-card,
+.tutorial-ring { position: fixed; inset: auto; margin: 0; box-sizing: border-box; }
+.tutorial-card {
+  flex-direction: column;
+  gap: 10px;
+  width: min(24rem, calc(100vw - 24px));
+  max-height: calc(100vh - 80px);
+  padding: 12px 16px 16px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 10px;
+  color: var(--color-ink-primary);
+  background: var(--color-surface);
+  box-shadow: 0 12px 32px var(--color-shadow-dialog);
+  font-size: 14px;
+  line-height: 1.7;
+}
+.tutorial-card:popover-open { display: flex; }
+.tutorial-card[data-large] { width: min(46rem, calc(100vw - 24px)); }
+.tutorial-head { display: flex; align-items: center; justify-content: space-between; cursor: grab; touch-action: none; user-select: none; }
+.tutorial-card[data-dragging] .tutorial-head { cursor: grabbing; }
+.tutorial-where { color: var(--color-ink-muted); font-size: 12px; }
+.tutorial-card .tutorial-close { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; color: var(--color-ink-muted); background: none; font-size: 18px; line-height: 1; cursor: pointer; }
+.tutorial-card .tutorial-close:hover { background: var(--color-accent-surface); }
+.tutorial-progress { flex: none; height: 4px; border-radius: 2px; background: var(--color-border-default); overflow: hidden; }
+.tutorial-progress[hidden] { display: none; }
+.tutorial-progress-filled { display: block; height: 100%; background: var(--color-accent); transition: width 300ms ease; }
+.tutorial-content { display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow: auto; }
+.tutorial-content p { margin: 0; }
+.tutorial-title { margin: 0; font-size: 17px; line-height: 1.5; }
+.tutorial-praise { padding: 4px 10px; border-radius: 6px; color: var(--color-success-ink); background: var(--color-success-surface); }
+.tutorial-problem { padding: 6px 10px; border: 1px solid var(--color-alert-border); border-radius: 6px; color: var(--color-alert-ink); }
+.tutorial-pictures { display: flex; flex-direction: column; gap: 8px; }
+.tutorial-caption { font-weight: 600; }
+.tutorial-card .tutorial-picture-frame { display: block; padding: 0; border: 1px solid var(--color-border-default); border-radius: 6px; background: none; overflow: hidden; cursor: zoom-in; }
+.tutorial-card[data-large] .tutorial-picture-frame { cursor: zoom-out; }
+.tutorial-picture { display: block; width: 100%; height: 15rem; object-fit: contain; }
+.tutorial-card[data-large] .tutorial-picture { height: min(46vh, 40rem); }
+.tutorial-pager { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tutorial-page { color: var(--color-ink-muted); }
+.tutorial-actions { display: flex; flex: none; justify-content: flex-end; gap: 8px; }
+.tutorial-actions:empty { display: none; }
+.tutorial-card .tutorial-button { min-height: 32px; padding: 4px 14px; border: 1px solid var(--color-border-strong); border-radius: 6px; color: var(--color-ink-primary); background: var(--color-surface); font: inherit; cursor: pointer; }
+.tutorial-card .tutorial-button:disabled { opacity: 0.5; cursor: default; }
+.tutorial-card .tutorial-quiet { border-color: transparent; }
+.tutorial-card .tutorial-button:not(:disabled):hover { background: var(--color-accent-surface); }
+.tutorial-card .tutorial-primary, .tutorial-card .tutorial-primary:not(:disabled):hover { border-color: var(--color-accent); color: var(--color-on-emphasis); background: var(--color-accent); }
+.tutorial-card button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.tutorial-levels { display: flex; flex-direction: column; gap: 8px; }
+.tutorial-card .tutorial-level { display: flex; flex-direction: column; align-items: flex-start; padding: 10px 14px; border: 1px solid var(--color-border-strong); border-radius: 8px; color: inherit; background: none; font: inherit; text-align: start; cursor: pointer; }
+.tutorial-card .tutorial-level span { color: var(--color-ink-muted); font-size: 13px; }
+.tutorial-card .tutorial-level:not(:disabled):hover { border-color: var(--color-accent); background: var(--color-accent-surface); }
+.tutorial-card .tutorial-level:disabled { opacity: 0.6; cursor: default; }
+.tutorial-ring {
+  padding: 0;
+  border: 3px solid var(--color-accent);
+  border-radius: 8px;
+  background: none;
+  pointer-events: none;
+  animation: tutorial-ring 1.4s ease-in-out infinite;
+}
+@keyframes tutorial-ring { 50% { box-shadow: 0 0 0 6px var(--color-accent-surface); } }
+@media (prefers-reduced-motion: reduce) {
+  .tutorial-ring { animation: none; }
+  .tutorial-progress-filled { transition: none; }
+}

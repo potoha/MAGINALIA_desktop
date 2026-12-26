@@ -43,6 +43,7 @@ export const COMMAND_CONTEXT_KEYS = [
   "workdesk.active",
   "workdesk.homeActive",
   "workdesk.homeAvailable",
+  "tutorial.active",
   // True only while the current Explorer displays a child Project of that
   // active Workdesk.
   "workdesk.childProject",

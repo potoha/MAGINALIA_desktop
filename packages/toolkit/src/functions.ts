@@ -78,7 +78,8 @@ const PLACES: readonly (readonly [string, MenuName, string])[] = [
   ["natural", "表示", "パネルとウィンドウ"],
   ["simple", "表示", "パネルとウィンドウ"],
   ["maginalia.workbench.showCommandPalette", "ヘルプ", "使い方"],
-  ["maginalia.help", "ヘルプ", "使い方"]
+  ["maginalia.help", "ヘルプ", "使い方"],
+  ["maginalia.tutorial", "ヘルプ", "使い方"]
 ];
 
 const matches = (pattern: string, id: string): boolean =>

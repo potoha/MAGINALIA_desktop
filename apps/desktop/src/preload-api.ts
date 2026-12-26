@@ -215,6 +215,7 @@ import { createExportPresetsPreloadApi, type ExportPresetsPreloadApi } from "./f
 import { createExoStoragePreloadApi, type ExoStoragePreloadApi } from "./features/exo-storage/shared/preload-api";
 import { createExoWindowsPreloadApi, type ExoWindowsPreloadApi } from "./features/exo-windows/shared/preload-api";
 import { createManuscriptCountPreloadApi, type ManuscriptCountPreloadApi } from "./features/manuscript-count/shared/ipc-contract";
+import { createTutorialPreloadApi, type TutorialPreloadApi } from "./features/tutorial/shared/ipc-contract";
 import { createBibliographyPreloadApi, type BibliographyPreloadApi } from "./features/bibliography/shared/preload-api";
 import { createReferenceViewPreloadApi, type ReferenceViewPreloadApi } from "./features/reference-view/shared/preload-api";
 import { createLibraryIndexPreloadApi, type LibraryIndexPreloadApi } from "./features/library-index/shared/preload-api";
@@ -548,6 +549,8 @@ export type CompleteMarkdownPreloadApi = MarkdownPreloadApi & {
   documentHistory: DocumentHistoryPreloadApi;
   bibliography: BibliographyPreloadApi;
   manuscriptCount: ManuscriptCountPreloadApi;
+  /** The practice quotations of チュートリアル. */
+  tutorial: TutorialPreloadApi;
   libraryIndex: LibraryIndexPreloadApi;
   referenceView: ReferenceViewPreloadApi;
 };
@@ -744,6 +747,7 @@ export function createMarkdownPreloadApi(
     documentHistory: createDocumentHistoryPreloadApi(invoke),
     bibliography: createBibliographyPreloadApi(invoke),
     manuscriptCount: createManuscriptCountPreloadApi(invoke),
+    tutorial: createTutorialPreloadApi(invoke),
     libraryIndex: createLibraryIndexPreloadApi(invoke),
     referenceView: createReferenceViewPreloadApi(invoke),
   };

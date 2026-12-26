@@ -60,6 +60,7 @@
     "test:e2e-isolation": "npm run build && npm run build:native && vitest run --config vitest.config.mts src/e2e-isolation.test.ts && node --test test/e2e-isolation-smoke.test.mjs",
     "smoke": "npm run build && node test/electron-smoke.mjs",
     "smoke:writing": "npm run build && node test/writing-smoke.mjs",
+    "smoke:tutorial": "npm run build && node test/tutorial-smoke.mjs",
     "smoke:settings": "npm run build && node test/settings-smoke.mjs",
     "smoke:editor": "npm run build && node test/editor-cm6-smoke.mjs",
     "smoke:editor-table": "npm run build && node test/editor-table-smoke.mjs",

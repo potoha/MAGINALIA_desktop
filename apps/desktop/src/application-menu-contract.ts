@@ -110,6 +110,7 @@ export const APPLICATION_MENU_MANIFEST = [
   {
     label: "ヘルプ",
     items: [
+      { kind: "command", id: "maginalia.tutorial.open", label: "チュートリアルをえらぶ…" },
       { kind: "command", id: "maginalia.help.openManual", label: "取扱説明書を開く" },
       { kind: "command", id: "maginalia.help.cheatSheet", label: "ショートカット一覧" }
     ]
