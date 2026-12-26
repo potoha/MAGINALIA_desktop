@@ -1,7 +1,7 @@
 /**
  * Document history IPC contract (#64). The renderer names a document by its opaque session and a kept state by
  * the ID the list gave it. No paths cross IPC. The renderer can add the end of an abandoned branch and replace the
- * undo steps of its own document; it cannot change or delete a kept state.
+ * undo steps and the history tree of its own document; it cannot change or delete a kept state.
  */
 export const DOCUMENT_HISTORY_LIST_CHANNEL = "maginalia:document-history:list";
 export const DOCUMENT_HISTORY_READ_CHANNEL = "maginalia:document-history:read";
@@ -9,6 +9,8 @@ export const DOCUMENT_HISTORY_KEEP_CURRENT_CHANNEL = "maginalia:document-history
 export const DOCUMENT_HISTORY_KEEP_BRANCH_CHANNEL = "maginalia:document-history:keep-branch";
 export const DOCUMENT_HISTORY_READ_UNDO_CHANNEL = "maginalia:document-history:read-undo";
 export const DOCUMENT_HISTORY_WRITE_UNDO_CHANNEL = "maginalia:document-history:write-undo";
+export const DOCUMENT_HISTORY_READ_TREE_CHANNEL = "maginalia:document-history:read-tree";
+export const DOCUMENT_HISTORY_WRITE_TREE_CHANNEL = "maginalia:document-history:write-tree";
 
 /**
  * Why a state was kept: the regular interval, a large part about to disappear, another program having changed the
@@ -52,4 +54,9 @@ export interface DocumentHistoryBranchRequest {
 export interface DocumentHistoryUndoRequest {
   readonly sessionId: string;
   readonly snapshot: string;
+}
+
+export interface DocumentHistoryTreeRequest {
+  readonly sessionId: string;
+  readonly tree: string;
 }

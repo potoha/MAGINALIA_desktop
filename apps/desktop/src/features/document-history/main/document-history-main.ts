@@ -7,7 +7,9 @@ import {
   DOCUMENT_HISTORY_KEEP_CURRENT_CHANNEL,
   DOCUMENT_HISTORY_LIST_CHANNEL,
   DOCUMENT_HISTORY_READ_CHANNEL,
+  DOCUMENT_HISTORY_READ_TREE_CHANNEL,
   DOCUMENT_HISTORY_READ_UNDO_CHANNEL,
+  DOCUMENT_HISTORY_WRITE_TREE_CHANNEL,
   DOCUMENT_HISTORY_WRITE_UNDO_CHANNEL,
   type DocumentHistoryError,
   type DocumentHistoryKeepResult,
@@ -22,7 +24,7 @@ import type { HistoryStore } from "./history-store";
 type Event = { readonly sender: object };
 
 export interface DocumentHistoryMainOptions {
-  readonly store: Pick<HistoryStore, "list" | "read" | "keep" | "readUndo" | "writeUndo">;
+  readonly store: Pick<HistoryStore, "list" | "read" | "keep" | "readUndo" | "writeUndo" | "readTree" | "writeTree">;
   readonly history: Pick<DocumentHistory, "failing" | "keepBeforeRestore">;
   readonly savedState: (owner: object, sessionId: string) => { readonly documentPath: string; readonly text: string; readonly savedAt: number } | null;
   readonly isTrustedSender: (sender: object) => boolean;
@@ -79,6 +81,16 @@ export function createDocumentHistoryHandlers(options: DocumentHistoryMainOption
       const state = stateOf(event, request.sessionId);
       if (state === null || typeof request.snapshot !== "string" || request.snapshot.length > MAX_SNAPSHOT_LENGTH) return;
       await options.store.writeUndo(state.documentPath, request.snapshot).catch(() => undefined);
+    },
+    readTree: async (event: Event, sessionId: unknown): Promise<string | null> => {
+      const state = stateOf(event, sessionId);
+      return state === null ? null : options.store.readTree(state.documentPath).catch(() => null);
+    },
+    writeTree: async (event: Event, payload: unknown): Promise<void> => {
+      const request = (payload ?? {}) as { readonly sessionId?: unknown; readonly tree?: unknown };
+      const state = stateOf(event, request.sessionId);
+      if (state === null || typeof request.tree !== "string" || request.tree.length > MAX_SNAPSHOT_LENGTH) return;
+      await options.store.writeTree(state.documentPath, request.tree).catch(() => undefined);
     }
   };
 }
@@ -93,4 +105,6 @@ export function registerDocumentHistoryMain(options: DocumentHistoryMainOptions 
   options.ipcMain.handle(DOCUMENT_HISTORY_KEEP_BRANCH_CHANNEL, handlers.keepBranch);
   options.ipcMain.handle(DOCUMENT_HISTORY_READ_UNDO_CHANNEL, handlers.readUndo);
   options.ipcMain.handle(DOCUMENT_HISTORY_WRITE_UNDO_CHANNEL, handlers.writeUndo);
+  options.ipcMain.handle(DOCUMENT_HISTORY_READ_TREE_CHANNEL, handlers.readTree);
+  options.ipcMain.handle(DOCUMENT_HISTORY_WRITE_TREE_CHANNEL, handlers.writeTree);
 }

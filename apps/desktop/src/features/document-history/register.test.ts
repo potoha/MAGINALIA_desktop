@@ -26,7 +26,9 @@ function setup(options: { saves?: boolean[]; kept?: Awaited<ReturnType<DocumentH
       keepCurrent: async () => { order.push("keep"); return options.kept ?? { kind: "kept" }; },
       keepBranch: async () => undefined,
       readUndo: async () => null,
-      writeUndo: async () => undefined
+      writeUndo: async () => undefined,
+      readTree: async () => null,
+      writeTree: async () => undefined
     }),
     save: async () => { order.push("save"); return saves.shift() ?? true; },
     reportStatus: ({ level }) => notices.push(level)

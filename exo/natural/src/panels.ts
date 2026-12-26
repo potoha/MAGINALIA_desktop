@@ -20,7 +20,7 @@ export interface NaturalPanelDefinition {
 
 const AREA: Readonly<Record<string, PanelRegion>> = {
   workspace: "left", outline: "left", library: "right", references: "right", properties: "right",
-  record: "right", intake: "left", preflight: "bottom", export: "right", noteFormat: "right", screen: "right", search: "left", history: "right", functions: "left"
+  record: "right", intake: "left", preflight: "bottom", export: "right", noteFormat: "right", screen: "right", search: "left", history: "right", historyTree: "right", functions: "left"
 };
 /** Shown as a row of pictures at the top of the panel, each named by its tooltip; the panel's other actions keep their words. */
 const PICTURE_ROW: ReadonlySet<string> = new Set([

@@ -2,6 +2,11 @@
 export const DOCUMENT_HISTORY_CATEGORY = "履歴";
 export const DOCUMENT_HISTORY_COMMAND_ID = "maginalia.documentHistory.open";
 
+/** The history tree panel (#74): a press on a row, a fold, and older rows. */
+export const HISTORY_TREE_JUMP_COMMAND_ID = "maginalia.historyTree.jump";
+export const HISTORY_TREE_TOGGLE_COMMAND_ID = "maginalia.historyTree.toggle";
+export const HISTORY_TREE_MORE_COMMAND_ID = "maginalia.historyTree.more";
+
 export const DOCUMENT_HISTORY_COMMANDS = Object.freeze([
   {
     id: DOCUMENT_HISTORY_COMMAND_ID,

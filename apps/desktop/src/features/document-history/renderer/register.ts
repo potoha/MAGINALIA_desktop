@@ -3,9 +3,10 @@
  * kept first, Ctrl+Z takes the restore back, and the replaced state is also in the list.
  */
 import type { CommandRegistry } from "../../../renderer/command-registry";
-import { DOCUMENT_HISTORY_CATEGORY, DOCUMENT_HISTORY_COMMANDS } from "../manifest";
+import { DOCUMENT_HISTORY_CATEGORY, DOCUMENT_HISTORY_COMMANDS, HISTORY_TREE_JUMP_COMMAND_ID, HISTORY_TREE_MORE_COMMAND_ID, HISTORY_TREE_TOGGLE_COMMAND_ID } from "../manifest";
 import type { DocumentHistoryPreloadApi } from "../shared/preload-api";
 import { openHistoryDialog } from "./history-dialog";
+import type { TreeKeeper } from "./tree-keeper";
 
 export interface HistoryWritingPort {
   getDocumentState(): { readonly documentId: string; readonly displayName: string; readonly currentText: string } | null;
@@ -71,3 +72,18 @@ export function registerDocumentHistory(deps: RegisterDocumentHistoryDeps): () =
   });
 }
 
+
+export function registerHistoryTree(deps: {
+  readonly commandRegistry: CommandRegistry;
+  readonly tree: TreeKeeper;
+  readonly reportStatus: RegisterDocumentHistoryDeps["reportStatus"];
+  readonly focus: () => void;
+}): void {
+  const nodeOf = (value: unknown): number => Number((value as { readonly node?: unknown } | undefined)?.node);
+  deps.commandRegistry.register({ id: HISTORY_TREE_JUMP_COMMAND_ID, title: "履歴ツリーのこの状態にする", category: DOCUMENT_HISTORY_CATEGORY, visibility: "internal", when: "editor.hasDocument" }, (args) => {
+    if (deps.tree.jump(nodeOf(args))) deps.reportStatus({ level: "info", message: "選んだ状態にしました。取り消し（Ctrl+Z）で元に戻せます。" });
+    deps.focus();
+  });
+  deps.commandRegistry.register({ id: HISTORY_TREE_TOGGLE_COMMAND_ID, title: "履歴ツリーの分岐を開く・たたむ", category: DOCUMENT_HISTORY_CATEGORY, visibility: "internal" }, (args) => deps.tree.toggle(nodeOf(args)));
+  deps.commandRegistry.register({ id: HISTORY_TREE_MORE_COMMAND_ID, title: "履歴ツリーの前の手順を表示", category: DOCUMENT_HISTORY_CATEGORY, visibility: "internal" }, () => deps.tree.showMore());
+}

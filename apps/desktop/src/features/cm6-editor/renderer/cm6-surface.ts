@@ -14,6 +14,7 @@ import { drawSelection, EditorView, keymap, lineNumbers, placeholder } from "@co
 import type { WritingSurface, WritingTextLineEnding, WritingTextRange } from "../../../renderer/controller";
 import { ASCII_PAIRS } from "../shared/japanese-pairs";
 import type { UndoSnapshot } from "../../document-history/shared/undo-snapshot";
+import type { EditStep } from "../../document-history/renderer/tree-keeper";
 import { detectLineEnding, posToText, textToPos, type LineEnding } from "../shared/offsets";
 import { japanesePairs, simulateCommittedComposition } from "./japanese-pairs-extension";
 import { mediaPreviewField, setMediaPreviewEffect, type MediaPreviewMap } from "./image-preview";
@@ -135,6 +136,7 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
         if (update.docChanged && !this.suppressChange && this.userEditListeners.size > 0) this.collectUserEdits(update.transactions);
         if (this.compositionBase !== null && !update.view.composing) this.flushComposition(update.state.doc.toString());
         if (update.docChanged && !this.suppressChange) this.noticeBranch(update.transactions);
+        if (update.docChanged) this.noticeSteps(update.transactions);
         if (update.docChanged) {
           this.starts = lineStarts(update.state.doc);
           if (!this.suppressChange) {
@@ -291,6 +293,65 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
   private toFileText(body: string): string {
     const text = this.eol === "\n" ? body : body.replace(/\n/gu, this.eol);
     return this.bom ? `\uFEFF${text}` : text;
+  }
+
+  private readonly stepListeners = new Set<(step: EditStep) => void>();
+  private steppedAt = 0;
+
+  /** Every change with what it replaced, for the history tree (#74). */
+  public onStep(listener: (step: EditStep) => void): () => void {
+    this.stepListeners.add(listener);
+    return () => this.stepListeners.delete(listener);
+  }
+
+  private noticeSteps(transactions: readonly Transaction[]): void {
+    for (const tr of transactions) {
+      if (!tr.docChanged || this.stepListeners.size === 0) continue;
+      let from = tr.startState.doc.length;
+      let to = 0;
+      let end = 0;
+      tr.changes.iterChanges((fromA, toA, _fromB, toB) => {
+        from = Math.min(from, fromA);
+        to = Math.max(to, toA);
+        end = Math.max(end, toB);
+      });
+      // The same rule the undo history uses: an IME composition, or typing without a pause, is one step.
+      const joined = undoDepth(tr.state) === undoDepth(tr.startState) && (tr.isUserEvent("input.type.compose") || Date.now() - this.steppedAt < 600);
+      this.steppedAt = Date.now();
+      const step: EditStep = {
+        from, del: tr.startState.doc.sliceString(from, to), ins: tr.state.doc.sliceString(from, end),
+        kind: tr.isUserEvent("undo") ? "undo" : tr.isUserEvent("redo") ? "redo" : "edit",
+        joined,
+        before: () => tr.startState.doc.toString(),
+        after: () => tr.state.doc.toString()
+      };
+      for (const listener of this.stepListeners) {
+        try { listener(step); } catch { /* the history tree never breaks editing */ }
+      }
+    }
+  }
+
+  /** The editor's own text: line breaks as \n, no BOM. */
+  public body(): string {
+    return this.view.state.doc.toString();
+  }
+
+  /** Replaces the text by one edit of its own, which Ctrl+Z takes back. */
+  public writeBody(text: string): boolean {
+    if (this.view.composing || this.view.state.readOnly) return false;
+    const before = this.view.state.doc.toString();
+    let from = 0;
+    while (from < before.length && from < text.length && before.charCodeAt(from) === text.charCodeAt(from)) from += 1;
+    let end = 0;
+    while (end < before.length - from && end < text.length - from && before.charCodeAt(before.length - 1 - end) === text.charCodeAt(text.length - 1 - end)) end += 1;
+    this.view.dispatch({
+      changes: { from, to: before.length - end, insert: text.slice(from, text.length - end) },
+      selection: EditorSelection.single(text.length - end),
+      annotations: isolateHistory.of("full"),
+      userEvent: "input.maginalia.history",
+      scrollIntoView: true
+    });
+    return true;
   }
 
   /** The whole document was swapped (reload from disk, discard changes, session switch); no change event fires for it. */
