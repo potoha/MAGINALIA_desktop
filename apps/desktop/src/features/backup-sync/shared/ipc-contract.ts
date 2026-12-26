@@ -7,6 +7,7 @@
  * names and paths never cross this boundary.
  */
 
+import { isSyncSendMode, type SyncSendMode } from "../../../sync/sync-remotes-schema";
 import type { NeedsReviewCause, SyncState } from "../../../sync/sync-state";
 
 export const BACKUP_STATUS_CHANNEL = "maginalia:backup:status";
@@ -14,6 +15,11 @@ export const BACKUP_SIGN_IN_BEGIN_CHANNEL = "maginalia:backup:sign-in-begin";
 export const BACKUP_SIGN_IN_WAIT_CHANNEL = "maginalia:backup:sign-in-wait";
 export const BACKUP_SIGN_IN_CANCEL_CHANNEL = "maginalia:backup:sign-in-cancel";
 export const BACKUP_CREATE_DESTINATION_CHANNEL = "maginalia:backup:create-destination";
+export const BACKUP_SET_SEND_CHANNEL = "maginalia:backup:set-send";
+/** Main → renderer: files under an open folder changed by a receive. */
+export const BACKUP_RECEIVED_CHANNEL = "maginalia:backup:received";
+export const BACKUP_PEEK_DOCUMENT_CHANNEL = "maginalia:backup:peek-document";
+export const BACKUP_ACCEPT_DOCUMENT_CHANNEL = "maginalia:backup:accept-document";
 export const BACKUP_SYNC_NOW_CHANNEL = "maginalia:backup:sync-now";
 export const BACKUP_DISCONNECT_CHANNEL = "maginalia:backup:disconnect";
 export const BACKUP_NOTE_SAVED_CHANNEL = "maginalia:backup:note-saved";
@@ -34,6 +40,11 @@ export interface BackupProjectRequest {
   readonly projectId: string | null;
   /** Omitted means "project". */
   readonly target?: BackupTarget;
+}
+
+export interface BackupSendRequest extends BackupProjectRequest {
+  /** When this folder is sent. */
+  readonly send: SyncSendMode;
 }
 
 export interface BackupSyncNowRequest extends BackupProjectRequest {
@@ -57,6 +68,8 @@ export interface BackupStatusView {
   /** Is there an open folder this status refers to? */
   readonly hasFolder: boolean;
   readonly state: SyncState;
+  /** The folder's setting, or null when it has no backup destination. */
+  readonly send: SyncSendMode | null;
   readonly reviewCause: NeedsReviewCause | null;
   readonly label: string;
   readonly note: string | null;
@@ -125,6 +138,10 @@ export function isBackupProjectRequest(value: unknown): value is BackupProjectRe
   return isRecord(value) && keysWithOptionalTarget(value, ["projectId"]) && validProjectId(value.projectId);
 }
 
+export function isBackupSendRequest(value: unknown): value is BackupSendRequest {
+  return isRecord(value) && keysWithOptionalTarget(value, ["projectId", "send"]) && validProjectId(value.projectId) && isSyncSendMode(value.send);
+}
+
 export function isBackupSyncNowRequest(value: unknown): value is BackupSyncNowRequest {
   return isRecord(value) && keysWithOptionalTarget(value, ["projectId", "unsaved"]) && validProjectId(value.projectId) && typeof value.unsaved === "boolean";
 }
@@ -139,4 +156,13 @@ export function isBackupNoteSavedRequest(value: unknown): value is BackupNoteSav
 
 export function isBackupRestoreRequest(value: unknown): value is BackupRestoreRequest {
   return isRecord(value) && exactKeys(value, ["index"]) && Number.isInteger(value.index) && (value.index as number) >= 0 && (value.index as number) < 1000;
+}
+
+export function isBackupDocumentRequest(value: unknown): value is { readonly sessionId: string } {
+  return isRecord(value) && exactKeys(value, ["sessionId"]) && typeof value.sessionId === "string" && value.sessionId.length <= 100;
+}
+
+export function isBackupAcceptRequest(value: unknown): value is { readonly sessionId: string; readonly text: string } {
+  return isRecord(value) && exactKeys(value, ["sessionId", "text"]) && typeof value.sessionId === "string" && value.sessionId.length <= 100
+    && typeof value.text === "string";
 }

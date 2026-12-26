@@ -54,3 +54,15 @@ describe("DocumentSessionStore", () => {
     expect(store.moveMainViewBefore(a?.instanceId ?? "", a?.instanceId ?? "")).toBe(false);
   });
 });
+
+describe("replaceFromDisk (backup receive)", () => {
+  it("replaces a saved document and never one with unsaved edits", () => {
+    const store = new DocumentSessionStore();
+    store.openSession({ documentId: "d", displayName: "a.md", text: "old" });
+    expect(store.replaceFromDisk("d", "new")).toBe(true);
+    expect(store.getSession("d")).toMatchObject({ currentText: "new", savedText: "new" });
+    store.updateText("d", "typing");
+    expect(store.replaceFromDisk("d", "newer")).toBe(false);
+    expect(store.getSession("d")?.currentText).toBe("typing");
+  });
+});

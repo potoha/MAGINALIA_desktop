@@ -2,7 +2,7 @@ import * as git from "isomorphic-git";
 import type { CommitObject, FsClient, TreeObject } from "isomorphic-git";
 import { createHash, randomUUID } from "node:crypto";
 import { promises as fs, type Dirent, type Stats } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir, uptime } from "node:os";
 import { basename, join, parse, relative, sep } from "node:path";
 import type { FolderMarker, RepositoryIdentity } from "@maginalia/repository-core" with { "resolution-mode": "import" };
 import {
@@ -18,6 +18,8 @@ import {
   type RepositoryFilesystemLimits,
 } from "./repository-filesystem.js";
 import { RepositoryFilesystemError } from "./repository-filesystem.js";
+import { recoverPendingReceive } from "./repository-receive.js";
+import { CREDENTIAL_NAME_PATTERN, SECRET_FILE_PATTERNS, containsSecretMarker } from "./secret-patterns.js";
 
 type ParseIdentity = typeof import("@maginalia/repository-core", { with: { "resolution-mode": "import" } })["parseIdentity"];
 type ParseFolderMarker = typeof import("@maginalia/repository-core", { with: { "resolution-mode": "import" } })["parseFolderMarkerText"];
@@ -102,6 +104,7 @@ export type LocalRepositoryErrorCode =
   | "incomplete-marker"
   | "unsupported-state"
   | "lock-held"
+  | "receive-blocked"
   | "target-exists"
   | "io-error";
 
@@ -111,6 +114,8 @@ export class LocalRepositoryError extends Error {
   public constructor(
     public readonly code: LocalRepositoryErrorCode,
     userMessage: string,
+    /** Files that stop an interrupted receive (`receive-blocked` only). */
+    public readonly paths: readonly string[] = [],
   ) {
     super(userMessage);
     this.name = "LocalRepositoryError";
@@ -187,6 +192,7 @@ const CHANGED_MESSAGE = "Repository data changed while it was being inspected.";
 const INCOMPLETE_MESSAGE = "This repository folder is marked incomplete and is not ready for normal use.";
 const UNSUPPORTED_MESSAGE = "The local repository has unsupported or unfinished state.";
 const TARGET_EXISTS_MESSAGE = "The repository root already contains a local Git directory.";
+const RECEIVE_BLOCKED_MESSAGE = "Files changed after an interrupted receive; move them aside and sync again.";
 const IO_MESSAGE = "The local repository operation could not be completed safely.";
 
 const SNAPSHOT_JOURNAL_PATH = ".git/maginalia-snapshot.json";
@@ -199,19 +205,6 @@ const SNAPSHOT_HEAD_ENOSPC_ENV = "MAGINALIA_TEST_SNAPSHOT_HEAD_ENOSPC";
 const SNAPSHOT_REF_RENAME_FAILURE_ENV = "MAGINALIA_TEST_SNAPSHOT_REF_RENAME_FAILURE";
 const MATERIALIZATION_INTERRUPT_ENV = "MAGINALIA_TEST_MATERIALIZATION_INTERRUPT";
 
-const SECRET_FILE_PATTERNS = [
-  /^\.env(?:\..*)?$/i,
-  /^(?:\.npmrc|\.netrc|\.pypirc|\.dockerconfigjson)$/i,
-  /^(?:credentials?|secrets?|tokens?|auth|service-account)(?:[._-].*)?(?:\.(?:json|ya?ml|toml|ini|cfg|conf|txt))?$/i,
-  /^(?:id_(?:rsa|dsa|ecdsa|ed25519)|authorized_keys)$/i,
-  /\.(?:pem|key|p12|pfx|jks|kdbx|der)$/i,
-];
-
-const SECRET_CONTENT_PATTERNS = [
-  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/,
-  /\b(?:ghp|gho|ghs|ghr|github_pat)_[A-Za-z0-9_]+\b/,
-  /\bAKIA[0-9A-Z]{16}\b/,
-];
 
 function fail(code: LocalRepositoryErrorCode, message: string): never {
   throw new LocalRepositoryError(code, message);
@@ -470,6 +463,7 @@ async function assertGitState(
   allowedLockPaths: ReadonlySet<string> = new Set(),
 ): Promise<void> {
   const gitdir = join(rootReal, ".git");
+  await reclaimStaleLocks(gitdir);
   await validateAdministrativeTree(rootReal, gitdir, allowedLockPaths);
 
   const headPath = join(gitdir, "HEAD");
@@ -715,12 +709,7 @@ interface TreeReadResult {
 
 function isSecretPath(pathValue: string): boolean {
   const fileName = pathValue.split("/").at(-1) ?? "";
-  return SECRET_FILE_PATTERNS.some((pattern) => pattern.test(fileName));
-}
-
-function containsSecretMarker(bytes: Uint8Array): boolean {
-  const text = Buffer.from(bytes).toString("utf8");
-  return SECRET_CONTENT_PATTERNS.some((pattern) => pattern.test(text));
+  return CREDENTIAL_NAME_PATTERN.test(fileName) || SECRET_FILE_PATTERNS.some((pattern) => pattern.test(fileName));
 }
 
 function checkSecret(pathValue: string, bytes: Uint8Array): void {
@@ -2503,6 +2492,39 @@ async function acquireOwnedFileLock(lockPath: string, operation: string): Promis
   };
 }
 
+/**
+ * Remove our own lock files left by a process that no longer exists (a crash,
+ * a power cut, or a quit while Sync was running). Only locks in the JSON form
+ * written above are touched, so another tool's `index.lock` is left alone.
+ */
+async function reclaimStaleLocks(gitdir: string): Promise<void> {
+  const bootedAt = Date.now() - uptime() * 1000;
+  for (const name of OWNED_LOCK_PATHS) {
+    const lockPath = join(gitdir, ...name.split("/"));
+    try {
+      const stat = await fs.lstat(lockPath);
+      if (!stat.isFile() || stat.size > 1024) continue;
+      const body = JSON.parse(await fs.readFile(lockPath, "utf8")) as { token?: unknown; pid?: unknown; startedAt?: unknown };
+      if (typeof body.token !== "string" || !Number.isSafeInteger(body.pid) || (body.pid as number) <= 0) continue;
+      // A lock from before the last boot is stale even if its PID was reused.
+      const beforeBoot = Date.parse(String(body.startedAt)) < bootedAt - 60_000;
+      if (body.pid === process.pid || (!beforeBoot && processExists(body.pid as number))) continue;
+      await fs.unlink(lockPath);
+    } catch {
+      // Missing or unreadable: leave it; the normal checks report it.
+    }
+  }
+}
+
+function processExists(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return !isNodeError(error, "ESRCH");
+  }
+}
+
 async function withSnapshotPublicationLocks<T>(
   rootReal: string,
   operation: string,
@@ -2668,6 +2690,8 @@ async function withRepositoryOperation<T>(
       operation,
     );
     await recoverPendingSnapshot(rootReal);
+    const blocked = await recoverPendingReceive(rootReal);
+    if (blocked.length > 0) throw new LocalRepositoryError("receive-blocked", RECEIVE_BLOCKED_MESSAGE, blocked);
     return await work();
   } finally {
     try {

@@ -11,6 +11,7 @@ export const SYNC_COMMAND_IDS = Object.freeze({
   showStatus: "maginalia.sync.showStatus",
   checkpoint: "maginalia.history.checkpoint",
   restore: "maginalia.sync.restore",
+  sendMode: "maginalia.sync.sendMode",
 } as const);
 
 export type SyncCommandId = (typeof SYNC_COMMAND_IDS)[keyof typeof SYNC_COMMAND_IDS];

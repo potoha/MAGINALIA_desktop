@@ -77,33 +77,48 @@ function harness(options = {}) {
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("SyncScheduler triggers", () => {
-  it("idle: runs ~15 minutes after the last save, and restarts the wait on each save", async () => {
-    const h = harness();
-    h.scheduler.noteSaved("/r", { chars: 5, fileAddedOrRemoved: false });
-    h.timers.advance(10 * 60 * 1000);
-    h.scheduler.noteSaved("/r", { chars: 5, fileAddedOrRemoved: false });
-    h.timers.advance(10 * 60 * 1000);
-    expect(h.calls).toEqual([]);
-    h.timers.advance(5 * 60 * 1000);
-    await flush();
-    expect(h.calls).toEqual(["idle"]);
-  });
-
-  it("periodic: every 10 minutes only after ~200 chars or a file add/remove", async () => {
+  it("manual (the default) never starts a run by itself", async () => {
     const h = harness();
     h.scheduler.start();
-    h.scheduler.noteSaved("/r", { chars: 150, fileAddedOrRemoved: false });
-    h.timers.advance(10 * 60 * 1000);
+    h.scheduler.noteSaved("/r", { chars: 500, fileAddedOrRemoved: true });
+    h.timers.advance(3 * 60 * 60 * 1000);
     await flush();
     expect(h.calls).toEqual([]);
-    h.scheduler.noteSaved("/r", { chars: 60, fileAddedOrRemoved: false });
+  });
+
+  it.each([["every-10", 10], ["every-30", 30], ["every-60", 60]] as const)("%s: sends after the chosen interval, only with unsent saves", async (mode, minutes) => {
+    const h = harness({ sendMode: async () => mode });
+    h.scheduler.start();
+    h.scheduler.noteSaved("/r", { chars: 1, fileAddedOrRemoved: false });
+    for (let elapsed = 10; elapsed < minutes; elapsed += 10) {
+      h.timers.advance(10 * 60 * 1000);
+      await flush();
+    }
+    expect(h.calls).toEqual([]);
     h.timers.advance(10 * 60 * 1000);
     await flush();
     expect(h.calls).toEqual(["periodic"]);
-    h.scheduler.noteSaved("/s", { chars: 1, fileAddedOrRemoved: true });
+    h.timers.advance(2 * 60 * 60 * 1000);
+    await flush();
+    expect(h.calls).toEqual(["periodic"]);
+  });
+
+  it("a watched folder (Workdesk, Shelf) is checked at each interval and at quit", async () => {
+    const h = harness({ sendMode: async () => "every-10" });
+    h.scheduler.start();
+    h.scheduler.watch("/w");
     h.timers.advance(10 * 60 * 1000);
     await flush();
-    expect(h.calls).toEqual(["periodic", "periodic"]);
+    expect(h.calls).toEqual(["periodic"]);
+    await h.scheduler.shutdown();
+    expect(h.budgeted).toEqual(["shutdown"]);
+  });
+
+  it("a save after a send stops reading as synced", async () => {
+    const h = harness();
+    await h.scheduler.request("/r", "explicit");
+    h.scheduler.noteSaved("/r", { chars: 1, fileAddedOrRemoved: false });
+    expect(h.scheduler.lastResult("/r")?.state.state).toBe("LOCAL_ONLY_SAVED");
   });
 
   it("project-open does not make the caller wait", async () => {
@@ -120,7 +135,7 @@ describe("SyncScheduler triggers", () => {
     const h = harness();
     h.hold(true);
     const first = h.scheduler.request("/r", "explicit");
-    void h.scheduler.request("/r", "idle");
+    void h.scheduler.request("/r", "periodic");
     void h.scheduler.request("/r", "explicit");
     expect(h.calls).toEqual(["explicit"]);
     h.hold(false);

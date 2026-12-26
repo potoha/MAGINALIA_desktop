@@ -98,7 +98,7 @@ describe("backup IPC end to end against the local test host", () => {
     const waited = await ipc.invoke<BackupSignInWaitResult>(trusted, BACKUP_SIGN_IN_WAIT_CHANNEL);
     expect(waited).toEqual({ kind: "connected", accountLogin: host.login, accountChanged: false });
 
-    const created = await ipc.invoke<BackupActionResult>(trusted, BACKUP_CREATE_DESTINATION_CHANNEL, { projectId: "p1" });
+    const created = await ipc.invoke<BackupActionResult>(trusted, BACKUP_CREATE_DESTINATION_CHANNEL, { projectId: "p1", send: "manual" });
     expect(created.kind).toBe("done");
     expect(created.status?.state).toBe("SYNCED");
 
@@ -164,7 +164,7 @@ describe("backup IPC end to end against the local test host", () => {
     for (const target of ["workdesk", "shelf"] as const) {
       const status = await ipc.invoke<BackupStatusView>(trusted, BACKUP_STATUS_CHANNEL, { projectId: null, target });
       expect(status).toMatchObject({ connected: true, hasFolder: true, state: "NOT_CONFIGURED" });
-      const created = await ipc.invoke<BackupActionResult>(trusted, BACKUP_CREATE_DESTINATION_CHANNEL, { projectId: null, target });
+      const created = await ipc.invoke<BackupActionResult>(trusted, BACKUP_CREATE_DESTINATION_CHANNEL, { projectId: null, target, send: "manual" });
       expect(created.kind).toBe("done");
       expect(created.status?.state).toBe("SYNCED");
       expect(JSON.stringify(created)).not.toContain(target === "workdesk" ? workdesk : shelf);

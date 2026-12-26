@@ -23,6 +23,7 @@ import {
   type BoundaryFinding,
 } from "./sync-data-boundary.js";
 import { runSync, toFolderKind, type SyncDeps, type SyncRunResult } from "./sync-orchestrator.js";
+import type { SyncSendMode } from "./sync-remotes-schema.js";
 import { SyncFailure, toSyncFailure, type SyncFailureCode } from "./sync-redaction.js";
 import { readMain } from "./sync-repository.js";
 
@@ -39,6 +40,7 @@ const MAX_NAME_ATTEMPTS = 5;
 export async function setupBackupDestination(
   root: string,
   deps: SyncDeps & { readonly credentials: CredentialStore },
+  send: SyncSendMode = "manual",
 ): Promise<SetupOutcome> {
   try {
     const identity = await readIdentity(root).catch(() => {
@@ -81,9 +83,18 @@ export async function setupBackupDestination(
     let created = null;
     for (let attempt = 1; attempt <= MAX_NAME_ATTEMPTS && !created; attempt += 1) {
       const name = backupRepositoryName(identity.kind, identity.id, attempt);
-      if (attempt === 1) {
-        const same = await deps.hosting.getRepository(token, login, name);
-        if (same) return { kind: "existing-repository", owner: same.owner, repo: same.repo };
+      const same = await deps.hosting.getRepository(token, login, name);
+      if (same) {
+        // An earlier attempt may have created it and then lost the connection:
+        // our own private, still empty backup is taken up and finished. Anything
+        // with content or a different shape is never reused.
+        const unfinished = same.isPrivate
+          && same.ownerId === accountId
+          && same.description === BACKUP_REPOSITORY_DESCRIPTION
+          && await deps.transport.remoteMain({ url: deps.endpoints.gitUrl(same.owner, same.repo), token }) === null;
+        if (unfinished) created = same;
+        else if (attempt === 1) return { kind: "existing-repository", owner: same.owner, repo: same.repo };
+        continue;
       }
       created = await deps.hosting.createPrivateRepository(token, name, BACKUP_REPOSITORY_DESCRIPTION);
     }
@@ -103,6 +114,7 @@ export async function setupBackupDestination(
       accountId,
       lastSyncedCommit: null,
       lastSyncAt: null,
+      send,
     }, root);
     if (registered.kind !== "done") return { kind: "failed", code: "unknown" };
     const sync = await runSync(root, deps, { trigger: "setup" });

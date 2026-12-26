@@ -13,6 +13,7 @@
  */
 
 
+import type { SyncSendMode } from "./sync-remotes-schema.js";
 import { LocalRepositoryError, createHistorySnapshot, readIdentity, withLocalHistoryOperation, type LocalRepositoryOptions } from "../repository-local-history.js";
 import type { CredentialStore } from "./credential-store.js";
 import type { GitTransport, RemoteTarget } from "./git-transport.js";
@@ -22,10 +23,10 @@ import { reviewCauseFor, scanOutgoing, type BoundaryFinding, type RepositoryKind
 import { decideSync, type FetchedRelation } from "./sync-decision.js";
 import { SyncFailure, toSyncFailure, type SyncFailureCode, type SyncLogger } from "./sync-redaction.js";
 import type { SyncFolderKind, SyncRemoteEntry, SyncRemoteRegistry } from "./sync-remotes.js";
-import { computeRelation, fastForwardMain, readMain } from "./sync-repository.js";
+import { computeRelation, fastForwardMain, publishSquashed, readMain, writeSquashed } from "./sync-repository.js";
 import type { DerivedSyncState, NeedsReviewCause } from "./sync-state.js";
 
-export type SyncTrigger = "explicit" | "idle" | "periodic" | "shutdown" | "project-open" | "startup" | "setup";
+export type SyncTrigger = "explicit" | "periodic" | "shutdown" | "project-open" | "startup" | "setup";
 
 export interface SyncDeps {
   readonly registry: SyncRemoteRegistry;
@@ -121,6 +122,12 @@ const MAX_DECISION_ROUNDS = 3;
 /** Triggers that may move the working tree (behind → fast-forward). */
 export const FAST_FORWARD_TRIGGERS: ReadonlySet<SyncTrigger> = new Set(["explicit", "project-open", "startup", "setup"]);
 
+export function sendAllows(send: SyncSendMode, trigger: SyncTrigger): boolean {
+  if (trigger === "explicit" || trigger === "setup") return true;
+  if (send === "manual") return false;
+  return send === "on-close" ? trigger === "shutdown" : true;
+}
+
 export async function runSync(root: string, deps: SyncDeps, options: SyncRunOptions): Promise<SyncRunResult> {
   const { logger } = deps;
   const now = deps.now ?? (() => new Date());
@@ -137,6 +144,9 @@ export async function runSync(root: string, deps: SyncDeps, options: SyncRunOpti
     if (resolution.kind === "needs-review") return result(state("NEEDS_REVIEW", "remote-missing"), "skipped");
     if (resolution.kind !== "registered") return result(state("PENDING"), "skipped", { code: "unknown" });
     const entry = resolution.entry;
+    // Manual is the default: nothing talks to the network, and no file moves,
+    // unless the person asked for this run or chose an automatic setting.
+    if (!sendAllows(entry.send ?? "manual", options.trigger)) return result(state("PENDING"), "skipped");
 
     // Credentials and account (F15, F21).
     const loaded = await deps.credentials.load();
@@ -159,6 +169,12 @@ export async function runSync(root: string, deps: SyncDeps, options: SyncRunOpti
     try {
       await createHistorySnapshot(root, await deps.historyOptions?.(root));
     } catch (error) {
+      if (error instanceof LocalRepositoryError && error.code === "receive-blocked") {
+        return result(state("NEEDS_REVIEW", "interrupted-receive"), "blocked", {
+          code: "local-history",
+          findings: error.paths.map((path) => ({ kind: "excluded" as const, path })),
+        });
+      }
       if (error instanceof LocalRepositoryError && (error.code === "unsafe-secret" || error.code === "unsafe-path")) {
         return result(state("NEEDS_REVIEW", "secret-detected"), "blocked", { code: "local-history" });
       }
@@ -171,7 +187,7 @@ export async function runSync(root: string, deps: SyncDeps, options: SyncRunOpti
     // 3..6 under the History operation lock (SYNC-23, F8).
     return await withLocalHistoryOperation(root, "sync", async (rootReal) => {
       for (let round = 1; round <= MAX_DECISION_ROUNDS; round += 1) {
-        const localHead = await readMain(rootReal);
+        let localHead = await readMain(rootReal);
         const fetched = await deps.transport.fetchMain(rootReal, target, options.signal).catch((error: unknown) => {
           const failure = toSyncFailure(error);
           if (failure.code === "not-found") return null;
@@ -210,7 +226,19 @@ export async function runSync(root: string, deps: SyncDeps, options: SyncRunOpti
           case "initial-push": {
             const kind = decision.action.kind;
             // SYNC-30/31: scan everything that would leave the machine.
-            const report = await scanOutgoing(rootReal, toRepositoryKind(entry.kind), localHead, remoteHead);
+            let report = await scanOutgoing(rootReal, toRepositoryKind(entry.kind), localHead, remoteHead);
+            if (report.blocked && remoteHead) {
+              // The cause may only be in unsent snapshots (the person has since
+              // removed the file). Fold them into one snapshot of the folder as
+              // it is now; no file changes, and the scan decides again.
+              const squashed = await writeSquashed(rootReal, localHead, remoteHead);
+              const again = await scanOutgoing(rootReal, toRepositoryKind(entry.kind), squashed, remoteHead);
+              if (!again.blocked) {
+                await publishSquashed(rootReal, squashed);
+                localHead = squashed;
+                report = again;
+              }
+            }
             if (report.blocked) {
               logger.log({ event: "push.blocked", fields: { findings: report.findings.length } });
               return result(state("NEEDS_REVIEW", reviewCauseFor(report)), "blocked", {

@@ -13,6 +13,7 @@ import type { CommandRegistry } from "../../../renderer/command-registry";
 import { SYNC_COMMAND_IDS } from "../../../sync/sync-commands";
 import type { BackupPreloadApi } from "../shared/preload-api";
 import type { BackupStatusView, BackupTarget } from "../shared/ipc-contract";
+import type { SyncSendMode } from "../../../sync/sync-remotes-schema";
 import "./backup-sync.css";
 
 export const BACKUP_COMMAND_CATEGORY = "バックアップ";
@@ -23,6 +24,7 @@ export const BACKUP_COMMANDS = Object.freeze([
   { id: SYNC_COMMAND_IDS.reconnect, title: "再接続", description: "バックアップ先との接続をやり直します。", keywords: ["reconnect", "再接続", "バックアップ"] },
   { id: SYNC_COMMAND_IDS.disconnect, title: "バックアップの接続を解除", description: "この端末の接続情報を削除します。バックアップ先のデータは削除しません。", keywords: ["disconnect", "接続解除", "バックアップ"] },
   { id: SYNC_COMMAND_IDS.showStatus, title: "同期の状態を見る", description: "バックアップと同期の状態を表示します。", keywords: ["status", "sync", "状態", "同期", "バックアップ"] },
+  { id: SYNC_COMMAND_IDS.sendMode, title: "バックアップの送り方を変える", description: "手動で送るか、自動で送る頻度を選びます。", keywords: ["backup", "sync", "バックアップ", "自動", "手動", "頻度"] },
   { id: SYNC_COMMAND_IDS.restore, title: "別の端末・以前のバックアップから復元", description: "バックアップを空のフォルダに復元します。", keywords: ["restore", "復元", "バックアップ"] }
 ] as const);
 
@@ -40,6 +42,8 @@ export interface RegisterBackupSyncDeps {
   /** Flush Autosave for every open document; returns true when nothing is left unsaved. */
   readonly flushAll: () => Promise<boolean>;
   readonly reportStatus: (message: string) => void;
+  /** Show received text in an open document; false when it has unsaved edits. */
+  readonly replaceDocument?: (documentId: string, text: string) => boolean;
   /** Re-check interval for the status button, ms. */
   readonly refreshMs?: number;
 }
@@ -76,6 +80,13 @@ const TARGET_TEXT: Readonly<Record<BackupTarget, { tab: string; create: string; 
     noFolder: "書架を設定してから、もう一度実行してください。"
   }
 });
+const SEND_CHOICES: ReadonlyArray<{ value: SyncSendMode; text: string }> = Object.freeze([
+  { value: "manual", text: "手動（「今すぐ同期」を押したときだけ）" },
+  { value: "every-10", text: "自動（10 分ごとと、アプリを閉じるとき）" },
+  { value: "every-30", text: "自動（30 分ごとと、アプリを閉じるとき）" },
+  { value: "every-60", text: "自動（60 分ごとと、アプリを閉じるとき）" },
+  { value: "on-close", text: "自動（アプリを閉じるときだけ）" }
+]);
 const TARGET_ORDER: readonly BackupTarget[] = ["project", "workdesk", "shelf"];
 
 function el<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, options: { className?: string; text?: string; attrs?: Record<string, string> } = {}): HTMLElementTagNameMap[K] {
@@ -105,6 +116,8 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
   let restoreCandidates: ReadonlyArray<{ index: number; label: string }> | null = null;
   let mode: DialogMode = "status";
   let lastProjectId: string | null = null;
+  /** Choice on the creation screen; every new destination starts as manual. */
+  let newSend: SyncSendMode = "manual";
 
   // Status button.
   const button = el(doc, "button", {
@@ -148,6 +161,7 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
   function selectTarget(next: BackupTarget): void {
     if (busy || next === target) return;
     target = next;
+    newSend = "manual";
     status = null;
     message = null;
     render();
@@ -164,6 +178,22 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
       else onClick?.();
     });
     return node;
+  }
+
+  function sendPicker(value: SyncSendMode, onChange: (next: SyncSendMode) => void): HTMLElement {
+    const label = el(doc, "label", { className: "backup-send", text: "バックアップの送り方：" });
+    const select = el(doc, "select", { attrs: { "data-backup-send": "" } });
+    for (const choice of SEND_CHOICES) select.append(el(doc, "option", { text: choice.text, attrs: { value: choice.value } }));
+    select.value = value;
+    select.disabled = busy;
+    select.addEventListener("change", () => onChange(select.value as SyncSendMode));
+    label.append(select);
+    return label;
+  }
+
+  function createControls(into: HTMLElement, createText: string): void {
+    into.append(sendPicker(newSend, (next) => { newSend = next; }));
+    into.append(actionButton(createText, null, () => void createDestination(), true));
   }
 
   function render(): void {
@@ -220,7 +250,7 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
       }
       if (s.connected) body.append(el(doc, "p", { className: "backup-muted", text: words.scope }));
       if (s.connected && s.hasFolder && s.state === "NOT_CONFIGURED") {
-        body.append(actionButton(words.create, null, () => void createDestination(), true));
+        createControls(body, words.create);
       } else if (s.connected && !s.hasFolder) {
         body.append(el(doc, "p", { text: words.noFolder }));
       }
@@ -240,8 +270,9 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
       }
       if (!s.hasFolder) body.append(el(doc, "p", { text: words.noFolder }));
       else if (s.state === "NOT_CONFIGURED") body.append(el(doc, "p", { className: "backup-muted", text: words.scope }));
+      if (s.send) body.append(sendPicker(s.send, (next) => void setSend(next)));
       const actions = el(doc, "div", { className: "backup-actions" });
-      if (s.hasFolder && s.state === "NOT_CONFIGURED") actions.append(actionButton(words.create, null, () => void createDestination(), true));
+      if (s.hasFolder && s.state === "NOT_CONFIGURED") createControls(actions, words.create);
       if (s.state === "RECONNECT") actions.append(actionButton("再接続", SYNC_COMMAND_IDS.reconnect, undefined, true));
       if (s.hasFolder && s.state !== "NOT_CONFIGURED" && s.state !== "RECONNECT") actions.append(actionButton("今すぐ同期", SYNC_COMMAND_IDS.syncNow, undefined, true));
       actions.append(actionButton("接続を解除", SYNC_COMMAND_IDS.disconnect));
@@ -298,12 +329,31 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
     render();
     await deps.flushAll();
     const about = target;
-    const result = await api.createDestination(deps.getProjectId(), about);
+    const result = await api.createDestination(deps.getProjectId(), newSend, about);
     busy = false;
     message = result.message;
     if (result.status) setStatus(result.status, about);
     mode = "status";
     render();
+  }
+
+  async function setSend(next: SyncSendMode): Promise<void> {
+    if (!api || busy) return;
+    const about = target;
+    const result = await api.setSend(deps.getProjectId(), next, about);
+    message = result.message;
+    if (result.status) setStatus(result.status, about);
+    render();
+  }
+
+  async function showReceived(ids: readonly string[]): Promise<void> {
+    if (!api) return;
+    for (const id of ids) {
+      const text = await api.peekDocument(id);
+      // The editor changes first: until the baseline moves, a save is refused
+      // rather than overwriting what was received.
+      if (text !== null && deps.replaceDocument?.(id, text)) await api.acceptDocument(id, text);
+    }
   }
 
   async function syncNow(): Promise<void> {
@@ -360,9 +410,11 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
     [SYNC_COMMAND_IDS.reconnect]: () => { open("setup"); return startSignIn(); },
     [SYNC_COMMAND_IDS.disconnect]: () => disconnect(),
     [SYNC_COMMAND_IDS.showStatus]: () => open("status"),
+    [SYNC_COMMAND_IDS.sendMode]: () => open("status"),
     [SYNC_COMMAND_IDS.restore]: () => loadRestore()
   };
   if (api) {
+    disposers.push(api.onReceived((ids) => void showReceived(ids)));
     for (const command of BACKUP_COMMANDS) {
       disposers.push(deps.commandRegistry.register({
         id: command.id,

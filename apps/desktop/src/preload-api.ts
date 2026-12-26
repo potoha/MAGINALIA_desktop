@@ -742,7 +742,7 @@ export function createMarkdownPreloadApi(
     },
     settingsPanel: createSettingsPanelPreloadApi(invoke),
     theme: createThemePreloadApi(invoke),
-    backup: createBackupPreloadApi(invoke),
+    backup: createBackupPreloadApi(invoke, subscribe),
     autosaveHistory: createAutosaveHistoryPreloadApi(invoke),
     exportPresets: createExportPresetsPreloadApi(invoke),
     knowledge: createKnowledgePreloadApi(invoke),

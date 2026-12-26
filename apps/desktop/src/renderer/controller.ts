@@ -222,6 +222,17 @@ export class WritingController {
     this.render();
   }
 
+  /** After a backup receive: show the received text unless this document has unsaved edits. */
+  public replaceFromDisk(documentId: DocumentId, text: string): boolean {
+    if (!this.store.replaceFromDisk(documentId, text)) return false;
+    if (this.getActiveSession()?.documentId === documentId) {
+      this.replaceSurfaceForActiveSession(false);
+      this.notifyDocumentChange();
+    }
+    this.render();
+    return true;
+  }
+
   public activateDocument(documentId: DocumentId, region: "main" | "secondary" = "main"): boolean {
     const session = this.store.getSession(documentId);
     if (session === null) return false;

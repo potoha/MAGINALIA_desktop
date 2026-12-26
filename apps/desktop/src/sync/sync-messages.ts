@@ -20,8 +20,8 @@ export interface SyncStateView {
 const STATE_VIEWS: Readonly<Record<Exclude<SyncState, "NEEDS_REVIEW">, SyncStateView>> = Object.freeze({
   NOT_CONFIGURED: view("バックアップは未設定です", "「バックアップ・共有を始める」から設定できます。", false, SYNC_COMMAND_IDS.setup),
   SYNCED: view("同期済み", null, true, null),
-  LOCAL_ONLY_SAVED: view("履歴に保存済み", "次の同期で送ります。", false, null),
-  PENDING: view("同期待ち", "接続が戻ると自動で同期します。", false, null),
+  LOCAL_ONLY_SAVED: view("履歴に保存済み", "「今すぐ同期」か、選んだ自動送信で送ります。", false, null),
+  PENDING: view("同期待ち", "「今すぐ同期」か、選んだ自動送信で送ります。", false, null),
   SYNCING: view("同期中", null, false, null),
   RECONNECT: view("再接続が必要", "再接続すると同期を再開します。", false, SYNC_COMMAND_IDS.reconnect),
   SAVED_ONLY: view("保存済み", null, false, null),
@@ -39,6 +39,7 @@ const REVIEW_CAUSE_SENTENCES: Readonly<Record<NeedsReviewCause, string>> = Objec
   "file-too-large": "サイズが大きすぎるファイルがあり、バックアップできません。",
   "secret-detected": "パスワードや鍵のような内容が含まれている可能性があります。",
   "remote-public": "バックアップ先が非公開ではなくなっています。",
+  "interrupted-receive": "受け取りが途中で止まったあとに変更されたファイルがあります。そのファイルを別の場所へ移してから、もう一度同期してください。",
 });
 
 function view(label: string, note: string | null, showsLastSyncAt: boolean, command: SyncCommandId | null): SyncStateView {

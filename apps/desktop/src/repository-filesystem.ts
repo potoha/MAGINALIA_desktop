@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { promises as fs, type Dirent, type Stats } from "node:fs";
 import { basename, join, parse, relative, resolve, sep } from "node:path";
+import { CREDENTIAL_NAME_PATTERN, SECRET_FILE_PATTERNS, containsSecretMarker } from "./secret-patterns.js";
 import type { FolderMarker } from "@maginalia/repository-core" with { "resolution-mode": "import" };
 import type { RepositoryIdentity } from "@maginalia/repository-core" with { "resolution-mode": "import" };
 
@@ -145,19 +146,6 @@ const SKIPPED_DIRECTORY_NAMES = new Set([
   ".cache",
 ]);
 
-const SECRET_FILE_PATTERNS = [
-  /^\.env(?:\..*)?$/i,
-  /^(?:\.npmrc|\.netrc|\.pypirc|\.dockerconfigjson)$/i,
-  /^(?:credentials?|secrets?|tokens?|auth|service-account)(?:[._-].*)?(?:\.(?:json|ya?ml|toml|ini|cfg|conf|txt))?$/i,
-  /^(?:id_(?:rsa|dsa|ecdsa|ed25519)|authorized_keys)$/i,
-  /\.(?:pem|key|p12|pfx|jks|kdbx|der)$/i,
-];
-
-const SECRET_CONTENT_PATTERNS = [
-  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/,
-  /\b(?:ghp|gho|ghs|ghr|github_pat)_[A-Za-z0-9_]+\b/,
-  /\bAKIA[0-9A-Z]{16}\b/,
-];
 
 const IDENTITY_MAX_BYTES = 64 * 1024;
 const UUID_PATH_SEPARATOR = "/";
@@ -288,12 +276,7 @@ export const validateGitPath = validateRepositoryPath;
 
 function isSecretPath(pathValue: string): boolean {
   const fileName = basename(pathValue);
-  return SECRET_FILE_PATTERNS.some((pattern) => pattern.test(fileName));
-}
-
-function containsSecretMarker(bytes: Uint8Array): boolean {
-  const text = Buffer.from(bytes).toString("utf8");
-  return SECRET_CONTENT_PATTERNS.some((pattern) => pattern.test(text));
+  return CREDENTIAL_NAME_PATTERN.test(fileName) || SECRET_FILE_PATTERNS.some((pattern) => pattern.test(fileName));
 }
 
 function checkSecret(pathValue: string, bytes: Uint8Array): void {
@@ -716,6 +699,18 @@ async function captureWorkingTreeInternal(
 
       if (!stat.isFile()) fail("unsafe-path", UNSAFE_PATH_MESSAGE);
       rejectHardLinkedFile(stat);
+      // An untracked file that .gitignore excludes is never recorded, so it is
+      // not read at all: a large original must not stop History or the backup.
+      if (
+        !trackedPaths.has(pathValue)
+        && pathValue !== IDENTITY_PATH
+        && pathValue !== INCOMPLETE_MARKER
+        && !isRootFolderMarkerPath(pathValue)
+        && options?.isIgnored
+        && await options.isIgnored(pathValue)
+      ) {
+        continue;
+      }
       const size = statSize(stat);
       reserveSize(pathValue, size, limits, totals);
 
@@ -726,20 +721,9 @@ async function captureWorkingTreeInternal(
         continue;
       }
 
-      // Safety checks intentionally precede ignore handling. The lstat/read
-      // sequence rejects static links and verifies byte length, but is not a
-      // claim of complete TOCTOU race resistance against later host changes.
+      // The lstat/read sequence rejects static links and verifies byte length,
+      // but is not a claim of complete TOCTOU race resistance.
       checkSecret(pathValue, bytes);
-      const tracked = trackedPaths.has(pathValue);
-      if (
-        !tracked
-        && pathValue !== IDENTITY_PATH
-        && !isRootFolderMarkerPath(pathValue)
-        && options?.isIgnored
-        && await options.isIgnored(pathValue)
-      ) {
-        continue;
-      }
       files.push({
         path: pathValue,
         bytes,
