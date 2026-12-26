@@ -38,7 +38,7 @@ async function runTutorial(screen, mode) {
 
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
-  const app = await _electron.launch({ executablePath: electronExecutable, cwd: desktopRoot, env, args: [`--user-data-dir=${profile}`, mainPath] });
+  const app = await _electron.launch({ executablePath: electronExecutable, cwd: desktopRoot, env, args: [`--user-data-dir=${profile}`, ...(process.env.SHOTS ? ["--force-device-scale-factor=2"] : []), mainPath] });
   const page = await firstAppWindow(app);
   page.setDefaultTimeout(8000);
   const errors = [];
