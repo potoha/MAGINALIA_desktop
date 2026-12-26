@@ -14,6 +14,7 @@ import { findMediaReferences } from "../../image-size/shared/media-size";
 import { imageOnlyTargets } from "../../image-size/shared/image-align";
 import { editorImageAlign, ImageWidget, mediaPreviewField, setMediaPreviewEffect } from "./image-preview";
 import { isBodyParagraphLine, noIndentMarkLength } from "../../paragraph-indent/shared/no-indent";
+import { headingLines, headingNumbers, parseHeadingMark, type HeadingNumberOptions } from "../../chapter-outline/shared/numbering";
 
 export interface QuotePreview {
   readonly state: "resolved" | "unresolved";
@@ -205,6 +206,18 @@ class NoIndentWidget extends WidgetType {
     element.className = "cm-mg-no-indent";
     element.textContent = "字下げなし";
     element.title = "この段落は書き出しで字下げしません（行頭の << 。カーソルを置くと記号が見えます）。";
+    return element;
+  }
+}
+
+class ChapterNumberWidget extends WidgetType {
+  public constructor(private readonly number: string) { super(); }
+  public override eq(other: ChapterNumberWidget): boolean { return other.number === this.number; }
+  public toDOM(): HTMLElement {
+    const element = document.createElement("span");
+    element.className = "cm-mg-chapter-number";
+    element.textContent = `${this.number}\u3000`;
+    element.title = "章番号（見出しの階層から自動で付きます。原稿には書かれません）";
     return element;
   }
 }
@@ -463,6 +476,36 @@ function buildSpecial(state: EditorState, spans: readonly SpecialSyntaxSpan[], n
   }
 }
 
+interface HeadingLabel { readonly markFrom: number; readonly markTo: number; readonly number: string | null }
+
+/** The chapter number and the `>>` escape of every heading that has one, by document position. */
+function headingLabels(state: EditorState, options: HeadingNumberOptions): HeadingLabel[] {
+  const headings = headingLines(state.doc.toString().split("\n"));
+  const numbers = headingNumbers(headings, options);
+  return headings.flatMap((heading, index) => {
+    const { markLength } = parseHeadingMark(heading.content);
+    const number = numbers[index]!;
+    if (markLength === 0 && number === null) return [];
+    const markFrom = state.doc.line(heading.line + 1).from + heading.contentStart;
+    return [{ markFrom, markTo: markFrom + markLength, number }];
+  });
+}
+
+function buildHeadingLabels(state: EditorState, labels: readonly HeadingLabel[], visibleRanges: readonly { readonly from: number; readonly to: number }[], out: Range<Decoration>[]): void {
+  for (const { from, to } of visibleRanges) {
+    for (const label of labels) {
+      if (label.markFrom < from || label.markFrom > to) continue;
+      if (label.number !== null) out.push(Decoration.widget({ widget: new ChapterNumberWidget(label.number), side: -1 }).range(label.markFrom));
+      if (label.markTo === label.markFrom) continue;
+      const line = state.doc.lineAt(label.markFrom);
+      out.push((selectionTouches(state, line.from, line.to) ? Decoration.mark({ class: "cm-mg-syntax-mark" }) : hidden).range(label.markFrom, label.markTo));
+    }
+  }
+}
+
+/** Off unless the host sets the chapter number settings. */
+const headingNumberOptions = Facet.define<HeadingNumberOptions, HeadingNumberOptions>({ combine: (values) => values[0] ?? { enabled: false, separator: "-" } });
+
 /** Atomic MAGINALIA marker widgets; kept in a field so `atomicRanges` sees them even off screen. */
 function markerDecorations(state: EditorState): DecorationSet {
   const quotes = state.field(quotePreviewField, false) ?? new Map();
@@ -499,11 +542,13 @@ const livePreviewPlugin = ViewPlugin.fromClass(class {
   public decorations: DecorationSet;
   private spans: SpecialSyntaxSpan[];
   private notes: NoteNumbers;
+  private headings: HeadingLabel[];
 
   public constructor(view: EditorView) {
     const text = view.state.doc.toString();
     this.spans = parseSpecialSyntax(text);
     this.notes = numberNotes(text, this.spans, view.state.facet(collectedNotes));
+    this.headings = headingLabels(view.state, view.state.facet(headingNumberOptions));
     this.decorations = this.build(view);
   }
 
@@ -514,6 +559,10 @@ const livePreviewPlugin = ViewPlugin.fromClass(class {
       const text = update.state.doc.toString();
       this.spans = parseSpecialSyntax(text);
       this.notes = numberNotes(text, this.spans, collected);
+      this.headings = headingLabels(update.state, update.state.facet(headingNumberOptions));
+    } else if (update.state.facet(headingNumberOptions) !== update.startState.facet(headingNumberOptions)) {
+      this.headings = headingLabels(update.state, update.state.facet(headingNumberOptions));
+      this.decorations = this.build(update.view);
     }
     if (renumber || update.selectionSet || update.viewportChanged || syntaxTree(update.startState) !== syntaxTree(update.state)
       || update.transactions.some((transaction) => transaction.effects.some((effect) => effect.is(setMediaPreviewEffect)))) {
@@ -526,6 +575,7 @@ const livePreviewPlugin = ViewPlugin.fromClass(class {
     buildMarkdown(view.state, view.visibleRanges, out);
     buildNoIndent(view.state, view.visibleRanges, out);
     buildSpecial(view.state, this.spans, this.notes, out);
+    buildHeadingLabels(view.state, this.headings, view.visibleRanges, out);
     try {
       return Decoration.set(out, true);
     } catch {
@@ -536,8 +586,9 @@ const livePreviewPlugin = ViewPlugin.fromClass(class {
 }, { decorations: (plugin) => plugin.decorations });
 
 /** For tests: the decorations the live preview builds for the whole document (no view, no DOM). */
-export function livePreviewDecorationsForTest(state: EditorState): DecorationSet {
+export function livePreviewDecorationsForTest(state: EditorState, numbers: HeadingNumberOptions = { enabled: false, separator: "-" }): DecorationSet {
   const out: Range<Decoration>[] = [];
+  buildHeadingLabels(state, headingLabels(state, numbers), [{ from: 0, to: state.doc.length }], out);
   buildMarkdown(state, [{ from: 0, to: state.doc.length }], out);
   buildNoIndent(state, [{ from: 0, to: state.doc.length }], out);
   buildSpecial(state, parseSpecialSyntax(state.doc.toString()), numberNotes(state.doc.toString()), out);
@@ -552,8 +603,8 @@ function rangesOf(set: DecorationSet): Range<Decoration>[] {
 }
 
 /** Live preview on: hidden marks, styled headings, ruby/note widgets and atomic markers. Off = raw Markdown. */
-export function livePreview(enabled: boolean, collected = true): Extension {
-  return enabled ? [collectedNotes.of(collected), markerField, livePreviewPlugin, tablePreview()] : [];
+export function livePreview(enabled: boolean, collected = true, numbers: HeadingNumberOptions = { enabled: false, separator: "-" }): Extension {
+  return enabled ? [collectedNotes.of(collected), headingNumberOptions.of(numbers), markerField, livePreviewPlugin, tablePreview()] : [];
 }
 
 export { mediaPreviewField, setMediaPreviewEffect, type MediaPreviewMap } from "./image-preview";

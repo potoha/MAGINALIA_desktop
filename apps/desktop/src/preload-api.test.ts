@@ -261,7 +261,9 @@ describe("preload boundary", () => {
         footNoteShare: 20,
         headNoteFontSize: 8,
         footNoteFontSize: 8,
-        noteRule: true
+        noteRule: true,
+        headingNumbers: true,
+        headingNumberSeparator: "-"
       }
     });
     await api.resolveInternalLink({ projectId: "77777777-7777-4777-8777-777777777777", target: "notes/eco.md" });
@@ -440,7 +442,9 @@ describe("preload boundary", () => {
         footNoteShare: 20,
         headNoteFontSize: 8,
         footNoteFontSize: 8,
-        noteRule: true
+        noteRule: true,
+        headingNumbers: true,
+        headingNumberSeparator: "-"
           }
         }]
       },

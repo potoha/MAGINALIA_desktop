@@ -17,10 +17,12 @@ import type {
   ExoUiSnapshot,
   ExoUiState
 } from "@maginalia/exo-protocol";
+import { headingLines, headingNumbers, parseHeadingMark, type HeadingNumberOptions } from "../features/chapter-outline/shared/numbering";
 import { EXO_SCALE_TOGGLE_COMMAND_ID } from "./exo-scale";
 import { EXPLORER_KEYS } from "./explorer-tree-model";
 
 export interface ExoUiSources {
+  readonly headingNumbers?: () => HeadingNumberOptions;
   readonly documents: () => readonly { readonly id: string; readonly title: string; readonly dirty: boolean; readonly text: string; readonly active: boolean }[];
   readonly workdeskName: () => string | null;
   readonly projectName: () => string | null;
@@ -83,23 +85,14 @@ const BUILT_IN_PANELS: readonly ExoPanelInfo[] = Object.freeze([
   { id: "screen", title: "画面の設定" }
 ]);
 
-/** ATX headings outside fenced code, with the 1-based line number. */
-export function headingsOf(text: string): { readonly level: number; readonly title: string; readonly line: number }[] {
-  const headings: { level: number; title: string; line: number }[] = [];
-  let fence: string | null = null;
-  text.split("\n").forEach((raw, index) => {
-    const line = raw.replace(/\r$/u, "");
-    const mark = /^\s{0,3}(`{3,}|~{3,})/u.exec(line)?.[1];
-    if (mark !== undefined) {
-      if (fence === null) fence = mark[0]!;
-      else if (mark[0] === fence) fence = null;
-      return;
-    }
-    if (fence !== null) return;
-    const match = /^ {0,3}(#{1,6})\s+(.*?)\s*#*$/u.exec(line);
-    if (match !== null) headings.push({ level: match[1]!.length, title: match[2]!, line: index + 1 });
+/** The headings of a document with their 1-based line number and, when numbers are on, their chapter number. */
+export function headingsOf(text: string, numbers: HeadingNumberOptions = { enabled: false, separator: "-" }): { readonly level: number; readonly title: string; readonly line: number }[] {
+  const headings = headingLines(text.split("\n"));
+  const numbered = headingNumbers(headings, numbers);
+  return headings.map((heading, index) => {
+    const title = parseHeadingMark(heading.content).title.replace(/\s*#*$/u, "");
+    return { level: heading.level, title: numbered[index] === null ? title : `${numbered[index]}\u3000${title}`, line: heading.line + 1 };
   });
-  return headings;
 }
 
 export function panelContent(sources: ExoUiSources, id: string): ExoPanelContent {
@@ -200,7 +193,7 @@ export function panelContent(sources: ExoUiSources, id: string): ExoPanelContent
       };
     }
     case "outline": {
-      const headings = active === undefined ? [] : headingsOf(active.text);
+      const headings = active === undefined ? [] : headingsOf(active.text, sources.headingNumbers?.());
       return {
         ...(headings.length === 0 ? { message: "見出しはまだありません。" } : {}),
         rows: headings.map((heading) => ({

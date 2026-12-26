@@ -2,7 +2,7 @@
 
 <!-- このファイルは生成物です。直接編集しないでください。再生成: node exo/natural/scripts/build-access-map.mjs -->
 
-natural の画面から、マウスだけで各機能に何回押せば届くか。**届かない機能: 0 件**（対象 234 件）。
+natural の画面から、マウスだけで各機能に何回押せば届くか。**届かない機能: 0 件**（対象 240 件）。
 
 - 「メニュー」の置き場所は、画面のメニューと「機能の一覧」パネルを作っている表（`packages/toolkit/src/functions.ts`）そのもの。推定ではない。
 - 回数は、メニュー名を押すところから数える。横に開く組は、組を押すのを 1 回と数える。
@@ -12,7 +12,7 @@ natural の画面から、マウスだけで各機能に何回押せば届くか
 
 | 数えたもの | 件数 |
 | --- | --- |
-| メニューと「機能の一覧」から届く | 220 |
+| メニューと「機能の一覧」から届く | 226 |
 | うち近道もある | 100 |
 | classic の画面だけのもの（natural では出さず、代わりがある） | 14 |
 | 引数が要る内部用（対象外） | 14 |
@@ -103,6 +103,9 @@ natural の画面から、マウスだけで各機能に何回押せば届くか
 | ライブラリ索引を作り直す | `maginalia.libraryIndex.rebuild` | 編集 → さがす（3） |  |
 | ライブラリ索引で探す… | `maginalia.libraryIndex.search` | 編集 → さがす（3） | 原稿のツールバー（1） |
 | Project 内の Markdown を検索 | `maginalia.search.projectMarkdown` | 編集 → さがす（3） | 「Project 内を探す」の検索欄（1） |
+| このまとまりを下へ移す | `maginalia.editor.moveOutlineUnitDown` | 編集 → まとまりの移動（3） |  |
+| このまとまりを上へ移す | `maginalia.editor.moveOutlineUnitUp` | 編集 → まとまりの移動（3） |  |
+| このまとまりを子ごと選ぶ | `maginalia.editor.selectOutlineUnit` | 編集 → まとまりの移動（3） |  |
 | この画像を中央に揃える | `maginalia.editor.alignImageCenter` | 編集 → 画像の大きさと揃え（3） |  |
 | この画像の揃えを文書の設定に戻す | `maginalia.editor.alignImageDefault` | 編集 → 画像の大きさと揃え（3） |  |
 | この画像を左に揃える | `maginalia.editor.alignImageLeft` | 編集 → 画像の大きさと揃え（3） |  |
@@ -122,6 +125,7 @@ natural の画面から、マウスだけで各機能に何回押せば届くか
 | 太字 | `maginalia.editor.toggleBold` | 編集 → 書式（3） | 原稿のツールバー（1） |
 | 箇条書き | `maginalia.editor.toggleBulletList` | 編集 → 書式（3） | 原稿のツールバー（1）<br>原稿のツールバーの一覧（2） |
 | チェックリストにする・外す | `maginalia.editor.toggleChecklist` | 編集 → 書式（3） | 原稿のツールバーの一覧（2） |
+| この見出しに章番号を付けない（切り替え） | `maginalia.editor.toggleHeadingUnnumbered` | 編集 → 書式（3） |  |
 | ハイライトを付ける・外す | `maginalia.editor.toggleHighlight` | 編集 → 書式（3） | 原稿のツールバー（1） |
 | コード | `maginalia.editor.toggleInlineCode` | 編集 → 書式（3） |  |
 | 斜体 | `maginalia.editor.toggleItalic` | 編集 → 書式（3） | 原稿のツールバー（1） |
@@ -193,6 +197,8 @@ natural の画面から、マウスだけで各機能に何回押せば届くか
 | 注と引用を読み直す | `maginalia.references.refresh` | 挿入 → 出典と参考文献（3） | 「注と引用」のボタン（1） |
 | 次のタブへ切り替え | `maginalia.document.activateNext` | 表示 → タブ（3） |  |
 | 前のタブへ切り替え | `maginalia.document.activatePrevious` | 表示 → タブ（3） |  |
+| 章番号の区切りを替える（- , .） | `maginalia.editor.cycleHeadingNumberSeparator` | 表示 → 原稿の見え方（3） |  |
+| 章番号を付ける・外す | `maginalia.editor.toggleHeadingNumbers` | 表示 → 原稿の見え方（3） |  |
 | ライブプレビューを切り替え | `maginalia.editor.toggleLivePreview` | 表示 → 原稿の見え方（3） |  |
 | 見出しに合わせた字下げを切り替え | `maginalia.editor.toggleOutlineIndent` | 表示 → 原稿の見え方（3） |  |
 | 書く（エディタ） | `maginalia.renderer.showEdit` | 表示 → 原稿の見え方（3） | 文書の枠の切り替えボタン（1） |

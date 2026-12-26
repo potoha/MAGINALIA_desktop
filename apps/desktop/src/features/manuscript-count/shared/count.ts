@@ -15,6 +15,7 @@ import { inlineSourceOfCell, parseMarkdownInlines, type MarkdownInline } from ".
 import { isMarkdownFenceClosing, openingMarkdownFence, parseMarkdownHeading } from "../../../renderer/markdown-fence";
 import { parseMarkdownListItem, parseTaskItem } from "../../../renderer/markdown-structure";
 import { stripDerivedReferenceList } from "../../../renderer/reference-list";
+import { parseHeadingMark } from "../../chapter-outline/shared/numbering";
 import { startsWithNoIndent, stripNoIndent } from "../../paragraph-indent/shared/no-indent";
 import { inlineNumberedNotes } from "../../special-syntax/shared/numbered-notes";
 import { parseSpecialSyntax, rewrite, stripRetreatForExport } from "../../special-syntax/shared/special-syntax";
@@ -149,7 +150,7 @@ export function countManuscriptText(markdown: string): ManuscriptTextCount {
     if (block.kind === "metadata" || block.kind === "raw" || block.kind === "rule") continue;
     if (block.kind === "heading") {
       const line = block.markdown.replace(/^\uFEFF/u, "").replace(/\r?\n$/u, "");
-      add(readInline(parseMarkdownHeading(line)?.content ?? line, takeNote));
+      add(readInline(parseHeadingMark(parseMarkdownHeading(line)?.content ?? line).title, takeNote));
     } else if (block.kind === "paragraph") {
       const flush = startsWithNoIndent(block.markdown);
       // A line break in a paragraph is printed as one, so the next line starts a new row on the paper too.
