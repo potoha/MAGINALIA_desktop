@@ -140,6 +140,8 @@ import { createBibliographyService } from "../features/bibliography/renderer/bib
 import { measurePages } from "../features/manuscript-count/renderer/measure-pages";
 import { registerManuscriptCount } from "../features/manuscript-count/renderer/register";
 import type { ManuscriptCountService } from "../features/manuscript-count/renderer/service";
+import { registerTutorial } from "../features/tutorial/renderer/register";
+import { plainMessage } from "@maginalia/toolkit";
 import { countLine, countParts } from "../features/manuscript-count/shared/snapshot";
 import { registerWritingStats, type WritingStatsRegistration } from "../features/writing-stats/renderer/register";
 import { createWritingStatsStore } from "../features/writing-stats/renderer/stats-store";
@@ -2761,11 +2763,13 @@ commandRegistry.register({
   category: "Research Table",
   keywords: ["project", "new", "child", "workdesk", "ワークデスク", "research table", "リサーチテーブル"],
   when: "workdesk.homeActive"
-}, async () => {
+}, async (args?: CommandArgs) => {
   const desk = activeWorkdesk;
   if (!desk || !getWorkdeskApi()) throw new Error("Open a Research Table before creating a Project.");
-  if (!classicShowing()) {
-    const answers = await askNames({ title: "新しい Project", fields: [{ id: "title", label: "Project の名前" }], confirmLabel: "作る" });
+  // A caller that knows the name (the tutorial) is not asked for it.
+  if (args?.title !== undefined || !classicShowing()) {
+    const answers = args?.title !== undefined ? { title: args.title }
+      : await askNames({ title: "新しい Project", fields: [{ id: "title", label: "Project の名前" }], confirmLabel: "作る" });
     if (answers === null) return;
     beginProjectCreation(true);
     createProjectTitle.value = answers.title!;
@@ -2908,14 +2912,15 @@ commandRegistry.register({
   documentStatus.textContent = `Copied to ${destination.title}: ${result.file.displayName}`;
 });
 /** Shared by the Explorer and Workdesk "new document" commands. */
-async function beginDocumentCreationCommand(documentType: ProjectDocumentType): Promise<void> {
+async function beginDocumentCreationCommand(documentType: ProjectDocumentType, args?: CommandArgs): Promise<void> {
   if (isLooseWorkdeskDocument() && documentType === "body") {
     projectView.setProjectError("Research Table documents must be memo, draft, or other.");
     return;
   }
-  if (!classicShowing()) {
+  // A caller that knows the title (the tutorial) is not asked for it.
+  if (args?.title !== undefined || !classicShowing()) {
     const label = { body: "本文", memo: "メモ", draft: "下書き", other: "その他の文書" }[documentType];
-    const answers = await askNames({ title: `新しい${label}`, fields: [{ id: "title", label: "題名" }], confirmLabel: "作る" });
+    const answers = args?.title !== undefined ? { title: args.title } : await askNames({ title: `新しい${label}`, fields: [{ id: "title", label: "題名" }], confirmLabel: "作る" });
     if (answers === null) return;
     beginProjectFileCreation(documentType);
     newFileTitle.value = answers.title!;
@@ -2932,7 +2937,7 @@ for (const documentType of PROJECT_DOCUMENT_TYPES) {
     category: "Explorer",
     keywords: ["new", "markdown", documentType, "新規"],
     when: "project.active"
-  }, () => beginDocumentCreationCommand(documentType));
+  }, (args?: CommandArgs) => beginDocumentCreationCommand(documentType, args));
 }
 commandRegistry.register({
   id: "maginalia.explorer.newFolder",
@@ -3413,6 +3418,58 @@ registerProjectExcerpt({
         return result.kind === "resolved" ? { kind: "ok" as const, text: result.text } : { kind: "error" as const, message: "文書を読めませんでした（消されたか、Project の外です）。" };
       }
     };
+  }
+});
+// PO 2026-12-26: チュートリアル（基礎）. It works through the same commands as the person.
+registerTutorial({
+  document,
+  commandRegistry,
+  execute: (command) => void executeCommand(command),
+  setActive: (active) => commandContext.set("tutorial.active", active),
+  tools: {
+    now: () => {
+      const current = controller.getDocumentState();
+      const project = projectController?.getState().project ?? null;
+      const shelf = shelfController?.getState();
+      const atHome = commandContext.snapshot()["workdesk.homeActive"] === true;
+      const exported = exportController?.getState().status;
+      return {
+        screen: runningExo,
+        atHome,
+        homeKnown: commandContext.snapshot()["workdesk.homeAvailable"] === true,
+        projectId: atHome ? null : project?.projectId ?? null,
+        documentId: current?.documentId ?? null,
+        text: current?.currentText ?? "",
+        shelf: {
+          query: shelf?.query ?? "", found: shelf?.results.length ?? 0, searching: shelf?.status === "searching",
+          selected: shelf?.selectedAnnotationId ?? null, error: shelf?.error ?? null
+        },
+        viewMode,
+        pdfCount: pdfExportCount,
+        exportState: exported === "cancelled" || exported === "error" ? exported : "idle",
+        problem: (!workspaceError.hidden && workspaceError.textContent) || (exported === "error" ? plainMessage(exportStatus.textContent ?? "") : "")
+      };
+    },
+    run: async (command, args) => (await commandRegistry.execute(command, commandContext.snapshot(), args)).kind === "executed",
+    showPanel: (panel) => showView(panel),
+    showWriting: async () => {
+      if (runningExo === "simple") await executeCommand("simple.step.write");
+      if (viewMode !== "edit" && viewMode !== "source") await executeCommand("maginalia.renderer.showEdit");
+    },
+    addQuotes: () => window.maginalia.tutorial.addQuotes(),
+    found: () => shelfController?.getState().results.map((result) => result.annotationId) ?? [],
+    projectTitles: () => activeWorkdesk?.projects.map((project) => project.title) ?? [],
+    insertText: (offset, text, caret) => {
+      const target = controller.captureInsertionTarget();
+      if (target !== null && controller.insertMarkdownText({ ...target, range: { start: offset, end: offset } }, text)) controller.revealRange({ start: caret, end: caret });
+    },
+    caretTo: (offset) => { controller.revealRange({ start: offset, end: offset }); },
+    reopenDocument: async (documentId) => {
+      const fileId = projectController?.getFileIdForSession(documentId) ?? null;
+      if (fileId === null) return false;
+      await projectController?.openFile(fileId);
+      return controller.getDocumentState()?.documentId === documentId;
+    }
   }
 });
 // 0.2.14 (#76): the writing record (daily counters on this PC only).
@@ -5521,6 +5578,8 @@ function getReferencesApi(): ReferencesControllerApi | null {
   };
 }
 
+/** PDFs written since the start (the tutorial waits for one). */
+let pdfExportCount = 0;
 function getExportApi(): ExportControllerApi | null {
   const api = window.maginalia;
   if (!api || typeof api.resolveExport !== "function" || typeof api.writeExport !== "function") return null;
@@ -5534,6 +5593,7 @@ function getExportApi(): ExportControllerApi | null {
     writeExport: async (request) => {
       const result = await writeExport(request);
       if (result.kind === "exported") {
+        if (request.format === "pdf") pdfExportCount += 1;
         writingStatsFeature?.exported();
         if (result.pages !== undefined && request.settings !== undefined) reportExportedPages(request.documentId, request.revision, request.settings, result.pages);
       }
@@ -5839,6 +5899,8 @@ if (legacyWorkspaceMode) {
                 const nextUrl = new URL(window.location.href);
                 nextUrl.search = launchQuery.toString();
                 window.history.replaceState(null, "", nextUrl.href);
+                // Right after the first setup: which level to try. × puts it away.
+                await executeCommand("maginalia.tutorial.open");
               }
             }
             if (contextResult.kind === "home-fallback") {

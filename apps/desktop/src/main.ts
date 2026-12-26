@@ -59,6 +59,7 @@ import { registerExportPresetsMain } from "./features/export-presets/main/export
 import { registerExoStorageMain } from "./features/exo-storage/main/exo-storage-main";
 import { registerBibliographyMain } from "./features/bibliography/main/bibliography-main";
 import { registerManuscriptCountMain } from "./features/manuscript-count/main/project-count";
+import { registerTutorialMain } from "./features/tutorial/main/tutorial-main";
 import { registerLibraryIndexMain } from "./features/library-index/main/library-index-main";
 import { registerReferenceViewMain } from "./features/reference-view/main/reference-view-main";
 import { withRecordMemos } from "./features/library-index/main/builder";
@@ -1939,6 +1940,7 @@ function registerMarkdownIpc(): void {
   registerExoStorageMain({ ipcMain, getUserDataPath: () => userDataPath, electron: { dialog, BrowserWindow: dialogWindows }, resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId), isTrustedSender: isLiveMainWindowSender });
   registerBibliographyMain({ ipcMain, resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId), isTrustedSender: isLiveMainWindowSender });
   registerManuscriptCountMain({ ipcMain, isTrustedSender: isLiveMainWindowSender, resolve: referenceResolution, listMarkdown: (owner, projectId) => documentWorkspaceService.listProjectMarkdownForOwner(owner, projectId) });
+  registerTutorialMain({ ipcMain, isTrustedSender: isLiveMainWindowSender, getActivePrivateShelf: getActivePrivateShelfForDesktop, tutorialRoot: getTutorialResourceRoot });
   // 0.2.15 (#45): a rebuildable cache over the Private Shelf and the Projects' files; never an authority.
   registerLibraryIndexMain({
     ipcMain,

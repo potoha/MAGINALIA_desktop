@@ -2,7 +2,7 @@
 
 <!-- このファイルは生成物です。直接編集しないでください。再生成: node exo/natural/scripts/build-access-map.mjs -->
 
-natural の画面から、マウスだけで各機能に何回押せば届くか。**届かない機能: 0 件**（対象 234 件）。
+natural の画面から、マウスだけで各機能に何回押せば届くか。**届かない機能: 0 件**（対象 240 件）。
 
 - 「メニュー」の置き場所は、画面のメニューと「機能の一覧」パネルを作っている表（`packages/toolkit/src/functions.ts`）そのもの。推定ではない。
 - 回数は、メニュー名を押すところから数える。横に開く組は、組を押すのを 1 回と数える。
@@ -12,7 +12,7 @@ natural の画面から、マウスだけで各機能に何回押せば届くか
 
 | 数えたもの | 件数 |
 | --- | --- |
-| メニューと「機能の一覧」から届く | 220 |
+| メニューと「機能の一覧」から届く | 226 |
 | うち近道もある | 100 |
 | classic の画面だけのもの（natural では出さず、代わりがある） | 14 |
 | 引数が要る内部用（対象外） | 14 |
@@ -240,6 +240,12 @@ natural の画面から、マウスだけで各機能に何回押せば届くか
 | 別ウィンドウを全部メインに戻す | `natural.window.returnAll` | 表示 → パネルとウィンドウ（3） |  |
 | ショートカット一覧 | `maginalia.help.cheatSheet` | ヘルプ（2） |  |
 | 取扱説明書を開く | `maginalia.help.openManual` | ヘルプ（2） |  |
+| チュートリアル: 前にもどる | `maginalia.tutorial.back` | ヘルプ（2） |  |
+| チュートリアル（基礎）を始める | `maginalia.tutorial.basics` | ヘルプ（2） |  |
+| チュートリアルを終わる | `maginalia.tutorial.close` | ヘルプ（2） |  |
+| チュートリアル: 代わりにやる | `maginalia.tutorial.doIt` | ヘルプ（2） |  |
+| チュートリアル: 次へ | `maginalia.tutorial.next` | ヘルプ（2） |  |
+| チュートリアルをえらぶ… | `maginalia.tutorial.open` | ヘルプ（2） |  |
 | コマンドを検索… | `maginalia.workbench.showCommandPalette` | ヘルプ（2） |  |
 | 機能の一覧を開く | `natural.functions.show` | ヘルプ（2） |  |
 
