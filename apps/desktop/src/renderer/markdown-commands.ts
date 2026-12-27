@@ -34,15 +34,23 @@ export function straddlesProtectedSpan(
   to: number,
   spans: readonly SpecialSyntaxSpan[] = parseSpecialSyntax(text),
   paragraphs: ReturnType<typeof syntaxParagraphs> = syntaxParagraphs(text),
-  options: { readonly sameMark?: TextMark; readonly allowExactCode?: boolean } = {}
+  options: { readonly sameMark?: TextMark } = {}
 ): boolean {
   const paragraph = paragraphs.find((entry) => from >= entry.from && to <= entry.to);
   if (paragraph === undefined) return true;
+  // Code and markers may sit whole inside what gets the signs; an edge in the middle of one would break it.
+  let outside = "";
+  let cursor = from;
+  let onlyMarkers = false;
   for (const literal of paragraph.literal) {
     if (from >= literal.to || to <= literal.from) continue;
-    if (options.allowExactCode === true && text[literal.from] === "`" && from === literal.from && to === literal.to) continue;
-    return true;
+    if (from > literal.from || to < literal.to) return true;
+    if (text[literal.from] !== "`") onlyMarkers = true;
+    outside += text.slice(cursor, literal.from);
+    cursor = literal.to;
   }
+  // A marker with nothing written beside it takes no signs (a quotation on a line of its own stays one).
+  if (onlyMarkers && (outside + text.slice(cursor, to)).trim().length === 0) return true;
   for (const span of spans) {
     if (to <= span.from || from >= span.to) continue;
     if (span.kind === "mark" && span.mark === options.sameMark) continue;
@@ -159,9 +167,11 @@ export function toggleInline(text: string, start: number, end: number, token: "*
     const line = lineBounds(text, start, end);
     if (TABLE_SEPARATOR_ROW.test(text.slice(line.start, line.end))) return { text, changed: false };
   }
-  if (straddlesProtectedSpan(text, start, end, undefined, undefined, { allowExactCode: token === "`" })) {
+  if (straddlesProtectedSpan(text, start, end)) {
     return { text, changed: false };
   }
+  const unwraps = selection.startsWith(token) && selection.endsWith(token) && selection.length >= token.length * 2;
+  if (token === "`" && !unwraps && selection.includes("`")) return { text, changed: false };
   const wrapped = selection.startsWith(token) && selection.endsWith(token) && selection.length >= token.length * 2
     ? selection.slice(token.length, -token.length)
     : `${token}${selection}${token}`;

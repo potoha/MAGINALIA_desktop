@@ -104,4 +104,11 @@ describe("collected notes (SYN-12)", () => {
       "# 題", "## 第一章", "本文〔1〕", "### 注", "第一章のメモ", "## 第二章", "本文", "## 注", "1=注1"
     ]);
   });
+
+  it("does not add a second 注 beside the writer's single one", () => {
+    expect(printed("# 題\n\n## 章\n\nあ^[い]\n\n## 注\n\n## 付録\n\nう^[え]\n")).toEqual([
+      "# 題", "## 章", "あ〔1〕", "## 注", "1=い", "2=え", "## 付録", "う〔2〕"
+    ]);
+    expect(printed("# 題\n\n## 章\n\nあ^[い]\n\n### 注\n")).toEqual(["# 題", "## 章", "あ〔1〕", "### 注", "1=い"]);
+  });
 });
