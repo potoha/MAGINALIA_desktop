@@ -129,7 +129,7 @@ async function runScreen(exo) {
 
     check(say("a note shows its number"), await until(async () => (await editor.locator(".cm-mg-note-call").first().innerText()) === "注1"));
     check(say("bouten are drawn"), await until(async () => /dot/u.test(await editor.locator(".cm-mg-bouten").first().evaluate((node) => getComputedStyle(node).textEmphasisStyle))));
-    check(say("a table is drawn as a table"), await until(async () => await editor.locator(".cm-md-table").count() === 1));
+    check(say("a table is drawn as a table"), await until(async () => await editor.locator(".cm-md-table-row").count() === 2));
     check(say("the image itself is drawn at its size"), await until(() => editor.locator("img:not(.cm-widgetBuffer)").first().evaluate((node) => {
       const line = node.closest(".cm-line, .cm-content").getBoundingClientRect().width;
       return node.naturalWidth === 400 && Math.abs(node.getBoundingClientRect().width / line - 0.5) < 0.08;

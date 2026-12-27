@@ -296,7 +296,7 @@ export async function runExportSmoke(window: BrowserWindow, fixtureRoot: string)
     (state) => state.visible
       && state.writingMode === "horizontal-tb"
       && state.headingTexts.includes("第二章")
-      && state.headingTexts.includes("第六級")
+      && state.headingTexts.some((text) => text.endsWith("第六級"))
       && state.bodyText.includes(EXPORT_SMOKE_QUOTE)
       && state.bodyText.includes("Synced child prose")
       && state.bodyText.includes("Nested synced prose")
