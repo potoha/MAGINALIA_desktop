@@ -246,6 +246,12 @@ natural の画面から、マウスだけで各機能に何回押せば届くか
 | 別ウィンドウを全部メインに戻す | `natural.window.returnAll` | 表示 → パネルとウィンドウ（3） |  |
 | ショートカット一覧 | `maginalia.help.cheatSheet` | ヘルプ（2） |  |
 | 取扱説明書を開く | `maginalia.help.openManual` | ヘルプ（2） |  |
+| チュートリアル: 前にもどる | `maginalia.tutorial.back` | ヘルプ（2） |  |
+| チュートリアル（基礎）を始める | `maginalia.tutorial.basics` | ヘルプ（2） |  |
+| チュートリアルを終わる | `maginalia.tutorial.close` | ヘルプ（2） |  |
+| チュートリアル: 代わりにやる | `maginalia.tutorial.doIt` | ヘルプ（2） |  |
+| チュートリアル: 次へ | `maginalia.tutorial.next` | ヘルプ（2） |  |
+| チュートリアルをえらぶ… | `maginalia.tutorial.open` | ヘルプ（2） |  |
 | コマンドを検索… | `maginalia.workbench.showCommandPalette` | ヘルプ（2） |  |
 | 機能の一覧を開く | `natural.functions.show` | ヘルプ（2） |  |
 

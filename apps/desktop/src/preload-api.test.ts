@@ -154,6 +154,7 @@ describe("preload boundary", () => {
       "documentHistory",
       "bibliography",
       "manuscriptCount",
+      "tutorial",
       "libraryIndex",
       "referenceView"
     ]);

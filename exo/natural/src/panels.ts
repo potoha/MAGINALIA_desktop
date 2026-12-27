@@ -133,6 +133,7 @@ export function createPanelView(doc: Document, runAction: (action: ExoAction) =>
       const item = el(doc, "button", pictures ? "exo-natural-tool" : "exo-natural-panel-action");
       item.type = "button";
       item.disabled = disabled.has(action.command);
+      item.dataset.command = action.command;
       const icon = iconForCommand(action.command);
       if (icon !== undefined) item.append(iconElement(doc, icon));
       if (pictures) { item.title = action.label; item.setAttribute("aria-label", action.label); }
