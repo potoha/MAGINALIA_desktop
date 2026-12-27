@@ -4,7 +4,7 @@
  */
 import type { CommandRegistry } from "../../../renderer/command-registry";
 import type { ContextMenuRegistry } from "../../../renderer/context-menu-registry";
-import type { CapturedInsertionTarget, WritingSourceEditResult, WritingSourceEditTarget, WritingTextRange } from "../../../renderer/controller";
+import { IME_COMPOSING_MESSAGE, type CapturedInsertionTarget, type WritingSourceEditResult, type WritingSourceEditTarget, type WritingTextRange } from "../../../renderer/controller";
 import { IMAGE_ALIGN_COMMANDS, IMAGE_SIZE_CATEGORY, IMAGE_SIZE_COMMAND, IMAGE_SIZE_MENU } from "../manifest";
 import { imageAlignEdit, type ImageAlign } from "../shared/image-align";
 import { mediaReferenceAt, withMediaSize } from "../shared/media-size";
@@ -14,6 +14,7 @@ export interface ImageSizeWritingPort {
   getDocumentState(): { readonly currentText: string } | null;
   captureInsertionTarget(): CapturedInsertionTarget | null;
   isInsertionTargetCurrent?(target: CapturedInsertionTarget | null): boolean;
+  isComposing?(): boolean;
   applyCommandEdit(target: WritingSourceEditTarget, selection: WritingTextRange): WritingSourceEditResult;
   focus?(): void;
 }
@@ -28,7 +29,11 @@ export interface RegisterImageSizeDeps {
 const STALE = "書いている文書が変わったため、大きさを変えませんでした。もう一度実行してください。";
 
 export function registerImageSize(deps: RegisterImageSizeDeps): () => void {
+  const assertNotComposing = (): void => {
+    if (deps.writing.isComposing?.() === true) throw new Error(IME_COMPOSING_MESSAGE);
+  };
   const run = async (): Promise<void> => {
+    assertNotComposing();
     const state = deps.writing.getDocumentState();
     const target = deps.writing.captureInsertionTarget();
     if (state === null || target === null) return;
@@ -38,6 +43,7 @@ export function registerImageSize(deps: RegisterImageSizeDeps): () => void {
     const result = await openImageSizeDialog(deps.document, reference.alt, reference.size);
     deps.writing.focus?.();
     if (result === null) return;
+    assertNotComposing();
     if (deps.writing.isInsertionTargetCurrent !== undefined && !deps.writing.isInsertionTargetCurrent(target)) throw new Error(STALE);
     const line = state.currentText.slice(lineStart);
     const replacement = withMediaSize(line, reference, result.size);
@@ -48,6 +54,7 @@ export function registerImageSize(deps: RegisterImageSizeDeps): () => void {
   };
   // EDT-16: the alignment of the image on the caret's line, written to the front matter as one edit (one undo).
   const align = (value: ImageAlign | null): void => {
+    assertNotComposing();
     const state = deps.writing.getDocumentState();
     const target = deps.writing.captureInsertionTarget();
     if (state === null || target === null) return;
