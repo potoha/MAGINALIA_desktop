@@ -1,9 +1,9 @@
 /** The text side of the formats (NTB-03): pure functions from a text and a selection to one edit. */
 import { matchEmphasis } from "../../../renderer/markdown-inline";
-import { changedPart } from "../../../renderer/markdown-commands";
+import { changedPart, isProtectedBlockLine, straddlesProtectedSpan, TABLE_SEPARATOR_ROW } from "../../../renderer/markdown-commands";
 import { blockPadding } from "../../../renderer/block-line-ending";
 import { collectMarkdownTables } from "../../../renderer/markdown-table-commands";
-import { parseSpecialSyntax, syntaxParagraphs, TEXT_MARKS, type TextEditProposal, type TextMark } from "../../special-syntax/shared/special-syntax";
+import { literalBlocks, parseSpecialSyntax, syntaxParagraphs, TEXT_MARKS, type TextEditProposal, type TextMark } from "../../special-syntax/shared/special-syntax";
 
 export interface TextRange { readonly start: number; readonly end: number }
 export interface Cut { readonly from: number; readonly to: number }
@@ -62,13 +62,20 @@ export function toggleTextMark(text: string, selection: TextRange, mark: TextMar
     const start = Math.max(span.bodyFrom, only.from) - open.length;
     return { ...changedPart(text, next, selection), selection: { start, end: Math.min(span.bodyTo, only.to) - open.length } };
   }
+  const spans = parseSpecialSyntax(text);
+  const paragraphs = syntaxParagraphs(text);
   const tables = collectMarkdownTables(text);
   let next = text;
   let last: { from: number; to: number } | null = null;
   for (const part of [...parts].reverse()) {
     if (part.around !== undefined) continue;
     const inTable = tables.some((table) => part.from < table.end && part.to > table.start);
-    if (inTable && /(?<!\\)\|/u.test(text.slice(part.from, part.to))) return null;
+    if (inTable) {
+      if (/(?<!\\)\|/u.test(text.slice(part.from, part.to))) return null;
+      const [partLine] = linesOf(text, { start: part.from, end: part.from });
+      if (partLine !== undefined && TABLE_SEPARATOR_ROW.test(text.slice(partLine.from, partLine.to))) return null;
+    }
+    if (straddlesProtectedSpan(text, part.from, part.to, spans, paragraphs, { sameMark: mark })) return null;
     const inside = marked.filter((span) => span.from >= part.from && span.to <= part.to)
       .flatMap((span) => [{ from: span.from - part.from, to: span.bodyFrom - part.from }, { from: span.bodyTo - part.from, to: span.to - part.from }]);
     const body = without(text.slice(part.from, part.to), inside);
@@ -132,16 +139,20 @@ export function isLiteralLine(text: string, line: Cut, paragraphs = syntaxParagr
 const TASK = /^([ \t]*)[-*+][ \t]+\[[ xX]\](?:[ \t]+|$)/u;
 
 export function toggleChecklist(text: string, selection: TextRange): TextEditProposal | null {
-  const paragraphs = syntaxParagraphs(text);
+  const literals = literalBlocks(text);
+  const tables = collectMarkdownTables(text);
   const touched = linesOf(text, selection);
   const lines = touched.length === 1 ? touched : touched.filter((line) => text.slice(line.from, line.to).trim().length > 0);
-  if (lines.length === 0 || lines.some((line) => isLiteralLine(text, line, paragraphs))) return null;
-  const remove = lines.every((line) => TASK.test(text.slice(line.from, line.to)));
+  if (lines.length === 0 || lines.some((line) => isProtectedBlockLine(text, line.from, line.to, literals, tables))) return null;
+  const lineText = (line: Cut): string => (line.from === 0 ? text.slice(line.from, line.to).replace(/^\uFEFF/u, "") : text.slice(line.from, line.to));
+  const remove = lines.every((line) => TASK.test(lineText(line)));
   let next = text;
   for (const line of [...lines].reverse()) {
-    const old = text.slice(line.from, line.to);
+    const raw = text.slice(line.from, line.to);
+    const bom = line.from === 0 && raw.startsWith("\uFEFF") ? "\uFEFF" : "";
+    const old = bom === "" ? raw : raw.slice(1);
     const made = remove ? old.replace(TASK, "$1") : TASK.test(old) ? old : old.replace(/^([ \t]*)(?:[-*+][ \t]+|\d+\.[ \t]+)?/u, "$1- [ ] ");
-    next = next.slice(0, line.from) + made + next.slice(line.to);
+    next = next.slice(0, line.from) + bom + made + next.slice(line.to);
   }
   return edit(text, next, selection);
 }

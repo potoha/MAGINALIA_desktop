@@ -35,6 +35,13 @@ describe("strike, underline and highlight", () => {
     expect(highlight("| 甲 | 乙 |\n| --- | --- |\n«| 一 | 二 |»")).toBeNull();
     expect(highlight("| 甲 | 乙 |\n| --- | --- |\n| «一» | 二 |")).toContain("| ==«一»== | 二 |");
   });
+  it("refuses table separator rows, QuoteRefs, and selections straddling ruby, note, or bouten delimiters", () => {
+    expect(highlight("| 甲 | 乙 |\n| «---» | --- |\n| 一 | 二 |")).toBeNull();
+    expect(run("あ«(漢字»)[かんじ]", (text, selection) => toggleTextMark(text, selection, "strike"))).toBeNull();
+    expect(highlight("前«^[注»の内容]後")).toBeNull();
+    expect(highlight("前«《《傍»点》》後")).toBeNull();
+    expect(highlight('«<!-- maginalia:quote-ref v1 {"id":"q1"} -->»')).toBeNull();
+  });
   it("reads formulas, code and other tags as text", () => {
     for (const text of ["a == b == c", "if (x==1 && y==2) と z==3", "`==a==`", "```\n~~a~~\n```", "<b>x</b>", "\\==a\\==", "=== a ===", "~~ a ~~", "<u></u>"]) {
       expect(parseSpecialSyntax(text).filter((span) => span.kind === "mark"), text).toEqual([]);
@@ -63,6 +70,11 @@ describe("checklist and rule", () => {
     expect(run("«»", toggleChecklist)).toBe("- [ ] «»");
     expect(run("```\n«a»\n```", toggleChecklist)).toBeNull();
   });
+  it("refuses table and QuoteRef-only lines and keeps a leading BOM", () => {
+    expect(run("| 甲 | 乙 |\n| --- | --- |\n| «一» | 二 |", toggleChecklist)).toBeNull();
+    expect(run('«<!-- maginalia:quote-ref v1 {"id":"q1"} -->»', toggleChecklist)).toBeNull();
+    expect(run("\uFEFF«項目»", toggleChecklist)!.replace(/[«»]/gu, "")).toBe("\uFEFF- [ ] 項目");
+  });
   it("puts a rule between blank lines, never where it is front matter or a heading", () => {
     expect(run("前の«»文", insertHorizontalRule)).toBe("前の\n\n---\n\n«»文");
     expect(run("«»文", insertHorizontalRule)).toBe("\n---\n\n«»文");
@@ -84,6 +96,14 @@ describe("the toolbox", () => {
     expect(run("«一\n\n \u3000\n二\n\n---\n\n三»\n", removeBlankLines)).toBe("«一\n二\n\n---\n三»\n");
     expect(run("«一\r\n\r\n二»", removeBlankLines)).toBe("«一\r\n二»");
     expect(run("«```\na\n\nb\n```»", removeBlankLines)).toBeNull();
+  });
+  it("keeps blank lines protecting retreat paragraphs, tables, blockquotes, and footnote definitions", () => {
+    expect(run("«%% 退避メモ\n\n大事な本文»", removeBlankLines)).toBeNull();
+    expect(run("%% 退避メモ\n«\n»大事な本文", removeBlankLines)).toBeNull();
+    expect(run("«| 甲 |\n| --- |\n| 一 |\n\n本文»", removeBlankLines)).toBeNull();
+    expect(run("«本文\n\n| 甲 |\n| --- |\n| 一 |»", removeBlankLines)).toBeNull();
+    expect(run("«> 引用\n\n本文»", removeBlankLines)).toBeNull();
+    expect(run("«[^1]: 脚注\n\n本文»", removeBlankLines)).toBeNull();
   });
   it("makes one space of many and keeps the start of a line", () => {
     expect(run("«\u3000段落  の\u3000\u3000文 \u3000で  \n  - a   b  »", collapseSpaces)).toBe("«\u3000段落 の\u3000文 で\n  - a b»");

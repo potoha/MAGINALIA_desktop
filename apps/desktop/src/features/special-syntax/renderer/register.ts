@@ -7,7 +7,8 @@ import type { CommandRegistry } from "../../../renderer/command-registry";
 import type { ContextMenuRegistry } from "../../../renderer/context-menu-registry";
 import type { WritingSourceEditResult, WritingSourceEditTarget, WritingTextRange, CapturedInsertionTarget } from "../../../renderer/controller";
 import { SPECIAL_SYNTAX_COMMANDS, SPECIAL_SYNTAX_COMMAND_CATEGORY, SPECIAL_SYNTAX_MENU } from "../manifest";
-import { toggleBouten, toHalfWidth, toggleRetreat, type TextEditProposal } from "../shared/special-syntax";
+import { toHalfWidthSelection } from "../../text-format/shared/toolbox";
+import { toggleBouten, toggleRetreat, type TextEditProposal } from "../shared/special-syntax";
 
 export interface SpecialSyntaxWritingPort {
   getDocumentState(): { readonly currentText: string } | null;
@@ -26,13 +27,7 @@ export interface RegisterSpecialSyntaxDeps {
 export function planSpecialSyntaxEdit(commandId: string, text: string, selection: WritingTextRange): TextEditProposal | null {
   if (commandId === "maginalia.authoring.toggleRetreat") return toggleRetreat(text, selection);
   if (commandId === "maginalia.authoring.toggleBouten") return toggleBouten(text, selection);
-  if (commandId === "maginalia.authoring.toHalfWidth") {
-    if (selection.start === selection.end) return null;
-    const original = text.slice(selection.start, selection.end);
-    const converted = toHalfWidth(original);
-    if (converted === original) return null;
-    return { range: selection, replacement: converted, selection: { start: selection.start, end: selection.start + converted.length } };
-  }
+  if (commandId === "maginalia.authoring.toHalfWidth") return toHalfWidthSelection(text, selection);
   return null;
 }
 

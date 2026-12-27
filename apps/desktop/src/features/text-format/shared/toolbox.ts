@@ -3,7 +3,7 @@ import { changedPart } from "../../../renderer/markdown-commands";
 import { isMarkdownRule, parseMarkdownHeading, parseMarkdownListItem } from "../../../renderer/markdown-structure";
 import { collectMarkdownTables } from "../../../renderer/markdown-table-commands";
 import { isMasked, maskMarkup } from "../../number-notation/shared/mask";
-import { literalBlocks, type TextEditProposal } from "../../special-syntax/shared/special-syntax";
+import { literalBlocks, parseSpecialSyntax, toHalfWidth, type TextEditProposal } from "../../special-syntax/shared/special-syntax";
 import { BLOCK_PREFIX, linesOf, type TextRange } from "./format";
 
 interface Change extends TextRange { readonly insert: string }
@@ -27,7 +27,7 @@ function rewritten(text: string, selection: TextRange, changes: readonly Change[
 }
 
 /** Where a tidy may work: true for a character of ordinary text. */
-function proseOf(text: string): (offset: number) => boolean {
+export function proseOf(text: string): (offset: number) => boolean {
   const masked = maskMarkup(text);
   const signs = new Uint8Array(text.length);
   for (const pattern of [/!?\[\[[^\]\n]*\]\]/gu, /\^\[["_]?/gu]) for (const match of text.matchAll(pattern)) signs.fill(1, match.index, match.index + match[0].length);
@@ -57,17 +57,52 @@ export const toFullWidth: Tidy = (text, selection) => {
   return rewritten(text, selection, changes);
 };
 
-/** 空行を削除. The one above a rule stays: without it the rule belongs to the text. */
+/** 半角にする: full-width ASCII variants and 「」 in ordinary prose only (NTB-04). */
+export const toHalfWidthSelection: Tidy = (text, selection) => {
+  if (selection.start >= selection.end) return null;
+  const prose = proseOf(text);
+  const changes: Change[] = [];
+  for (let at = selection.start; at < selection.end; at += 1) {
+    if (!prose(at)) continue;
+    const ch = text[at]!;
+    const converted = toHalfWidth(ch);
+    if (converted !== ch) changes.push({ start: at, end: at + 1, insert: converted });
+  }
+  return rewritten(text, selection, changes);
+};
+
+/** 空行を削除. Keeps blank lines protecting rules, retreat paragraphs, tables, blockquotes, and footnote definitions. */
 export const removeBlankLines: Tidy = (text, selection) => {
   const literal = literalBlocks(text);
-  const lines = linesOf(text, selection);
-  const all = lines.map((line, index) => ({ ...line, next: lines[index + 1]?.from ?? Math.min(text.length, line.to + (text.startsWith("\r\n", line.to) ? 2 : 1)) }));
-  const changes = all.flatMap((line, index): Change[] => {
-    if (/[^ \t\u3000]/u.test(text.slice(line.from, line.to)) || line.from < selection.start || line.next > selection.end || line.next === line.from) return [];
-    if (literal.some((range) => line.from >= range.from && line.to <= range.to)) return [];
-    const below = all[index + 1] ?? linesOf(text, { start: line.next, end: line.next })[0]!;
-    return isMarkdownRule(text.slice(below.from, below.to)) ? [] : [{ start: line.from, end: line.next, insert: "" }];
-  });
+  const tables = collectMarkdownTables(text);
+  const retreats = parseSpecialSyntax(text).filter((span) => span.kind === "retreat-paragraph" || (span.kind === "retreat-inline" && !span.closed));
+  const docLines = linesOf(text, { start: 0, end: text.length });
+  const isBlank = (line: { readonly from: number; readonly to: number }): boolean => !/[^ \t\u3000]/u.test(text.slice(line.from, line.to));
+  const inTable = (line: { readonly from: number; readonly to: number }): boolean => tables.some((table) => line.from < table.end && line.to > table.start);
+  const changes: Change[] = [];
+  for (let index = 0; index < docLines.length; index += 1) {
+    const line = docLines[index]!;
+    const next = docLines[index + 1]?.from ?? Math.min(text.length, line.to + (text.startsWith("\r\n", line.to) ? 2 : 1));
+    if (!isBlank(line) || line.from < selection.start || next > selection.end || next === line.from) continue;
+    if (literal.some((range) => line.from >= range.from && line.to <= range.to)) continue;
+    const below = docLines[index + 1];
+    if (below !== undefined && isMarkdownRule(text.slice(below.from, below.to))) continue;
+    if (below !== undefined && !isBlank(below)) {
+      let prevIndex = index - 1;
+      while (prevIndex >= 0 && isBlank(docLines[prevIndex]!)) prevIndex -= 1;
+      const prev = prevIndex >= 0 ? docLines[prevIndex]! : undefined;
+      if (prev !== undefined) {
+        const prevText = text.slice(prev.from, prev.to);
+        if (retreats.some((span) => span.to >= prev.from && span.to <= prev.to)) continue;
+        if (inTable(prev) || inTable(below)) continue;
+        if (/^[ \t]*>/u.test(prevText)) continue;
+        if (/^[ \t]*\[\^[^\]\n]+\]:/u.test(prevText)) continue;
+      } else if (inTable(below)) {
+        continue;
+      }
+    }
+    changes.push({ start: line.from, end: next, insert: "" });
+  }
   return rewritten(text, selection, changes);
 };
 
