@@ -118,6 +118,7 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
   let restoreCandidates: ReadonlyArray<{ index: number; label: string }> | null = null;
   let mode: DialogMode = "status";
   let lastProjectId: string | null = null;
+  let confirmingDisconnect = false;
   /** Choice on the creation screen; every new destination starts as manual. */
   let newSend: SyncSendMode = "manual";
 
@@ -131,6 +132,7 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
 
   // Dialog.
   const dialog = el(doc, "dialog", { className: "backup-dialog", attrs: { id: "backup-dialog", "aria-labelledby": "backup-dialog-title" } });
+  dialog.addEventListener("close", () => { confirmingDisconnect = false; });
   doc.body.append(dialog);
 
   function setButton(next: BackupStatusView | null): void {
@@ -166,6 +168,7 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
     newSend = "manual";
     status = null;
     message = null;
+    confirmingDisconnect = false;
     render();
     void refresh();
   }
@@ -277,8 +280,17 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
       if (s.hasFolder && s.state === "NOT_CONFIGURED") createControls(actions, words.create);
       if (s.state === "RECONNECT") actions.append(actionButton("再接続", SYNC_COMMAND_IDS.reconnect, undefined, true));
       if (s.hasFolder && s.state !== "NOT_CONFIGURED" && s.state !== "RECONNECT") actions.append(actionButton("今すぐ同期", SYNC_COMMAND_IDS.syncNow, undefined, true));
-      actions.append(actionButton("接続を解除", SYNC_COMMAND_IDS.disconnect));
+      if (!confirmingDisconnect) actions.append(actionButton("接続を解除", SYNC_COMMAND_IDS.disconnect));
       body.append(actions);
+      if (confirmingDisconnect) {
+        const confirmBox = el(doc, "div", { className: "backup-confirm", attrs: { role: "group", "aria-label": "接続解除の確認" } });
+        confirmBox.append(el(doc, "p", { text: "この端末のバックアップの接続を解除しますか？ バックアップ先のデータは削除されません。" }));
+        const confirmActions = el(doc, "div", { className: "backup-actions" });
+        confirmActions.append(actionButton("解除する", null, () => void performDisconnect(), true));
+        confirmActions.append(actionButton("キャンセル", null, () => { confirmingDisconnect = false; render(); }));
+        confirmBox.append(confirmActions);
+        body.append(confirmBox);
+      }
     }
     if (message) body.append(el(doc, "p", { className: "backup-message", text: message, attrs: { role: "status" } }));
     const footer = el(doc, "div", { className: "backup-footer" });
@@ -289,6 +301,7 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
   function open(nextMode: DialogMode): void {
     mode = nextMode;
     message = null;
+    confirmingDisconnect = false;
     render();
     if (!dialog.open) dialog.showModal();
     void refresh();
@@ -382,13 +395,25 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
     if (dialog.open) render();
   }
 
-  async function disconnect(): Promise<void> {
+  function disconnect(): void {
     if (!api || busy) return;
     if (!dialog.open) open("status");
-    const confirmed = doc.defaultView?.confirm("この端末のバックアップの接続を解除しますか？ バックアップ先のデータは削除されません。") ?? false;
-    if (!confirmed) return;
-    const result = await api.disconnect();
-    message = result.message;
+    confirmingDisconnect = true;
+    message = null;
+    render();
+  }
+
+  async function performDisconnect(): Promise<void> {
+    if (!api || busy) return;
+    busy = true;
+    confirmingDisconnect = false;
+    render();
+    try {
+      const result = await api.disconnect();
+      message = result.message;
+    } finally {
+      busy = false;
+    }
     render();
     await refresh();
   }
