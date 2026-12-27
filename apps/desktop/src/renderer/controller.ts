@@ -845,9 +845,11 @@ export class WritingController {
     const nextId = session?.documentId ?? null;
     const previousId = this.surfaceDocumentId;
     const changed = nextId !== previousId;
-    if (changed && previousId !== null) this.surfaceObserver?.leave(previousId);
+    const replaced = changed || this.surface.getText() !== nextText;
+    // Leave while the surface still holds the previous text (in-place replace included), then enter after replacing.
+    if (replaced && previousId !== null) this.surfaceObserver?.leave(previousId);
     // Another document gets a fresh surface even when both hold the same text: undo must not cross documents.
-    if (changed || this.surface.getText() !== nextText) {
+    if (replaced) {
       this.replacingSurface = true;
       try {
         this.surface.replaceDocument(nextText);
@@ -856,7 +858,7 @@ export class WritingController {
       }
     }
     this.surfaceDocumentId = nextId;
-    if (changed && nextId !== null) this.surfaceObserver?.enter(nextId);
+    if (replaced && nextId !== null) this.surfaceObserver?.enter(nextId);
     if (focus) this.surface.focus();
   }
 

@@ -110,4 +110,23 @@ describe("history tree (#74)", () => {
     expect(read.text).toBe(text);
     expect(textAt(read.tree, read.text, tree.current)).toBe(text);
   });
+
+  it("returns null from textAt and leaves the document untouched in jump when the splice does not match", async () => {
+    const page = editor("ABCDEF");
+    const keeper = createTreeKeeper({ surface: page.surface, api: () => null, now: () => 0 });
+    keeper.enter("a");
+    await settle();
+    page.change("ABCDEFGHI");
+
+    // Simulate the surface text being replaced behind the tree's back (e.g. backup receive without observer).
+    const tree = createTree(0);
+    addStep(tree, spliceBetween("ABCDEF", "ABCDEFGHI"), () => "ABCDEF", 1);
+    const mismatched = "別の端末の長い本文\n二行目";
+    expect(textAt(tree, mismatched, 1)).toBeNull();
+    expect(textAt(tree, "短", 1)).toBeNull();
+
+    page.open(mismatched);
+    expect(keeper.jump(1)).toBe(false);
+    expect(page.surface.body()).toBe(mismatched);
+  });
 });
