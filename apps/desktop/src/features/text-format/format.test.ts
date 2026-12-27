@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { parseSpecialSyntax, type TextEditProposal } from "../special-syntax/shared/special-syntax";
 import { collapseSpaces, joinLines, removeBlankLines, removeSpaces, toFullWidth } from "./shared/toolbox";
 import { clearFormatting, insertHorizontalRule, toggleChecklist, toggleTextMark } from "./shared/format";
@@ -35,6 +35,13 @@ describe("strike, underline and highlight", () => {
     expect(highlight("| 甲 | 乙 |\n| --- | --- |\n«| 一 | 二 |»")).toBeNull();
     expect(highlight("| 甲 | 乙 |\n| --- | --- |\n| «一» | 二 |")).toContain("| ==«一»== | 二 |");
   });
+  it("refuses table separator rows, QuoteRefs, and selections straddling ruby, note, or bouten delimiters", () => {
+    expect(highlight("| 甲 | 乙 |\n| «---» | --- |\n| 一 | 二 |")).toBeNull();
+    expect(run("あ«(漢字»)[かんじ]", (text, selection) => toggleTextMark(text, selection, "strike"))).toBeNull();
+    expect(highlight("前«^[注»の内容]後")).toBeNull();
+    expect(highlight("前«《《傍»点》》後")).toBeNull();
+    expect(highlight('«<!-- maginalia:quote-ref v1 {"id":"q1"} -->»')).toBeNull();
+  });
   it("reads formulas, code and other tags as text", () => {
     for (const text of ["a == b == c", "if (x==1 && y==2) と z==3", "`==a==`", "```\n~~a~~\n```", "<b>x</b>", "\\==a\\==", "=== a ===", "~~ a ~~", "<u></u>"]) {
       expect(parseSpecialSyntax(text).filter((span) => span.kind === "mark"), text).toEqual([]);
@@ -63,6 +70,11 @@ describe("checklist and rule", () => {
     expect(run("«»", toggleChecklist)).toBe("- [ ] «»");
     expect(run("```\n«a»\n```", toggleChecklist)).toBeNull();
   });
+  it("refuses table and QuoteRef-only lines and keeps a leading BOM", () => {
+    expect(run("| 甲 | 乙 |\n| --- | --- |\n| «一» | 二 |", toggleChecklist)).toBeNull();
+    expect(run('«<!-- maginalia:quote-ref v1 {"id":"q1"} -->»', toggleChecklist)).toBeNull();
+    expect(run("\uFEFF«項目»", toggleChecklist)!.replace(/[«»]/gu, "")).toBe("\uFEFF- [ ] 項目");
+  });
   it("puts a rule between blank lines, never where it is front matter or a heading", () => {
     expect(run("前の«»文", insertHorizontalRule)).toBe("前の\n\n---\n\n«»文");
     expect(run("«»文", insertHorizontalRule)).toBe("\n---\n\n«»文");
@@ -85,6 +97,14 @@ describe("the toolbox", () => {
     expect(run("«一\r\n\r\n二»", removeBlankLines)).toBe("«一\r\n二»");
     expect(run("«```\na\n\nb\n```»", removeBlankLines)).toBeNull();
   });
+  it("keeps blank lines protecting retreat paragraphs, tables, blockquotes, and footnote definitions", () => {
+    expect(run("«%% 退避メモ\n\n大事な本文»", removeBlankLines)).toBeNull();
+    expect(run("%% 退避メモ\n«\n»大事な本文", removeBlankLines)).toBeNull();
+    expect(run("«| 甲 |\n| --- |\n| 一 |\n\n本文»", removeBlankLines)).toBeNull();
+    expect(run("«本文\n\n| 甲 |\n| --- |\n| 一 |»", removeBlankLines)).toBeNull();
+    expect(run("«> 引用\n\n本文»", removeBlankLines)).toBeNull();
+    expect(run("«[^1]: 脚注\n\n本文»", removeBlankLines)).toBeNull();
+  });
   it("makes one space of many and keeps the start of a line", () => {
     expect(run("«\u3000段落  の\u3000\u3000文 \u3000で  \n  - a   b  »", collapseSpaces)).toBe("«\u3000段落 の\u3000文 で\n  - a b»");
     expect(run("«`a  b` と```\n»x", collapseSpaces)).toBeNull();
@@ -103,5 +123,31 @@ describe("the toolbox", () => {
   it("removes every space but those between English words and those of the notation", () => {
     expect(run("«\u3000第 2\u3000章 の Big Cat と 犬。»", removeSpaces)).toBe("«第2章のBig Catと犬。»");
     expect(run("«## 一 二\n- [ ] 三 四\n> 五 六»", removeSpaces)!.replace(/[«»]/gu, "")).toBe("## 一二\n- [ ] 三四\n> 五六");
+  });
+});
+
+describe("registerTextFormat IME guard", () => {
+  it("blocks text format and toolbox commands while IME is composing", async () => {
+    const { CommandRegistry } = await import("../../renderer/command-registry");
+    const { registerTextFormat } = await import("./renderer/register");
+    const commands = new CommandRegistry();
+    const applyCommandEdit = vi.fn(() => ({ kind: "applied" as const, revision: 2, range: { start: 0, end: 1 } }));
+    registerTextFormat({
+      commandRegistry: commands,
+      writing: {
+        getDocumentState: () => ({ currentText: "ABC" }),
+        captureInsertionTarget: () => ({ documentId: "doc", revision: 1, range: { start: 0, end: 3 } }),
+        isComposing: () => true,
+        applyCommandEdit
+      } as never
+    });
+    const context = { "editor.hasDocument": true, "editor.hasSelection": true };
+    for (const id of ["maginalia.editor.toggleStrikethrough", "maginalia.authoring.toFullWidth"]) {
+      await expect(commands.execute(id, context), id).resolves.toMatchObject({
+        kind: "failed",
+        error: { message: expect.stringContaining("変換を確定") }
+      });
+    }
+    expect(applyCommandEdit).not.toHaveBeenCalled();
   });
 });
