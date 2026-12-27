@@ -207,9 +207,14 @@ describe("repository filesystem boundary", () => {
   test("rejects secrets before ignore handling and excludes root or nested git entries", async () => {
     const root = await makeRoot();
     await fs.writeFile(join(root, ".env"), "TOKEN=fixture\n", "utf8");
-    await expect(captureWorkingTree(root, {
-      isIgnored: async () => true,
-    })).rejects.toSatisfy((error: unknown) => errorCode(error) === "unsafe-secret");
+    await expect(captureWorkingTree(root))
+      .rejects.toSatisfy((error: unknown) => errorCode(error) === "unsafe-secret");
+    // An ignored, untracked file is never recorded, so it is not even read.
+    const ignored = await captureWorkingTree(root, { isIgnored: async () => true });
+    expect(ignored.files.map((file) => file.path)).not.toContain(".env");
+    // A tracked one is checked whatever .gitignore says.
+    await expect(captureWorkingTree(root, { isIgnored: async () => true, trackedPaths: new Set([".env"]) }))
+      .rejects.toSatisfy((error: unknown) => errorCode(error) === "unsafe-secret");
     await fs.rm(join(root, ".env"));
 
     await fs.writeFile(join(root, "notes.md"), "-----BEGIN PRIVATE KEY-----\n", "utf8");

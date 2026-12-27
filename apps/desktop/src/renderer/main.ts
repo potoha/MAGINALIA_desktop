@@ -113,6 +113,8 @@ import { buildApplicationMenuSnapshot } from "./application-menu-snapshot";
 import { CommandPalette } from "./command-palette";
 import { searchCurrentProjectDocuments, searchRegisteredWorkdeskProjects } from "./quick-open-search";
 import { registerSettingsPanel } from "../features/settings-panel/renderer/register";
+import { registerBackupSync } from "../features/backup-sync/renderer/register";
+import { registerAutosaveHistory } from "../features/autosave-history/renderer/register";
 import { registerTheme } from "../features/theme/renderer/register";
 import { registerExportPresets } from "../features/export-presets/renderer/register";
 import { registerKnowledge } from "../features/knowledge/renderer/register";
@@ -3190,6 +3192,62 @@ const settingsPanel = registerSettingsPanel({
   },
   onModalStateChange: () => refreshNativeApplicationMenu()
 });
+// Saved text per document, so that a "saved" notice with no change is not reported to Backup.
+const lastSavedText = new Map<string, string>();
+// Backup / Sync (#65 S9): status button beside the document status, the dialog and the Sync commands.
+const backupSync = registerBackupSync({
+  document,
+  commandRegistry,
+  api: window.maginalia.backup,
+  getProjectId: () => projectController?.getState().project?.projectId ?? null,
+  executeCommand: (id) => executeCommand(id),
+  statusAnchor: document.querySelector<HTMLElement>("#workdesk-home"),
+  statusPosition: "beforebegin",
+  flushAll: async () => (await autosaveCoordinator.flushAll()).every((result) => result.kind !== "error"),
+  replaceDocument: (documentId, text) => {
+    // A document that is no longer open has nothing on screen to protect.
+    if (!controller.getDocumentState(documentId)) return true;
+    const hadPrevious = lastSavedText.has(documentId);
+    const previous = lastSavedText.get(documentId);
+    lastSavedText.set(documentId, text);
+    if (!controller.replaceFromDisk(documentId, text)) {
+      if (hadPrevious && previous !== undefined) lastSavedText.set(documentId, previous);
+      else lastSavedText.delete(documentId);
+      return false;
+    }
+    return true;
+  },
+  isDocumentOpen: (documentId) => Boolean(controller.getDocumentState(documentId)),
+  reportStatus: (message) => {
+    documentStatus.textContent = message;
+  }
+});
+// Fine-grained local History (#64 layer 2): checkpoints every few minutes, local only.
+const autosaveHistory = registerAutosaveHistory({
+  document,
+  commandRegistry,
+  api: window.maginalia.autosaveHistory,
+  getProjectId: () => projectController?.getState().project?.projectId ?? null,
+  flushAll: () => autosaveCoordinator.flushAll(),
+  reportStatus: (message) => {
+    documentStatus.textContent = message;
+  }
+});
+{
+  autosaveCoordinator.onStatusChange(({ documentId, status }) => {
+    if (status.kind !== "saved") return;
+    const session = controller.getDocumentState(documentId);
+    if (!session) return;
+    const previous = lastSavedText.get(documentId);
+    lastSavedText.set(documentId, session.savedText);
+    if (previous !== session.savedText) {
+      // Approximate characters changed by this save.
+      backupSync.noteSaved(previous === undefined ? 1 : Math.max(1, Math.abs(session.savedText.length - previous.length)), false);
+      autosaveHistory.noteSaved();
+    }
+  });
+  commandContext.onDidChange(() => backupSync.projectChanged());
+}
 const keybindingService = settingsPanel.keybindingService;
 // A change of 「画面の形」 made in the settings panel: the value is stored already; ask whether to reload now.
 // Armed only after the startup hydrate, so values read from the settings file never trigger the question.

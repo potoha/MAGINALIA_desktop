@@ -144,6 +144,8 @@ describe("preload boundary", () => {
       "onAutosaveFlushRequest",
       "settingsPanel",
       "theme",
+      "backup",
+      "autosaveHistory",
       "exportPresets",
       "exoStorage",
       "exoWindows",

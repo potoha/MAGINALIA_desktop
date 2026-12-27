@@ -201,13 +201,11 @@ Do not make Figma, Google Fonts, icon CDNs, or other design services runtime dep
 
 For icon-only controls, provide accessible names and visible focus behavior. Prefer understandable text labels for unfamiliar, destructive, or high-impact actions rather than forcing normal users to infer meaning from symbols.
 
-## Git/GitHub freeze
+## Git/GitHub remote sync
 
-Decision D032 remains authoritative.
+The Product Owner lifted the D032 freeze on 2026-12-27 (D080 in `MAGINALIA_IDE/plan/09_DECISION_LOG.md`). Production Git/GitHub fetch/push/auth/conflict work requires human review. Lifting the freeze does not approve a merge.
 
-Do not implement or reopen production Git/GitHub fetch/pull/push/auth/conflict orchestration unless the Product Owner explicitly changes that decision.
-
-D059 removes the frozen remote Git/GitHub product path during pre-installer maintenance. Local Git-backed History remains supported and must be kept separate from remote synchronization.
+Local Git-backed History must be kept separate from remote synchronization.
 
 Local development Git operations required to implement and commit work are allowed.
 
