@@ -220,7 +220,6 @@ import {
 import { createSettingsPanelPreloadApi, type SettingsPanelPreloadApi } from "./features/settings-panel/shared/preload-api";
 import { createThemePreloadApi, type ThemePreloadApi } from "./features/theme/shared/preload-api";
 import { createBackupPreloadApi, type BackupPreloadApi } from "./features/backup-sync/shared/preload-api";
-import { createAutosaveHistoryPreloadApi, type AutosaveHistoryPreloadApi } from "./features/autosave-history/shared/preload-api";
 import { createExportPresetsPreloadApi, type ExportPresetsPreloadApi } from "./features/export-presets/shared/preload-api";
 import { createKnowledgePreloadApi, type KnowledgePreloadApi } from "./features/knowledge/shared/preload-api";
 
@@ -538,7 +537,6 @@ export type CompleteMarkdownPreloadApi = MarkdownPreloadApi & {
   settingsPanel: SettingsPanelPreloadApi;
   theme: ThemePreloadApi;
   backup: BackupPreloadApi;
-  autosaveHistory: AutosaveHistoryPreloadApi;
   exportPresets: ExportPresetsPreloadApi;
   knowledge: KnowledgePreloadApi;
 };
@@ -743,7 +741,6 @@ export function createMarkdownPreloadApi(
     settingsPanel: createSettingsPanelPreloadApi(invoke),
     theme: createThemePreloadApi(invoke),
     backup: createBackupPreloadApi(invoke, subscribe),
-    autosaveHistory: createAutosaveHistoryPreloadApi(invoke),
     exportPresets: createExportPresetsPreloadApi(invoke),
     knowledge: createKnowledgePreloadApi(invoke),
   };

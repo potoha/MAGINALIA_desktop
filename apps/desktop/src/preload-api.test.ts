@@ -147,7 +147,6 @@ describe("preload boundary", () => {
       "settingsPanel",
       "theme",
       "backup",
-      "autosaveHistory",
       "exportPresets",
       "knowledge"
     ]);

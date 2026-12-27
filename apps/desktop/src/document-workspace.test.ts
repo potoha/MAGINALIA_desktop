@@ -308,4 +308,17 @@ describe("Document workspace service", () => {
       expect(JSON.stringify(resolved)).not.toContain(outside);
     });
   });
+
+  it("finds the open root that holds a saved file, only for its own window", async () => {
+    await withTempDirectory(async (directory) => {
+      const service = new DocumentWorkspaceService();
+      const owner = {};
+      const result = opened(await service.openForOwner(owner, directory));
+      const root = await service.resolveDocumentRoot(owner, result.document.documentId);
+      if (root.kind !== "resolved") throw new Error("root");
+      expect(service.rootContaining(owner, path.join(root.canonicalRoot, "notes", "a.md"))).toBe(root.canonicalRoot);
+      expect(service.rootContaining(owner, path.join(root.canonicalRoot, "..", "a.md"))).toBeNull();
+      expect(service.rootContaining({}, path.join(root.canonicalRoot, "a.md"))).toBeNull();
+    });
+  });
 });

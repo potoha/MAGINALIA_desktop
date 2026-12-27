@@ -105,6 +105,8 @@ export interface BackupSyncMainRegistration {
   readonly scheduler: SyncScheduler;
   /** Await from before-quit after Autosave flushed; resolves within the budget. */
   shutdown(): Promise<void>;
+  /** A save the main process wrote into this folder. */
+  noteSaved(root: string): void;
   /** Re-enable scheduling if before-quit is aborted after shutdown(). */
   resume(): void;
   dispose(): void;
@@ -586,6 +588,10 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
 
   return {
     get scheduler() { return scheduler(); },
+    noteSaved: (root) => {
+      unsavedByRoot.set(root, false);
+      scheduler().noteSaved(root, { chars: 1, fileAddedOrRemoved: false });
+    },
     shutdown: () => (schedulerInstance ? schedulerInstance.shutdown() : Promise.resolve()),
     resume: () => { schedulerInstance?.resume(); },
     dispose() {
