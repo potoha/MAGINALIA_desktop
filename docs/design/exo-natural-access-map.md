@@ -2,7 +2,7 @@
 
 <!-- このファイルは生成物です。直接編集しないでください。再生成: node exo/natural/scripts/build-access-map.mjs -->
 
-natural の画面から、マウスだけで各機能に何回押せば届くか。**届かない機能: 0 件**（対象 255 件）。
+natural の画面から、マウスだけで各機能に何回押せば届くか。**届かない機能: 0 件**（対象 253 件）。
 
 - 「メニュー」の置き場所は、画面のメニューと「機能の一覧」パネルを作っている表（`packages/toolkit/src/functions.ts`）そのもの。推定ではない。
 - 回数は、メニュー名を押すところから数える。横に開く組は、組を押すのを 1 回と数える。
@@ -12,7 +12,7 @@ natural の画面から、マウスだけで各機能に何回押せば届くか
 
 | 数えたもの | 件数 |
 | --- | --- |
-| メニューと「機能の一覧」から届く | 241 |
+| メニューと「機能の一覧」から届く | 239 |
 | うち近道もある | 100 |
 | classic の画面だけのもの（natural では出さず、代わりがある） | 14 |
 | 引数が要る内部用（対象外） | 17 |
@@ -57,8 +57,6 @@ natural の画面から、マウスだけで各機能に何回押せば届くか
 | Project の一覧を見る | `maginalia.workdesk.openProject` | ファイル → Research Table（3） | 「ファイル」の行（1）<br>「ファイル」の行を右クリック（2） |
 | 今ある Project を加える… | `maginalia.workdesk.registerProject` | ファイル → Research Table（3） | 「ファイル」のボタン（1） |
 | Research Tableに戻る | `maginalia.workdesk.return` | ファイル → Research Table（3） | 「ファイル」のボタン（1）<br>上と下の帯（1） |
-| 細かい履歴を見る | `maginalia.history.autosave.list` | ファイル → 保存した版（3） |  |
-| 細かい履歴に今すぐ記録 | `maginalia.history.autosave.recordNow` | ファイル → 保存した版（3） |  |
 | 開いた保管場所を使う | `maginalia.repository.activate` | ファイル → 保存した版（3） | 「保存した版」のボタン（1） |
 | 保管場所を作る… | `maginalia.repository.create` | ファイル → 保存した版（3） | 「保存した版」のボタン（1） |
 | 選んだ版の写しを開く | `maginalia.repository.history.openCopy` | ファイル → 保存した版（3） | 「保存した版」のボタン（1） |
