@@ -166,10 +166,27 @@ export function createExportDocumentModel(markdown: string): ExportDocumentModel
     const list = parseMarkdownListItem(lines[index]!.content);
     if (list !== null) {
       const start = index;
+      let openNoteDepth = 0;
       while (index < lines.length) {
-        const item = parseMarkdownListItem(lines[index]!.content);
-        if (item === null || item.ordered !== list.ordered || isMarkdownRule(lines[index]!.content)) break;
-        index += 1;
+        const current = lines[index]!;
+        const item = parseMarkdownListItem(current.content);
+        if (item !== null && !isMarkdownRule(current.content)) {
+          if (item.ordered !== list.ordered) break;
+          openNoteDepth = unclosedInlineNoteDepth(item.content, 0);
+          index += 1;
+          continue;
+        }
+        if (openNoteDepth > 0
+          && !isBlank(current)
+          && parseMarkdownHeading(current.content) === null
+          && openingMarkdownFence(current.content) === null
+          && !isMarkdownBlockquoteLine(current.content)
+          && !tableByStart.has(current.contentStart)) {
+          openNoteDepth = unclosedInlineNoteDepth(current.content, openNoteDepth);
+          index += 1;
+          continue;
+        }
+        break;
       }
       blocks.push(block(markdown, lines, start, index, "list", { ordered: list.ordered }));
       continue;
@@ -199,4 +216,31 @@ export function createExportDocumentModel(markdown: string): ExportDocumentModel
 /** Serialize without changing any resolved Markdown bytes or line endings. */
 export function serializeExportDocumentModel(model: ExportDocumentModel): string {
   return model.blocks.map((item) => item.markdown).join("");
+}
+
+/** Track unclosed `^[...]` note bracket depth across lines, ignoring escapes and inline code spans. */
+function unclosedInlineNoteDepth(line: string, initialDepth: number): number {
+  let depth = initialDepth;
+  for (let index = 0; index < line.length; index += 1) {
+    const ch = line[index]!;
+    if (ch === "\\") { index += 1; continue; }
+    if (ch === "`") {
+      let run = 1;
+      while (line[index + run] === "`") run += 1;
+      const close = line.indexOf("`".repeat(run), index + run);
+      if (close >= 0) { index = close + run - 1; continue; }
+      index += run - 1;
+      continue;
+    }
+    if (ch === "^" && line[index + 1] === "[") {
+      depth += 1;
+      index += 1;
+      continue;
+    }
+    if (depth > 0) {
+      if (ch === "[") depth += 1;
+      else if (ch === "]") depth -= 1;
+    }
+  }
+  return depth;
 }

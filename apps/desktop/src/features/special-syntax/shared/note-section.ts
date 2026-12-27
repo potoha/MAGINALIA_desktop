@@ -6,6 +6,7 @@
 import type { ExportPresentationSettings } from "../../../export-presentation-settings";
 import { createExportDocumentModel, type ExportDocumentBlock, type ExportDocumentModel } from "../../../renderer/export-document-model";
 import { parseMarkdownHeading } from "../../../renderer/markdown-fence";
+import { parseMarkdownListItem } from "../../../renderer/markdown-structure";
 import { parseSpecialSyntax, rewrite, type SpecialSyntaxSpan } from "./special-syntax";
 
 export const NOTE_SECTION_TITLE = "注";
@@ -17,6 +18,16 @@ type NoteBlock = ExportDocumentBlock & { readonly noteNumber: number };
 
 const raw = (markdown: string): ExportDocumentBlock => ({ kind: "raw", markdown });
 
+function hasUnescapedPipe(text: string): boolean {
+  for (let index = 0; index < text.length; index += 1) {
+    if (text[index] !== "|") continue;
+    let slashes = 0;
+    for (let cursor = index - 1; cursor >= 0 && text[cursor] === "\\"; cursor -= 1) slashes += 1;
+    if (slashes % 2 === 0) return true;
+  }
+  return false;
+}
+
 /** The heading text without emphasis marks and its own number (`5. 注`, `第三節　注`). */
 function headingTitle(block: ExportDocumentBlock): string | null {
   if (block.kind !== "heading") return null;
@@ -27,8 +38,8 @@ function headingTitle(block: ExportDocumentBlock): string | null {
 const isNoteHeading = (block: ExportDocumentBlock): boolean => NOTE_HEADING.test(headingTitle(block) ?? "");
 const isReferenceHeading = (block: ExportDocumentBlock): boolean => REFERENCE_HEADING.test(headingTitle(block) ?? "");
 
-function findLastIndex(blocks: readonly ExportDocumentBlock[], test: (block: ExportDocumentBlock) => boolean): number {
-  for (let index = blocks.length - 1; index >= 0; index -= 1) if (test(blocks[index]!)) return index;
+function findLastIndex(blocks: readonly ExportDocumentBlock[], test: (block: ExportDocumentBlock, index: number) => boolean): number {
+  for (let index = blocks.length - 1; index >= 0; index -= 1) if (test(blocks[index]!, index)) return index;
   return -1;
 }
 
@@ -42,16 +53,24 @@ function sectionLevelOf(blocks: readonly ExportDocumentBlock[]): number {
 }
 
 /** Put the notes of `blocks` under the writer's own 注 heading, or a new one before 参考文献, or at the end. */
-function placeNotes(blocks: readonly ExportDocumentBlock[], notes: readonly NoteBlock[], level: number | null): ExportDocumentBlock[] {
+function placeNotes(
+  blocks: readonly ExportDocumentBlock[],
+  notes: readonly NoteBlock[],
+  level: number | null,
+  lastNoteBlockIndex: number
+): ExportDocumentBlock[] {
   if (notes.length === 0) return [...blocks];
-  const own = findLastIndex(blocks, isNoteHeading);
+  const sectionLevel = sectionLevelOf(blocks);
+  const own = level === null
+    ? findLastIndex(blocks, (block, index) => isNoteHeading(block) && index > lastNoteBlockIndex && (block.level ?? 1) <= sectionLevel)
+    : findLastIndex(blocks, isNoteHeading);
   const references = findLastIndex(blocks, isReferenceHeading);
   let at = references < 0 ? blocks.length : references;
   if (own >= 0) {
     at = own + 1;
     while (at < blocks.length && blocks[at]!.kind !== "heading") at += 1;
   }
-  const headingLevel = level ?? (references < 0 ? sectionLevelOf(blocks) : blocks[references]!.level ?? 2);
+  const headingLevel = level ?? (references < 0 ? sectionLevel : blocks[references]!.level ?? 2);
   return [
     ...blocks.slice(0, at),
     raw("\n\n"),
@@ -83,7 +102,9 @@ export function collectNotes(
       if (span.kind !== "note") return false;
       const body = text.slice(span.bodyFrom, span.bodyTo);
       // List items and table cells are read one by one: what crosses them is not a note.
-      return !(kind === "list" && /[\r\n]/u.test(body)) && !(kind === "table" && /[\r\n]|(?<!\\)\|/u.test(body));
+      if (kind === "list" && body.split(/\r?\n/u).slice(1).some((line) => parseMarkdownListItem(line) !== null)) return false;
+      if (kind === "table" && (/[\r\n]/u.test(body) || hasUnescapedPipe(body))) return false;
+      return true;
       // A note inside a note is taken when its own note is.
     }).filter((span, _index, list) => !list.some((other) => other !== span && other.from <= span.from && other.to >= span.to));
     if (spans.length === 0) return text;
@@ -99,18 +120,20 @@ export function collectNotes(
     });
   };
 
-  const sections: { blocks: ExportDocumentBlock[]; notes: NoteBlock[] }[] = [{ blocks: [], notes: [] }];
+  const sections: { blocks: ExportDocumentBlock[]; notes: NoteBlock[]; lastNoteBlockIndex: number }[] = [{ blocks: [], notes: [], lastNoteBlockIndex: -1 }];
   for (const block of model.blocks) {
     if (settings.notePlacement === "section" && block.kind === "heading" && (block.level ?? 1) <= settings.noteSectionLevel && !isNoteHeading(block)) {
-      sections.push({ blocks: [], notes: [] });
+      sections.push({ blocks: [], notes: [], lastNoteBlockIndex: -1 });
     }
     const section = sections.at(-1)!;
     const literal = block.kind === "metadata" || block.kind === "raw" || block.kind === "code" || block.kind === "rule";
+    const notesBefore = section.notes.length;
     const markdown = literal ? block.markdown : take(block.markdown, block.kind, section.notes);
+    if (section.notes.length > notesBefore) section.lastNoteBlockIndex = section.blocks.length;
     if (markdown === block.markdown) section.blocks.push(block);
     else section.blocks.push({ ...block, markdown, ...(block.kind === "table" ? { table: createExportDocumentModel(markdown).blocks[0]?.table } : {}) });
   }
   if (count === 0) return model;
   const level = settings.notePlacement === "section" ? Math.min(6, settings.noteSectionLevel + 1) : null;
-  return { ...model, blocks: sections.flatMap((section) => placeNotes(section.blocks, section.notes, level)) };
+  return { ...model, blocks: sections.flatMap((section) => placeNotes(section.blocks, section.notes, level, section.lastNoteBlockIndex)) };
 }
