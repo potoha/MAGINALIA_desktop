@@ -12,7 +12,7 @@ export const SECRET_FILE_PATTERNS: readonly RegExp[] = [
 
 /** Data files whose name says they hold credentials (local History refuses these too). */
 export const CREDENTIAL_NAME_PATTERN =
-  /^(?:credentials?|secrets?|tokens?|auth|service-account)(?:[._-].*)?(?:\.(?:json|ya?ml|toml|ini|cfg|conf|txt))?$/i;
+  /^(?!.*\.(?:md|markdown)$)(?:credentials?|secrets?|tokens?|auth|service-account)(?:[._-].*)?(?:\.(?:json|ya?ml|toml|ini|cfg|conf|txt))?$/i;
 
 /** Unified filename check shared by working-tree capture, local History, and pre-push scan. */
 export function isSecretFileName(fileName: string): boolean {
