@@ -184,14 +184,17 @@ export class HistoryStore {
     });
   }
 
-  /** Thins every document's history and holds the total under the limit. */
-  public sweep(): Promise<void> {
-    return this.serial(async () => {
-      const now = this.now();
-      let undoBytes = 0;
-      const trees: { at: number; bytes: number; file: string }[] = [];
-      const kept: { at: number; bytes: number; document: string; file: string }[] = [];
-      for (const name of await this.documentDirectories()) {
+  /**
+   * Thins every document's history and holds the total under the limit. Each document is one turn in the queue, so a
+   * write asked for in the meantime (at quit, above all) waits for one document at most, not for the whole sweep.
+   */
+  public async sweep(): Promise<void> {
+    const now = this.now();
+    let undoBytes = 0;
+    const trees: { at: number; bytes: number; file: string }[] = [];
+    const kept: { at: number; bytes: number; document: string; file: string }[] = [];
+    for (const name of await this.serial(() => this.documentDirectories())) {
+      await this.serial(async () => {
         const directory = path.join(this.options.root, name);
         const undo = await lstat(path.join(directory, UNDO_FILE)).catch(() => null);
         if (undo !== null && now - undo.mtimeMs >= KEEP_UNDO_MS) await rm(path.join(directory, UNDO_FILE), { force: true });
@@ -206,7 +209,9 @@ export class HistoryStore {
           const bytes = await lstat(state.file).then((stats) => stats.size, () => 0);
           kept.push({ at: state.at, bytes, document: name, file: state.file });
         }
-      }
+      });
+    }
+    await this.serial(async () => {
       const limit = this.options.limitBytes ?? TOTAL_LIMIT_BYTES;
       // Trees take at most half of the room; the ones written in longest ago go first.
       let treeBytes = trees.reduce((sum, tree) => sum + tree.bytes, 0);
