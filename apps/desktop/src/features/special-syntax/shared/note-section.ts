@@ -6,6 +6,7 @@
 import type { ExportPresentationSettings } from "../../../export-presentation-settings";
 import { createExportDocumentModel, type ExportDocumentBlock, type ExportDocumentModel } from "../../../renderer/export-document-model";
 import { parseMarkdownHeading } from "../../../renderer/markdown-fence";
+import { parseHeadingMark } from "../../chapter-outline/shared/numbering";
 import { parseSpecialSyntax, rewrite, type SpecialSyntaxSpan } from "./special-syntax";
 
 export const NOTE_SECTION_TITLE = "注";
@@ -17,11 +18,11 @@ type NoteBlock = ExportDocumentBlock & { readonly noteNumber: number };
 
 const raw = (markdown: string): ExportDocumentBlock => ({ kind: "raw", markdown });
 
-/** The heading text without emphasis marks and its own number (`5. 注`, `第三節　注`). */
+/** The heading text without `>>`, emphasis marks and its own number (`5. 注`, `第三節　注`). */
 function headingTitle(block: ExportDocumentBlock): string | null {
   if (block.kind !== "heading") return null;
   const content = parseMarkdownHeading(block.markdown.replace(/^\uFEFF/u, "").replace(/\r?\n$/u, ""))?.content ?? "";
-  return content.replace(/\s+#+\s*$/u, "").replace(/[*_]/gu, "").trim()
+  return parseHeadingMark(content.trim()).title.replace(/\s+#+\s*$/u, "").replace(/[*_]/gu, "").trim()
     .replace(/^(?:第[0-9０-９一二三四五六七八九十百]+[章節項]\s*|[0-9０-９]+(?:[.．][0-9０-９]+)*[.．、)）]?\s*)/u, "").trim();
 }
 const isNoteHeading = (block: ExportDocumentBlock): boolean => NOTE_HEADING.test(headingTitle(block) ?? "");

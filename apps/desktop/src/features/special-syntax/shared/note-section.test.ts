@@ -68,4 +68,13 @@ describe("collected notes (SYN-12)", () => {
     expect(html).toContain('<p class="note-item"><span class="note-label">注<span class="note-number">1</span></span>&lt;b&gt;と<ruby>漢<rt>かん</rt></ruby></p>');
     expect(html).not.toMatch(/[\uFDD0\uFDD1]|class="footnote/u);
   });
+
+  it("recognizes >> escaped 注 and 参考文献 headings without adding a duplicate 注 heading", () => {
+    expect(printed("## 一\n\nあ^[甲]\n\n## >> 注\n\n凡例\n\n## >> 参考文献\n\n- 本\n")).toEqual([
+      "## 一", "あ〔1〕", "## >> 注", "凡例", "1=甲", "## >> 参考文献", "- 本"
+    ]);
+    expect(printed("## 一\n\nあ^[甲]\n\n## >> 参考文献\n\n- 本\n")).toEqual([
+      "## 一", "あ〔1〕", "## 注", "1=甲", "## >> 参考文献", "- 本"
+    ]);
+  });
 });
