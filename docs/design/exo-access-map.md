@@ -117,6 +117,8 @@
 | `maginalia.exportPreset.saveCurrent` | 現在の書き出し設定をプリセットとして保存 | なし | Menu →「その他」→ ボタン（3） | 届く（機能一覧のみ） |
 | `maginalia.help.cheatSheet` | ショートカット一覧 | アプリケーションメニュー「ヘルプ」>「ショートカット一覧」（2） | Menu →「ヘルプ」→ ボタン（3） | 届く（既存） |
 | `maginalia.help.openManual` | 取扱説明書を開く | アプリケーションメニュー「ヘルプ」>「取扱説明書を開く」（2） | Menu →「Help」→ ボタン（3） | 届く（既存） |
+| `maginalia.history.autosave.list` | 細かい履歴を見る | なし | Menu →「履歴」→ ボタン（3） | 届く（機能一覧のみ） |
+| `maginalia.history.autosave.recordNow` | 細かい履歴に今すぐ記録 | なし | Menu →「履歴」→ ボタン（3） | 届く（機能一覧のみ） |
 | `maginalia.knowledge.import` | 資料を取り込む… | なし | Menu →「資料」→ ボタン（3） | 届く（機能一覧のみ） |
 | `maginalia.knowledge.ocr` | 資料の文字認識をやり直す（OCR） | なし | Menu →「資料」→ ボタン（3） | 届く（機能一覧のみ） |
 | `maginalia.knowledge.open` | 取り込んだ資料を開く | なし | Menu →「資料」→ ボタン（3） | 届く（機能一覧のみ） |
@@ -186,6 +188,13 @@
 | `maginalia.shelf.openReviewer` | 取り込む・確認する | なし | Menu →「Shelf」→ ボタン（3） | 届く（機能一覧のみ） |
 | `maginalia.shelf.refresh` | Refresh Shelf | なし | Menu →「Shelf」→ ボタン（3） | 届く（機能一覧のみ） |
 | `maginalia.shelf.search` | Shelf を検索 | なし | Menu →「Shelf」→ ボタン（3） | 届く（機能一覧のみ） |
+| `maginalia.sync.disconnect` | バックアップの接続を解除 | なし | Menu →「バックアップ」→ ボタン（3） | 届く（機能一覧のみ） |
+| `maginalia.sync.now` | 今すぐ同期 | なし | Menu →「バックアップ」→ ボタン（3） | 届く（機能一覧のみ） |
+| `maginalia.sync.reconnect` | 再接続 | なし | Menu →「バックアップ」→ ボタン（3） | 届く（機能一覧のみ） |
+| `maginalia.sync.restore` | 別の端末・以前のバックアップから復元 | なし | Menu →「バックアップ」→ ボタン（3） | 届く（機能一覧のみ） |
+| `maginalia.sync.sendMode` | バックアップの送り方を変える | なし | Menu →「バックアップ」→ ボタン（3） | 届く（機能一覧のみ） |
+| `maginalia.sync.setup` | バックアップ・共有を始める | なし | Menu →「バックアップ」→ ボタン（3） | 届く（機能一覧のみ） |
+| `maginalia.sync.showStatus` | 同期の状態を見る | なし | Menu →「バックアップ」→ ボタン（3） | 届く（機能一覧のみ） |
 | `maginalia.syncedBlock.insertDocument` | Insert as Synced Block | なし | Menu →「Project」→ ボタン（3） | 届く（機能一覧のみ） |
 | `maginalia.syncedBlock.openSource` | Open Synced Block Source | なし | Menu →「Project」→ ボタン（3） | 届く（機能一覧のみ） |
 | `maginalia.table.addColumnAfter` | addColumnAfter | なし | Menu →「表」→ ボタン（3） | 届く（機能一覧のみ） |
@@ -245,9 +254,9 @@
 
 | 項目 | 件数 |
 | --- | --- |
-| 総数（public コマンド、静的 id） | 221 |
+| 総数（public コマンド、静的 id） | 230 |
 | 既存のマウス入口で届く | 106 |
-| 機能一覧で初めて届く | 115 |
+| 機能一覧で初めて届く | 124 |
 | 届かない | 0 |
 | （参考）登録宣言を検出できず入口のみで拾った id | 0 |
 | （参考）internal で対象外 | 17 |
@@ -288,7 +297,7 @@ MOD の登録コマンドは、MOD を読み込むたびに registry へ出入�
 | `maginalia.historyTree.toggle` | 履歴ツリーの分岐を開く・たたむ | `apps/desktop/src/features/document-history/renderer/register.ts:87` |
 | `maginalia.link.openExternal` | Open External Link | `apps/desktop/src/renderer/link-commands.ts:111` |
 | `maginalia.link.openInTab` | Open Internal Link in Tab | `apps/desktop/src/renderer/link-commands.ts:81` |
-| `maginalia.repository.history.select` | 保存した版を選ぶ | `apps/desktop/src/renderer/main.ts:6372` |
+| `maginalia.repository.history.select` | 保存した版を選ぶ | `apps/desktop/src/renderer/main.ts:6371` |
 | `maginalia.shelf.selectResult` | Shelf の結果を選択 | `apps/desktop/src/renderer/search-commands.ts:49` |
 | `maginalia.workdesk.removeProject` | Remove Project from Research Table | `apps/desktop/src/renderer/main.ts:2817` |
 
@@ -302,7 +311,7 @@ MOD の登録コマンドは、MOD を読み込むたびに registry へ出入�
 
 ## 8. 未分類の id 候補
 
-`apps/desktop/src` の `maginalia.<区分>.<名前>` 形式の文字列リテラルのうち、registry 宣言・入口・動的パターン・command-readings のいずれにも分類されなかったもの: **52 件**。検出の目安であり、0 でなくても異常とは限らない（コマンド以外の識別子を含む）。
+`apps/desktop/src` の `maginalia.<区分>.<名前>` 形式の文字列リテラルのうち、registry 宣言・入口・動的パターン・command-readings のいずれにも分類されなかったもの: **51 件**。検出の目安であり、0 でなくても異常とは限らない（コマンド以外の識別子を含む）。
 
 - `maginalia.collector.experimental.v1`（`apps/desktop/src/collector-native-host-core.ts:10`）
 - `maginalia.core.export`（`apps/desktop/src/renderer/export-settings-registration.ts:95`）
@@ -313,8 +322,8 @@ MOD の登録コマンドは、MOD を読み込むたびに registry へ出入�
 - `maginalia.editor.preferences.v1`（`apps/desktop/src/features/cm6-editor/shared/editor-preferences.ts:12`）
 - `maginalia.exo.active.v1`（`apps/desktop/src/renderer/exo-selection.ts:14`）
 - `maginalia.exo.scale.v1`（`apps/desktop/src/renderer/exo-scale.ts:14`）
-- `maginalia.explorer.collapsedSections`（`apps/desktop/src/renderer/main.ts:4118`）
-- `maginalia.explorer.showAllFiles`（`apps/desktop/src/renderer/main.ts:4116`）
+- `maginalia.explorer.collapsedSections`（`apps/desktop/src/renderer/main.ts:4117`）
+- `maginalia.explorer.showAllFiles`（`apps/desktop/src/renderer/main.ts:4115`）
 - `maginalia.export.body-font`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:119`）
 - `maginalia.export.citation-notation`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:122`）
 - `maginalia.export.columns`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:146`）
@@ -350,7 +359,6 @@ MOD の登録コマンドは、MOD を読み込むたびに registry へ出入�
 - `maginalia.numberNotation.options.v1`（`apps/desktop/src/features/number-notation/renderer/register.ts:46`）
 - `maginalia.renderer.preferences.v1`（`apps/desktop/src/renderer/renderer-preferences.ts:25`）
 - `maginalia.settings.legacyKeybindingsPrompt.v1`（`apps/desktop/src/features/settings-panel/renderer/keybind-io/legacy-keybindings.ts:22`）
-- `maginalia.sync.sendMode`（`apps/desktop/src/sync/sync-commands.ts:14`）
 - `maginalia.theme.cache.v1`（`apps/desktop/src/features/theme/renderer/theme-engine.ts:18`）
 - `maginalia.theme.use-night`（`apps/desktop/src/features/theme/manifest.ts:17`）
 - `maginalia.workbench.layout.v1`（`apps/desktop/src/renderer/workbench-core.ts:24`）

@@ -2,7 +2,7 @@
 
 <!-- このファイルは生成物です。直接編集しないでください。再生成: node exo/natural/scripts/build-access-map.mjs -->
 
-natural の画面から、マウスだけで各機能に何回押せば届くか。**届かない機能: 0 件**（対象 246 件）。
+natural の画面から、マウスだけで各機能に何回押せば届くか。**届かない機能: 0 件**（対象 255 件）。
 
 - 「メニュー」の置き場所は、画面のメニューと「機能の一覧」パネルを作っている表（`packages/toolkit/src/functions.ts`）そのもの。推定ではない。
 - 回数は、メニュー名を押すところから数える。横に開く組は、組を押すのを 1 回と数える。
@@ -12,7 +12,7 @@ natural の画面から、マウスだけで各機能に何回押せば届くか
 
 | 数えたもの | 件数 |
 | --- | --- |
-| メニューと「機能の一覧」から届く | 232 |
+| メニューと「機能の一覧」から届く | 241 |
 | うち近道もある | 100 |
 | classic の画面だけのもの（natural では出さず、代わりがある） | 14 |
 | 引数が要る内部用（対象外） | 17 |
@@ -57,12 +57,21 @@ natural の画面から、マウスだけで各機能に何回押せば届くか
 | Project の一覧を見る | `maginalia.workdesk.openProject` | ファイル → Research Table（3） | 「ファイル」の行（1）<br>「ファイル」の行を右クリック（2） |
 | 今ある Project を加える… | `maginalia.workdesk.registerProject` | ファイル → Research Table（3） | 「ファイル」のボタン（1） |
 | Research Tableに戻る | `maginalia.workdesk.return` | ファイル → Research Table（3） | 「ファイル」のボタン（1）<br>上と下の帯（1） |
+| 細かい履歴を見る | `maginalia.history.autosave.list` | ファイル → 保存した版（3） |  |
+| 細かい履歴に今すぐ記録 | `maginalia.history.autosave.recordNow` | ファイル → 保存した版（3） |  |
 | 開いた保管場所を使う | `maginalia.repository.activate` | ファイル → 保存した版（3） | 「保存した版」のボタン（1） |
 | 保管場所を作る… | `maginalia.repository.create` | ファイル → 保存した版（3） | 「保存した版」のボタン（1） |
 | 選んだ版の写しを開く | `maginalia.repository.history.openCopy` | ファイル → 保存した版（3） | 「保存した版」のボタン（1） |
 | 今の状態を版として残す | `maginalia.repository.history.record` | ファイル → 保存した版（3） | 「保存した版」のボタン（1） |
 | 版の一覧を読み直す | `maginalia.repository.history.refresh` | ファイル → 保存した版（3） | 「保存した版」のボタン（1） |
 | 保管場所を開く… | `maginalia.repository.open` | ファイル → 保存した版（3） | 「保存した版」のボタン（1） |
+| バックアップの接続を解除 | `maginalia.sync.disconnect` | ファイル → バックアップ（3） |  |
+| 今すぐ同期 | `maginalia.sync.now` | ファイル → バックアップ（3） |  |
+| 再接続 | `maginalia.sync.reconnect` | ファイル → バックアップ（3） |  |
+| 別の端末・以前のバックアップから復元 | `maginalia.sync.restore` | ファイル → バックアップ（3） |  |
+| バックアップの送り方を変える | `maginalia.sync.sendMode` | ファイル → バックアップ（3） |  |
+| バックアップ・共有を始める | `maginalia.sync.setup` | ファイル → バックアップ（3） |  |
+| 同期の状態を見る | `maginalia.sync.showStatus` | ファイル → バックアップ（3） |  |
 | 選んだ文を Shelf に追加… | `maginalia.shelf.addSelection` | ファイル → 本棚（3） |  |
 | Shelf の登録先を変更… | `maginalia.shelf.changePrivateShelf` | ファイル → 本棚（3） |  |
 | エディターに戻る | `maginalia.shelf.closeReviewer` | ファイル → 本棚（3） |  |

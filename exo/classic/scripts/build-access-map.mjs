@@ -158,6 +158,16 @@ function collectStringConstants(sources) {
     for (const match of file.text.matchAll(/\b(?:export\s+)?const\s+([A-Za-z_$][\w$]*)(?:\s*:\s*string)?\s*=\s*(["'])((?:\\.|(?!\2)[^\\\n])*)\2/g)) {
       if (!constants.has(match[1])) constants.set(match[1], match[3]);
     }
+    // `const X_COMMAND_IDS = Object.freeze({ key: "maginalia...." })`: ids used as `X_COMMAND_IDS.key`.
+    for (const match of file.text.matchAll(/\bconst\s+([A-Z][A-Z0-9_]*_COMMAND_IDS)\s*=\s*(?:Object\.freeze\(\s*)?\{/g)) {
+      const open = match.index + match[0].length - 1;
+      const end = matchBracket(file.text, open);
+      if (end < 0) continue;
+      for (const entry of flatten(file.text.slice(open, end)).matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)\s*:\s*(["'])(maginalia\.[A-Za-z0-9.-]+)\2/g)) {
+        const key = `${match[1]}.${entry[1]}`;
+        if (!constants.has(key)) constants.set(key, entry[3]);
+      }
+    }
   }
   return constants;
 }
@@ -166,7 +176,7 @@ function resolve(value, constants) {
   if (value === null || value === undefined) return null;
   if (value.literal !== undefined) return value.literal;
   const name = value.name.split(".").at(-1);
-  return constants.get(name) ?? null;
+  return constants.get(value.name) ?? constants.get(name) ?? null;
 }
 
 /** An `id` that is a literal command id, a template (dynamic) or unknown. */

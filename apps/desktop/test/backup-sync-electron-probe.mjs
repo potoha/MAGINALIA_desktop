@@ -146,7 +146,8 @@ try {
   await execFileAsync("git", ["clone", "-q", repoDir, other]);
   const tracked = (await execFileAsync("git", ["-C", other, "ls-files", "-z"])).stdout.split("\0");
   // The visible editor starts with its file's opening lines.
-  const squash = (value) => value.replace(/\s+/g, "");
+  // Live preview hides heading marks and draws list marks as bullets.
+  const squash = (value) => value.replace(/[\s•#*-]+/g, "");
   const shared = (name) => (squash(openText).startsWith(squash(fs.readFileSync(path.join(other, name), "utf8")).slice(0, 80)) ? 1 : 0);
   const openFile = tracked.filter((name) => name.endsWith(".md")).sort((a, b) => shared(b) - shared(a))[0];
   check("an editor document is open and tracked", Boolean(openFile) && shared(openFile) > 0, `${openFile} | ${openText.slice(0, 60)}`);

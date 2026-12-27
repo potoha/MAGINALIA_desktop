@@ -3201,8 +3201,7 @@ const backupSync = registerBackupSync({
   api: window.maginalia.backup,
   getProjectId: () => projectController?.getState().project?.projectId ?? null,
   executeCommand: (id) => executeCommand(id),
-  statusAnchor: document.querySelector<HTMLElement>("#workdesk-home"),
-  statusPosition: "beforebegin",
+  statusAnchor: document.querySelector<HTMLElement>("#workbench-toolbar .brand"),
   flushAll: async () => (await autosaveCoordinator.flushAll()).every((result) => result.kind !== "error"),
   replaceDocument: (documentId, text) => {
     // A document that is no longer open has nothing on screen to protect.
