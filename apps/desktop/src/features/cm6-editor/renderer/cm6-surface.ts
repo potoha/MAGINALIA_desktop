@@ -14,6 +14,8 @@ import { drawSelection, EditorView, keymap, lineNumbers, placeholder } from "@co
 import type { WritingSurface, WritingTextLineEnding, WritingTextRange } from "../../../renderer/controller";
 import { ASCII_PAIRS } from "../shared/japanese-pairs";
 import type { UndoSnapshot } from "../../document-history/shared/undo-snapshot";
+import type { EditStep } from "../../document-history/renderer/tree-keeper";
+import type { AbandonedBranch } from "../../document-history/renderer/undo-keeper";
 import { detectLineEnding, posToText, textToPos, type LineEnding } from "../shared/offsets";
 import { japanesePairs, simulateCommittedComposition } from "./japanese-pairs-extension";
 import { mediaPreviewField, setMediaPreviewEffect, type MediaPreviewMap } from "./image-preview";
@@ -85,7 +87,9 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
   private readonly selectionListeners = new Set<(range: WritingTextRange) => void>();
   private readonly userEditListeners = new Set<(edit: UserEdit) => void>();
   private readonly replaceListeners = new Set<() => void>();
-  private readonly branchListeners = new Set<(tip: string, base: string) => void>();
+  private readonly branchListeners = new Set<(branch: AbandonedBranch | Promise<AbandonedBranch | null>) => void>();
+  private readonly pendingBranchCancels = new Set<() => void>();
+  private disposed = false;
   /** 0.2.14 (#76): the document before an IME composition started, flushed as one edit when it ends. */
   private compositionBase: string | null = null;
   private readonly livePreviewCompartment = new Compartment();
@@ -137,6 +141,7 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
         if (update.docChanged && !this.suppressChange && this.userEditListeners.size > 0) this.collectUserEdits(update.transactions);
         if (this.compositionBase !== null && !update.view.composing) this.flushComposition(update.state.doc.toString());
         if (update.docChanged && !this.suppressChange) this.noticeBranch(update.transactions);
+        if (update.docChanged) this.noticeSteps(update.transactions);
         if (update.docChanged) {
           this.starts = lineStarts(update.state.doc);
           if (!this.suppressChange) {
@@ -264,35 +269,111 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
     return true;
   }
 
-  /** Writing on after undoing drops the redo steps (#74): tells the text they led to, and the text written on from. */
-  public onBranchLeft(listener: (tip: string, base: string) => void): () => void {
+  /** Writing on after undoing drops the redo steps (#74): notifies synchronously with a Promise for the text they led to. */
+  public onBranchLeft(listener: (branch: AbandonedBranch | Promise<AbandonedBranch | null>) => void): () => void {
     this.branchListeners.add(listener);
     return () => this.branchListeners.delete(listener);
   }
 
   private noticeBranch(transactions: readonly Transaction[]): void {
-    if (this.branchListeners.size === 0) return;
+    if (this.branchListeners.size === 0 || this.disposed) return;
     const leaving = transactions.find((tr) => tr.docChanged && !tr.isUserEvent("undo") && !tr.isUserEvent("redo") && redoDepth(tr.startState) > 0);
     if (leaving === undefined) return;
     const { startState } = leaving;
+    // Capture EOL/BOM synchronously so a later tab switch cannot change how this branch is formatted.
+    const eol = this.eol;
+    const bom = this.bom;
     // Off the keystroke, and in a bare state: nothing of the editor is run again.
-    setTimeout(() => {
-      const { history: steps } = startState.toJSON({ history: historyField }) as { history: UndoSnapshot["history"] };
-      const base = startState.doc.toString();
-      let state = EditorState.fromJSON(
-        { doc: base, selection: startState.selection.toJSON(), history: { done: [], undone: steps.undone } },
-        { extensions: [history({ minDepth: UNDO_STEPS })] },
-        { history: historyField }
-      );
-      while (redoDepth(state) > 0 && redo({ state, dispatch: (tr) => { state = tr.state; } })) { /* one step further */ }
-      const tip = this.toFileText(state.doc.toString());
-      for (const listener of this.branchListeners) listener(tip, this.toFileText(base));
-    }, 0);
+    const pending = new Promise<AbandonedBranch | null>((resolve) => {
+      const cancel = (): void => {
+        clearTimeout(timer);
+        this.pendingBranchCancels.delete(cancel);
+        resolve(null);
+      };
+      const timer = setTimeout(() => {
+        this.pendingBranchCancels.delete(cancel);
+        if (this.disposed) { resolve(null); return; }
+        const { history: steps } = startState.toJSON({ history: historyField }) as { history: UndoSnapshot["history"] };
+        const base = startState.doc.toString();
+        let state = EditorState.fromJSON(
+          { doc: base, selection: startState.selection.toJSON(), history: { done: [], undone: steps.undone } },
+          { extensions: [history({ minDepth: UNDO_STEPS })] },
+          { history: historyField }
+        );
+        while (redoDepth(state) > 0 && redo({ state, dispatch: (tr) => { state = tr.state; } })) { /* one step further */ }
+        resolve({ tip: this.formatFileText(state.doc.toString(), eol, bom), base: this.formatFileText(base, eol, bom) });
+      }, 0);
+      this.pendingBranchCancels.add(cancel);
+    });
+    for (const listener of this.branchListeners) listener(pending);
+  }
+
+  private formatFileText(body: string, eol: LineEnding, bom: boolean): string {
+    const text = eol === "\n" ? body : body.replace(/\n/gu, eol);
+    return bom ? `\uFEFF${text}` : text;
   }
 
   private toFileText(body: string): string {
-    const text = this.eol === "\n" ? body : body.replace(/\n/gu, this.eol);
-    return this.bom ? `\uFEFF${text}` : text;
+    return this.formatFileText(body, this.eol, this.bom);
+  }
+
+  private readonly stepListeners = new Set<(step: EditStep) => void>();
+  private steppedAt = 0;
+
+  /** Every change with what it replaced, for the history tree (#74). */
+  public onStep(listener: (step: EditStep) => void): () => void {
+    this.stepListeners.add(listener);
+    return () => this.stepListeners.delete(listener);
+  }
+
+  private noticeSteps(transactions: readonly Transaction[]): void {
+    for (const tr of transactions) {
+      if (!tr.docChanged || this.stepListeners.size === 0) continue;
+      let from = tr.startState.doc.length;
+      let to = 0;
+      let end = 0;
+      tr.changes.iterChanges((fromA, toA, _fromB, toB) => {
+        from = Math.min(from, fromA);
+        to = Math.max(to, toA);
+        end = Math.max(end, toB);
+      });
+      // The same rule the undo history uses: an IME composition, or typing without a pause, is one step.
+      const joined = undoDepth(tr.state) === undoDepth(tr.startState) && (tr.isUserEvent("input.type.compose") || Date.now() - this.steppedAt < 600);
+      this.steppedAt = Date.now();
+      const step: EditStep = {
+        from, del: tr.startState.doc.sliceString(from, to), ins: tr.state.doc.sliceString(from, end),
+        kind: tr.isUserEvent("undo") ? "undo" : tr.isUserEvent("redo") ? "redo" : "edit",
+        joined,
+        before: () => tr.startState.doc.toString(),
+        after: () => tr.state.doc.toString()
+      };
+      for (const listener of this.stepListeners) {
+        try { listener(step); } catch { /* the history tree never breaks editing */ }
+      }
+    }
+  }
+
+  /** The editor's own text: line breaks as \n, no BOM. */
+  public body(): string {
+    return this.view.state.doc.toString();
+  }
+
+  /** Replaces the text by one edit of its own, which Ctrl+Z takes back. */
+  public writeBody(text: string): boolean {
+    if (this.view.composing || this.view.state.readOnly) return false;
+    const before = this.view.state.doc.toString();
+    let from = 0;
+    while (from < before.length && from < text.length && before.charCodeAt(from) === text.charCodeAt(from)) from += 1;
+    let end = 0;
+    while (end < before.length - from && end < text.length - from && before.charCodeAt(before.length - 1 - end) === text.charCodeAt(text.length - 1 - end)) end += 1;
+    this.view.dispatch({
+      changes: { from, to: before.length - end, insert: text.slice(from, text.length - end) },
+      selection: EditorSelection.single(text.length - end),
+      annotations: isolateHistory.of("full"),
+      userEvent: "input.maginalia.history",
+      scrollIntoView: true
+    });
+    return true;
   }
 
   /** The whole document was swapped (reload from disk, discard changes, session switch); no change event fires for it. */
@@ -322,6 +403,10 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
   public getSelection(): WritingTextRange {
     const main = this.view.state.selection.main;
     return { start: this.toText(main.from), end: this.toText(main.to) };
+  }
+
+  public isComposing(): boolean {
+    return this.view.composing;
   }
 
   public applyEdit(range: WritingTextRange, text: string, selection: WritingTextRange): void {
@@ -427,10 +512,14 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
   }
 
   public dispose(): void {
+    this.disposed = true;
+    for (const cancel of [...this.pendingBranchCancels]) cancel();
+    this.pendingBranchCancels.clear();
     this.view.destroy();
     this.changeListeners.clear();
     this.selectionListeners.clear();
     this.userEditListeners.clear();
     this.replaceListeners.clear();
+    this.branchListeners.clear();
   }
 }

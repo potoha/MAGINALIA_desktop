@@ -4,7 +4,7 @@
  * switch of document while the dialog is open never inserts into the wrong place. One undo removes it.
  */
 import type { CommandRegistry } from "../../../renderer/command-registry";
-import type { CapturedInsertionTarget, WritingSourceEditResult, WritingSourceEditTarget, WritingTextRange } from "../../../renderer/controller";
+import { IME_COMPOSING_MESSAGE, type CapturedInsertionTarget, type WritingSourceEditResult, type WritingSourceEditTarget, type WritingTextRange } from "../../../renderer/controller";
 import { PROJECT_EXCERPT_CATEGORY, PROJECT_EXCERPT_COMMANDS } from "../manifest";
 import { planStaticExcerpt } from "../shared/excerpt";
 import { openExcerptDialog, type ExcerptReader, type ExcerptSource } from "./excerpt-dialog";
@@ -14,6 +14,7 @@ export interface ProjectExcerptWritingPort {
   getDocumentState(): { readonly currentText: string } | null;
   captureInsertionTarget(): CapturedInsertionTarget | null;
   isInsertionTargetCurrent(target: CapturedInsertionTarget | null): boolean;
+  isComposing?(): boolean;
   applyCommandEdit(target: WritingSourceEditTarget, selection: WritingTextRange): WritingSourceEditResult;
   focus?(): void;
 }
@@ -35,6 +36,7 @@ export function registerProjectExcerpt(deps: RegisterProjectExcerptDeps): () => 
   let running = false;
   const run = async (): Promise<void> => {
     if (running) return;
+    if (deps.writing.isComposing?.() === true) throw new Error(IME_COMPOSING_MESSAGE);
     const project = deps.project();
     if (project === null) throw new Error("Project を開いてから実行してください。");
     const sources = project.sources();
@@ -46,6 +48,7 @@ export function registerProjectExcerpt(deps: RegisterProjectExcerptDeps): () => 
       const chosen = await openExcerptDialog(deps.document, sources, project.read);
       deps.writing.focus?.();
       if (chosen === null) return;
+      if (deps.writing.isComposing?.() === true) throw new Error(IME_COMPOSING_MESSAGE);
       const state = deps.writing.getDocumentState();
       if (state === null || !deps.writing.isInsertionTargetCurrent(target)) {
         throw new Error("ダイアログを開いている間に原稿が変わったため、挿入しませんでした。もう一度実行してください。");

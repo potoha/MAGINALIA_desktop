@@ -27,4 +27,14 @@ describe("cycleHeading", () => {
   it("keeps CRLF and a BOM", () => {
     expect(press("\uFEFF見出し\r\n本文", 2).text).toBe("\uFEFF# 見出し\r\n本文");
   });
+  it("leaves front matter, fenced code, tables, and QuoteRef-only lines unchanged", () => {
+    for (const [text, start, end] of [
+      ["---\ntitle: 題\n---\n本文", 6, 8],
+      ["```\ncode\n```", 5, 7],
+      ["| 甲 | 乙 |\n| --- | --- |\n| 一 | 二 |", 28, 29],
+      ['<!-- maginalia:quote-ref v1 {"id":"q1"} -->', 2, 5]
+    ] as const) {
+      expect(press(text, start, end).text, text).toBe(text);
+    }
+  });
 });

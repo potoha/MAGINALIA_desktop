@@ -12,11 +12,16 @@ export const BRANCH_CHARACTERS = 20;
 const PERSIST_INTERVAL_MS = 20_000;
 const REMEMBERED_DOCUMENTS = 8;
 
+export interface AbandonedBranch {
+  readonly tip: string;
+  readonly base: string;
+}
+
 export interface UndoSurface {
   takeUndo(): UndoSnapshot | null;
   /** False when the steps could not be put back; the text on the screen is never changed. */
   restoreUndo(snapshot: UndoSnapshot): boolean;
-  onBranchLeft(listener: (tip: string, base: string) => void): () => void;
+  onBranchLeft(listener: (branch: AbandonedBranch | Promise<AbandonedBranch | null>) => void): () => void;
 }
 
 export interface UndoKeeper {
@@ -62,9 +67,19 @@ export function createUndoKeeper(deps: {
     }
   }
 
-  deps.surface.onBranchLeft((tip, base) => {
-    if (current === null || droppedLength(tip, base) < BRANCH_CHARACTERS) return;
-    void deps.api()?.keepBranch({ sessionId: current, text: tip }).catch(() => undefined);
+  const recordBranch = (sessionId: string, branch: AbandonedBranch | null): void => {
+    if (branch === null || droppedLength(branch.tip, branch.base) < BRANCH_CHARACTERS) return;
+    void deps.api()?.keepBranch({ sessionId, text: branch.tip }).catch(() => undefined);
+  };
+
+  deps.surface.onBranchLeft((branch) => {
+    const sessionId = current;
+    if (sessionId === null) return;
+    if (branch instanceof Promise) {
+      void branch.then((resolved) => recordBranch(sessionId, resolved)).catch(() => undefined);
+    } else {
+      recordBranch(sessionId, branch);
+    }
   });
 
   return {
