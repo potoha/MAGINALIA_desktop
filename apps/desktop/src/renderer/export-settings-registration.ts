@@ -13,6 +13,7 @@ import {
   type ExportPresentationMargins,
   type ExportPresentationSettings
 } from "../export-presentation-settings";
+import { HEADING_NUMBER_SEPARATORS } from "../features/chapter-outline/shared/numbering";
 import { CITATION_NOTATIONS } from "../features/citation-notation/shared/notation";
 import type { SettingValue, SettingWriteResult, SettingsRegistry } from "./settings-registry";
 
@@ -42,7 +43,9 @@ export const EXPORT_SETTING_IDS = Object.freeze({
   footNoteShare: "maginalia.export.foot-note-share",
   headNoteFontSize: "maginalia.export.head-note-font-size",
   footNoteFontSize: "maginalia.export.foot-note-font-size",
-  noteRule: "maginalia.export.note-rule"
+  noteRule: "maginalia.export.note-rule",
+  headingNumbers: "maginalia.export.heading-numbers",
+  headingNumberSeparator: "maginalia.export.heading-number-separator"
 } as const);
 
 /** Setting categories: the rows of the two tabs 「書き出し」「注の書式設定」. */
@@ -73,6 +76,8 @@ export interface ExportPresentationPatch {
   readonly headNoteFontSize?: number;
   readonly footNoteFontSize?: number;
   readonly noteRule?: boolean;
+  readonly headingNumbers?: boolean;
+  readonly headingNumberSeparator?: string;
 }
 
 export interface ExportPresentationSettingsStore {
@@ -268,6 +273,29 @@ function registerExtendedExportSettings(
   }, {
     getValue: () => store.get().citationNotation,
     setValue: (value: string) => store.update({ citationNotation: value })
+  });
+  registry.register({
+    id: EXPORT_SETTING_IDS.headingNumbers,
+    title: "章番号を付ける",
+    description: "見出しの階層から章番号を振ります（# は題で番号なし、## が 1、### が 1-1）。「## >> はじめに」のように >> を付けた見出しには付きません。画面と書き出しに出て、原稿の文字は変わりません。",
+    type: "boolean",
+    defaultValue: DEFAULT_EXPORT_PRESENTATION_SETTINGS.headingNumbers,
+    ...common
+  }, {
+    getValue: () => store.get().headingNumbers,
+    setValue: (value: boolean) => store.update({ headingNumbers: value })
+  });
+  registry.register({
+    id: EXPORT_SETTING_IDS.headingNumberSeparator,
+    title: "章番号の区切り",
+    description: "章番号の数字の間の記号です（1-1、1,1、1.1）。",
+    type: "enum",
+    options: HEADING_NUMBER_SEPARATORS,
+    defaultValue: DEFAULT_EXPORT_PRESENTATION_SETTINGS.headingNumberSeparator,
+    ...common
+  }, {
+    getValue: () => store.get().headingNumberSeparator,
+    setValue: (value: string) => store.update({ headingNumberSeparator: value })
   });
   registerNoteFormatSettings(registry, store, { ...common, category: NOTE_FORMAT_CATEGORY });
 }

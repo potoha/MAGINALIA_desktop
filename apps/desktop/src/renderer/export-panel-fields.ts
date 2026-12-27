@@ -12,7 +12,7 @@ const CATEGORY = { export: EXPORT_SETTINGS_CATEGORY, noteFormat: NOTE_FORMAT_CAT
 const ORDER: readonly string[] = [
   ID.writingMode, ID.columns, ID.paperSize, ID.orientation, ID.marginTop, ID.marginBottom, ID.marginLeft, ID.marginRight,
   ID.bodyFont, ID.headingFont, ID.fontSize, ID.lineHeight, ID.paragraphIndent, ID.headerLeft, ID.headerCenter, ID.headerRight,
-  ID.pageNumber, ID.citationNotation,
+  ID.pageNumber, ID.citationNotation, ID.headingNumbers, ID.headingNumberSeparator,
   ID.notePlacement, ID.noteSectionLevel, ID.noteFormat, ID.headNoteShare, ID.headNoteFontSize, ID.footNoteShare, ID.footNoteFontSize, ID.noteRule
 ];
 const place = (id: string): number => (ORDER.includes(id) ? ORDER.indexOf(id) : ORDER.length);

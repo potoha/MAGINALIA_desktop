@@ -9,6 +9,7 @@ import {
   isCitationNotation,
   type CitationNotation
 } from "./features/citation-notation/shared/notation";
+import { HEADING_NUMBER_SEPARATORS, type HeadingNumberSeparator } from "./features/chapter-outline/shared/numbering";
 
 export type ExportPaperSize =
   | "A3"
@@ -76,6 +77,10 @@ export interface ExportPresentationSettings {
   readonly footNoteFontSize: number;
   /** 頭注・脚注と本文の間に線を引く。 */
   readonly noteRule: boolean;
+  /** 見出しの階層から章番号を振る（`#` は題で番号なし、`##` が 1）。画面・PDF・Word に共通。 */
+  readonly headingNumbers: boolean;
+  /** 章番号の区切り（1-1 / 1,1 / 1.1）。 */
+  readonly headingNumberSeparator: HeadingNumberSeparator;
 }
 
 /** 注（`^[…]`・`[^id]`）の置き場所（SYN-12）: 文書の最後の「注」、見出しごとの「注」、ページの下（脚注）。 */
@@ -198,11 +203,17 @@ export const DEFAULT_EXPORT_PRESENTATION_SETTINGS: ExportPresentationSettings = 
   footNoteShare: 20,
   headNoteFontSize: 8,
   footNoteFontSize: 8,
-  noteRule: true
+  noteRule: true,
+  headingNumbers: true,
+  headingNumberSeparator: "-"
 });
 
 export function isExportFontFamily(value: unknown): value is ExportFontFamily {
   return typeof value === "string" && (EXPORT_FONT_FAMILIES as readonly string[]).includes(value);
+}
+
+export function isHeadingNumberSeparator(value: unknown): value is HeadingNumberSeparator {
+  return (HEADING_NUMBER_SEPARATORS as readonly unknown[]).includes(value);
 }
 
 function inRange(value: unknown, range: { readonly min: number; readonly max: number }): value is number {
@@ -274,7 +285,9 @@ export function isExportPresentationSettings(value: unknown): value is ExportPre
     && (value.footNoteShare === undefined || inRange(value.footNoteShare, EXPORT_NOTE_SHARE_RANGE))
     && (value.headNoteFontSize === undefined || inRange(value.headNoteFontSize, EXPORT_NOTE_FONT_SIZE_RANGE_PT))
     && (value.footNoteFontSize === undefined || inRange(value.footNoteFontSize, EXPORT_NOTE_FONT_SIZE_RANGE_PT))
-    && (value.noteRule === undefined || typeof value.noteRule === "boolean");
+    && (value.noteRule === undefined || typeof value.noteRule === "boolean")
+    && (value.headingNumbers === undefined || typeof value.headingNumbers === "boolean")
+    && (value.headingNumberSeparator === undefined || isHeadingNumberSeparator(value.headingNumberSeparator));
 }
 
 export interface ExportPresentationSettingsInput {
@@ -308,6 +321,8 @@ export interface ExportPresentationSettingsInput {
   readonly headNoteFontSize?: unknown;
   readonly footNoteFontSize?: unknown;
   readonly noteRule?: unknown;
+  readonly headingNumbers?: unknown;
+  readonly headingNumberSeparator?: unknown;
 }
 
 function text(value: unknown, fallback: string): string {
@@ -375,6 +390,11 @@ export function createExportPresentationSettings(
     throw new RangeError(`The font size of notes must be between ${EXPORT_NOTE_FONT_SIZE_RANGE_PT.min} and ${EXPORT_NOTE_FONT_SIZE_RANGE_PT.max} pt.`);
   }
 
+  const headingNumbers = input.headingNumbers ?? DEFAULT_EXPORT_PRESENTATION_SETTINGS.headingNumbers;
+  if (typeof headingNumbers !== "boolean") throw new TypeError("Export headingNumbers must be boolean.");
+  const headingNumberSeparator = input.headingNumberSeparator ?? DEFAULT_EXPORT_PRESENTATION_SETTINGS.headingNumberSeparator;
+  if (!isHeadingNumberSeparator(headingNumberSeparator)) throw new RangeError("The chapter number separator must be -, , or .");
+
   const sourceHeader = input.header ?? {};
   const header = Object.freeze({
     left: text(sourceHeader.left, ""),
@@ -402,6 +422,8 @@ export function createExportPresentationSettings(
     footNoteShare,
     headNoteFontSize,
     footNoteFontSize,
-    noteRule
+    noteRule,
+    headingNumbers,
+    headingNumberSeparator
   });
 }

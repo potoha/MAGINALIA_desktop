@@ -15,6 +15,7 @@ import {
 } from "./markdown-inline";
 import { isMarkdownTableTerminator } from "./markdown-table-commands";
 import { projectMarkdownBody } from "./document-properties";
+import { parseHeadingMark } from "../features/chapter-outline/shared/numbering";
 import { isMarkdownFenceClosing, openingMarkdownFence } from "./markdown-fence";
 import { isMarkdownBlockquoteLine, parseMarkdownHeading, parseMarkdownListItem } from "./markdown-structure";
 import { isSyncedBlockStructuralLine, parseSyncedBlockMarker, type ComposedSyncedBlock } from "./synced-block";
@@ -152,7 +153,7 @@ export function parseMarkdownBlocks(
     }
     const heading = parseMarkdownHeading(line);
     if (heading !== null) {
-      blocks.push({ kind: "heading", depth: heading.level, content: parseMarkdownInlines(heading.content, quotes, internalLinks, media) });
+      blocks.push({ kind: "heading", depth: heading.level, content: parseMarkdownInlines(parseHeadingMark(heading.content).title, quotes, internalLinks, media) });
       index += 1;
       continue;
     }

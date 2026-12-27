@@ -5,6 +5,7 @@ import { imageAlignFor, imageOnlyTargets, NO_IMAGE_ALIGNMENT, readImageAlignment
 import { startsWithNoIndent, stripNoIndent } from "../../paragraph-indent/shared/no-indent";
 import { isMarkdownFenceClosing, openingMarkdownFence, parseMarkdownHeading } from "../../../renderer/markdown-fence";
 import { parseMarkdownListItem, parseTaskItem } from "../../../renderer/markdown-structure";
+import { numberExportHeadings } from "../../chapter-outline/shared/export-numbering";
 import { collectNotes, fillNoteCalls } from "../../special-syntax/shared/note-section";
 import { parseSpecialSyntax, rewrite } from "../../special-syntax/shared/special-syntax";
 import type { ExportDocumentBlock, ExportDocumentModel, ExportDocumentTable } from "../../../renderer/export-document-model";
@@ -202,7 +203,7 @@ export function renderExportDocumentHtml(
   settings: ExportPresentationSettings,
   images: ExportImageAssets = new Map()
 ): string {
-  const model = collectNotes(source, settings);
+  const model = numberExportHeadings(collectNotes(source, settings), { enabled: settings.headingNumbers, separator: settings.headingNumberSeparator });
   assertExportImagesResolved(model, images);
   const header = settings.header;
   const headerCss = [

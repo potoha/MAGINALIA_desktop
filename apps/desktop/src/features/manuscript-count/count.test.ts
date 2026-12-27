@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { serializeQuoteRef } from "@maginalia/writing-core";
 import { buildExportPreview } from "../export-preview/shared/build-preview";
-import { DEFAULT_EXPORT_PRESENTATION_SETTINGS } from "../../export-presentation-settings";
+import { createExportPresentationSettings } from "../../export-presentation-settings";
 import { countCharacters } from "../writing-stats/shared/stats";
 import { addQuotes, countManuscriptText, countVisible, genkoSheets } from "./shared/count";
 
@@ -95,7 +95,7 @@ describe("against what is really exported", () => {
   };
   for (const [name, text] of Object.entries(manuscripts)) {
     it(name, async () => {
-      const built = await buildExportPreview({ documentId: "d", revision: 0, currentText: text, settings: DEFAULT_EXPORT_PRESENTATION_SETTINGS }, { resolveReferences: resolve as never, resolveImage: async () => null });
+      const built = await buildExportPreview({ documentId: "d", revision: 0, currentText: text, settings: createExportPresentationSettings({ headingNumbers: false }) }, { resolveReferences: resolve as never, resolveImage: async () => null });
       expect(built.issues).toEqual([]);
       const printed = built.html.slice(built.html.indexOf("<body>") + 6, built.html.indexOf("</body>"))
         // The writer wrote neither the calls nor the 注 section's heading; its entries count as notes (SYN-12).

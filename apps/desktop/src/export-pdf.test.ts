@@ -21,7 +21,7 @@ describe("Vivliostyle PDF adapter", () => {
       version: 1 as const,
       blocks: [{ kind: "heading" as const, level: 2, markdown: "## モデルから\n" }]
     };
-    const html = renderExportDocumentHtml(document, createExportPresentationSettings({}));
+    const html = renderExportDocumentHtml(document, createExportPresentationSettings({ headingNumbers: false }));
     expect(html).toContain("<h2>モデルから</h2>");
   });
 

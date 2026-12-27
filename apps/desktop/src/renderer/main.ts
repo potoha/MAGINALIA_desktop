@@ -125,6 +125,7 @@ import { registerQuoteInsertion } from "../features/quote-insertion/renderer/reg
 import { registerInsertionUi } from "../features/insertion-ui/renderer/register";
 import { registerImageSize } from "../features/image-size/renderer/register";
 import { registerParagraphIndent } from "../features/paragraph-indent/renderer/register";
+import { registerChapterOutline } from "../features/chapter-outline/renderer/register";
 import { registerPreflight } from "../features/preflight/renderer/register";
 import { registerNumberNotation } from "../features/number-notation/renderer/register";
 import { registerShelfCapture } from "../features/shelf-capture/renderer/register";
@@ -1865,6 +1866,7 @@ const contextActionsAt = (): { label: string; command: string; group?: string }[
     .map((item) => ({ label: item.title, command: item.command, group: item.group }));
 exoUi = createExoUiState({
   historyTree: () => treeKeeper.rows(),
+  headingNumbers: () => editorSurface.surface.headingNumbers(),
   documents: () => mainTabDocumentIds().flatMap((id) => {
     const session = controller.getDocumentState(id);
     return session === null ? [] : [{
@@ -2294,6 +2296,8 @@ function updateExportPresentationSettings(patch: ExportPresentationPatch): void 
   restoreExportSettingsControls();
   syncDirectionButtons();
   editorSurface.surface.setCollectedNotes(nextSettings.notePlacement !== "page");
+  editorSurface.surface.setHeadingNumbers({ enabled: nextSettings.headingNumbers, separator: nextSettings.headingNumberSeparator });
+  exoUi?.changed();
   exportPreviewController.invalidate();
   manuscriptCount?.invalidate();
 }
@@ -3336,6 +3340,7 @@ registerTextFormat({ commandRegistry, writing: controller });
 registerInsertionUi({ document, commandRegistry, contextMenuRegistry, utilityBar, writing: controller });
 registerImageSize({ document, commandRegistry, contextMenuRegistry, writing: controller });
 registerParagraphIndent({ commandRegistry, contextMenuRegistry, writing: controller });
+registerChapterOutline({ commandRegistry, contextMenuRegistry, settingsRegistry, writing: controller, editor: editorSurface.surface });
 registerNumberNotation({ document, commandRegistry, contextMenuRegistry, writing: controller });
 registerQuoteInsertion({
   document,
@@ -3610,6 +3615,7 @@ registerPreflight({
   }
 });
 editorSurface.surface.setCollectedNotes(currentExportPresentationSettings.notePlacement !== "page");
+editorSurface.surface.setHeadingNumbers({ enabled: currentExportPresentationSettings.headingNumbers, separator: currentExportPresentationSettings.headingNumberSeparator });
 cm6Registration = registerCm6Editor({
   commandRegistry,
   settingsRegistry,

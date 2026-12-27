@@ -1,4 +1,5 @@
 import { access, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { numberExportHeadings } from "./features/chapter-outline/shared/export-numbering";
 import { startsWithNoIndent, stripNoIndent } from "./features/paragraph-indent/shared/no-indent";
 import { findMediaReferences, splitAltSize, splitWikiMedia, type MediaSize } from "./features/image-size/shared/media-size";
 import { imageAlignFor, imageOnlyTargets, NO_IMAGE_ALIGNMENT, readImageAlignment, type ImageAlign, type ImageAlignment } from "./features/image-size/shared/image-align";
@@ -569,7 +570,7 @@ export async function writeDocxWithPandoc(
   images: ExportImageAssets = new Map()
 ): Promise<void> {
   validateModel(source, images);
-  const model = collectNotes(source, settings);
+  const model = numberExportHeadings(collectNotes(source, settings), { enabled: settings.headingNumbers, separator: settings.headingNumberSeparator });
   const resolvedExecutable = await resolvePandocExecutable(executable);
   const workspace = await mkdtemp(path.join(tmpdir(), "maginalia-pandoc-docx-"));
   const sourcePath = path.join(workspace, "resolved.md");

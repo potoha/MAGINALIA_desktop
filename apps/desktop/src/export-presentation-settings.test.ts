@@ -35,7 +35,9 @@ describe("ExportPresentationSettings", () => {
       footNoteShare: 20,
       headNoteFontSize: 8,
       footNoteFontSize: 8,
-      noteRule: true
+      noteRule: true,
+      headingNumbers: true,
+      headingNumberSeparator: "-"
     });
   });
 

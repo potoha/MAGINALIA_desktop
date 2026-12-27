@@ -21,6 +21,8 @@ import { mediaPreviewField, setMediaPreviewEffect, type MediaPreviewMap } from "
 import { livePreview, quotePreviewField, setQuotePreviewEffect, setSyncedPreviewEffect, syncedPreviewField, type QuotePreviewMap, type SyncedPreviewMap } from "./live-preview";
 import { numberedNoteTyping } from "./numbered-note-typing";
 import { outlineIndent } from "./outline-indent-extension";
+import { moveOutlineUnit, outlineDrag, selectOutlineUnit } from "./outline-drag";
+import type { HeadingNumberOptions } from "../../chapter-outline/shared/numbering";
 import { createSearchPanel, searchPhrases } from "./search-panel";
 import { tabIndentKeymap } from "./tab-indent";
 
@@ -57,6 +59,8 @@ export interface CodeMirrorSurfaceOptions {
   readonly outlineIndent: boolean;
   /** SYN-12: false when every note is set at the foot of the page. Default true. */
   readonly collectedNotes?: boolean;
+  /** Chapter numbers from the outline, as the export settings choose them. */
+  readonly headingNumbers?: HeadingNumberOptions;
 }
 
 /** Undo steps kept per document (#74); CodeMirror's own default is 100. */
@@ -77,7 +81,7 @@ function sourceViewExtensions(enabled: boolean): Extension {
         EditorView.editorAttributes.of({ class: "maginalia-cm6-source" }),
         EditorView.contentAttributes.of({ "aria-label": "Markdown ソースコード（CodeMirror）" })
       ]
-    : [];
+    : [outlineDrag()];
 }
 
 export class CodeMirrorMarkdownSurface implements WritingSurface {
@@ -129,7 +133,7 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
       quotePreviewField,
       syncedPreviewField,
       mediaPreviewField,
-      this.livePreviewCompartment.of(livePreview(this.options.livePreview && !this.sourceView, this.options.collectedNotes)),
+      this.livePreviewCompartment.of(livePreview(this.options.livePreview && !this.sourceView, this.options.collectedNotes, this.options.headingNumbers)),
       this.outlineCompartment.of(outlineIndent(this.options.outlineIndent && !this.sourceView)),
       this.sourceCompartment.of(sourceViewExtensions(this.sourceView)),
       EditorView.editorAttributes.of({ class: "maginalia-cm6" }),
@@ -450,7 +454,7 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
 
   public setLivePreview(enabled: boolean): void {
     this.options = { ...this.options, livePreview: enabled };
-    this.view.dispatch({ effects: this.livePreviewCompartment.reconfigure(livePreview(enabled && !this.sourceView, this.options.collectedNotes)) });
+    this.view.dispatch({ effects: this.livePreviewCompartment.reconfigure(livePreview(enabled && !this.sourceView, this.options.collectedNotes, this.options.headingNumbers)) });
   }
 
   /** SYN-12: number the notes as the current 注の置き場所 prints them. */
@@ -459,6 +463,20 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
     this.options = { ...this.options, collectedNotes: collected };
     this.setLivePreview(this.options.livePreview);
   }
+
+  public setHeadingNumbers(numbers: HeadingNumberOptions): void {
+    const current = this.options.headingNumbers;
+    if (current?.enabled === numbers.enabled && current.separator === numbers.separator) return;
+    this.options = { ...this.options, headingNumbers: numbers };
+    this.setLivePreview(this.options.livePreview);
+  }
+
+  public headingNumbers(): HeadingNumberOptions {
+    return this.options.headingNumbers ?? { enabled: false, separator: "-" };
+  }
+
+  public selectOutlineUnit(): boolean { return selectOutlineUnit(this.view); }
+  public moveOutlineUnit(step: -1 | 1): boolean { return moveOutlineUnit(this.view, step); }
 
   public setOutlineIndent(enabled: boolean): void {
     this.options = { ...this.options, outlineIndent: enabled };
@@ -475,7 +493,7 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
     this.sourceView = enabled;
     this.view.dispatch({
       effects: [
-        this.livePreviewCompartment.reconfigure(livePreview(this.options.livePreview && !enabled, this.options.collectedNotes)),
+        this.livePreviewCompartment.reconfigure(livePreview(this.options.livePreview && !enabled, this.options.collectedNotes, this.options.headingNumbers)),
         this.outlineCompartment.reconfigure(outlineIndent(this.options.outlineIndent && !enabled)),
         this.pairsCompartment.reconfigure(enabled ? [] : japanesePairs()),
         this.sourceCompartment.reconfigure(sourceViewExtensions(enabled))
