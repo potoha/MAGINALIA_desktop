@@ -1,4 +1,4 @@
-import type { WritingController } from "./controller";
+import { IME_COMPOSING_MESSAGE, type WritingController } from "./controller";
 import type { ContextKeyService } from "./command-context";
 import type { CommandRegistry } from "./command-registry";
 import { changedPart, cycleHeading, insertLink, setBlockStyle, toggleInline, toggleLinePrefix } from "./markdown-commands";
@@ -14,7 +14,12 @@ export interface CoreCommandActions {
   readonly contextKeys: ContextKeyService;
 }
 
+function assertNotComposing(writing: Pick<WritingController, "isComposing">): void {
+  if (writing.isComposing?.() === true) throw new Error(IME_COMPOSING_MESSAGE);
+}
+
 function currentTextEdit(writing: WritingController, transform: (text: string, start: number, end: number) => { readonly text: string; readonly changed: boolean }): void {
+  assertNotComposing(writing);
   const document = writing.getDocumentState();
   if (document === null) return;
   const selection = writing.getSelection();
@@ -32,8 +37,8 @@ export function registerCoreCommands(registry: CommandRegistry, actions: CoreCom
   const register = (id: string, title: string, handler: () => void | Promise<void>, category = "Editor", keywords: readonly string[] = [], when = "editor.hasDocument") => {
     registry.register({ id, title, category, keywords, when }, handler);
   };
-  register("maginalia.editor.undo", "Undo", () => { actions.writing.undo(); }, "Editor", ["undo"]);
-  register("maginalia.editor.redo", "Redo", () => { actions.writing.redo(); }, "Editor", ["redo"]);
+  register("maginalia.editor.undo", "Undo", () => { assertNotComposing(actions.writing); actions.writing.undo(); }, "Editor", ["undo"]);
+  register("maginalia.editor.redo", "Redo", () => { assertNotComposing(actions.writing); actions.writing.redo(); }, "Editor", ["redo"]);
   register("maginalia.editor.setParagraph", "Set Paragraph", () => currentTextEdit(actions.writing, (text, start, end) => setBlockStyle(text, start, end, 0)), "Editor", ["paragraph", "block"]);
   registry.register({
     id: "maginalia.editor.cycleHeading",
@@ -43,6 +48,7 @@ export function registerCoreCommands(registry: CommandRegistry, actions: CoreCom
     keywords: ["heading", "level", "cycle", "見出し", "レベル", "本文"],
     when: "editor.hasDocument"
   }, () => {
+    assertNotComposing(actions.writing);
     const document = actions.writing.getDocumentState();
     const target = actions.writing.captureInsertionTarget();
     if (document === null || target === null) return;

@@ -403,6 +403,10 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
     return { start: this.toText(main.from), end: this.toText(main.to) };
   }
 
+  public isComposing(): boolean {
+    return this.view.composing;
+  }
+
   public applyEdit(range: WritingTextRange, text: string, selection: WritingTextRange): void {
     const from = this.toPos(range.start);
     const to = this.toPos(range.end);

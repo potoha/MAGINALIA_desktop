@@ -28,11 +28,14 @@ import type {
   AutosaveStatusChange
 } from "./autosave-coordinator";
 
+export const IME_COMPOSING_MESSAGE = "日本語の変換中です。変換を確定してから、もう一度押してください。";
+
 export interface WritingSurface {
   replaceDocument(text: string): void;
   getText(): string;
   getLineEnding?(): WritingTextLineEnding;
   getSelection(): WritingTextRange;
+  isComposing?(): boolean;
   applyEdit(range: WritingTextRange, text: string, selection: WritingTextRange): void;
   onTextChange(listener: (text: string) => void): () => void;
   onSelectionChange?(listener: (range: WritingTextRange) => void): () => void;
@@ -333,6 +336,11 @@ export class WritingController {
   /** A primitive UTF-16 selection snapshot for command handlers. */
   public getSelection(): WritingTextRange {
     return this.externalSelection ?? this.surface.getSelection();
+  }
+
+  /** True while the active writing surface has an uncommitted IME composition. */
+  public isComposing(): boolean {
+    return this.externalSelection === undefined && this.surface.isComposing?.() === true;
   }
 
   /** Report the active writing surface's EOL for source edits at an empty document tail. */
