@@ -23,6 +23,10 @@ export interface TutorialSnapshot {
   readonly exportState: "idle" | "cancelled" | "error";
   /** The last problem core has on screen ("" when none). */
   readonly problem: string;
+  /** Project IDs created through the app's creation flow in this session. */
+  readonly createdProjects: readonly string[];
+  /** Document IDs created through the app's creation flow in this session. */
+  readonly createdDocuments: readonly string[];
 }
 
 export interface TutorialTools {
@@ -51,6 +55,8 @@ export interface TutorialPicture { readonly id: string; readonly caption: string
 
 /** What the steps remember about each other. */
 export interface TutorialMemory {
+  /** The practice Project, made in this run. */
+  projectId: string | null;
   /** The practice manuscript, made in this run. */
   documentId: string | null;
   /** The practice quotations are on the shelf. */
@@ -78,6 +84,8 @@ export interface TutorialStep {
     /** Resolves with a sentence when it could not be done. */
     readonly run: (tools: TutorialTools, now: TutorialSnapshot, memory: TutorialMemory) => Promise<string | void>;
   };
+  /** Works in the practice Project: never creates files in another Project. */
+  readonly needsProject?: boolean;
   /** Works on the practice manuscript: never touches another document. */
   readonly needsManuscript?: boolean;
   /** Later steps cannot do without it. */
@@ -120,11 +128,13 @@ export interface TutorialEngine {
 const FAILED = "うまくいきませんでした。もう一度押すか、自分で操作してみてください。";
 const LOST_TITLE = "練習の原稿にもどりましょう";
 const LOST_BODY = ["今は、ほかの文書が開いています。ここからの操作は、練習の原稿でおこないます。"];
+const LOST_PROJECT_TITLE = "練習の Project にもどりましょう";
+const LOST_PROJECT_BODY = ["今は、ほかの Project や画面が開いています。ここからの操作は、チュートリアルで作った練習用の Project でおこないます。"];
 
 export function createTutorialEngine(script: TutorialScript, tools: TutorialTools, settleMs = 3000): TutorialEngine {
   const read = tools.now;
   const { steps } = script;
-  const memory: TutorialMemory = { documentId: null, quotesReady: false, quotesBefore: 0 };
+  const memory: TutorialMemory = { projectId: null, documentId: null, quotesReady: false, quotesBefore: 0 };
   const completed = new Set<string>();
   const prepared = new Set<string>();
   let index = 0;
@@ -136,15 +146,41 @@ export function createTutorialEngine(script: TutorialScript, tools: TutorialTool
   let over = false;
 
   const step = (): TutorialStep => steps[index]!;
-  const lost = (now: TutorialSnapshot): boolean => step().needsManuscript === true && (memory.documentId === null || now.documentId !== memory.documentId);
+  const targetMismatch = (candidate: TutorialStep, now: TutorialSnapshot): boolean => {
+    if (candidate.needsManuscript === true) {
+      return memory.documentId === null || now.atHome || now.documentId !== memory.documentId
+        || (memory.projectId !== null && now.projectId !== memory.projectId);
+    }
+    if (candidate.needsProject === true) {
+      return memory.projectId === null || now.atHome || now.projectId !== memory.projectId;
+    }
+    return false;
+  };
+  const lost = (now: TutorialSnapshot): boolean => targetMismatch(step(), now);
   const isDone = (now: TutorialSnapshot): boolean => step().done?.(now, start, memory) === true;
+  const guardedTools = (candidate: TutorialStep): TutorialTools => ({
+    ...tools,
+    run: async (command, args) => {
+      if (targetMismatch(candidate, read())) return false;
+      return tools.run(command, args);
+    },
+    insertText: (offset, text, caret) => {
+      if (targetMismatch(candidate, read())) return;
+      tools.insertText(offset, text, caret);
+    },
+    caretTo: (offset) => {
+      if (targetMismatch(candidate, read())) return;
+      tools.caretTo(offset);
+    }
+  });
 
-  /** Prepares the step on show, once, and only on the practice manuscript. */
+  /** Prepares the step on show, once, and only on the practice target. */
   async function enter(): Promise<void> {
     const current = step();
     if (!prepared.has(current.id) && !lost(read())) {
       prepared.add(current.id);
-      await current.prepare?.(tools, read(), memory);
+      await current.prepare?.(guardedTools(current), read(), memory);
+      if (targetMismatch(current, read())) prepared.delete(current.id);
     }
     start = read();
   }
@@ -178,6 +214,7 @@ export function createTutorialEngine(script: TutorialScript, tools: TutorialTool
   }
 
   function remember(now: TutorialSnapshot): void {
+    if (step().id === "project") memory.projectId = now.projectId;
     if (step().id === "manuscript") memory.documentId = now.documentId;
   }
 
@@ -201,17 +238,22 @@ export function createTutorialEngine(script: TutorialScript, tools: TutorialTool
       problem = "";
       try {
         if (lost(now)) {
-          if (memory.documentId !== null && await tools.reopenDocument(memory.documentId)) { await enter(); return; }
+          if (current.needsManuscript === true && memory.documentId !== null && await tools.reopenDocument(memory.documentId)) {
+            await enter();
+            return;
+          }
           // Its Project is not open any more: make a new one.
           busy = false;
+          memory.projectId = null;
           memory.documentId = null;
           for (const id of ["home", "project", "manuscript"]) { completed.delete(id); prepared.delete(id); }
           prepared.delete(current.id);
           await goTo(steps.findIndex((entry) => entry.id === "home"));
           return;
         }
-        const said = await current.doIt!.run(tools, now, memory);
+        const said = await current.doIt!.run(guardedTools(current), now, memory);
         if (typeof said === "string") problem = said;
+        else if (targetMismatch(current, read())) return;
         else if (!await settled(current)) problem = read().problem || FAILED;
       } catch {
         problem = FAILED;
@@ -235,6 +277,7 @@ export function createTutorialEngine(script: TutorialScript, tools: TutorialTool
       const now = read();
       const current = step();
       const away = lost(now);
+      const awayProject = away && current.needsProject === true && current.needsManuscript !== true;
       const finished = current.done === undefined || completed.has(current.id);
       const label = current.doIt?.label;
       return {
@@ -242,13 +285,13 @@ export function createTutorialEngine(script: TutorialScript, tools: TutorialTool
         chapters: script.chapters,
         chapter: current.chapter,
         progress: steps.length < 2 ? 1 : index / (steps.length - 1),
-        title: away ? LOST_TITLE : typeof current.title === "function" ? current.title(now) : current.title,
-        body: away ? LOST_BODY : typeof current.body === "function" ? current.body(now) : current.body,
+        title: awayProject ? LOST_PROJECT_TITLE : away ? LOST_TITLE : typeof current.title === "function" ? current.title(now) : current.title,
+        body: awayProject ? LOST_PROJECT_BODY : away ? LOST_BODY : typeof current.body === "function" ? current.body(now) : current.body,
         pictures: away ? [] : current.pictures ?? [],
         targets: away || finished ? [] : current.targets ?? [],
         praise,
         problem,
-        doIt: away ? (memory.documentId === null ? "練習の原稿を作る" : "練習の原稿を開く") : finished && current.done !== undefined ? null : label === undefined ? null : typeof label === "function" ? label(now) : label,
+        doIt: awayProject ? "練習の Project を作る" : away ? (memory.documentId === null ? "練習の原稿を作る" : "練習の原稿を開く") : finished && current.done !== undefined ? null : label === undefined ? null : typeof label === "function" ? label(now) : label,
         next: index === steps.length - 1 ? "おわる" : finished ? "次へ" : current.required === true || away ? null : "とばす",
         canGoBack: index > 0,
         busy

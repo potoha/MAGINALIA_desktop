@@ -7,16 +7,19 @@ const REF = `<!-- maginalia:quote-ref {"quoteId":"q1"} -->`;
 
 /** A small app: enough of core for the script, driven by the same command ids. */
 function fakeApp(options: { readonly projects?: readonly string[]; readonly shelf?: boolean; readonly inProject?: boolean } = {}) {
+  const createdProjects = new Set<string>();
+  const createdDocuments = new Set<string>();
   let now: TutorialSnapshot = {
     screen: "natural", atHome: options.inProject !== true, homeKnown: true, projectId: options.inProject === true ? "old" : null, documentId: options.inProject === true ? "old-doc" : null, text: options.inProject === true ? "大事な原稿" : "",
-    shelf: { query: "", found: 0, searching: false, selected: null, error: null }, viewMode: "edit", pdfCount: 0, exportState: "idle", problem: ""
+    shelf: { query: "", found: 0, searching: false, selected: null, error: null }, viewMode: "edit", pdfCount: 0, exportState: "idle", problem: "",
+    createdProjects: [], createdDocuments: []
   };
   let caret = 0;
   let cancelNextPdf = false;
   const texts: Record<string, string> = {};
   const ran: { readonly command: string; readonly args?: Readonly<Record<string, string>> }[] = [];
   const set = (part: Partial<TutorialSnapshot>): void => {
-    now = { ...now, ...part };
+    now = { ...now, ...part, createdProjects: [...createdProjects], createdDocuments: [...createdDocuments] };
     if (now.documentId !== null) texts[now.documentId] = now.text;
   };
   const heading = (level: number): void => {
@@ -26,8 +29,16 @@ function fakeApp(options: { readonly projects?: readonly string[]; readonly shel
   };
   const commands: Record<string, (args?: Readonly<Record<string, string>>) => void> = {
     "maginalia.workdesk.return": () => set({ atHome: true, projectId: null, documentId: null, text: "" }),
-    "maginalia.workdesk.createProject": () => set({ atHome: false, projectId: `project-${ran.length}` }),
-    "maginalia.explorer.newBody": () => set({ documentId: `doc-${ran.length}`, text: "# さいわいについて\n" }),
+    "maginalia.workdesk.createProject": () => {
+      const id = `project-${ran.length}`;
+      createdProjects.add(id);
+      set({ atHome: false, projectId: id });
+    },
+    "maginalia.explorer.newBody": () => {
+      const id = `doc-${ran.length}`;
+      createdDocuments.add(id);
+      set({ documentId: id, text: "# さいわいについて\n" });
+    },
     "maginalia.shelf.refresh": () => undefined,
     "maginalia.shelf.search": (args) => set({ shelf: { ...now.shelf, query: args!.query!, found: 1, selected: null } }),
     "maginalia.shelf.selectResult": (args) => set({ shelf: { ...now.shelf, selected: args!.annotationId! } }),
@@ -56,7 +67,8 @@ function fakeApp(options: { readonly projects?: readonly string[]; readonly shel
     caretTo: (offset) => { caret = offset; },
     reopenDocument: async (documentId) => {
       if (texts[documentId] === undefined) return false;
-      now = { ...now, atHome: false, projectId: "practice", documentId, text: texts[documentId]! };
+      const practiceProject = [...createdProjects].at(-1) ?? "practice";
+      now = { ...now, atHome: false, projectId: practiceProject, documentId, text: texts[documentId]! };
       return true;
     }
   };
@@ -192,6 +204,71 @@ describe("the basics script", () => {
       }
       for (const picture of step.pictures ?? []) expect(picture.caption !== "" && picture.alt !== "").toBe(true);
     }
+  });
+
+  it("does not complete project when an existing real Project is opened, and returns home before creating a practice Project", async () => {
+    const app = fakeApp();
+    await app.engine.start();
+    await app.engine.next();
+    expect(app.engine.view().stepId).toBe("project");
+    app.set({ atHome: false, projectId: "real-thesis-project", documentId: "real-doc", text: "卒業論文" });
+    await app.engine.tick();
+    expect(app.engine.view().stepId).toBe("project");
+    await app.engine.doIt();
+    expect(app.ran.map((entry) => entry.command)).toEqual(["maginalia.workdesk.return", "maginalia.workdesk.createProject"]);
+    expect(app.engine.view().stepId).toBe("manuscript");
+  });
+
+  it("does not complete manuscript when an existing real manuscript is opened", async () => {
+    const app = fakeApp();
+    await app.engine.start();
+    await goUntil(app, "manuscript");
+    app.set({ documentId: "real-chapter1", text: "# 第一章\n\n卒業論文" });
+    await app.engine.tick();
+    expect(app.engine.view().stepId).toBe("manuscript");
+    expect(app.now.text).toBe("# 第一章\n\n卒業論文");
+  });
+
+  it("refuses to create a practice manuscript inside an existing real Project on manuscript step", async () => {
+    const app = fakeApp();
+    await app.engine.start();
+    await goUntil(app, "manuscript");
+    app.set({ projectId: "real-thesis-project", documentId: null, text: "" });
+    expect(app.engine.view()).toMatchObject({ targets: [], next: null });
+    await app.engine.doIt();
+    expect(app.ran.some((entry) => entry.command === "maginalia.explorer.newBody")).toBe(false);
+    expect(app.engine.view().stepId).toBe("home");
+  });
+
+  it("refuses to write or run editing commands when the user switches to a real document mid-await", async () => {
+    const app = fakeApp();
+    await app.engine.start();
+    await goUntil(app, "insert");
+    const originalShowWriting = app.tools.showWriting;
+    app.tools.showWriting = async () => {
+      await originalShowWriting();
+      app.set({ documentId: "real-doc", text: "大事な本番原稿" });
+    };
+    await app.engine.doIt();
+    expect(app.now.documentId).toBe("real-doc");
+    expect(app.now.text).toBe("大事な本番原稿");
+
+    const headingApp = fakeApp();
+    await headingApp.engine.start();
+    await goUntil(headingApp, "choose");
+    headingApp.set({ shelf: { ...headingApp.now.shelf, selected: "q1" } });
+    await headingApp.engine.tick();
+    const headingShowWriting = headingApp.tools.showWriting;
+    headingApp.tools.showWriting = async () => {
+      await headingShowWriting();
+      headingApp.set({ documentId: "real-doc", text: "大事な本番原稿" });
+    };
+    await headingApp.engine.next();
+    expect(headingApp.now.documentId).toBe("real-doc");
+    expect(headingApp.now.text).toBe("大事な本番原稿");
+    await headingApp.engine.doIt();
+    expect(headingApp.now.text).toBe("大事な本番原稿");
+    expect(headingApp.ran.some((entry) => entry.command.startsWith("maginalia.editor.setHeading"))).toBe(false);
   });
 });
 
