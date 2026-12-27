@@ -50,4 +50,15 @@ describe("Markdown command transforms", () => {
       expect(toggleInline(text, start, end, token).changed, `${token} ${text}`).toBe(false);
     }
   });
+
+  it("puts signs around a selection that holds whole code or a whole quotation marker", () => {
+    const ref = '<!-- maginalia:quote-ref v1 {"id":"q1"} -->';
+    for (const text of ["これは `code` を含む文", `引用${ref}のある文`, "`code`"]) {
+      expect(toggleInline(text, 0, text.length, "**").text).toBe(`**${text}**`);
+      expect(toggleInline(text, 0, text.length, "*").text).toBe(`*${text}*`);
+    }
+    expect(toggleInline(ref, 0, ref.length, "**").changed).toBe(false);
+    expect(toggleInline("a `b` c", 0, 7, "`").changed).toBe(false);
+    expect(toggleInline("a `bc` d", 0, 4, "**").changed).toBe(false);
+  });
 });
