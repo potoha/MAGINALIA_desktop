@@ -15,6 +15,7 @@ import type { WritingSurface, WritingTextLineEnding, WritingTextRange } from "..
 import { ASCII_PAIRS } from "../shared/japanese-pairs";
 import type { UndoSnapshot } from "../../document-history/shared/undo-snapshot";
 import type { EditStep } from "../../document-history/renderer/tree-keeper";
+import type { AbandonedBranch } from "../../document-history/renderer/undo-keeper";
 import { detectLineEnding, posToText, textToPos, type LineEnding } from "../shared/offsets";
 import { japanesePairs, simulateCommittedComposition } from "./japanese-pairs-extension";
 import { mediaPreviewField, setMediaPreviewEffect, type MediaPreviewMap } from "./image-preview";
@@ -85,7 +86,9 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
   private readonly selectionListeners = new Set<(range: WritingTextRange) => void>();
   private readonly userEditListeners = new Set<(edit: UserEdit) => void>();
   private readonly replaceListeners = new Set<() => void>();
-  private readonly branchListeners = new Set<(tip: string, base: string) => void>();
+  private readonly branchListeners = new Set<(branch: AbandonedBranch | Promise<AbandonedBranch | null>) => void>();
+  private readonly pendingBranchCancels = new Set<() => void>();
+  private disposed = false;
   /** 0.2.14 (#76): the document before an IME composition started, flushed as one edit when it ends. */
   private compositionBase: string | null = null;
   private readonly livePreviewCompartment = new Compartment();
@@ -264,35 +267,52 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
     return true;
   }
 
-  /** Writing on after undoing drops the redo steps (#74): tells the text they led to, and the text written on from. */
-  public onBranchLeft(listener: (tip: string, base: string) => void): () => void {
+  /** Writing on after undoing drops the redo steps (#74): notifies synchronously with a Promise for the text they led to. */
+  public onBranchLeft(listener: (branch: AbandonedBranch | Promise<AbandonedBranch | null>) => void): () => void {
     this.branchListeners.add(listener);
     return () => this.branchListeners.delete(listener);
   }
 
   private noticeBranch(transactions: readonly Transaction[]): void {
-    if (this.branchListeners.size === 0) return;
+    if (this.branchListeners.size === 0 || this.disposed) return;
     const leaving = transactions.find((tr) => tr.docChanged && !tr.isUserEvent("undo") && !tr.isUserEvent("redo") && redoDepth(tr.startState) > 0);
     if (leaving === undefined) return;
     const { startState } = leaving;
+    // Capture EOL/BOM synchronously so a later tab switch cannot change how this branch is formatted.
+    const eol = this.eol;
+    const bom = this.bom;
     // Off the keystroke, and in a bare state: nothing of the editor is run again.
-    setTimeout(() => {
-      const { history: steps } = startState.toJSON({ history: historyField }) as { history: UndoSnapshot["history"] };
-      const base = startState.doc.toString();
-      let state = EditorState.fromJSON(
-        { doc: base, selection: startState.selection.toJSON(), history: { done: [], undone: steps.undone } },
-        { extensions: [history({ minDepth: UNDO_STEPS })] },
-        { history: historyField }
-      );
-      while (redoDepth(state) > 0 && redo({ state, dispatch: (tr) => { state = tr.state; } })) { /* one step further */ }
-      const tip = this.toFileText(state.doc.toString());
-      for (const listener of this.branchListeners) listener(tip, this.toFileText(base));
-    }, 0);
+    const pending = new Promise<AbandonedBranch | null>((resolve) => {
+      const cancel = (): void => {
+        clearTimeout(timer);
+        this.pendingBranchCancels.delete(cancel);
+        resolve(null);
+      };
+      const timer = setTimeout(() => {
+        this.pendingBranchCancels.delete(cancel);
+        if (this.disposed) { resolve(null); return; }
+        const { history: steps } = startState.toJSON({ history: historyField }) as { history: UndoSnapshot["history"] };
+        const base = startState.doc.toString();
+        let state = EditorState.fromJSON(
+          { doc: base, selection: startState.selection.toJSON(), history: { done: [], undone: steps.undone } },
+          { extensions: [history({ minDepth: UNDO_STEPS })] },
+          { history: historyField }
+        );
+        while (redoDepth(state) > 0 && redo({ state, dispatch: (tr) => { state = tr.state; } })) { /* one step further */ }
+        resolve({ tip: this.formatFileText(state.doc.toString(), eol, bom), base: this.formatFileText(base, eol, bom) });
+      }, 0);
+      this.pendingBranchCancels.add(cancel);
+    });
+    for (const listener of this.branchListeners) listener(pending);
+  }
+
+  private formatFileText(body: string, eol: LineEnding, bom: boolean): string {
+    const text = eol === "\n" ? body : body.replace(/\n/gu, eol);
+    return bom ? `\uFEFF${text}` : text;
   }
 
   private toFileText(body: string): string {
-    const text = this.eol === "\n" ? body : body.replace(/\n/gu, this.eol);
-    return this.bom ? `\uFEFF${text}` : text;
+    return this.formatFileText(body, this.eol, this.bom);
   }
 
   private readonly stepListeners = new Set<(step: EditStep) => void>();
@@ -486,10 +506,14 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
   }
 
   public dispose(): void {
+    this.disposed = true;
+    for (const cancel of [...this.pendingBranchCancels]) cancel();
+    this.pendingBranchCancels.clear();
     this.view.destroy();
     this.changeListeners.clear();
     this.selectionListeners.clear();
     this.userEditListeners.clear();
     this.replaceListeners.clear();
+    this.branchListeners.clear();
   }
 }
