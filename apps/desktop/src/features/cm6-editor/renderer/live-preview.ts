@@ -5,7 +5,7 @@
  * selected, moved, deleted and undone as one unit.
  */
 import { syntaxTree } from "@codemirror/language";
-import { type EditorState, type Extension, Facet, type Range, StateEffect, StateField } from "@codemirror/state";
+import { type ChangeDesc, type EditorState, type Extension, Facet, type Range, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
 import { numberNotes, type NoteNumbers } from "../../special-syntax/shared/numbered-notes";
 import { parseSpecialSyntax, type SpecialSyntaxSpan } from "../../special-syntax/shared/special-syntax";
@@ -476,11 +476,11 @@ function buildSpecial(state: EditorState, spans: readonly SpecialSyntaxSpan[], n
   }
 }
 
-interface HeadingLabel { readonly markFrom: number; readonly markTo: number; readonly number: string | null }
+export interface HeadingLabel { readonly markFrom: number; readonly markTo: number; readonly number: string | null }
 
 /** The chapter number and the `>>` escape of every heading that has one, by document position. */
-function headingLabels(state: EditorState, options: HeadingNumberOptions): HeadingLabel[] {
-  const headings = headingLines(state.doc.toString().split("\n"));
+export function headingLabels(state: EditorState, options: HeadingNumberOptions, text = state.doc.toString()): HeadingLabel[] {
+  const headings = headingLines(text.split("\n"));
   const numbers = headingNumbers(headings, options);
   return headings.flatMap((heading, index) => {
     const { markLength } = parseHeadingMark(heading.content);
@@ -489,6 +489,50 @@ function headingLabels(state: EditorState, options: HeadingNumberOptions): Headi
     const markFrom = state.doc.line(heading.line + 1).from + heading.contentStart;
     return [{ markFrom, markTo: markFrom + markLength, number }];
   });
+}
+
+const STRUCTURAL_HEADING_LINE = /^\uFEFF?(?: {0,3}#|[ \t]*(?:```|~~~|---|\.\.\.))/u;
+
+/** True when every changed range stays inside one non-heading, non-fence, non-front-matter line without line breaks. */
+export function canShiftHeadingLabels(startState: EditorState, state: EditorState, changes: ChangeDesc): boolean {
+  if (startState.doc.lines !== state.doc.lines) return false;
+  let safe = true;
+  changes.iterChangedRanges((fromA, toA, fromB, toB) => {
+    if (!safe) return;
+    const beforeStart = startState.doc.lineAt(fromA);
+    const beforeEnd = startState.doc.lineAt(toA);
+    const afterStart = state.doc.lineAt(fromB);
+    const afterEnd = state.doc.lineAt(toB);
+    if (beforeStart.number !== beforeEnd.number || afterStart.number !== afterEnd.number) {
+      safe = false;
+      return;
+    }
+    if (startState.doc.sliceString(fromA, toA).includes("\r") || state.doc.sliceString(fromB, toB).includes("\r")) {
+      safe = false;
+      return;
+    }
+    if (STRUCTURAL_HEADING_LINE.test(beforeStart.text) || STRUCTURAL_HEADING_LINE.test(afterStart.text)) {
+      safe = false;
+    }
+  });
+  return safe;
+}
+
+/** Shifts existing heading labels on safe single-line prose edits, otherwise recomputes them from scratch. */
+export function updateHeadingLabels(
+  previous: readonly HeadingLabel[],
+  startState: EditorState,
+  state: EditorState,
+  changes: ChangeDesc,
+  options: HeadingNumberOptions,
+  text?: string
+): HeadingLabel[] {
+  if (!canShiftHeadingLabels(startState, state, changes)) return headingLabels(state, options, text);
+  return previous.map((label) => ({
+    markFrom: changes.mapPos(label.markFrom),
+    markTo: changes.mapPos(label.markTo),
+    number: label.number
+  }));
 }
 
 function buildHeadingLabels(state: EditorState, labels: readonly HeadingLabel[], visibleRanges: readonly { readonly from: number; readonly to: number }[], out: Range<Decoration>[]): void {
@@ -548,20 +592,23 @@ const livePreviewPlugin = ViewPlugin.fromClass(class {
     const text = view.state.doc.toString();
     this.spans = parseSpecialSyntax(text);
     this.notes = numberNotes(text, this.spans, view.state.facet(collectedNotes));
-    this.headings = headingLabels(view.state, view.state.facet(headingNumberOptions));
+    this.headings = headingLabels(view.state, view.state.facet(headingNumberOptions), text);
     this.decorations = this.build(view);
   }
 
   public update(update: ViewUpdate): void {
+    const options = update.state.facet(headingNumberOptions);
+    const optionsChanged = options !== update.startState.facet(headingNumberOptions);
     const collected = update.state.facet(collectedNotes);
     const renumber = update.docChanged || collected !== update.startState.facet(collectedNotes);
     if (renumber) {
       const text = update.state.doc.toString();
       this.spans = parseSpecialSyntax(text);
       this.notes = numberNotes(text, this.spans, collected);
-      this.headings = headingLabels(update.state, update.state.facet(headingNumberOptions));
-    } else if (update.state.facet(headingNumberOptions) !== update.startState.facet(headingNumberOptions)) {
-      this.headings = headingLabels(update.state, update.state.facet(headingNumberOptions));
+      if (optionsChanged) this.headings = headingLabels(update.state, options, text);
+      else if (update.docChanged) this.headings = updateHeadingLabels(this.headings, update.startState, update.state, update.changes, options, text);
+    } else if (optionsChanged) {
+      this.headings = headingLabels(update.state, options);
       this.decorations = this.build(update.view);
     }
     if (renumber || update.selectionSet || update.viewportChanged || syntaxTree(update.startState) !== syntaxTree(update.state)
@@ -588,10 +635,12 @@ const livePreviewPlugin = ViewPlugin.fromClass(class {
 /** For tests: the decorations the live preview builds for the whole document (no view, no DOM). */
 export function livePreviewDecorationsForTest(state: EditorState, numbers: HeadingNumberOptions = { enabled: false, separator: "-" }): DecorationSet {
   const out: Range<Decoration>[] = [];
-  buildHeadingLabels(state, headingLabels(state, numbers), [{ from: 0, to: state.doc.length }], out);
+  const text = state.doc.toString();
+  const spans = parseSpecialSyntax(text);
+  buildHeadingLabels(state, headingLabels(state, numbers, text), [{ from: 0, to: state.doc.length }], out);
   buildMarkdown(state, [{ from: 0, to: state.doc.length }], out);
   buildNoIndent(state, [{ from: 0, to: state.doc.length }], out);
-  buildSpecial(state, parseSpecialSyntax(state.doc.toString()), numberNotes(state.doc.toString()), out);
+  buildSpecial(state, spans, numberNotes(text, spans), out);
   return Decoration.set([...out, ...rangesOf(markerDecorations(state))], true);
 }
 
