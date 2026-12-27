@@ -183,11 +183,20 @@ function blockHtml(block: ExportDocumentBlock, images: ExportImageAssets, alignm
     return tableHtml(block.table, images);
   }
   const lines = block.markdown.split(/\r?\n/gu).filter((line) => line.length > 0);
-  const items = lines.map((line) => {
-    const item = parseMarkdownListItem(line);
-    const task = item === null ? null : parseTaskItem(item.content);
+  const grouped: string[] = [];
+  for (const line of lines) {
+    if (parseMarkdownListItem(line) !== null || grouped.length === 0) grouped.push(line);
+    else grouped[grouped.length - 1] = `${grouped[grouped.length - 1]}\n${line}`;
+  }
+  const items = grouped.map((entry) => {
+    const firstBreak = entry.indexOf("\n");
+    const firstLine = firstBreak < 0 ? entry : entry.slice(0, firstBreak);
+    const rest = firstBreak < 0 ? "" : entry.slice(firstBreak);
+    const item = parseMarkdownListItem(firstLine);
+    const content = item === null ? entry : `${item.content}${rest}`;
+    const task = item === null ? null : parseTaskItem(content);
     if (task !== null) return `<li class="task">${task.checked ? "☑" : "☐"} ${inline(task.content, images)}</li>`;
-    return `<li>${inline(item?.content ?? line, images)}</li>`;
+    return `<li>${inline(content, images)}</li>`;
   }).join("");
   return `<${block.ordered ? "ol" : "ul"}>${items}</${block.ordered ? "ol" : "ul"}>`;
 }

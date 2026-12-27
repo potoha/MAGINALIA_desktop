@@ -5,7 +5,7 @@
  */
 import type { CommandRegistry } from "../../../renderer/command-registry";
 import type { ContextMenuRegistry } from "../../../renderer/context-menu-registry";
-import type { CapturedInsertionTarget, WritingSourceEditResult, WritingSourceEditTarget, WritingTextRange } from "../../../renderer/controller";
+import { IME_COMPOSING_MESSAGE, type CapturedInsertionTarget, type WritingSourceEditResult, type WritingSourceEditTarget, type WritingTextRange } from "../../../renderer/controller";
 import type { UtilityBar } from "../../../renderer/utility-bar";
 import { CORE_COMMAND_KEYWORDS, INSERTION_COMMANDS, INSERTION_MENU, INSERTION_UI_CATEGORY, TOOLBAR_ENTRIES, TOOLBAR_GROUP_LABELS } from "../manifest";
 import { planEditorialMark, planNote, planRuby, planSupplement, type EditorialMark, type InsertionPlan, type NotePlacement } from "../shared/insertion";
@@ -17,6 +17,7 @@ export interface InsertionWritingPort {
   getDocumentState(): { readonly currentText: string } | null;
   captureInsertionTarget(): CapturedInsertionTarget | null;
   isInsertionTargetCurrent?(target: CapturedInsertionTarget | null): boolean;
+  isComposing?(): boolean;
   applyCommandEdit(target: WritingSourceEditTarget, selection: WritingTextRange): WritingSourceEditResult;
   focus?(): void;
 }
@@ -32,11 +33,15 @@ export interface RegisterInsertionUiDeps {
 const STALE = "書いている文書が変わったため、挿入しませんでした。もう一度実行してください。";
 
 export function registerInsertionUi(deps: RegisterInsertionUiDeps): () => void {
+  const assertNotComposing = (): void => {
+    if (deps.writing.isComposing?.() === true) throw new Error(IME_COMPOSING_MESSAGE);
+  };
   const apply = (target: CapturedInsertionTarget, plan: InsertionPlan): void => {
     const result = deps.writing.applyCommandEdit({ ...target, range: plan.range, replacement: plan.replacement }, plan.selection);
     if (result.kind !== "applied") throw new Error(result.code === "stale-target" ? STALE : result.message);
   };
   const note = (placement: NotePlacement): void => {
+    assertNotComposing();
     const state = deps.writing.getDocumentState();
     const target = deps.writing.captureInsertionTarget();
     if (state === null || target === null) return;
@@ -45,6 +50,7 @@ export function registerInsertionUi(deps: RegisterInsertionUiDeps): () => void {
     apply(target, plan);
   };
   const editorial = (mark: EditorialMark | "supplement"): void => {
+    assertNotComposing();
     const state = deps.writing.getDocumentState();
     const target = deps.writing.captureInsertionTarget();
     if (state === null || target === null) return;
@@ -59,6 +65,7 @@ export function registerInsertionUi(deps: RegisterInsertionUiDeps): () => void {
     "maginalia.authoring.insertSic": () => editorial("sic"),
     "maginalia.authoring.insertEmphasisNote": () => editorial("emphasis"),
     "maginalia.authoring.insertRuby": async () => {
+      assertNotComposing();
       const state = deps.writing.getDocumentState();
       const target = deps.writing.captureInsertionTarget();
       if (state === null || target === null) return;
@@ -66,6 +73,7 @@ export function registerInsertionUi(deps: RegisterInsertionUiDeps): () => void {
       const result = await openRubyDialog(deps.document, /[()\[\]\r\n]/u.test(selected) ? "" : selected);
       deps.writing.focus?.();
       if (result === null) return;
+      assertNotComposing();
       // The target was captured before the dialog: an edit meanwhile makes it stale and nothing is written.
       if (deps.writing.isInsertionTargetCurrent !== undefined && !deps.writing.isInsertionTargetCurrent(target)) throw new Error(STALE);
       const plan = planRuby(state.currentText, target.range, result.base, result.reading, result.mono);
@@ -74,6 +82,7 @@ export function registerInsertionUi(deps: RegisterInsertionUiDeps): () => void {
     },
     "maginalia.authoring.insertNote": () => note("default"),
     "maginalia.authoring.insertNumberedNote": () => {
+      assertNotComposing();
       const state = deps.writing.getDocumentState();
       const target = deps.writing.captureInsertionTarget();
       if (state === null || target === null) return;
