@@ -53,6 +53,21 @@ function sectionLevelOf(blocks: readonly ExportDocumentBlock[]): number {
   return levels[0] === top && levels.length - below.length === 1 && below.length > 0 ? Math.min(...below) : top;
 }
 
+/**
+ * The writer's 注 heading for notes collected at the end of the document, or -1. A single one is theirs wherever it
+ * stands, unless it belongs to an early chapter: below the chapter level, with another chapter after it.
+ */
+function documentNoteHeading(blocks: readonly ExportDocumentBlock[], sectionLevel: number, lastNoteBlockIndex: number): number {
+  const headings = blocks.flatMap((block, index) => (isNoteHeading(block) ? [index] : []));
+  if (headings.length === 1) {
+    const at = headings[0]!;
+    const inside = (blocks[at]!.level ?? 1) > sectionLevel
+      && blocks.some((block, index) => index > at && block.kind === "heading" && (block.level ?? 1) <= sectionLevel);
+    return inside ? -1 : at;
+  }
+  return findLastIndex(blocks, (block, index) => isNoteHeading(block) && index > lastNoteBlockIndex && (block.level ?? 1) <= sectionLevel);
+}
+
 /** Put the notes of `blocks` under the writer's own 注 heading, or a new one before 参考文献, or at the end. */
 function placeNotes(
   blocks: readonly ExportDocumentBlock[],
@@ -62,9 +77,7 @@ function placeNotes(
 ): ExportDocumentBlock[] {
   if (notes.length === 0) return [...blocks];
   const sectionLevel = sectionLevelOf(blocks);
-  const own = level === null
-    ? findLastIndex(blocks, (block, index) => isNoteHeading(block) && index > lastNoteBlockIndex && (block.level ?? 1) <= sectionLevel)
-    : findLastIndex(blocks, isNoteHeading);
+  const own = level === null ? documentNoteHeading(blocks, sectionLevel, lastNoteBlockIndex) : findLastIndex(blocks, isNoteHeading);
   const references = findLastIndex(blocks, isReferenceHeading);
   let at = references < 0 ? blocks.length : references;
   if (own >= 0) {
