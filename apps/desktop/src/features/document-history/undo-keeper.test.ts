@@ -25,7 +25,9 @@ function setup(stored: Record<string, string> = {}) {
       keepCurrent: async () => ({ kind: "kept" }),
       keepBranch: async (request) => { branches.push(request); },
       readUndo: async (id) => { if (slow) await new Promise<void>((resolve) => waiting.push(resolve)); return stored[id] ?? null; },
-      writeUndo: async ({ sessionId, snapshot }) => { stored[sessionId] = snapshot; }
+      writeUndo: async ({ sessionId, snapshot }) => { stored[sessionId] = snapshot; },
+      readTree: async () => null,
+      writeTree: async () => undefined
     })
   });
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));

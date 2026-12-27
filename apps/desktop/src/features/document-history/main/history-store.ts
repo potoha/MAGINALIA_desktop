@@ -5,6 +5,7 @@
  *   <root>/<hash of the document's path>/document.json          which document this is
  *   <root>/<hash of the document's path>/<time>-<reason>-<characters>-<hash>.md.gz
  *   <root>/<hash of the document's path>/undo.json.gz           its undo and redo steps (#74)
+ *   <root>/<hash of the document's path>/tree.json.gz           its history tree (#74)
  *
  * The file name says everything the list needs, so there is no index that could break. All work runs one at a time.
  */
@@ -24,6 +25,7 @@ const ENTRY_ID = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(\d{3})Z-(auto|cut
 const DOCUMENT_DIRECTORY = /^[0-9a-f]{32}$/u;
 const DOCUMENT_FILE = "document.json";
 const UNDO_FILE = "undo.json.gz";
+const TREE_FILE = "tree.json.gz";
 const SUFFIX = ".md.gz";
 const MAX_TEXT_BYTES = 16 * 1024 * 1024;
 const SWEEP_INTERVAL_MS = 60 * 60 * 1000;
@@ -121,19 +123,36 @@ export class HistoryStore {
 
   /** The undo steps last written, or null when there are none (or they cannot be read). */
   public readUndo(documentPath: string): Promise<string | null> {
+    return this.readPacked(documentPath, UNDO_FILE);
+  }
+
+  public writeUndo(documentPath: string, snapshot: string): Promise<void> {
+    return this.writePacked(documentPath, UNDO_FILE, snapshot);
+  }
+
+  /** The history tree last written, or null. */
+  public readTree(documentPath: string): Promise<string | null> {
+    return this.readPacked(documentPath, TREE_FILE);
+  }
+
+  public writeTree(documentPath: string, tree: string): Promise<void> {
+    return this.writePacked(documentPath, TREE_FILE, tree);
+  }
+
+  private readPacked(documentPath: string, name: string): Promise<string | null> {
     return this.serial(async () => {
       const directory = this.directoryOf(documentPath);
       if (!(await exists(directory))) await this.adoptMoved(documentPath, directory);
-      const packed = await readFile(path.join(directory, UNDO_FILE)).catch(() => null);
+      const packed = await readFile(path.join(directory, name)).catch(() => null);
       return packed === null ? null : (await unpack(packed, { maxOutputLength: MAX_SNAPSHOT_LENGTH * 4 })).toString("utf8");
     });
   }
 
-  public writeUndo(documentPath: string, snapshot: string): Promise<void> {
+  private writePacked(documentPath: string, name: string, text: string): Promise<void> {
     return this.serial(async () => {
       const directory = this.directoryOf(documentPath);
       await this.prepare(documentPath, directory);
-      await writeFileAtomic(path.join(directory, UNDO_FILE), await pack(Buffer.from(snapshot, "utf8")));
+      await writeFileAtomic(path.join(directory, name), await pack(Buffer.from(text, "utf8")));
     });
   }
 
@@ -155,12 +174,15 @@ export class HistoryStore {
     return this.serial(async () => {
       const now = this.now();
       let undoBytes = 0;
+      const trees: { at: number; bytes: number; file: string }[] = [];
       const kept: { at: number; bytes: number; document: string; file: string }[] = [];
       for (const name of await this.documentDirectories()) {
         const directory = path.join(this.options.root, name);
         const undo = await lstat(path.join(directory, UNDO_FILE)).catch(() => null);
         if (undo !== null && now - undo.mtimeMs >= KEEP_UNDO_MS) await rm(path.join(directory, UNDO_FILE), { force: true });
         else undoBytes += undo?.size ?? 0;
+        const tree = await lstat(path.join(directory, TREE_FILE)).catch(() => null);
+        if (tree !== null) trees.push({ at: tree.mtimeMs, bytes: tree.size, file: path.join(directory, TREE_FILE) });
         const states = (await this.states(directory)).map((state) => ({ at: state.time, reason: state.reason, file: path.join(directory, `${state.id}${SUFFIX}`) }));
         const thinned = new Set(statesToThin(states, now));
         for (const state of thinned) await rm(state.file, { force: true });
@@ -170,7 +192,15 @@ export class HistoryStore {
           kept.push({ at: state.at, bytes, document: name, file: state.file });
         }
       }
-      for (const state of statesOverLimit(kept, Math.max(0, (this.options.limitBytes ?? TOTAL_LIMIT_BYTES) - undoBytes))) await rm(state.file, { force: true });
+      const limit = this.options.limitBytes ?? TOTAL_LIMIT_BYTES;
+      // Trees take at most half of the room; the ones written in longest ago go first.
+      let treeBytes = trees.reduce((sum, tree) => sum + tree.bytes, 0);
+      for (const tree of trees.sort((left, right) => left.at - right.at)) {
+        if (treeBytes <= limit / 2) break;
+        await rm(tree.file, { force: true });
+        treeBytes -= tree.bytes;
+      }
+      for (const state of statesOverLimit(kept, Math.max(0, limit - undoBytes - treeBytes))) await rm(state.file, { force: true });
     });
   }
 
@@ -231,7 +261,7 @@ export class HistoryStore {
     const target = this.directoryOf(documentPath);
     await this.writeRecord(target, documentPath);
     const names = (await this.states(source)).map((state) => `${state.id}${SUFFIX}`);
-    if (await exists(path.join(source, UNDO_FILE))) names.push(UNDO_FILE);
+    for (const name of [UNDO_FILE, TREE_FILE]) if (await exists(path.join(source, name))) names.push(name);
     for (const name of names) await (how === "move" ? rename : copyFile)(path.join(source, name), path.join(target, name));
     if (how === "move") await rm(path.join(source, DOCUMENT_FILE), { force: true });
   }

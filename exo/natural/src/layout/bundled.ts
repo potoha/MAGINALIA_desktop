@@ -19,7 +19,7 @@ const BOTTOM_HEIGHT = 150;
 
 // 検索結果・引用の一覧 have no panel yet; 注と引用 stands for the quotation list.
 export const BUNDLED_LAYOUTS = {
-  writing: { name: "執筆", left: [["workspace"], ["outline"]], right: [["library", "references", "properties"], ["record", "export"]], bottom: ["preflight"], documents: 1, leftWidth: 280, rightWidth: 320 },
+  writing: { name: "執筆", left: [["workspace"], ["outline"]], right: [["library", "references", "properties"], ["record", "export", "historyTree"]], bottom: ["preflight"], documents: 1, leftWidth: 280, rightWidth: 320 },
   collecting: { name: "引用集め", left: [["workspace"]], right: [["library", "intake"]], bottom: ["references"], documents: 1, leftWidth: 260, rightWidth: 440 },
   proofreading: { name: "校正", left: [["outline"]], right: [["references", "preflight"]], bottom: [], documents: 2, leftWidth: 240, rightWidth: 320 },
   manuscript: { name: "原稿だけ", left: [], right: [], bottom: [], documents: 1, leftWidth: 0, rightWidth: 0 }
