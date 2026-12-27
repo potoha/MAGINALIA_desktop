@@ -185,8 +185,6 @@ export const COMMAND_READINGS: Readonly<Record<string, readonly string[]>> = Obj
   "maginalia.sync.reconnect": ["さいせつぞく"],
   "maginalia.sync.restore": ["べつのたんまつ・いぜんのばっくあっぷからふくげん", "ふくげん"],
   "maginalia.sync.disconnect": ["ばっくあっぷのせつぞくをかいじょ", "せつぞくかいじょ"],
-  "maginalia.history.autosave.list": ["こまかいりれきをみる", "りれき"],
-  "maginalia.history.autosave.recordNow": ["こまかいりれきにいますぐきろく", "きろく"],
   "maginalia.repository.history.record": ["りれきをきろく"],
   "maginalia.repository.history.refresh": ["りれきをこうしん"],
   "maginalia.repository.history.openCopy": ["りれきのうつしをひらく"],
