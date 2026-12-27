@@ -35,7 +35,7 @@ const REVIEW_CAUSE_SENTENCES: Readonly<Record<NeedsReviewCause, string>> = Objec
   diverged: "この端末とバックアップ先の両方に、別々の変更があります。",
   "remote-missing": "バックアップ先が見つかりません。",
   "account-mismatch": "バックアップ先を作成したときとは別のアカウントで接続されています。",
-  "excluded-content": "バックアップの対象にしない内容が、履歴に含まれています。",
+  "excluded-content": "バックアップの対象にしない内容（取り込んだ資料・画像・PDF など）が過去の履歴にすでに含まれているため、履歴を書き換えずに安全のため止めています。",
   "file-too-large": "サイズが大きすぎるファイルがあり、バックアップできません。",
   "secret-detected": "パスワードや鍵のような内容が含まれている可能性があります。",
   "remote-public": "バックアップ先が非公開ではなくなっています。",

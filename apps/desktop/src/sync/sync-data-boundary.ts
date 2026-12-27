@@ -56,8 +56,9 @@ export const GITIGNORE_DEFAULTS: Readonly<Record<RepositoryKind, readonly string
     ".maginalia-local/",
   ],
   project: [
-    "# MAGINALIA backup: assets are not sent for now",
+    "# MAGINALIA backup: assets and imported knowledge stay on this computer",
     "assets/",
+    ".maginalia/knowledge/",
     ".maginalia-local/",
   ],
 });
@@ -106,7 +107,7 @@ export function isExcludedPath(kind: RepositoryKind, path: string): boolean {
     case "workbench":
       return segments[0] === "projects";
     case "project":
-      return segments[0] === "assets";
+      return segments[0] === "assets" || (segments[0] === ".maginalia" && segments[1] === "knowledge");
   }
 }
 

@@ -83,6 +83,7 @@ export class SyncScheduler {
   private readonly folders = new Map<string, FolderState>();
   private readonly options: Required<SyncSchedulerOptions>;
   private periodicHandle: unknown = null;
+  private started = false;
   private stopped = false;
   private readonly listeners = new Set<SyncStateListener>();
 
@@ -112,6 +113,7 @@ export class SyncScheduler {
 
   /** Begin periodic checks. */
   start(): void {
+    this.started = true;
     if (this.periodicHandle || this.stopped) return;
     this.periodicHandle = this.timers.setInterval(() => this.periodicTick(), this.options.periodicMs);
   }
@@ -237,6 +239,13 @@ export class SyncScheduler {
       this.timers.setTimeout(() => resolve(undefined), this.options.shutdownBudgetMs + 250);
     });
     await Promise.race([Promise.allSettled(runs), budget]);
+  }
+
+  /** Re-enable scheduling when application quit is aborted after shutdown(). */
+  resume(): void {
+    if (!this.stopped) return;
+    this.stopped = false;
+    if (this.started) this.start();
   }
 
   private emit(root: string, state: DerivedSyncState, run: SyncRunResult | null): void {

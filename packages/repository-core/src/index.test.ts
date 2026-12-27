@@ -242,6 +242,7 @@ describe("Repository Core templates", () => {
     expect(first[".gitignore"]).toContain("*.key");
     expect(first[".gitignore"]).toContain("*.pem");
     expect(first[".gitignore"]).toContain(".maginalia-local");
+    expect(first[".gitignore"]).toContain(".maginalia/knowledge/");
     expect(first[".gitignore"]).toContain("node_modules/");
     expect(first[".gitignore"]).toContain("dist/");
     expect(first["README.md"]).toContain("\\`markdown\\`");

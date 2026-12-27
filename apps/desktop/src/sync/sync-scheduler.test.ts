@@ -210,4 +210,36 @@ describe("SyncScheduler triggers", () => {
     await h.scheduler.shutdown();
     expect(h.budgeted).toEqual(["shutdown"]);
   });
+
+  it("resumes noteSaved, periodic ticks, and folderOpened after an aborted shutdown when previously started", async () => {
+    const h = harness({ sendMode: async () => "every-10" });
+    h.scheduler.start();
+    await h.scheduler.shutdown();
+    h.scheduler.noteSaved("/r", { chars: 1, fileAddedOrRemoved: false });
+    h.timers.advance(10 * 60 * 1000);
+    await flush();
+    expect(h.calls).toEqual([]);
+
+    h.scheduler.resume();
+    h.scheduler.noteSaved("/r", { chars: 2, fileAddedOrRemoved: false });
+    h.timers.advance(10 * 60 * 1000);
+    await flush();
+    expect(h.calls).toEqual(["periodic"]);
+    h.scheduler.folderOpened("/r");
+    await flush();
+    expect(h.calls).toEqual(["periodic", "project-open"]);
+  });
+
+  it("resumes noteSaved and folderOpened without starting periodic ticks if start() was not called", async () => {
+    const h = harness({ sendMode: async () => "every-10" });
+    await h.scheduler.shutdown();
+    h.scheduler.resume();
+    h.scheduler.noteSaved("/r", { chars: 1, fileAddedOrRemoved: false });
+    h.timers.advance(10 * 60 * 1000);
+    await flush();
+    expect(h.calls).toEqual([]);
+    h.scheduler.folderOpened("/r");
+    await flush();
+    expect(h.calls).toEqual(["project-open"]);
+  });
 });
