@@ -19,7 +19,7 @@
 | --- | --- |
 | Typecheck, build, Desktop unit tests (2,988 passed, 72 skipped) | PASS |
 | Backup probe against the fake host, 18 checks | PASS |
-| Electron smokes, 66 run | PASS except the three below |
+| Electron smokes, 64 run | PASS except the three below |
 | g-smoke, exo-natural-titlebar-smoke | FAIL, the same on #220 alone |
 | editor-cm6-default-smoke: typing in 200,000 characters | FAIL on the limit (see below) |
 | Windows, a real Japanese IME, the real GitHub | NOT VERIFIED |
