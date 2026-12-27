@@ -105,6 +105,8 @@ export interface BackupSyncMainRegistration {
   readonly scheduler: SyncScheduler;
   /** Await from before-quit after Autosave flushed; resolves within the budget. */
   shutdown(): Promise<void>;
+  /** Re-enable scheduling if before-quit is aborted after shutdown(). */
+  resume(): void;
   dispose(): void;
 }
 
@@ -585,6 +587,7 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
   return {
     get scheduler() { return scheduler(); },
     shutdown: () => (schedulerInstance ? schedulerInstance.shutdown() : Promise.resolve()),
+    resume: () => { schedulerInstance?.resume(); },
     dispose() {
       signIn?.cancel();
       for (const channel of CHANNELS) ipcMain.removeHandler(channel);

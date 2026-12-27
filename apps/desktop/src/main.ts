@@ -2904,6 +2904,7 @@ const autosaveShutdown = new AutosaveShutdownCoordinator({
       await reviewerProcessManager?.shutdown();
       return true;
     } catch {
+      backupSync?.resume();
       return false;
     }
   },
