@@ -67,6 +67,8 @@ const HEADING_BUTTON = [
   { selector: ".exo-simple [data-command='maginalia.editor.setHeading2']" }
 ];
 
+const isCreatedSince = (id: string | null, nowList: readonly string[], startList: readonly string[]): boolean => id !== null && nowList.includes(id) && !startList.includes(id);
+
 export const BASICS: TutorialScript = {
   id: "basics",
   title: "基礎",
@@ -112,12 +114,14 @@ export const BASICS: TutorialScript = {
       ],
       targets: [{ selector: "[data-command='maginalia.workdesk.createProject'], #workdesk-new-project" }],
       prepare: (tools) => tools.showPanel("workspace"),
-      done: (now) => !now.atHome && now.projectId !== null,
+      done: (now, start) => !now.atHome && isCreatedSince(now.projectId, now.createdProjects, start.createdProjects),
       required: true,
       praise: "Project ができました。",
       doIt: {
         label: "代わりにやる",
-        run: async (tools) => {
+        run: async (tools, now) => {
+          if (!now.atHome && now.homeKnown) await tools.run("maginalia.workdesk.return");
+          if (!tools.now().atHome) return;
           const taken = new Set(tools.projectTitles());
           let title = PRACTICE_PROJECT;
           for (let number = 2; taken.has(title); number += 1) title = `${PRACTICE_PROJECT} ${number}`;
@@ -134,8 +138,11 @@ export const BASICS: TutorialScript = {
         { selector: "[data-command='maginalia.explorer.newBody'], #workspace-navigation [data-document-type='body']" },
         { selector: "#project-new" }
       ],
+      needsProject: true,
       prepare: (tools) => tools.showPanel("workspace"),
-      done: (now, start) => !now.atHome && now.projectId !== null && now.documentId !== null && now.documentId !== start.documentId,
+      done: (now, start, memory) => !now.atHome && now.projectId !== null
+        && (memory.projectId === null || now.projectId === memory.projectId)
+        && isCreatedSince(now.documentId, now.createdDocuments, start.createdDocuments),
       required: true,
       praise: "原稿ができました。",
       doIt: { label: "代わりにやる", run: async (tools) => { await tools.run("maginalia.explorer.newBody", { title: PRACTICE_MANUSCRIPT }); } }
@@ -234,9 +241,9 @@ export const BASICS: TutorialScript = {
         { selector: "[data-command='maginalia.shelf.insertSelectedQuote'], #library-results button[aria-pressed='true'] + button" }
       ],
       needsManuscript: true,
-      prepare: async (tools, now) => {
+      prepare: async (tools) => {
         await tools.showWriting();
-        tools.caretTo(now.text.length);
+        tools.caretTo(tools.now().text.length);
         await tools.showPanel("library");
       },
       done: (now, _start, memory) => count(now.text, QUOTE_REF) > memory.quotesBefore,

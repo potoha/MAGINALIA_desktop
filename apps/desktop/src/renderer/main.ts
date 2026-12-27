@@ -3491,6 +3491,8 @@ registerProjectExcerpt({
   }
 });
 // PO 2026-12-26: チュートリアル（基礎）. It works through the same commands as the person.
+const tutorialCreatedProjects = new Set<string>();
+const tutorialCreatedDocuments = new Set<string>();
 registerTutorial({
   document,
   commandRegistry,
@@ -3517,7 +3519,9 @@ registerTutorial({
         viewMode,
         pdfCount: pdfExportCount,
         exportState: exported === "cancelled" || exported === "error" ? exported : "idle",
-        problem: (!workspaceError.hidden && workspaceError.textContent) || (exported === "error" ? plainMessage(exportStatus.textContent ?? "") : "")
+        problem: (!workspaceError.hidden && workspaceError.textContent) || (exported === "error" ? plainMessage(exportStatus.textContent ?? "") : ""),
+        createdProjects: [...tutorialCreatedProjects],
+        createdDocuments: [...tutorialCreatedDocuments]
       };
     },
     run: async (command, args) => (await commandRegistry.execute(command, commandContext.snapshot(), args)).kind === "executed",
@@ -4786,6 +4790,8 @@ async function createSelectedProjectFile(): Promise<void> {
       });
       if (result.kind === "created") {
         await navigation.applyCreatedFile(result);
+        const createdDocId = controller.getDocumentState()?.documentId;
+        if (createdDocId) tutorialCreatedDocuments.add(createdDocId);
         await refreshExplorer(desk.workdesk.documentId);
         cancelProjectFileCreation(false);
       } else if (result.kind === "error") {
@@ -4799,7 +4805,11 @@ async function createSelectedProjectFile(): Promise<void> {
   const parentEntryId = explorerCreationParentId();
   const parentFolder = explorerEntryById(parentEntryId);
   if (parentFolder) setFolderExpanded(parentFolder.relativeName, true);
+  const beforeFileIds = new Set(navigation.getState().files.map((file) => file.fileId));
   await navigation.createFile({ fileName, title: newFileTitle.value, documentType, parentEntryId });
+  const activeFileId = navigation.getState().activeFileId;
+  const createdDocId = controller.getDocumentState()?.documentId;
+  if (activeFileId !== null && !beforeFileIds.has(activeFileId) && createdDocId) tutorialCreatedDocuments.add(createdDocId);
   if (selectedProjectDocumentType && navigation.getState().files.some((file) => file.displayName === fileName || file.displayName.endsWith(`/${fileName}`))) {
     cancelProjectFileCreation(false);
   }
@@ -6546,13 +6556,18 @@ async function submitProjectCreation(): Promise<void> {
       }
       return api.createWorkdeskProject({ workdeskIdentityId, title: createProjectTitle.value });
     });
-    if (opened) cancelProjectCreation(false);
+    if (opened) {
+      const createdProjectId = navigation.getState().project?.projectId;
+      if (createdProjectId) tutorialCreatedProjects.add(createdProjectId);
+      cancelProjectCreation(false);
+    }
     return;
   }
   const previousProjectId = navigation.getState().project?.projectId;
   await navigation.createProject(createProjectTitle.value);
   const project = navigation.getState().project;
   if (project && project.projectId !== previousProjectId) {
+    tutorialCreatedProjects.add(project.projectId);
     activeWorkdesk = null;
     activeWorkdeskProjectIdentityId = null;
     activeWorkdeskRecovery = null;
