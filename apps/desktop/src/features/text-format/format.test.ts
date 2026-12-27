@@ -35,6 +35,11 @@ describe("strike, underline and highlight", () => {
     expect(highlight("| 甲 | 乙 |\n| --- | --- |\n«| 一 | 二 |»")).toBeNull();
     expect(highlight("| 甲 | 乙 |\n| --- | --- |\n| «一» | 二 |")).toContain("| ==«一»== | 二 |");
   });
+  it("marks a selection that holds whole code or a whole quotation marker", () => {
+    const ref = '<!-- maginalia:quote-ref v1 {"id":"q1"} -->';
+    expect(highlight("«これは `code` を含む文»")).toBe("==«これは `code` を含む文»==");
+    expect(highlight(`«引用${ref}のある文»`)).toBe(`==«引用${ref}のある文»==`);
+  });
   it("refuses table separator rows, QuoteRefs, and selections straddling ruby, note, or bouten delimiters", () => {
     expect(highlight("| 甲 | 乙 |\n| «---» | --- |\n| 一 | 二 |")).toBeNull();
     expect(run("あ«(漢字»)[かんじ]", (text, selection) => toggleTextMark(text, selection, "strike"))).toBeNull();

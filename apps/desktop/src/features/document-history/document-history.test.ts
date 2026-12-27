@@ -274,4 +274,14 @@ describe("keeping and going back", () => {
     const directory = path.join(root, (await readdir(root))[0]!);
     expect((await stat(path.join(directory, `${entries[0]!.id}.md.gz`))).size).toBeLessThan(3000);
   });
+
+  it("lets a write go ahead of the rest of a sweep", async () => {
+    const { store } = make();
+    for (const name of ["a.md", "b.md", "c.md"]) await store.keep(path.join(base, name), `${name}の本文`, now, "auto");
+    const done: string[] = [];
+    const sweep = store.sweep().then(() => done.push("sweep"));
+    const write = store.writeUndo(path.join(base, "a.md"), "手順").then(() => done.push("write"));
+    await Promise.all([sweep, write]);
+    expect(done).toEqual(["write", "sweep"]);
+  });
 });
