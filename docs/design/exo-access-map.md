@@ -143,10 +143,6 @@
 | `maginalia.quote.insertSelectedInline` | 選んだ引用を文中に挿入 | ユーティリティバー「引用を文中に」（1）<br>右クリックメニュー（editor.caret）（2） | Menu →「引用」→ ボタン（3） | 届く（既存） |
 | `maginalia.quote.insertSelectedPart` | 選んだ引用の一部を挿入… | ユーティリティバー「引用の一部…」（1）<br>右クリックメニュー（editor.caret）（2） | Menu →「引用」→ ボタン（3） | 届く（既存） |
 | `maginalia.quote.toggleDisplay` | 引用を文中／段落で切り替え | ユーティリティバー「文中⇔段落」（1）<br>右クリックメニュー（editor.quote-ref）（2） | Menu →「引用」→ ボタン（3） | 届く（既存） |
-| `maginalia.referenceView.close` | 横の文書を閉じる | なし | Menu →「別の Project の文書」→ ボタン（3） | 届く（機能一覧のみ） |
-| `maginalia.referenceView.open` | 別の Project の文書を見る… | なし | Menu →「別の Project の文書」→ ボタン（3） | 届く（機能一覧のみ） |
-| `maginalia.referenceView.reload` | 横の文書を読み直す | なし | Menu →「別の Project の文書」→ ボタン（3） | 届く（機能一覧のみ） |
-| `maginalia.referenceView.switchProject` | 横の文書の Project に切り替える | なし | Menu →「別の Project の文書」→ ボタン（3） | 届く（機能一覧のみ） |
 | `maginalia.references.refresh` | Refresh References | 画面のボタン「Refresh References」（1）<br>画面のボタン／行の操作（1）<br>右クリックメニュー（editor.quote-ref）（2） | Menu →「その他」→ ボタン（3） | 届く（既存） |
 | `maginalia.renderer.setHorizontal` | 書き出しを横書きに | ユーティリティバー「横書き」（1）<br>画面のボタン「横書き」（1）<br>画面のボタン／行の操作（1）<br>アプリケーションメニュー「書式」>「書き出しを横書きに」（2） | Menu →「その他」→ ボタン（3） | 届く（既存） |
 | `maginalia.renderer.setVertical` | 書き出しを縦書きに | ユーティリティバー「縦書き」（1）<br>画面のボタン「縦書き」（1）<br>画面のボタン／行の操作（1）<br>アプリケーションメニュー「書式」>「書き出しを縦書きに」（2） | Menu →「その他」→ ボタン（3） | 届く（既存） |
@@ -244,7 +240,7 @@
 | 機能一覧で初めて届く | 113 |
 | 届かない | 0 |
 | （参考）登録宣言を検出できず入口のみで拾った id | 0 |
-| （参考）internal で対象外 | 14 |
+| （参考）internal で対象外 | 17 |
 | （参考）動的 id のパターン行 | 4 |
 
 ## 4. 動的登録（パターン行・MOD・テーマ）
@@ -277,6 +273,9 @@ MOD の登録コマンドは、MOD を読み込むたびに registry へ出入�
 | `maginalia.explorer.select` | ファイルやフォルダーを選ぶ | `apps/desktop/src/renderer/main.ts:2992` |
 | `maginalia.explorer.toggleSection` | 一覧の見出しを開く・たたむ | `apps/desktop/src/renderer/main.ts:3015` |
 | `maginalia.export.setValue` | 書き出しの設定を変える | `apps/desktop/src/renderer/main.ts:2302` |
+| `maginalia.historyTree.jump` | 履歴ツリーのこの状態にする | `apps/desktop/src/features/document-history/renderer/register.ts:83` |
+| `maginalia.historyTree.more` | 履歴ツリーの前の手順を表示 | `apps/desktop/src/features/document-history/renderer/register.ts:88` |
+| `maginalia.historyTree.toggle` | 履歴ツリーの分岐を開く・たたむ | `apps/desktop/src/features/document-history/renderer/register.ts:87` |
 | `maginalia.link.openExternal` | Open External Link | `apps/desktop/src/renderer/link-commands.ts:111` |
 | `maginalia.link.openInTab` | Open Internal Link in Tab | `apps/desktop/src/renderer/link-commands.ts:81` |
 | `maginalia.repository.history.select` | 保存した版を選ぶ | `apps/desktop/src/renderer/main.ts:6299` |

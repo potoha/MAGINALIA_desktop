@@ -225,6 +225,45 @@ describe("keeping and going back", () => {
     expect(await store.readUndo(moved)).toBeNull();
   });
 
+  it("clears stale undo and tree snapshots when renaming over a deleted path", async () => {
+    const { store } = make();
+    const aPath = path.join(base, "a.md");
+    const bPath = path.join(base, "b.md");
+    await store.keep(aPath, "A本文", now, "auto");
+    await store.writeUndo(bPath, "削除済みB");
+    await store.writeTree(bPath, "Bのツリー");
+    await store.moved(aPath, bPath);
+    expect(await store.readUndo(bPath)).toBeNull();
+    expect(await store.readTree(bPath)).toBeNull();
+    expect(await store.list(bPath)).toHaveLength(1);
+  });
+
+  it("clears stale undo and tree snapshots even when the moved file had no history record yet", async () => {
+    const { store } = make();
+    const aPath = path.join(base, "new.md");
+    const bPath = path.join(base, "deleted.md");
+    await store.writeUndo(bPath, "削除済み");
+    await store.writeTree(bPath, "削除済みツリー");
+    await store.moved(aPath, bPath);
+    expect(await store.readUndo(bPath)).toBeNull();
+    expect(await store.readTree(bPath)).toBeNull();
+  });
+
+  it("clears stale undo and tree snapshots under a folder moved over a deleted folder path", async () => {
+    const { store } = make();
+    const dirA = path.join(base, "dirA");
+    const dirB = path.join(base, "dirB");
+    const staleChild = path.join(dirB, "sub.md");
+    const movedChild = path.join(dirA, "sub.md");
+    await store.writeUndo(staleChild, "削除済み子");
+    await store.writeTree(staleChild, "削除済み子ツリー");
+    await store.keep(movedChild, "Aの子", now, "auto");
+    await store.moved(dirA, dirB);
+    expect(await store.readUndo(staleChild)).toBeNull();
+    expect(await store.readTree(staleChild)).toBeNull();
+    expect(await store.list(staleChild)).toHaveLength(1);
+  });
+
   it("holds the size limit over all documents", async () => {
     const { store } = make({ limitBytes: 3000 });
     const noise = (): string => Array.from({ length: 1000 }, () => String.fromCharCode(0x4e00 + Math.floor(Math.random() * 20000))).join("");
