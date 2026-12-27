@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startFakeGitHost, type FakeGitHost } from "../../../../test/fake-git-host.mjs";
 import git from "isomorphic-git";
 import { TempDirs, makeHistoryRoot, writeFile, bareHead, commitFromOtherDevice } from "../../../sync/sync-fixtures.test-helper";
-import { gitFs } from "../../../repository-local-history";
+import { createHistorySnapshot, gitFs } from "../../../repository-local-history";
 import { IsomorphicGitTransport } from "../../../sync/git-transport";
 import { loopbackTestEndpoints } from "../../../sync/hosting-endpoints";
 import { allSyncMessageStrings } from "../../../sync/sync-messages";
@@ -240,6 +240,37 @@ describe("backup IPC end to end against the local test host", () => {
     expect(selectEndpoints(true, env).kind).toBe("github");
     expect(selectEndpoints(false, env).kind).toBe("loopback-test");
     expect(selectEndpoints(false, {}).kind).toBe("github");
+  });
+
+  it("explains why backup setup stopped safely and lists offending paths when History already holds .maginalia/knowledge/", async () => {
+    const ipc = fakeIpc();
+    const trusted = {};
+    const userData = await temp.make("maginalia-userdata-");
+    const root = await makeHistoryRoot(temp, "project", "既追跡資料UI", "abcdef50-2222-4333-8444-555555555555");
+    await writeFile(root, ".gitignore", "assets/\n.maginalia-local/\n");
+    await writeFile(root, ".maginalia/knowledge/doc-1/document.json", JSON.stringify({ segments: [{ text: "読み取り本文" }] }));
+    await createHistorySnapshot(root);
+    const registration = registerBackupSyncMain({
+      ipcMain: ipc,
+      getUserDataPath: () => userData,
+      safeStorage: backend,
+      openExternal: async () => undefined,
+      chooseEmptyFolder: async () => null,
+      resolveProjectRoot: async (_owner, projectId) => (projectId === "p-knowledge" ? { kind: "resolved", canonicalRoot: root } : { kind: "error" }),
+      isTrustedSender: (sender) => sender === trusted,
+      isPackaged: false,
+      env: { MAGINALIA_TEST_SYNC_HOST: host.url, MAGINALIA_TEST_SYNC_CLIENT_ID: host.clientId },
+      log: () => undefined
+    });
+    await ipc.invoke(trusted, BACKUP_SIGN_IN_BEGIN_CHANNEL);
+    host.controls.device("approved");
+    await ipc.invoke(trusted, BACKUP_SIGN_IN_WAIT_CHANNEL);
+    const blocked = await ipc.invoke<BackupActionResult>(trusted, BACKUP_CREATE_DESTINATION_CHANNEL, { projectId: "p-knowledge", send: "manual" });
+    expect(blocked.kind).toBe("error");
+    expect(blocked.message).toContain("取り込んだ資料");
+    expect(blocked.message).toContain("履歴を書き換えずに");
+    expect(blocked.status?.findings).toContain(".maginalia/knowledge/doc-1/document.json");
+    registration.dispose();
   });
 });
 

@@ -14,6 +14,7 @@ import { IsomorphicGitTransport } from "../../../sync/git-transport";
 import { githubEndpoints, loopbackTestEndpoints, type HostingEndpoints } from "../../../sync/hosting-endpoints";
 import { GitHubHostingProvider, type HostingRepository } from "../../../sync/hosting-provider";
 import { beginSignIn, disconnect, type SignInSession } from "../../../sync/sync-auth";
+import type { BoundaryFinding } from "../../../sync/sync-data-boundary";
 import { describeSyncState } from "../../../sync/sync-messages";
 import type { SyncDeps, SyncRunResult } from "../../../sync/sync-orchestrator";
 import { createSyncLogger, toSyncFailure, type SyncFailureCode } from "../../../sync/sync-redaction";
@@ -144,7 +145,7 @@ function setupMessage(outcome: SetupOutcome): { ok: boolean; message: string } {
         ? { ok: true, message: "バックアップ先を作成し、最初のバックアップを送りました。" }
         : { ok: true, message: "バックアップ先を作成しました。最初のバックアップは次の同期で送ります。" };
     case "history-blocked":
-      return { ok: false, message: "このフォルダの履歴に、バックアップの対象にしない内容（原本の画像・PDF など）が含まれているため、バックアップ先を作成しませんでした。" };
+      return { ok: false, message: "過去の履歴にバックアップの対象にしない内容（取り込んだ資料・画像・PDF など）がすでに含まれているため、履歴を書き換えずに安全のためバックアップ先を作成しませんでした。" };
     case "existing-repository":
       return { ok: false, message: "このフォルダのバックアップ先がすでにあります。「別の端末・以前のバックアップから復元」をお使いください。" };
     case "already-registered":
@@ -336,7 +337,7 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
     }
   }
 
-  async function statusFor(root: string | null, run: SyncRunResult | null = null): Promise<BackupStatusView> {
+  async function statusFor(root: string | null, run: SyncRunResult | null = null, extraFindings?: readonly BoundaryFinding[]): Promise<BackupStatusView> {
     const d = ensureDeps();
     const availableBuild = endpoints.clientId.length > 0;
     const encryption = d.credentials.isAvailable();
@@ -379,7 +380,7 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
       note: view.note,
       lastSyncAt: last?.lastSyncAt ?? lastSyncAt,
       detail: runDetail(last),
-      findings: (last?.findings ?? []).map((finding) => finding.path).slice(0, 50)
+      findings: (run?.findings ?? extraFindings ?? last?.findings ?? []).map((finding) => finding.path).slice(0, 50)
     });
   }
 
@@ -460,7 +461,11 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
       setupInFlight.delete(root);
     }
     const message = setupMessage(outcome);
-    const status = await statusFor(root, outcome.kind === "created" ? outcome.sync : null);
+    const status = await statusFor(
+      root,
+      outcome.kind === "created" ? outcome.sync : null,
+      outcome.kind === "history-blocked" ? outcome.findings : undefined
+    );
     return message.ok ? { kind: "done", message: message.message, status } : { kind: "error", message: message.message, status };
   }));
 

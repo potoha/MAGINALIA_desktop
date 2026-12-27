@@ -129,6 +129,42 @@ describe("setup creates a private destination and sends the first backup (S5)", 
     expect(files.some((f) => f.startsWith("assets/"))).toBe(false);
   });
 
+  it("excludes .maginalia/knowledge/ (originals and document.json) from new Project History", async () => {
+    const deps = await makeDeps();
+    const root = await makeHistoryRoot(temp, "project", "資料あり", uniqueId(), { withoutHistory: true });
+    await writeFile(root, ".maginalia/knowledge/doc-1/original.pdf", Buffer.from("%PDF-1.4\n% dummy\n"));
+    await writeFile(root, ".maginalia/knowledge/doc-1/document.json", JSON.stringify({ title: "取り込んだ論文", segments: [{ text: "本文全体" }] }));
+    const outcome = await setupBackupDestination(root, deps);
+    if (outcome.kind !== "created") throw new Error(`setup failed: ${outcome.kind}`);
+    const gitignore = await fs.readFile(join(root, ".gitignore"), "utf8");
+    expect(gitignore).toContain(".maginalia/knowledge/");
+    const files = await git.listFiles({ fs: gitFs(), dir: root, ref: await readMain(root) });
+    expect(files.some((f) => f.startsWith(".maginalia/knowledge/"))).toBe(false);
+    expect(isExcludedPath("project", ".maginalia/knowledge/doc-1/document.json")).toBe(true);
+    expect(isExcludedPath("project", ".maginalia/knowledge/doc-1/original.pdf")).toBe(true);
+  });
+
+  it("blocks backup setup without rewriting History when .maginalia/knowledge/ is already tracked", async () => {
+    const deps = await makeDeps();
+    const id = uniqueId();
+    const root = await makeHistoryRoot(temp, "project", "既追跡資料", id);
+    await fs.writeFile(join(root, ".gitignore"), "assets/\n.maginalia-local/\n", "utf8");
+    await writeFile(root, ".maginalia/knowledge/doc-1/original.pdf", Buffer.from("%PDF-1.4\n% dummy\n"));
+    await writeFile(root, ".maginalia/knowledge/doc-1/document.json", JSON.stringify({ title: "既追跡", segments: [{ text: "本文" }] }));
+    await createHistorySnapshot(root);
+    const headBefore = await readMain(root);
+    const outcome = await setupBackupDestination(root, deps);
+    expect(outcome.kind).toBe("history-blocked");
+    if (outcome.kind === "history-blocked") {
+      expect(outcome.findings.map((f) => f.path)).toContain(".maginalia/knowledge/doc-1/document.json");
+      expect(outcome.findings.map((f) => f.path)).toContain(".maginalia/knowledge/doc-1/original.pdf");
+    }
+    expect(host.controls.repoRecord(host.login, backupRepositoryName("project", id))).toBeNull();
+    // Adding .gitignore in setup creates at most a forward snapshot, never rewrites earlier History.
+    const log = await git.log({ fs: gitFs(), dir: root, ref: await readMain(root) });
+    expect(log.some((entry) => entry.oid === headBefore)).toBe(true);
+  });
+
   it("repo names carry no private words", () => {
     expect(backupRepositoryName("shelf", FIXTURE_IDS.shelf)).toBe("maginalia-shelf-7c9e6679");
     expect(backupRepositoryName("workbench", FIXTURE_IDS.workbench)).toBe("maginalia-workdesk-6ba7b810");
@@ -395,6 +431,17 @@ describe("runSync follows the decision table (S8)", () => {
     const run = await runSync(root, deps, { trigger: "explicit" });
     expect(run.state).toEqual({ state: "NEEDS_REVIEW", reviewCause: "excluded-content" });
     expect(run.findings.map((finding) => finding.path)).toContain("assets/figure.png");
+    expect(bareHead(bare)).toBe(before);
+  });
+
+  it(".maginalia/knowledge/ committed later blocks the push even without .gitignore", async () => {
+    const { deps, root, bare } = await configured();
+    const before = bareHead(bare);
+    await fs.writeFile(join(root, ".gitignore"), "", "utf8");
+    await writeFile(root, ".maginalia/knowledge/doc-1/document.json", JSON.stringify({ segments: [{ text: "読み取り本文" }] }));
+    const run = await runSync(root, deps, { trigger: "explicit" });
+    expect(run.state).toEqual({ state: "NEEDS_REVIEW", reviewCause: "excluded-content" });
+    expect(run.findings.map((finding) => finding.path)).toContain(".maginalia/knowledge/doc-1/document.json");
     expect(bareHead(bare)).toBe(before);
   });
 
