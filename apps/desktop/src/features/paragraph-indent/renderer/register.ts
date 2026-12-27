@@ -1,13 +1,14 @@
 /** 「この段落は字下げしない」(EDT-15): toggles the no-indent marker of the paragraph at the caret, as one undoable edit. */
 import type { CommandRegistry } from "../../../renderer/command-registry";
 import type { ContextMenuRegistry } from "../../../renderer/context-menu-registry";
-import type { CapturedInsertionTarget, WritingSourceEditResult, WritingSourceEditTarget, WritingTextRange } from "../../../renderer/controller";
+import { IME_COMPOSING_MESSAGE, type CapturedInsertionTarget, type WritingSourceEditResult, type WritingSourceEditTarget, type WritingTextRange } from "../../../renderer/controller";
 import { NO_INDENT_COMMAND, NO_INDENT_MENU, PARAGRAPH_INDENT_CATEGORY } from "../manifest";
 import { toggleNoIndentAt } from "../shared/no-indent";
 
 export interface NoIndentWritingPort {
   getDocumentState(): { readonly currentText: string } | null;
   captureInsertionTarget(): CapturedInsertionTarget | null;
+  isComposing?(): boolean;
   applyCommandEdit(target: WritingSourceEditTarget, selection: WritingTextRange): WritingSourceEditResult;
 }
 
@@ -19,6 +20,7 @@ export interface RegisterParagraphIndentDeps {
 
 export function registerParagraphIndent(deps: RegisterParagraphIndentDeps): () => void {
   const run = (): void => {
+    if (deps.writing.isComposing?.() === true) throw new Error(IME_COMPOSING_MESSAGE);
     const state = deps.writing.getDocumentState();
     const target = deps.writing.captureInsertionTarget();
     if (state === null || target === null) return;

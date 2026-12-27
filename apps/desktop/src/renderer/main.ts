@@ -7,7 +7,7 @@ import brandLogoMarkUrl from "../../dist/branding/logo-mark.png?url";
 import brandLogoMarkDarkUrl from "../../dist/branding/logo-mark-dark.png?url";
 import { PRODUCT_DISPLAY_NAME } from "../branding";
 const brandMarkerUrl = new URL("../../dist/branding/marker-stroke.png", import.meta.url).href;
-import { WritingController, type CapturedInsertionTarget, type WritingStatus, type WritingView } from "./controller";
+import { IME_COMPOSING_MESSAGE, WritingController, type CapturedInsertionTarget, type WritingStatus, type WritingView } from "./controller";
 import { AutosaveCoordinator } from "./autosave-coordinator";
 import { decideDirtySwitch } from "./dirty-decision";
 import {
@@ -131,7 +131,8 @@ import { registerParagraphIndent } from "../features/paragraph-indent/renderer/r
 import { registerPreflight } from "../features/preflight/renderer/register";
 import { registerNumberNotation } from "../features/number-notation/renderer/register";
 import { registerShelfCapture } from "../features/shelf-capture/renderer/register";
-import { registerDocumentHistory } from "../features/document-history/renderer/register";
+import { registerDocumentHistory, registerHistoryTree } from "../features/document-history/renderer/register";
+import { createTreeKeeper } from "../features/document-history/renderer/tree-keeper";
 import { createUndoKeeper } from "../features/document-history/renderer/undo-keeper";
 import { registerQuoteCorrection } from "../features/quote-correction/renderer/register";
 import { registerProjectExcerpt } from "../features/project-excerpt/renderer/register";
@@ -1173,8 +1174,13 @@ const autosaveCoordinator = new AutosaveCoordinator({ writing: controller });
 controller.setAutosaveCoordinator(autosaveCoordinator);
 // #74: undo and redo per document, over a change of tab and over a restart.
 const undoKeeper = createUndoKeeper({ surface: editorSurface.surface, api: () => window.maginalia.documentHistory ?? null, onLoaded: () => exoUi?.changed() });
-controller.setSurfaceDocumentObserver(undoKeeper);
-autosaveCoordinator.onStatusChange(({ documentId, status }) => { if (status.kind === "saved") undoKeeper.saved(documentId); });
+const treeKeeper = createTreeKeeper({ surface: editorSurface.surface, api: () => window.maginalia.documentHistory ?? null, onChanged: () => exoUi?.changed() });
+controller.setSurfaceDocumentObserver({
+  leave: (documentId) => { undoKeeper.leave(documentId); treeKeeper.leave(documentId); },
+  // Undo steps first: putting them back can change nothing on the screen, so the tree sees the same text.
+  enter: (documentId) => { undoKeeper.enter(documentId); treeKeeper.enter(documentId); }
+});
+autosaveCoordinator.onStatusChange(({ documentId, status }) => { if (status.kind === "saved") { undoKeeper.saved(documentId); treeKeeper.saved(documentId); } });
 
 type PropertiesFormTarget = PropertiesTarget & {
   readonly fileName: string;
@@ -1874,6 +1880,7 @@ const contextActionsAt = (): { label: string; command: string; group?: string }[
   contextMenuRegistry.list(contextMenuLocation(), commandRegistry, commandContext.snapshot())
     .map((item) => ({ label: item.title, command: item.command, group: item.group }));
 exoUi = createExoUiState({
+  historyTree: () => treeKeeper.rows(),
   documents: () => mainTabDocumentIds().flatMap((id) => {
     const session = controller.getDocumentState(id);
     return session === null ? [] : [{
@@ -2382,6 +2389,7 @@ commandRegistry.register({
   reloadPropertiesPanel();
 });
 commandRegistry.register({ id: "maginalia.editor.insertTable", title: "Insert Table", category: "Editor", keywords: ["table", "insert", "markdown"], when: "editor.hasDocument" }, (args?: CommandArgs) => {
+  if (controller.isComposing()) throw new Error(IME_COMPOSING_MESSAGE);
   const target = controller.captureInsertionTarget();
   const documentState = controller.getDocumentState();
   if (target === null || documentState === null) {
@@ -3363,6 +3371,7 @@ registerShelfCapture({
   refreshShelf: () => { void executeCommand("maginalia.shelf.refresh"); }
 });
 // #64: earlier states of the open document, kept on this PC by the main process at every save.
+registerHistoryTree({ commandRegistry, tree: treeKeeper, reportStatus: ({ message }) => { documentStatus.dataset.state = "saved"; documentStatus.textContent = message; }, focus: () => editorSurface.surface.focus?.() });
 registerDocumentHistory({
   document,
   commandRegistry,
@@ -3731,6 +3740,7 @@ editorContainer.addEventListener("drop", (event) => {
 async function flushAllAutosave(): Promise<boolean> {
   const results = await autosaveCoordinator.flushAll();
   await undoKeeper.persist();
+  await treeKeeper.persist();
   return results.every((result) => result.kind === "saved" || result.kind === "clean");
 }
 
@@ -6022,18 +6032,22 @@ registerSearchCommands(commandRegistry, {
     shelf.selectResult(annotationId);
   },
   insertShelfQuote: async (annotationId) => {
+    if (controller.isComposing()) throw new Error(IME_COMPOSING_MESSAGE);
     const shelf = shelfController;
     if (shelf === undefined) throw new Error("Shelf is unavailable.");
     // ShelfController reports a missing result, target, or stale insertion
     // through the Shelf status panel.
     await shelf.insertResult(annotationId);
   },
-  insertProjectSearchSelection: () => insertProjectSearchSelection(
-    projectSearchInsertionTarget,
-    projectSearchSource.value.slice(projectSearchSource.selectionStart, projectSearchSource.selectionEnd),
-    (target) => controller.isInsertionTargetCurrent(target),
-    (target, text) => controller.insertMarkdownText(target, text)
-  )
+  insertProjectSearchSelection: () => {
+    if (controller.isComposing()) throw new Error(IME_COMPOSING_MESSAGE);
+    return insertProjectSearchSelection(
+      projectSearchInsertionTarget,
+      projectSearchSource.value.slice(projectSearchSource.selectionStart, projectSearchSource.selectionEnd),
+      (target) => controller.isInsertionTargetCurrent(target),
+      (target, text) => controller.insertMarkdownText(target, text)
+    );
+  }
 });
 
 const shelfApi = getShelfApi();

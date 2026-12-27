@@ -87,6 +87,7 @@ const VIEW_ICONS: Readonly<Record<string, string>> = {
   intake: "mg-inbox",
   preflight: "checkmark-circle",
   history: "history",
+  historyTree: "history",
   screen: "color",
   functions: "view-list"
 };

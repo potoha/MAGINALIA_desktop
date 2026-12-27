@@ -6,7 +6,7 @@ const steps = (text: string, done: readonly unknown[] = [1]): UndoSnapshot => ({
 
 function setup(stored: Record<string, string> = {}) {
   let inEditor: UndoSnapshot | null = null;
-  let branch: (tip: string, base: string) => void = () => undefined;
+  let branch: (value: { readonly tip: string; readonly base: string } | Promise<{ readonly tip: string; readonly base: string } | null>) => void = () => undefined;
   const branches: { sessionId: string; text: string }[] = [];
   const waiting: (() => void)[] = [];
   let slow = false;
@@ -14,7 +14,7 @@ function setup(stored: Record<string, string> = {}) {
   const surface: UndoSurface = {
     takeUndo: () => inEditor,
     restoreUndo: (snapshot) => { inEditor = snapshot; return true; },
-    onBranchLeft: (listener) => { branch = listener; return () => undefined; }
+    onBranchLeft: (listener) => { branch = listener as typeof branch; return () => undefined; }
   };
   const keeper = createUndoKeeper({
     surface,
@@ -25,7 +25,9 @@ function setup(stored: Record<string, string> = {}) {
       keepCurrent: async () => ({ kind: "kept" }),
       keepBranch: async (request) => { branches.push(request); },
       readUndo: async (id) => { if (slow) await new Promise<void>((resolve) => waiting.push(resolve)); return stored[id] ?? null; },
-      writeUndo: async ({ sessionId, snapshot }) => { stored[sessionId] = snapshot; }
+      writeUndo: async ({ sessionId, snapshot }) => { stored[sessionId] = snapshot; },
+      readTree: async () => null,
+      writeTree: async () => undefined
     })
   });
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -33,7 +35,8 @@ function setup(stored: Record<string, string> = {}) {
     keeper, stored, branches, settle,
     type: (snapshot: UndoSnapshot | null) => { inEditor = snapshot; },
     editor: () => inEditor,
-    branch: (tip: string, base: string) => branch(tip, base),
+    branch: (tip: string, base: string) => branch({ tip, base }),
+    branchAsync: (pending: Promise<{ readonly tip: string; readonly base: string } | null>) => branch(pending),
     advance: (ms: number) => { now += ms; },
     slow: () => { slow = true; },
     answer: () => waiting.splice(0).forEach((resolve) => resolve())
@@ -100,6 +103,20 @@ describe("undo per document (#74)", () => {
     target.branch(`本文${"あ".repeat(20)}`, "本文");
     target.branch("本文あ", "本文");
     expect(target.branches).toEqual([{ sessionId: "甲", text: `本文${"あ".repeat(20)}` }]);
+  });
+
+  it("binds an async abandoned branch to the originating document even after a tab switch", async () => {
+    const target = setup();
+    target.keeper.enter("甲");
+    await target.settle();
+    let resolveBranch!: (value: { readonly tip: string; readonly base: string } | null) => void;
+    target.branchAsync(new Promise((resolve) => { resolveBranch = resolve; }));
+    target.keeper.leave("甲");
+    target.keeper.enter("乙");
+    await target.settle();
+    resolveBranch({ tip: `文書Aの消える分岐の本文${"あ".repeat(20)}`, base: "文書A" });
+    await target.settle();
+    expect(target.branches).toEqual([{ sessionId: "甲", text: `文書Aの消える分岐の本文${"あ".repeat(20)}` }]);
   });
 
   it("lets the oldest steps go to fit, and refuses what is not a snapshot", () => {

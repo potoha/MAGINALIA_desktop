@@ -242,6 +242,31 @@ function errorCode(error: unknown): string | undefined {
   return typeof code === "string" ? code : undefined;
 }
 
+type BigIntLstat = (
+  targetPath: string,
+  options: { readonly bigint: true }
+) => Promise<{ readonly dev: bigint; readonly ino: bigint }>;
+
+/**
+ * Return true when `candidatePath` already exists as a distinct filesystem entry from `sourcePath`.
+ * Uses `{ bigint: true }` so 64-bit NTFS file IDs on Windows compare accurately without precision loss.
+ */
+export async function isDistinctExistingEntry(
+  sourcePath: string,
+  candidatePath: string,
+  readLstat: BigIntLstat = (targetPath, options) => lstat(targetPath, options)
+): Promise<boolean> {
+  let candidateStat;
+  try {
+    candidateStat = await readLstat(candidatePath, { bigint: true });
+  } catch (error: unknown) {
+    if (errorCode(error) === "ENOENT") return false;
+    throw error;
+  }
+  const sourceStat = await readLstat(sourcePath, { bigint: true });
+  return candidateStat.dev !== sourceStat.dev || candidateStat.ino !== sourceStat.ino;
+}
+
 function rootFailure(error: unknown): DocumentWorkspaceFailure {
   switch (errorCode(error)) {
     case "ENOENT":
@@ -495,10 +520,13 @@ export class DocumentWorkspaceService {
         return { kind: "error", code: "invalid-entry-name", message: "That name is reserved here. Choose another name." };
       }
       if (candidate === record.canonicalPath) return { kind: "moved", entry: explorerSummary(record), previousRelativeName: record.relativeName };
-      // A case-only rename of the same entry is allowed; any other existing name is not.
+      // A case-only rename of the same entry is allowed; any other existing entry is not.
       const sameEntryCaseChange = path.dirname(candidate) === path.dirname(record.canonicalPath)
         && normalizedName.toLowerCase() === record.displayName.toLowerCase();
-      if (!sameEntryCaseChange && await this.hasNameCollision(parentPath, normalizedName)) {
+      const collision = sameEntryCaseChange
+        ? await isDistinctExistingEntry(record.canonicalPath, candidate)
+        : await this.hasNameCollision(parentPath, normalizedName);
+      if (collision) {
         return { kind: "error", code: "entry-exists", message: "An entry with that name already exists. Choose another name." };
       }
       await rename(record.canonicalPath, candidate);

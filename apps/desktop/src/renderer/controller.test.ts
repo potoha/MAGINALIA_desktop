@@ -871,4 +871,59 @@ describe("WritingController", () => {
     expect(view.status).toEqual({ kind: "error", message: result.message });
     expect(view.saveEnabled).toBe(true);
   });
+
+  it("notifies surfaceObserver leave -> replaceDocument -> enter on in-place replacement of the active document", () => {
+    const store = new DocumentSessionStore();
+    const events: string[] = [];
+    const surface = new FakeSurface();
+    const origReplace = surface.replaceDocument.bind(surface);
+    surface.replaceDocument = (next: string) => {
+      events.push(`replace:${surface.getText()}->${next}`);
+      origReplace(next);
+    };
+    const controller = new WritingController({
+      api: {
+        openMarkdown: async () => ({ kind: "error", code: "missing-file", message: "" }),
+        saveMarkdown: async () => ({ kind: "error", code: "save-failed", message: "" })
+      },
+      surface,
+      view: new FakeView(),
+      confirmReplace: () => true,
+      sessionStore: store
+    });
+    controller.setSurfaceDocumentObserver({
+      leave: (id) => events.push(`leave:${id}:${surface.getText()}`),
+      enter: (id) => events.push(`enter:${id}:${surface.getText()}`)
+    });
+
+    store.openSession({ documentId: "doc-1", displayName: "a.md", text: "original" });
+    controller.activateDocument("doc-1");
+    events.length = 0;
+
+    // Normal typing must not trigger leave/enter.
+    surface.edit("before-edit");
+    expect(events).toEqual([]);
+
+    // In-place replacement of the active session must leave BEFORE replacing, then enter AFTER.
+    store.discardChanges("doc-1");
+    expect(events).toEqual([
+      "leave:doc-1:before-edit",
+      "replace:before-edit->original",
+      "enter:doc-1:original"
+    ]);
+  });
+
+  it("reports surface composition state only when editing in the surface, not with a Preview selection", async () => {
+    const { controller, surface } = makeHarness();
+    await openDefault(controller);
+    let composing = true;
+    (surface as { isComposing?: () => boolean }).isComposing = () => composing;
+    const isComposing = () => (controller as unknown as { isComposing?: () => boolean }).isComposing?.();
+    expect(isComposing()).toBe(true);
+    controller.setExternalSelection({ start: 0, end: 2 });
+    expect(isComposing()).toBe(false);
+    controller.setExternalSelection(null);
+    composing = false;
+    expect(isComposing()).toBe(false);
+  });
 });

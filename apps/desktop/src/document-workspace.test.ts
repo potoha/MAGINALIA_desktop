@@ -1,9 +1,10 @@
-import { mkdtemp, mkdir, realpath, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { link, mkdtemp, mkdir, realpath, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   DocumentWorkspaceService,
+  isDistinctExistingEntry,
   type DocumentWorkspaceOpened,
   type DocumentWorkspaceResult
 } from "./document-workspace";
@@ -312,6 +313,74 @@ describe("Document workspace service", () => {
 
       expect(resolved).toMatchObject({ kind: "error", code: "manuscript-unavailable" });
       expect(JSON.stringify(resolved)).not.toContain(outside);
+    });
+  });
+
+  it("refuses a case-only rename when a distinct entry already uses the target casing", async () => {
+    await withTempDirectory(async (root) => {
+      const lowerPath = path.join(root, "note.md");
+      const upperPath = path.join(root, "Note.md");
+      await writeFile(lowerPath, "OLD_NOTE", "utf8");
+      await writeFile(upperPath, "IMPORTANT_NOTE", "utf8");
+      const owner = {};
+      const service = new DocumentWorkspaceService();
+      const documentId = opened(await service.openForOwner(owner, root)).document.documentId;
+      const listed = await service.listExplorerForOwner(owner, documentId);
+      expect(listed.kind).toBe("listed");
+      if (listed.kind !== "listed") throw new Error("Explorer unavailable");
+      const lowerEntry = listed.entries.find((entry) => entry.displayName === "note.md")!;
+
+      const moved = await service.moveExplorerEntryForOwner(owner, documentId, lowerEntry.entryId, null, "Note.md");
+
+      expect(moved).toMatchObject({ kind: "error", code: "entry-exists" });
+      expect(await readFile(lowerPath, "utf8")).toBe("OLD_NOTE");
+      expect(await readFile(upperPath, "utf8")).toBe("IMPORTANT_NOTE");
+    });
+  });
+
+  it("allows a case-only rename when no distinct target entry exists", async () => {
+    await withTempDirectory(async (root) => {
+      const lowerPath = path.join(root, "note.md");
+      await writeFile(lowerPath, "SOLO", "utf8");
+      const owner = {};
+      const service = new DocumentWorkspaceService();
+      const documentId = opened(await service.openForOwner(owner, root)).document.documentId;
+      const listed = await service.listExplorerForOwner(owner, documentId);
+      expect(listed.kind).toBe("listed");
+      if (listed.kind !== "listed") throw new Error("Explorer unavailable");
+      const lowerEntry = listed.entries.find((entry) => entry.displayName === "note.md")!;
+
+      const moved = await service.moveExplorerEntryForOwner(owner, documentId, lowerEntry.entryId, null, "Note.md");
+
+      expect(moved).toMatchObject({ kind: "moved", entry: { displayName: "Note.md" } });
+      expect(await readFile(path.join(root, "Note.md"), "utf8")).toBe("SOLO");
+    });
+  });
+
+  it("compares filesystem entries using bigint lstat dev and ino", async () => {
+    await withTempDirectory(async (root) => {
+      const first = path.join(root, "a.md");
+      const second = path.join(root, "b.md");
+      const hardlink = path.join(root, "a-link.md");
+      const missing = path.join(root, "missing.md");
+      await writeFile(first, "a", "utf8");
+      await writeFile(second, "b", "utf8");
+      await link(first, hardlink);
+
+      expect(await isDistinctExistingEntry(first, missing)).toBe(false);
+      expect(await isDistinctExistingEntry(first, first)).toBe(false);
+      expect(await isDistinctExistingEntry(first, hardlink)).toBe(false);
+      expect(await isDistinctExistingEntry(first, second)).toBe(true);
+
+      const seenOptions: { readonly bigint: true }[] = [];
+      const fakeLstat = async (targetPath: string, options: { readonly bigint: true }) => {
+        seenOptions.push(options);
+        return targetPath === first
+          ? { dev: 1n, ino: 9007199254740992n }
+          : { dev: 1n, ino: 9007199254740993n };
+      };
+      expect(await isDistinctExistingEntry(first, second, fakeLstat)).toBe(true);
+      expect(seenOptions).toEqual([{ bigint: true }, { bigint: true }]);
     });
   });
 });

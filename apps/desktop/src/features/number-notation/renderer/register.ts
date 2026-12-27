@@ -8,7 +8,7 @@
  */
 import type { CommandRegistry } from "../../../renderer/command-registry";
 import type { ContextMenuRegistry } from "../../../renderer/context-menu-registry";
-import type { CapturedInsertionTarget, WritingSourceEditResult, WritingSourceEditTarget, WritingTextRange } from "../../../renderer/controller";
+import { IME_COMPOSING_MESSAGE, type CapturedInsertionTarget, type WritingSourceEditResult, type WritingSourceEditTarget, type WritingTextRange } from "../../../renderer/controller";
 import { NUMBER_NOTATION_CATEGORY, NUMBER_NOTATION_COMMANDS, NUMBER_NOTATION_MENU } from "../manifest";
 import {
   DEFAULT_WIDTH_N, planArabicToKanji, planKanjiToArabic, planUnifyKanji, planWidth,
@@ -23,6 +23,7 @@ export interface NotationWritingPort {
   getDocumentState(): { readonly documentId: string; readonly revision: number; readonly currentText: string } | null;
   captureInsertionTarget(): CapturedInsertionTarget | null;
   isInsertionTargetCurrent?(target: CapturedInsertionTarget | null): boolean;
+  isComposing?(): boolean;
   applyCommandEdit(target: WritingSourceEditTarget, selection: WritingTextRange): WritingSourceEditResult;
   revealRange(range: WritingTextRange): boolean;
   focus?(): void;
@@ -79,6 +80,7 @@ export function registerNumberNotation(deps: RegisterNumberNotationDeps): () => 
   };
 
   const review = async (title: string, plan: NotationPlan, settings: { allowExclude: boolean; allowBulk: boolean }): Promise<void> => {
+    if (deps.writing.isComposing?.() === true) throw new Error(IME_COMPOSING_MESSAGE);
     const initial = deps.writing.getDocumentState();
     if (initial === null) return;
     if (plan.candidates.length === 0) {
@@ -231,6 +233,7 @@ export function registerNumberNotation(deps: RegisterNumberNotationDeps): () => 
   };
 
   const convertEra = async (): Promise<void> => {
+    if (deps.writing.isComposing?.() === true) throw new Error(IME_COMPOSING_MESSAGE);
     const state = deps.writing.getDocumentState();
     const target = deps.writing.captureInsertionTarget();
     if (state === null || target === null) return;
@@ -239,6 +242,7 @@ export function registerNumberNotation(deps: RegisterNumberNotationDeps): () => 
     const replacement = await openEraDialog(deps.document, found.original, found.options, found.note);
     deps.writing.focus?.();
     if (replacement === null) return;
+    if (deps.writing.isComposing?.() === true) throw new Error(IME_COMPOSING_MESSAGE);
     if (deps.writing.isInsertionTargetCurrent !== undefined && !deps.writing.isInsertionTargetCurrent(target)) throw new Error(STALE);
     const result = deps.writing.applyCommandEdit(
       { ...target, range: { start: found.start, end: found.end }, replacement },
