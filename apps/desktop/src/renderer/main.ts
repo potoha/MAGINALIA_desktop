@@ -7,7 +7,7 @@ import brandLogoMarkUrl from "../../dist/branding/logo-mark.png?url";
 import brandLogoMarkDarkUrl from "../../dist/branding/logo-mark-dark.png?url";
 import { PRODUCT_DISPLAY_NAME } from "../branding";
 const brandMarkerUrl = new URL("../../dist/branding/marker-stroke.png", import.meta.url).href;
-import { WritingController, type CapturedInsertionTarget, type WritingStatus, type WritingView } from "./controller";
+import { IME_COMPOSING_MESSAGE, WritingController, type CapturedInsertionTarget, type WritingStatus, type WritingView } from "./controller";
 import { AutosaveCoordinator } from "./autosave-coordinator";
 import { decideDirtySwitch } from "./dirty-decision";
 import {
@@ -2334,6 +2334,7 @@ commandRegistry.register({
   reloadPropertiesPanel();
 });
 commandRegistry.register({ id: "maginalia.editor.insertTable", title: "Insert Table", category: "Editor", keywords: ["table", "insert", "markdown"], when: "editor.hasDocument" }, (args?: CommandArgs) => {
+  if (controller.isComposing()) throw new Error(IME_COMPOSING_MESSAGE);
   const target = controller.captureInsertionTarget();
   const documentState = controller.getDocumentState();
   if (target === null || documentState === null) {
@@ -5869,18 +5870,22 @@ registerSearchCommands(commandRegistry, {
     shelf.selectResult(annotationId);
   },
   insertShelfQuote: async (annotationId) => {
+    if (controller.isComposing()) throw new Error(IME_COMPOSING_MESSAGE);
     const shelf = shelfController;
     if (shelf === undefined) throw new Error("Shelf is unavailable.");
     // ShelfController reports a missing result, target, or stale insertion
     // through the Shelf status panel.
     await shelf.insertResult(annotationId);
   },
-  insertProjectSearchSelection: () => insertProjectSearchSelection(
-    projectSearchInsertionTarget,
-    projectSearchSource.value.slice(projectSearchSource.selectionStart, projectSearchSource.selectionEnd),
-    (target) => controller.isInsertionTargetCurrent(target),
-    (target, text) => controller.insertMarkdownText(target, text)
-  )
+  insertProjectSearchSelection: () => {
+    if (controller.isComposing()) throw new Error(IME_COMPOSING_MESSAGE);
+    return insertProjectSearchSelection(
+      projectSearchInsertionTarget,
+      projectSearchSource.value.slice(projectSearchSource.selectionStart, projectSearchSource.selectionEnd),
+      (target) => controller.isInsertionTargetCurrent(target),
+      (target, text) => controller.insertMarkdownText(target, text)
+    );
+  }
 });
 
 const shelfApi = getShelfApi();

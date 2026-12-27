@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { parseSpecialSyntax, type TextEditProposal } from "../special-syntax/shared/special-syntax";
 import { collapseSpaces, joinLines, removeBlankLines, removeSpaces, toFullWidth } from "./shared/toolbox";
 import { clearFormatting, insertHorizontalRule, toggleChecklist, toggleTextMark } from "./shared/format";
@@ -123,5 +123,31 @@ describe("the toolbox", () => {
   it("removes every space but those between English words and those of the notation", () => {
     expect(run("«\u3000第 2\u3000章 の Big Cat と 犬。»", removeSpaces)).toBe("«第2章のBig Catと犬。»");
     expect(run("«## 一 二\n- [ ] 三 四\n> 五 六»", removeSpaces)!.replace(/[«»]/gu, "")).toBe("## 一二\n- [ ] 三四\n> 五六");
+  });
+});
+
+describe("registerTextFormat IME guard", () => {
+  it("blocks text format and toolbox commands while IME is composing", async () => {
+    const { CommandRegistry } = await import("../../renderer/command-registry");
+    const { registerTextFormat } = await import("./renderer/register");
+    const commands = new CommandRegistry();
+    const applyCommandEdit = vi.fn(() => ({ kind: "applied" as const, revision: 2, range: { start: 0, end: 1 } }));
+    registerTextFormat({
+      commandRegistry: commands,
+      writing: {
+        getDocumentState: () => ({ currentText: "ABC" }),
+        captureInsertionTarget: () => ({ documentId: "doc", revision: 1, range: { start: 0, end: 3 } }),
+        isComposing: () => true,
+        applyCommandEdit
+      } as never
+    });
+    const context = { "editor.hasDocument": true, "editor.hasSelection": true };
+    for (const id of ["maginalia.editor.toggleStrikethrough", "maginalia.authoring.toFullWidth"]) {
+      await expect(commands.execute(id, context), id).resolves.toMatchObject({
+        kind: "failed",
+        error: { message: expect.stringContaining("変換を確定") }
+      });
+    }
+    expect(applyCommandEdit).not.toHaveBeenCalled();
   });
 });

@@ -116,4 +116,50 @@ describe("Core command adapters", () => {
     await expect(commands.execute("maginalia.test.saveAfterFailure", context)).resolves.toEqual({ kind: "executed" });
     expect(save).toHaveBeenCalledOnce();
   });
+
+  it("blocks editing commands during IME composition with a user-facing message", async () => {
+    const commands = new CommandRegistry();
+    const contextKeys = new ContextKeyService();
+    const applyCommandEdit = vi.fn(() => ({ kind: "applied" }));
+    const replaceText = vi.fn(() => true);
+    const undo = vi.fn();
+    const redo = vi.fn();
+    registerCoreCommands(commands, {
+      writing: {
+        getDocumentState: () => ({ documentId: "doc", displayName: "doc.md", currentText: "本文", savedText: "本文" }),
+        getSelection: () => ({ start: 0, end: 2 }),
+        captureInsertionTarget: () => ({ documentId: "doc", revision: 1, range: { start: 0, end: 2 } }),
+        isComposing: () => true,
+        applyCommandEdit,
+        replaceText,
+        undo,
+        redo,
+      } as never,
+      setPreviewDirection: () => undefined,
+      refreshReferences: () => undefined,
+      exportMarkdown: () => undefined,
+      exportPdf: () => undefined,
+      exportDocx: () => undefined,
+      saveDocument: () => undefined,
+      contextKeys,
+    });
+    const context = { "editor.hasDocument": true, "editor.hasSelection": true };
+    for (const id of [
+      "maginalia.editor.toggleBold",
+      "maginalia.editor.cycleHeading",
+      "maginalia.editor.setHeading2",
+      "maginalia.editor.toggleBulletList",
+      "maginalia.editor.undo",
+      "maginalia.editor.redo",
+    ]) {
+      await expect(commands.execute(id, context), id).resolves.toMatchObject({
+        kind: "failed",
+        error: { message: expect.stringContaining("変換を確定") },
+      });
+    }
+    expect(applyCommandEdit).not.toHaveBeenCalled();
+    expect(replaceText).not.toHaveBeenCalled();
+    expect(undo).not.toHaveBeenCalled();
+    expect(redo).not.toHaveBeenCalled();
+  });
 });

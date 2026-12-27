@@ -871,4 +871,18 @@ describe("WritingController", () => {
     expect(view.status).toEqual({ kind: "error", message: result.message });
     expect(view.saveEnabled).toBe(true);
   });
+
+  it("reports surface composition state only when editing in the surface, not with a Preview selection", async () => {
+    const { controller, surface } = makeHarness();
+    await openDefault(controller);
+    let composing = true;
+    (surface as { isComposing?: () => boolean }).isComposing = () => composing;
+    const isComposing = () => (controller as unknown as { isComposing?: () => boolean }).isComposing?.();
+    expect(isComposing()).toBe(true);
+    controller.setExternalSelection({ start: 0, end: 2 });
+    expect(isComposing()).toBe(false);
+    controller.setExternalSelection(null);
+    composing = false;
+    expect(isComposing()).toBe(false);
+  });
 });

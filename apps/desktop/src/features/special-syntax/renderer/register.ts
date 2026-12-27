@@ -5,7 +5,7 @@
  */
 import type { CommandRegistry } from "../../../renderer/command-registry";
 import type { ContextMenuRegistry } from "../../../renderer/context-menu-registry";
-import type { WritingSourceEditResult, WritingSourceEditTarget, WritingTextRange, CapturedInsertionTarget } from "../../../renderer/controller";
+import { IME_COMPOSING_MESSAGE, type WritingSourceEditResult, type WritingSourceEditTarget, type WritingTextRange, type CapturedInsertionTarget } from "../../../renderer/controller";
 import { SPECIAL_SYNTAX_COMMANDS, SPECIAL_SYNTAX_COMMAND_CATEGORY, SPECIAL_SYNTAX_MENU } from "../manifest";
 import { toHalfWidthSelection } from "../../text-format/shared/toolbox";
 import { toggleBouten, toggleRetreat, type TextEditProposal } from "../shared/special-syntax";
@@ -13,6 +13,7 @@ import { toggleBouten, toggleRetreat, type TextEditProposal } from "../shared/sp
 export interface SpecialSyntaxWritingPort {
   getDocumentState(): { readonly currentText: string } | null;
   captureInsertionTarget(): CapturedInsertionTarget | null;
+  isComposing?(): boolean;
   applyCommandEdit(target: WritingSourceEditTarget, selection: WritingTextRange): WritingSourceEditResult;
   focus?(): void;
 }
@@ -33,6 +34,7 @@ export function planSpecialSyntaxEdit(commandId: string, text: string, selection
 
 export function registerSpecialSyntax(deps: RegisterSpecialSyntaxDeps): () => void {
   const run = (commandId: string): void => {
+    if (deps.writing.isComposing?.() === true) throw new Error(IME_COMPOSING_MESSAGE);
     const document = deps.writing.getDocumentState();
     const target = deps.writing.captureInsertionTarget();
     if (document === null || target === null) return;
