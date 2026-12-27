@@ -295,6 +295,12 @@ export class MarkdownFileService {
     return tracked;
   }
 
+  /** Main-process only: where an opened document lives. */
+  public pathForOwner(owner: object, sessionId: string): string | null {
+    const session = this.sessions.get(sessionId);
+    return session && session.owner === owner ? session.filePath : null;
+  }
+
   public saveForOwner(owner: object, request: SaveMarkdownRequest): Promise<SaveMarkdownResult> {
     const session = this.sessions.get(request.sessionId);
     if (!session || session.owner !== owner) return Promise.resolve(SESSION_NOT_OWNED);

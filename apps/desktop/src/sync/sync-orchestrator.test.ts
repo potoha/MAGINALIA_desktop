@@ -5,7 +5,7 @@ import git from "isomorphic-git";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { startFakeGitHost, type FakeGitHost } from "../../test/fake-git-host.mjs";
-import { MAIN_REF, createAutosaveCheckpoint, createHistorySnapshot, gitFs } from "../repository-local-history.js";
+import { MAIN_REF, createHistorySnapshot, gitFs } from "../repository-local-history.js";
 import { MemoryCredentialStore } from "./credential-store.js";
 import type { FetchLike } from "./device-flow.js";
 import { IsomorphicGitTransport, type GitTransport } from "./git-transport.js";
@@ -250,17 +250,13 @@ describe("setup creates a private destination and sends the first backup (S5)", 
     expect((await runSync(root, deps, { trigger: "explicit" })).state.state).toBe("SYNCED");
   });
 
-  it("autosave checkpoints (#64 layer 2) stay on this computer: Sync sends main only", async () => {
+  it("a ref left by an earlier build neither blocks a snapshot nor is sent", async () => {
     const { deps, root, bare } = await configured();
+    const left = await git.resolveRef({ fs: gitFs(), dir: root, ref: "main" });
+    await git.writeRef({ fs: gitFs(), dir: root, ref: "refs/maginalia/autosave", value: left });
     await writeFile(root, "manuscript.md", "# 下書き\n\n途中の文。\n");
-    const autosave = await createAutosaveCheckpoint(root);
-    expect(autosave.created).toBe(true);
-    const result = await runSync(root, deps, { trigger: "explicit" });
-    expect(result.state.state).toBe("SYNCED");
-    const remoteRefs = await git.listRefs({ fs: gitFs(), gitdir: bare, filepath: "refs" });
-    expect(remoteRefs).toEqual(["heads/main"]);
-    const sent = await git.log({ fs: gitFs(), gitdir: bare, ref: "main" });
-    expect(sent.some((c) => c.oid === autosave.head)).toBe(false);
+    expect((await runSync(root, deps, { trigger: "explicit" })).state.state).toBe("SYNCED");
+    expect(await git.listRefs({ fs: gitFs(), gitdir: bare, filepath: "refs" })).toEqual(["heads/main"]);
   });
 
   it("a fresh Shelf can be backed up: covers/README.md is allowed, images are not", async () => {

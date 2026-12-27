@@ -1,7 +1,7 @@
-# コードレビューの手引き：Git/GitHub バックアップ・細かい履歴（PR #162）
+# コードレビューの手引き：Git/GitHub バックアップ（PR #162）
 
 対象：[PR #162](https://github.com/potoha/MAGINALIA_desktop/pull/162)（ドラフト、ブランチ `claude/project-thread-z3icik`、HEAD `f6001e1`、base は #153 のブランチ `feat/sync-01-state-and-remotes`）。
-要件の正本：issue #65（SYNC-01〜32、F1〜F22、SEC-01〜10）、#64（細かい履歴）。実装側の仕様：`specs/git-sync.md`、`specs/autosave-history.md`。
+要件の正本：issue #65（SYNC-01〜32、F1〜F22、SEC-01〜10）。実装側の仕様：`specs/git-sync.md`。
 差分の規模：42 ファイル、約 7,100 行（テストを含む）。#153（S1+S2）は別 PR なので、この PR の差分は S3 以降だけです。
 
 > D032（Git/GitHub の本番連携は凍結）は、PO が 2026-12-07 に再開を決めました（過去に GitHub へ空のリポジトリを大量に作って失敗したため凍結していた）。`AGENTS.md` の「Git/GitHub freeze」の記述はまだ更新していません。マージ前に更新が必要です（レビューの対象外ですが、食い違いに注意してください）。
@@ -22,7 +22,6 @@
 | 6 | `sync/sync-setup.ts`、`sync/sync-data-boundary.ts`、`sync/sync-orchestrator.ts`、`sync/sync-scheduler.ts` | 保存先の作成、送ってよいものの境界、Sync の本体、トリガー |
 | 7 | `sync/sync-restore.ts` | 復元 |
 | 8 | `features/backup-sync/`、`main.ts`、`preload-api.ts` | IPC、画面、配線 |
-| 9 | `features/autosave-history/`、`repository-local-history.ts`（`createAutosaveCheckpoint` 以降） | 細かい履歴 |
 | 10 | `test/backup-sync-electron-probe.mjs`、`test/fake-git-host.mjs` | 実 Electron の通し確認とテスト用サーバー |
 
 ## 3. 特に見てほしいこと（重要度順）
@@ -47,13 +46,12 @@
 - **背景のトリガー（idle・定期・終了時）は fast-forward しない**（開いている文書の下でファイルを書き換えないため）。明示・project-open・起動時だけ。
 
 ### D. ローカル History への変更（`repository-local-history.ts`）
-- `assertGitState` が許す ref を、`refs/remotes/origin/main` と `refs/maginalia/autosave` の2本だけ追加した。他の ref は従来どおり拒否（テストあり）。
-- `withLocalHistoryOperation`：Sync・スナップショット・細かい履歴が同じキューとロック（`.git/maginalia-operation.lock`）で直列になる。
+- `assertGitState` が許す ref を、`refs/remotes/origin/main` と、以前の版が残した `refs/maginalia/autosave`（今は何も書かない）の2本だけ追加した。他の ref は従来どおり拒否（テストあり）。
+- `withLocalHistoryOperation`：Sync・スナップショットが同じキューとロック（`.git/maginalia-operation.lock`）で直列になる。
 - `initializeExistingRepository`（新規）：履歴の無い完全なフォルダで履歴を始める。目印ファイルがあれば拒否。`.gitignore` を守る。既存の `initializeRepository` の動作は変えていない。
-- `createAutosaveCheckpoint`（新規）：`refs/maginalia/autosave` にだけ書き、`main`・インデックス・ファイルは動かさない。Sync は `main` だけを送るため、細かい履歴は送られない。
 
 ### E. IPC と入力検証（SEC-02）
-- すべて「厳密なキー」で検証（`isBackup*Request`、`isAutosave*Request`）。renderer からはパスを受け取らない。Workdesk・書架の場所は main が決め、`.magi` の種別も確認する（`resolveFolderRoot`）。
+- すべて「厳密なキー」で検証（`isBackup*Request`）。renderer からはパスを受け取らない。Workdesk・書架の場所は main が決め、`.magi` の種別も確認する（`resolveFolderRoot`）。
 - 復元や書き出しの対象フォルダは、main の `showOpenDialog` で利用者が選ぶ。空でなければ拒否し、何も消さない。
 - 送信元の確認（`isTrustedSender`）。許可リスト外の URL には送らない（`assertAllowedUrl` 相当、SEC-14）。ループバックの試験ホストは**パッケージ版では無効**。
 
@@ -64,7 +62,6 @@
 ## 4. 意図的にやっていないこと（指摘は歓迎だが、バグではない）
 - SYNC-06 の再試行、SYNC-12 の「アカウント作成ページを開く」ボタン、SYNC-17 の対応表の無効化、F3 の `Retry-After` 待ちとバックオフ。
 - 書架の取得元 URL からの画像の取り直し。
-- 細かい履歴：間隔の設定、間引き・上限、再起動前後の境界の表示、送るコミットへの束ね。履歴の無いプロジェクトでは記録しない（PO 判断待ち）。
 - Workdesk・書架の自動同期（idle・定期・終了時）。今は明示と起動時だけ。
 - 履歴の枝から新しいプロジェクトを作る・差分表示は #164（次の版）。
 - `plan/` への書き戻し（MAGINALIA_IDE の plan 21・31 など）は、ローカルの D:\python\MAGINALIA_IDE で行う（GitHub 側は空）。
@@ -81,17 +78,17 @@ npm run typecheck --workspace @maginalia/desktop
 # 関連のテスト（模擬の保存先を 127.0.0.1 に立てるので、外には出ない。system の git が必要）
 cd apps/desktop
 npx vitest run --config vitest.config.mts \
-  src/sync src/features/backup-sync src/features/autosave-history \
-  src/repository-autosave.test.ts src/preload-api.test.ts
+  src/sync src/features/backup-sync \
+  src/preload-api.test.ts
 ```
 - 期待：全 PASS（約 220 件）。`src/repository-service.copy.test.ts` の「does not repair a destination swapped to an alias after allocation」は、この PR の前から Linux のコンテナで失敗する既存の問題です。
-- 実アプリでの通し確認（接続 → 保存先作成 → 追加 → 同期 → Workdesk・書架 → 細かい履歴）：`apps/desktop/test/backup-sync-electron-probe.mjs`（冒頭のコメントに実行方法。Windows ではそのまま、Linux では鍵束が要る）。コンテナでは 13/13 PASS。
+- 実アプリでの通し確認（接続 → 保存先作成 → 追加 → 同期 → Workdesk・書架）：`apps/desktop/test/backup-sync-electron-probe.mjs`（冒頭のコメントに実行方法。Windows ではそのまま、Linux では鍵束が要る）。コンテナでは 13/13 PASS。
 - 実機（Windows）：PO が `sync-human-notes.ipynb` で確認します（独立 clone、模擬サーバーのみ、削除コードなし）。結果は `sync-result.json`。
 
 ## 6. レビューの観点チェックリスト
 - [ ] トークン・URL・リポジトリ名・フォルダのパスが、renderer・ログ・`.git/config`・フォルダ内のファイルに出ない。
 - [ ] 平文でトークンを保存する経路が無い。
-- [ ] push に force・`+`・main 以外の ref が無い。細かい履歴の ref が送られない。
+- [ ] push に force・`+`・main 以外の ref が無い。
 - [ ] 画像・PDF・原本・`assets/`・`projects/`・秘密情報が、どの種類のフォルダからも送られない（検査は `.gitignore` に依存しない）。
 - [ ] 利用者の操作なしにリポジトリが作られたり、public になったりしない。
 - [ ] 失敗しても保存が止まらない。終了を妨げない。

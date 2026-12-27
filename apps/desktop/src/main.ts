@@ -57,7 +57,6 @@ import { FileWorkdeskPathStore, WorkdeskService } from "./workdesk-service";
 import { registerSettingsPanelMain } from "./features/settings-panel/main/register-main";
 import { registerThemeMain } from "./features/theme/main/theme-main";
 import { registerBackupSyncMain, type BackupSyncMainRegistration } from "./features/backup-sync/main/backup-sync-main";
-import { registerAutosaveHistoryMain, type AutosaveHistoryRegistration } from "./features/autosave-history/main/autosave-history-main";
 import { registerExportPresetsMain } from "./features/export-presets/main/export-presets-main";
 import { registerExoStorageMain } from "./features/exo-storage/main/exo-storage-main";
 import { registerBibliographyMain } from "./features/bibliography/main/bibliography-main";
@@ -1700,7 +1699,13 @@ async function handleOpenMarkdown(event: IpcMainInvokeEvent): Promise<OpenMarkdo
 
 function handleSaveMarkdown(event: IpcMainInvokeEvent, value: unknown): Promise<SaveMarkdownResult> {
   if (!isSaveMarkdownRequest(value)) return Promise.resolve(INVALID_REQUEST);
-  return markdownFileService.saveForOwner(event.sender, value);
+  return markdownFileService.saveForOwner(event.sender, value).then((result) => {
+    // Told here and not only by the page: on a close, the page is gone before its own message arrives.
+    const filePath = result.kind === "saved" ? markdownFileService.pathForOwner(event.sender, value.sessionId) : null;
+    const root = filePath === null ? null : documentWorkspaceService.rootContaining(event.sender, filePath);
+    if (root !== null) backupSync?.noteSaved(root);
+    return result;
+  });
 }
 
 async function handleLoadMods(event: IpcMainInvokeEvent, ...args: readonly unknown[]) {
@@ -1810,7 +1815,6 @@ async function logWorkdeskPersistenceDiagnostic(action: "open" | "restore", resu
 }
 
 let backupSync: BackupSyncMainRegistration | undefined;
-let autosaveHistory: AutosaveHistoryRegistration | undefined;
 
 function registerMarkdownIpc(): void {
   mainWindowIpc.handle(UPDATE_APPLICATION_MENU_CHANNEL, createApplicationMenuUpdateHandler(
@@ -1943,17 +1947,6 @@ function registerMarkdownIpc(): void {
   const dialogWindows = exoWindows.dialogParent(BrowserWindow);
   registerSettingsPanelMain({ ipcMain, getUserDataPath: () => userDataPath, resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId), electron: { dialog, BrowserWindow: dialogWindows }, isTrustedSender: isLiveMainWindowSender });
   registerThemeMain({ ipcMain, getUserDataPath: () => userDataPath, electron: { dialog, BrowserWindow: dialogWindows }, isTrustedSender: isLiveMainWindowSender });
-  autosaveHistory ??= registerAutosaveHistoryMain({
-    ipcMain,
-    resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId),
-    chooseEmptyFolder: async (sender) => {
-      const owner = dialogWindows.fromWebContents(sender as WebContents);
-      const options: OpenDialogOptions = { title: "書き出し先の空のフォルダを選択", properties: ["openDirectory", "createDirectory"] };
-      const result = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options);
-      return result.canceled || result.filePaths.length !== 1 ? null : result.filePaths[0] ?? null;
-    },
-    isTrustedSender: isLiveMainWindowSender
-  });
   backupSync ??= registerBackupSyncMain({
     ipcMain,
     getUserDataPath: () => userDataPath,
@@ -2075,8 +2068,6 @@ function registerMarkdownIpc(): void {
 function unregisterMarkdownIpc(): void {
   backupSync?.dispose();
   backupSync = undefined;
-  autosaveHistory?.dispose();
-  autosaveHistory = undefined;
   ipcMain.removeHandler(UPDATE_APPLICATION_MENU_CHANNEL);
   ipcMain.removeHandler(OPEN_BUNDLED_MANUAL_CHANNEL);
   ipcMain.removeHandler(CONFIGURE_COLLECTOR_SAVE_DESTINATION_CHANNEL);
@@ -3124,11 +3115,6 @@ const autosaveShutdown = new AutosaveShutdownCoordinator({
     await documentHistory.flush();
     // Backup: one budgeted Sync per folder with unsent saves (F16). It never
     // blocks quitting beyond its budget and never fails the shutdown.
-    // Fine-grained History: one last checkpoint per project with unrecorded saves (#64).
-    await Promise.race([
-      autosaveHistory?.flushAll().catch(() => undefined),
-      new Promise<void>((resolve) => setTimeout(resolve, 5000)),
-    ]);
     await backupSync?.shutdown().catch(() => undefined);
     // before-quit is the real awaitable lifecycle boundary. The manager first
     // requests graceful sidecar shutdown and escalates only after its bound.

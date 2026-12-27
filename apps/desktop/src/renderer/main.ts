@@ -114,7 +114,6 @@ import { CommandPalette } from "./command-palette";
 import { searchCurrentProjectDocuments, searchRegisteredWorkdeskProjects } from "./quick-open-search";
 import { registerSettingsPanel } from "../features/settings-panel/renderer/register";
 import { registerBackupSync } from "../features/backup-sync/renderer/register";
-import { registerAutosaveHistory } from "../features/autosave-history/renderer/register";
 import { registerTheme } from "../features/theme/renderer/register";
 import { registerExportPresets } from "../features/export-presets/renderer/register";
 import { registerKnowledge } from "../features/knowledge/renderer/register";
@@ -3222,17 +3221,6 @@ const backupSync = registerBackupSync({
     documentStatus.textContent = message;
   }
 });
-// Fine-grained local History (#64 layer 2): checkpoints every few minutes, local only.
-const autosaveHistory = registerAutosaveHistory({
-  document,
-  commandRegistry,
-  api: window.maginalia.autosaveHistory,
-  getProjectId: () => projectController?.getState().project?.projectId ?? null,
-  flushAll: () => autosaveCoordinator.flushAll(),
-  reportStatus: (message) => {
-    documentStatus.textContent = message;
-  }
-});
 {
   autosaveCoordinator.onStatusChange(({ documentId, status }) => {
     if (status.kind !== "saved") return;
@@ -3243,7 +3231,6 @@ const autosaveHistory = registerAutosaveHistory({
     if (previous !== session.savedText) {
       // Approximate characters changed by this save.
       backupSync.noteSaved(previous === undefined ? 1 : Math.max(1, Math.abs(session.savedText.length - previous.length)), false);
-      autosaveHistory.noteSaved();
     }
   });
   commandContext.onDidChange(() => backupSync.projectChanged());
