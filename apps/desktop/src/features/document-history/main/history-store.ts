@@ -159,12 +159,27 @@ export class HistoryStore {
   /** A file or folder was renamed or moved inside the app: its history goes with it. */
   public moved(fromPath: string, toPath: string): Promise<void> {
     return this.serial(async () => {
-      for (const { directory, record } of await this.records()) {
+      const all = await this.records();
+      const movedTargets = new Set<string>();
+      for (const { directory, record } of all) {
         const inside = record.path.startsWith(`${fromPath}${path.sep}`);
         if (record.path !== fromPath && !inside) continue;
         const next = `${toPath}${record.path.slice(fromPath.length)}`;
         if (next === record.path) continue;
+        movedTargets.add(this.directoryOf(next));
         await this.takeOver(directory, next, "move");
+      }
+      const clearStale = async (directory: string): Promise<void> => {
+        if (movedTargets.has(directory)) return;
+        for (const name of [UNDO_FILE, TREE_FILE]) await rm(path.join(directory, name), { force: true });
+      };
+      if (this.directoryOf(fromPath) !== this.directoryOf(toPath)) {
+        await clearStale(this.directoryOf(toPath));
+      }
+      for (const { directory, record } of all) {
+        if (!record.path.startsWith(`${toPath}${path.sep}`)) continue;
+        const correspondingSource = `${fromPath}${record.path.slice(toPath.length)}`;
+        if (this.directoryOf(correspondingSource) !== directory) await clearStale(directory);
       }
     });
   }
@@ -259,9 +274,16 @@ export class HistoryStore {
   /** Brings the states of `source` to the document now at `documentPath`, beside any it already has. */
   private async takeOver(source: string, documentPath: string, how: "move" | "copy"): Promise<void> {
     const target = this.directoryOf(documentPath);
+    if (source === target) {
+      await this.writeRecord(target, documentPath);
+      return;
+    }
     await this.writeRecord(target, documentPath);
     const names = (await this.states(source)).map((state) => `${state.id}${SUFFIX}`);
-    for (const name of [UNDO_FILE, TREE_FILE]) if (await exists(path.join(source, name))) names.push(name);
+    for (const name of [UNDO_FILE, TREE_FILE]) {
+      if (await exists(path.join(source, name))) names.push(name);
+      else if (how === "move") await rm(path.join(target, name), { force: true });
+    }
     for (const name of names) await (how === "move" ? rename : copyFile)(path.join(source, name), path.join(target, name));
     if (how === "move") await rm(path.join(source, DOCUMENT_FILE), { force: true });
   }

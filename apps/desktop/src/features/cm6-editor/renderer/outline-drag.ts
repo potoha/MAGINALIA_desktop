@@ -54,6 +54,7 @@ function unitAtCaret(view: EditorView): OutlineUnit | null {
 }
 
 export function selectOutlineUnit(view: EditorView): boolean {
+  if (view.composing) return false;
   const unit = unitAtCaret(view);
   if (unit === null) return false;
   selectUnit(view, unit);
@@ -62,6 +63,7 @@ export function selectOutlineUnit(view: EditorView): boolean {
 }
 
 export function moveOutlineUnit(view: EditorView, step: -1 | 1): boolean {
+  if (view.composing) return false;
   const unit = unitAtCaret(view);
   if (unit === null || view.state.readOnly) return false;
   const { lines, units } = outlineOf(view.state);
@@ -101,18 +103,26 @@ class OutlineDrag {
     this.handle.addEventListener("pointerdown", this.onPress);
   }
 
-  /** The screen position of a line: its top, bottom and where its text starts. */
-  private lineBox(line: number): { top: number; bottom: number; left: number } {
+  /** Pure CodeMirror vertical coordinates of a line (no forced DOM style read). */
+  private lineY(line: number): { top: number; bottom: number } {
     const { view } = this;
     const from = view.state.doc.line(line + 1).from;
     const block = view.lineBlockAt(from);
     const top = view.documentTop + block.top * view.scaleY;
+    return { top, bottom: top + block.height * view.scaleY };
+  }
+
+  /** The screen position of a line: its top, bottom and where its text starts. */
+  private lineBox(line: number): { top: number; bottom: number; left: number } {
+    const { view } = this;
+    const from = view.state.doc.line(line + 1).from;
+    const { top, bottom } = this.lineY(line);
     const content = view.contentDOM.getBoundingClientRect();
     let left = content.left + parseFloat(getComputedStyle(view.contentDOM).paddingLeft || "0");
     const { node } = view.domAtPos(from);
     const element = (node instanceof HTMLElement ? node : node.parentElement)?.closest<HTMLElement>(".cm-line");
     if (element !== null && element !== undefined && view.contentDOM.contains(element)) left = element.getBoundingClientRect().left + parseFloat(getComputedStyle(element).paddingLeft || "0");
-    return { top, bottom: top + block.height * view.scaleY, left };
+    return { top, bottom, left };
   }
 
   private put(element: HTMLElement, left: number, top: number): void {
@@ -125,6 +135,7 @@ class OutlineDrag {
   private readonly onMove = (event: MouseEvent): void => {
     if (this.cancelDrag !== null || event.buttons !== 0 || event.target === this.handle) return;
     if (this.view.state.readOnly) return;
+    if (this.view.composing) { this.hide(); return; }
     const block = this.view.lineBlockAtHeight((event.clientY - this.view.documentTop) / this.view.scaleY);
     const line = this.view.state.doc.lineAt(block.from).number - 1;
     const unit = unitAt(outlineOf(this.view.state).units, line);
@@ -145,7 +156,7 @@ class OutlineDrag {
 
   private readonly onPress = (event: PointerEvent): void => {
     const unit = this.unit;
-    if (event.button !== 0 || unit === null) return;
+    if (event.button !== 0 || unit === null || this.view.composing) return;
     event.preventDefault();
     const { lines, units } = outlineOf(this.view.state);
     const doc = this.view.state.doc;
@@ -157,20 +168,22 @@ class OutlineDrag {
     let dragging = false;
     let frame = 0;
     const show = (): void => {
-      let best: { place: DropPlace; top: number; left: number } | null = null;
+      let best: { place: DropPlace; line: number; below: boolean; top: number } | null = null;
       for (const candidate of places) {
         const below = candidate.behind === true || candidate.line >= doc.lines;
-        const at = this.lineBox(below ? Math.min(candidate.line, doc.lines) - 1 : candidate.line);
+        const targetLine = below ? Math.min(candidate.line, doc.lines) - 1 : candidate.line;
+        const at = this.lineY(targetLine);
         const top = below ? at.bottom : at.top;
-        if (best === null || Math.abs(top - y) < Math.abs(best.top - y)) best = { place: candidate, top, left: at.left };
+        if (best === null || Math.abs(top - y) < Math.abs(best.top - y)) best = { place: candidate, line: targetLine, below, top };
       }
       // Near where it already is, it stays.
-      const own = this.lineBox(unit.start).top;
-      const end = this.lineBox(unit.end - 1).bottom;
+      const own = this.lineY(unit.start).top;
+      const end = this.lineY(unit.end - 1).bottom;
       if (best === null || (y >= own && y <= end)) { place = null; this.dropLine.hidden = true; return; }
+      const box = this.lineBox(best.line);
       place = best.place;
-      this.put(this.dropLine, best.left, best.top - 1);
-      this.dropLine.style.width = `${Math.max(80, this.view.contentDOM.getBoundingClientRect().right - best.left - 24)}px`;
+      this.put(this.dropLine, box.left, (best.below ? box.bottom : box.top) - 1);
+      this.dropLine.style.width = `${Math.max(80, this.view.contentDOM.getBoundingClientRect().right - box.left - 24)}px`;
     };
     // Holding the pointer near the top or bottom edge scrolls, so a part can be carried further than the window.
     const scroll = (): void => {

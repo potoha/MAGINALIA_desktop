@@ -21,8 +21,43 @@ export interface OutlineUnit {
 }
 
 const ITEM = /^([ \t]*)(?:[-*+]|\d+[.)])(?:[ \t]|$)/u;
+const FOOTNOTE_DEF = /^[ \t]*\[\^[^\]\n]+\]:/u;
 const blank = (line: string): boolean => line.trim().length === 0;
 const indentOf = (line: string): number => /^[ \t]*/u.exec(line)![0].replace(/\t/gu, "    ").length;
+
+/** True when a line opens a paragraph-level `%%` retreat (no closing `%%` later on the same line). */
+function startsRetreatParagraph(line: string): boolean {
+  const match = /^[ \t]*%%/u.exec(line);
+  if (match === null) return false;
+  return !line.slice(match[0].length).includes("%%");
+}
+
+/** Tracks unclosed `^[...]` note bracket depth across lines, ignoring escapes and inline code spans. */
+function noteBracketDepth(line: string, initialDepth: number): number {
+  let depth = initialDepth;
+  for (let index = 0; index < line.length; index += 1) {
+    const ch = line[index]!;
+    if (ch === "\\") { index += 1; continue; }
+    if (ch === "`") {
+      let run = 1;
+      while (line[index + run] === "`") run += 1;
+      const close = line.indexOf("`".repeat(run), index + run);
+      if (close >= 0) { index = close + run - 1; continue; }
+      index += run - 1;
+      continue;
+    }
+    if (ch === "^" && line[index + 1] === "[") {
+      depth += 1;
+      index += 1;
+      continue;
+    }
+    if (depth > 0) {
+      if (ch === "[") depth += 1;
+      else if (ch === "]") depth -= 1;
+    }
+  }
+  return depth;
+}
 
 /** Every unit of the document, in order of their first line. */
 export function outlineUnits(lines: readonly string[]): OutlineUnit[] {
@@ -51,13 +86,42 @@ export function outlineUnits(lines: readonly string[]): OutlineUnit[] {
     }
     if (ITEM.test(line)) {
       const depth = indentOf(line);
+      let openNote = noteBracketDepth(line, 0);
+      let inOpeningNote = openNote > 0;
+      let noteEnd = index + 1;
       let end = index + 1;
-      while (end < lines.length && (blank(lines[end]!) ? end + 1 < lines.length && !blank(lines[end + 1]!) && indentOf(lines[end + 1]!) > depth : indentOf(lines[end]!) > depth)) end += 1;
+      while (end < lines.length) {
+        const current = lines[end]!;
+        if (blank(current)) {
+          if (end + 1 < lines.length && !blank(lines[end + 1]!) && indentOf(lines[end + 1]!) > depth) {
+            openNote = 0;
+            inOpeningNote = false;
+            end += 1;
+            continue;
+          }
+          break;
+        }
+        if (openNote > 0) {
+          openNote = noteBracketDepth(current, openNote);
+          end += 1;
+          if (inOpeningNote) {
+            noteEnd = end;
+            if (openNote === 0) inOpeningNote = false;
+          }
+          continue;
+        }
+        if (indentOf(current) > depth) {
+          openNote = noteBracketDepth(current, 0);
+          end += 1;
+          continue;
+        }
+        break;
+      }
       units.push({ kind: "item", start: index, end: trimmedEnd(index, end), depth });
-      index += 1;
+      index = noteEnd;
       continue;
     }
-    // A paragraph-like block: up to a blank line, a heading or a list item. A fence runs to its end.
+    // A paragraph-like block: up to a blank line, a heading or a list item. Fences, retreat paragraphs, footnote defs and open notes stay whole.
     let end = index;
     let fence: MarkdownFence | null = openingMarkdownFence(line.replace(/^\uFEFF/u, ""));
     if (fence !== null) {
@@ -65,9 +129,34 @@ export function outlineUnits(lines: readonly string[]): OutlineUnit[] {
       while (end < lines.length && !isMarkdownFenceClosing(lines[end]!.replace(/\r$/u, ""), fence)) end += 1;
       end = Math.min(lines.length, end + 1);
       fence = null;
-    } else {
+    } else if (startsRetreatParagraph(line)) {
       end += 1;
-      while (end < lines.length && !blank(lines[end]!) && !headingAt.has(end) && !ITEM.test(lines[end]!) && openingMarkdownFence(lines[end]!) === null) end += 1;
+      while (end < lines.length && !blank(lines[end]!)) end += 1;
+    } else if (FOOTNOTE_DEF.test(line)) {
+      const baseIndent = indentOf(line);
+      end += 1;
+      while (end < lines.length) {
+        const current = lines[end]!;
+        if (blank(current)) {
+          if (end + 1 < lines.length && !blank(lines[end + 1]!) && indentOf(lines[end + 1]!) > baseIndent) {
+            end += 1;
+            continue;
+          }
+          break;
+        }
+        if (indentOf(current) <= baseIndent) break;
+        end += 1;
+      }
+      end = trimmedEnd(index, end);
+    } else {
+      let openNote = noteBracketDepth(line, 0);
+      end += 1;
+      while (end < lines.length && !blank(lines[end]!)) {
+        const current = lines[end]!;
+        if (openNote === 0 && (headingAt.has(end) || ITEM.test(current) || openingMarkdownFence(current) !== null)) break;
+        openNote = noteBracketDepth(current, openNote);
+        end += 1;
+      }
     }
     units.push({ kind: "block", start: index, end, depth: indentOf(line) });
     index = end;
@@ -127,7 +216,27 @@ export interface MoveResult {
 export function moveUnit(lines: readonly string[], moved: OutlineUnit, place: DropPlace): MoveResult | null {
   if (place.line > moved.start && place.line < moved.end) return null;
   const delta = moved.kind === "item" && place.indent !== null ? place.indent - moved.depth : 0;
-  const chunk = lines.slice(moved.start, moved.end).map((line) => reindent(line, delta));
+  let fence: MarkdownFence | null = null;
+  let fenceIndent = 0;
+  const chunk = lines.slice(moved.start, moved.end).map((line) => {
+    if (delta === 0) return line;
+    const raw = line.replace(/\r$/u, "");
+    const trimmedLead = raw.replace(/^[ \t]+/u, "");
+    if (fence !== null) {
+      if (indentOf(raw) <= fenceIndent + 3 && isMarkdownFenceClosing(trimmedLead, fence)) {
+        fence = null;
+        return reindent(line, delta);
+      }
+      return line;
+    }
+    const opened = openingMarkdownFence(trimmedLead);
+    if (opened !== null) {
+      fence = opened;
+      fenceIndent = indentOf(raw);
+      return reindent(line, delta);
+    }
+    return reindent(line, delta);
+  });
   let after = moved.end;
   while (after < lines.length && blank(lines[after]!)) after += 1;
   const target = place.line >= moved.end && place.line < after ? after : place.line;
@@ -163,6 +272,7 @@ export function moveUnitBy(lines: readonly string[], units: readonly OutlineUnit
   if (next === undefined) return null;
   const [from, to] = step < 0 ? [next.start, moved.start] : [moved.start, next.start];
   if (units.some((unit) => unit.kind === "section" && unit.start > from && unit.start < to && (moved.kind !== "section" || unit.depth < moved.depth))) return null;
+  if (moved.kind === "item" && units.some((unit) => unit.kind === "item" && unit.depth < moved.depth && unit.start > from && unit.start < to)) return null;
   let line = next.start;
   if (step > 0) {
     line = next.end;

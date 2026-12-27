@@ -54,6 +54,18 @@ export function spliceBetween(before: string, after: string): Splice {
 const apply = (text: string, splice: Splice): string => text.slice(0, splice.from) + splice.ins + text.slice(splice.from + splice.del.length);
 const revert = (text: string, splice: Splice): string => text.slice(0, splice.from) + splice.del + text.slice(splice.from + splice.ins.length);
 
+function tryApply(text: string, splice: Splice): string | null {
+  if (splice.from < 0 || splice.from + splice.del.length > text.length) return null;
+  if (text.slice(splice.from, splice.from + splice.del.length) !== splice.del) return null;
+  return apply(text, splice);
+}
+
+function tryRevert(text: string, splice: Splice): string | null {
+  if (splice.from < 0 || splice.from + splice.ins.length > text.length) return null;
+  if (text.slice(splice.from, splice.from + splice.ins.length) !== splice.ins) return null;
+  return revert(text, splice);
+}
+
 /** Two changes in a row as one; `between` is the text after the first and before the second. */
 export function joinSplices(first: Splice, second: Splice, between: string): Splice {
   const from = Math.min(first.from, second.from);
@@ -111,20 +123,24 @@ export function findText(tree: HistoryTree, hash: string): number | null {
   return found;
 }
 
-/** The text at node `id`, rebuilt from the text at the current node. */
+/** The text at node `id`, rebuilt from the text at the current node. Returns null without throwing on mismatch. */
 export function textAt(tree: HistoryTree, currentText: string, id: number): string | null {
   if (!tree.nodes.has(id)) return null;
   const up: number[] = [];
   for (let at: number | null = id; at !== null; at = tree.nodes.get(at)!.parent) up.push(at);
   const onTarget = new Set(up);
-  let text = currentText;
+  let text: string | null = currentText;
   let at = tree.current;
   while (!onTarget.has(at)) {
     const node = tree.nodes.get(at)!;
-    text = revert(text, node);
+    text = tryRevert(text, node);
+    if (text === null) return null;
     at = node.parent!;
   }
-  for (let index = up.indexOf(at) - 1; index >= 0; index -= 1) text = apply(text, tree.nodes.get(up[index]!)!);
+  for (let index = up.indexOf(at) - 1; index >= 0; index -= 1) {
+    text = tryApply(text, tree.nodes.get(up[index]!)!);
+    if (text === null) return null;
+  }
   return text;
 }
 

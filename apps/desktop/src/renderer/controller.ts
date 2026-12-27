@@ -28,11 +28,14 @@ import type {
   AutosaveStatusChange
 } from "./autosave-coordinator";
 
+export const IME_COMPOSING_MESSAGE = "日本語の変換中です。変換を確定してから、もう一度押してください。";
+
 export interface WritingSurface {
   replaceDocument(text: string): void;
   getText(): string;
   getLineEnding?(): WritingTextLineEnding;
   getSelection(): WritingTextRange;
+  isComposing?(): boolean;
   applyEdit(range: WritingTextRange, text: string, selection: WritingTextRange): void;
   onTextChange(listener: (text: string) => void): () => void;
   onSelectionChange?(listener: (range: WritingTextRange) => void): () => void;
@@ -344,6 +347,11 @@ export class WritingController {
   /** A primitive UTF-16 selection snapshot for command handlers. */
   public getSelection(): WritingTextRange {
     return this.externalSelection ?? this.surface.getSelection();
+  }
+
+  /** True while the active writing surface has an uncommitted IME composition. */
+  public isComposing(): boolean {
+    return this.externalSelection === undefined && this.surface.isComposing?.() === true;
   }
 
   /** Report the active writing surface's EOL for source edits at an empty document tail. */
@@ -856,9 +864,11 @@ export class WritingController {
     const nextId = session?.documentId ?? null;
     const previousId = this.surfaceDocumentId;
     const changed = nextId !== previousId;
-    if (changed && previousId !== null) this.surfaceObserver?.leave(previousId);
+    const replaced = changed || this.surface.getText() !== nextText;
+    // Leave while the surface still holds the previous text (in-place replace included), then enter after replacing.
+    if (replaced && previousId !== null) this.surfaceObserver?.leave(previousId);
     // Another document gets a fresh surface even when both hold the same text: undo must not cross documents.
-    if (changed || this.surface.getText() !== nextText) {
+    if (replaced) {
       this.replacingSurface = true;
       try {
         this.surface.replaceDocument(nextText);
@@ -867,7 +877,7 @@ export class WritingController {
       }
     }
     this.surfaceDocumentId = nextId;
-    if (changed && nextId !== null) this.surfaceObserver?.enter(nextId);
+    if (replaced && nextId !== null) this.surfaceObserver?.enter(nextId);
     if (focus) this.surface.focus();
   }
 

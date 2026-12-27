@@ -68,4 +68,40 @@ describe("collected notes (SYN-12)", () => {
     expect(html).toContain('<p class="note-item"><span class="note-label">注<span class="note-number">1</span></span>&lt;b&gt;と<ruby>漢<rt>かん</rt></ruby></p>');
     expect(html).not.toMatch(/[\uFDD0\uFDD1]|class="footnote/u);
   });
+
+  it("recognizes >> escaped 注 and 参考文献 headings without adding a duplicate 注 heading", () => {
+    expect(printed("## 一\n\nあ^[甲]\n\n## >> 注\n\n凡例\n\n## >> 参考文献\n\n- 本\n")).toEqual([
+      "## 一", "あ〔1〕", "## >> 注", "凡例", "1=甲", "## >> 参考文献", "- 本"
+    ]);
+    expect(printed("## 一\n\nあ^[甲]\n\n## >> 参考文献\n\n- 本\n")).toEqual([
+      "## 一", "あ〔1〕", "## 注", "1=甲", "## >> 参考文献", "- 本"
+    ]);
+  });
+
+  it("extracts a multiline note inside a single list item without merging across list items", () => {
+    expect(printed("- 項目^[1行目\n2行目]\n- 次項目")).toEqual(["- 項目〔1〕", "- 次項目", "## 注", "1=1行目", "2行目"]);
+    const html = renderExportDocumentHtml(createExportDocumentModel("- 項目^[_1行目\n2行目]\n- 次項目\n"), createExportPresentationSettings({}));
+    expect(html.match(/<li>/gu)).toHaveLength(2);
+    expect(printed("- あ^[1行目\n- い]")).toEqual(["- あ^[1行目", "- い]"]);
+  });
+
+  it("checks backslash parity before pipes inside table cells", () => {
+    expect(printed("| ^[注\\\\|続く] |\n| --- | --- |\n| a | b |\n")).toEqual([
+      "| ^[注\\\\|続く] |", "| --- | --- |", "| a | b |"
+    ]);
+    expect(printed("| a | b^[丁\\|戊] |\n| --- | --- |\n| c | d |\n")).toEqual([
+      "| a | b〔1〕 |", "| --- | --- |", "| c | d |", "## 注", "1=丁\\|戊"
+    ]);
+  });
+
+  it("keeps an earlier chapter's ### 注 untouched under document-level note placement", () => {
+    const text = "# 題\n\n## 第一章\n\n本文^[注1]\n\n### 注\n\n第一章のメモ\n\n## 第二章\n\n本文^[注2]\n";
+    expect(printed(text)).toEqual([
+      "# 題", "## 第一章", "本文〔1〕", "### 注", "第一章のメモ", "## 第二章", "本文〔2〕", "## 注", "1=注1", "2=注2"
+    ]);
+    const onlyFirst = "# 題\n\n## 第一章\n\n本文^[注1]\n\n### 注\n\n第一章のメモ\n\n## 第二章\n\n本文\n";
+    expect(printed(onlyFirst)).toEqual([
+      "# 題", "## 第一章", "本文〔1〕", "### 注", "第一章のメモ", "## 第二章", "本文", "## 注", "1=注1"
+    ]);
+  });
 });

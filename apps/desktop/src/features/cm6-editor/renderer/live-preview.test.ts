@@ -3,7 +3,7 @@ import { ensureSyntaxTree } from "@codemirror/language";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { EditorSelection, EditorState } from "@codemirror/state";
 import type { Decoration, DecorationSet } from "@codemirror/view";
-import { livePreviewDecorationsForTest, quotePreviewField, setQuotePreviewEffect, syncedPreviewField, type QuotePreviewMap } from "./live-preview";
+import { canShiftHeadingLabels, headingLabels, livePreviewDecorationsForTest, quotePreviewField, setQuotePreviewEffect, syncedPreviewField, updateHeadingLabels, type QuotePreviewMap } from "./live-preview";
 
 function stateOf(doc: string, cursor = doc.length, quotes: QuotePreviewMap = new Map()): EditorState {
   let state = EditorState.create({ doc, selection: EditorSelection.cursor(cursor), extensions: [markdown({ base: markdownLanguage }), quotePreviewField, syncedPreviewField] });
@@ -105,3 +105,67 @@ describe("live preview: note numbers and 傍点 (#174)", () => {
     expect(hidden(3)).toBe(0);
   });
 });
+
+describe("live preview: incremental chapter number labels (Issue 8)", () => {
+  const opts = { enabled: true, separator: "-" as const };
+
+  function edit(doc: string, from: number, to: number, insert: string) {
+    const start = EditorState.create({ doc });
+    const tr = start.update({ changes: { from, to, insert } });
+    const previous = headingLabels(start, opts);
+    return {
+      start,
+      next: tr.state,
+      changes: tr.changes,
+      previous,
+      updated: updateHeadingLabels(previous, start, tr.state, tr.changes, opts),
+      fresh: headingLabels(tr.state, opts)
+    };
+  }
+
+  it("shifts positions for non-structural single-line prose edits", () => {
+    const doc = "本文\n\n## 序論\n\n段落\n\n## 本論\n";
+    const inserted = edit(doc, 2, 2, "を追記");
+    expect(canShiftHeadingLabels(inserted.start, inserted.next, inserted.changes)).toBe(true);
+    expect(inserted.updated).toEqual(inserted.fresh);
+    expect(inserted.updated.map((label) => label.number)).toEqual(["1", "2"]);
+    expect(inserted.updated[0]!.markFrom).toBe(inserted.previous[0]!.markFrom + 3);
+
+    const deleted = edit(doc, 0, 1, "");
+    expect(canShiftHeadingLabels(deleted.start, deleted.next, deleted.changes)).toBe(true);
+    expect(deleted.updated).toEqual(deleted.fresh);
+    expect(deleted.updated[0]!.markFrom).toBe(deleted.previous[0]!.markFrom - 1);
+  });
+
+  it("recomputes instead of leaving stale numbers for structural edits", () => {
+    const cases: { name: string; doc: string; match: string; replace: string; expectedNumbers: (string | null)[] }[] = [
+      { name: "turn prose into heading", doc: "本文\n\n## 本論\n", match: "本文", replace: "## 新章", expectedNumbers: ["1", "2"] },
+      { name: "change heading level", doc: "## A\n\n## B\n", match: "## B", replace: "### B", expectedNumbers: ["1", "1-1"] },
+      { name: "add >> escape", doc: "## A\n\n### A1\n\n## B\n", match: "## A", replace: "## >> A", expectedNumbers: [null, "1"] },
+      { name: "remove >> escape", doc: "## >> A\n\n### A1\n\n## B\n", match: "## >> A", replace: "## A", expectedNumbers: ["1", "1-1", "2"] },
+      { name: "add typed number", doc: "## A\n\n## B\n", match: "## A", replace: "## 1. A", expectedNumbers: ["2"] },
+      { name: "remove typed number", doc: "## 1. A\n\n## B\n", match: "## 1. A", replace: "## A", expectedNumbers: ["1", "2"] },
+      { name: "rename to unnumbered 注", doc: "## 序\n\n## 本論\n", match: "## 序", replace: "## 注", expectedNumbers: ["1"] },
+      { name: "rename from unnumbered 注", doc: "## 注\n\n## 本論\n", match: "## 注", replace: "## 序", expectedNumbers: ["1", "2"] },
+      { name: "rename to unnumbered 参考文献", doc: "## 結び\n\n## 補遺\n", match: "## 結び", replace: "## 参考文献", expectedNumbers: ["1"] },
+      { name: "delete # from heading", doc: "## A\n\n## B\n", match: "## A", replace: "A", expectedNumbers: ["1"] },
+      { name: "insert newline", doc: "本文\n\n## A\n", match: "本", replace: "本\n", expectedNumbers: ["1"] },
+      { name: "delete newline", doc: "本文\n## A\n", match: "\n", replace: "", expectedNumbers: [] },
+      { name: "replace multi-line range with same line count", doc: "a\nb\n## A\n", match: "a\nb", replace: "c\nd", expectedNumbers: ["1"] },
+      { name: "add backtick fence", doc: "x\n## A\n", match: "x", replace: "```", expectedNumbers: [] },
+      { name: "remove backtick fence", doc: "```\n## A\n```", match: "```", replace: "", expectedNumbers: ["1"] },
+      { name: "add tilde fence", doc: "x\n## A\n", match: "x", replace: "~~~", expectedNumbers: [] },
+      { name: "add front matter delimiter", doc: "title: t\n## A\n---\n## B\n", match: "title: t", replace: "---", expectedNumbers: ["1"] },
+      { name: "close front matter with ...", doc: "---\ntitle: t\n\n## A\n", match: "t\n\n", replace: "t\n...\n", expectedNumbers: ["1"] }
+    ];
+
+    for (const item of cases) {
+      const from = item.doc.indexOf(item.match);
+      const result = edit(item.doc, from, from + item.match.length, item.replace);
+      expect(canShiftHeadingLabels(result.start, result.next, result.changes), item.name).toBe(false);
+      expect(result.updated, item.name).toEqual(result.fresh);
+      expect(result.updated.map((label) => label.number), item.name).toEqual(item.expectedNumbers);
+    }
+  });
+});
+
