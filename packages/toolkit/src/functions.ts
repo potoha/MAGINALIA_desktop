@@ -31,7 +31,6 @@ const PLACES: readonly (readonly [string, MenuName, string])[] = [
   ["maginalia.exportPreset", "ファイル", "書き出し"],
   ["maginalia.renderer.set*", "ファイル", "書き出し"],
   ["maginalia.repository", "ファイル", "保存した版"],
-  ["maginalia.history.autosave", "ファイル", "保存した版"],
   ["maginalia.sync", "ファイル", "バックアップ"],
   ["maginalia.shelf.insertSelectedQuote", "挿入", "引用と同期ブロック"],
   ["maginalia.shelf", "ファイル", "本棚"],
