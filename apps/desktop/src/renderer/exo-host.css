@@ -19,6 +19,17 @@
   border-radius: 0;
 }
 
+/*
+ * While another exo is starting, the classic shell keeps its layout but is not painted. If the start never finishes
+ * (main.ts failed), the shell appears by itself, like the window (startup-progress-lifecycle.ts).
+ */
+:root[data-exo-starting] #workbench {
+  visibility: hidden;
+  animation: exo-starting-fallback 0s linear 10s forwards;
+}
+
+@keyframes exo-starting-fallback { to { visibility: visible; } }
+
 /* 「画面の形を切り替える」chooser (exo-switch-dialog.ts). */
 .exo-switch-dialog {
   width: min(30rem, 92vw);

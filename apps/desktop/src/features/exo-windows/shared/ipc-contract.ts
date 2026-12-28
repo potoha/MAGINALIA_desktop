@@ -9,6 +9,8 @@ export const EXO_WINDOWS_CLAMP_CHANNEL = "maginalia:exo-windows:clamp";
 export const EXO_WINDOWS_TITLE_BAR_CHANNEL = "maginalia:exo-windows:title-bar";
 /** Asked after 「画面の形」 changed and everything was saved. */
 export const EXO_WINDOWS_RESTART_CHANNEL = "maginalia:exo-windows:restart";
+/** The screen the person chose is up, so the main window may take over from the startup splash. */
+export const EXO_WINDOWS_SCREEN_READY_CHANNEL = "maginalia:exo-windows:screen-ready";
 /** Main -> main renderer. */
 export const EXO_WINDOWS_CLOSED_CHANNEL = "maginalia:exo-windows:closed";
 export const EXO_WINDOWS_BOUNDS_CHANNEL = "maginalia:exo-windows:bounds";

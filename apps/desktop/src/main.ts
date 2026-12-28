@@ -1407,9 +1407,13 @@ function isTrustedMainWindowEvent(event: Electron.IpcMainInvokeEvent): boolean {
   return frame !== null && frame === event.sender.mainFrame && isTrustedRendererUrl(frame.url);
 }
 
+/** The startup gate of each main window, by its WebContents. */
+const rendererStartupGates = new WeakMap<object, RendererStartupGate>();
+
 /** Native windows of the exo (exo protocol 1.3). `screen` is read lazily: Electron has it only once ready. */
 const exoWindows = createExoWindows({
   restartScreen: () => (smokeMode ? "reload" : frameRestarter.restart()),
+  onScreenReady: (sender) => rendererStartupGates.get(sender)?.markScreenReady(),
   getRendererDocumentUrl: () => trustedRendererDocumentHref,
   screen: { getAllDisplays: () => screen.getAllDisplays(), getPrimaryDisplay: () => screen.getPrimaryDisplay() },
   getIconPath: () => applicationIconPath(),
@@ -2389,6 +2393,7 @@ function createMainWindow(replacement?: MainWindowReplacement): BrowserWindow {
     }),
     replacement?.failed ?? ((error) => failMainRendererLoad(window, error)),
   );
+  rendererStartupGates.set(window.webContents, rendererStartupGate);
   window.once("ready-to-show", () => rendererStartupGate.markWindowReady());
   // Resolve once at window creation so an existing explicit registry is ready
   // for normal Shelf use. The shared binding also reloads it on demand.
@@ -3023,6 +3028,9 @@ function createMainWindow(replacement?: MainWindowReplacement): BrowserWindow {
   return window;
 }
 
+/** Until then the startup splash may be the only window, and its end is not the end of the app. */
+let mainWindowOpened = false;
+
 function openMainWindow(): void {
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.focus();
@@ -3030,6 +3038,7 @@ function openMainWindow(): void {
   }
 
   mainWindow = createMainWindow();
+  mainWindowOpened = true;
 }
 
 const AUTOSAVE_QUIT_TIMEOUT_MS = 15_000;
@@ -3110,7 +3119,8 @@ void app.whenReady().then(async () => {
   }
   if (!smokeMode || brandProgressSmoke) {
     updateStartupProgress(`${PRODUCT_DISPLAY_NAME} を起動しています`, 0.08);
-    startStartupProgressWindow(140);
+    // At once: the splash is what a person sees until the chosen screen is up.
+    startStartupProgressWindow(0);
     if (process.platform === "darwin") {
       const dockIcon = resolveBrandAsset("logo.png");
       if (dockIcon !== null) app.dock?.setIcon(dockIcon);
@@ -3150,7 +3160,7 @@ app.on("will-quit", () => {
 });
 
 app.on("window-all-closed", () => {
-  if (process.platform !== "darwin") {
+  if (process.platform !== "darwin" && mainWindowOpened) {
     app.quit();
   }
 });

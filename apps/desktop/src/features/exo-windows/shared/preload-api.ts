@@ -10,6 +10,7 @@ import {
   EXO_WINDOWS_FOCUS_CHANNEL,
   EXO_WINDOWS_PREPARE_CHANNEL,
   EXO_WINDOWS_RESTART_CHANNEL,
+  EXO_WINDOWS_SCREEN_READY_CHANNEL,
   EXO_WINDOWS_TITLE_BAR_CHANNEL,
   type ExoRestartResult,
   type ExoTitleBarColors,
@@ -27,6 +28,7 @@ export interface ExoWindowsPreloadApi {
   clamp(bounds: ExoWindowRect): Promise<ExoWindowRect>;
   setTitleBar(colors: ExoTitleBarColors): Promise<void>;
   restartScreen(): Promise<ExoRestartResult>;
+  screenReady(): Promise<void>;
   onClosed(listener: (event: ExoWindowClosedEvent) => void): () => void;
   onBounds(listener: (event: ExoWindowBoundsEvent) => void): () => void;
 }
@@ -53,6 +55,7 @@ export function createExoWindowsPreloadApi(invoke: ExoWindowsInvoke, subscribe: 
     setTitleBar: ({ color, symbolColor, height }) => invoke(EXO_WINDOWS_TITLE_BAR_CHANNEL,
       { color, symbolColor, ...(height === undefined ? {} : { height }) }) as Promise<void>,
     restartScreen: () => invoke(EXO_WINDOWS_RESTART_CHANNEL) as Promise<ExoRestartResult>,
+    screenReady: () => invoke(EXO_WINDOWS_SCREEN_READY_CHANNEL) as Promise<void>,
     onClosed: (listener) => subscribe(EXO_WINDOWS_CLOSED_CHANNEL, (value) => {
       if (isWindowEvent(value)) listener(value);
     }),

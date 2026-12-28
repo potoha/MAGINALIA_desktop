@@ -139,6 +139,12 @@ toolkit.mountServiceView(id, host): ExoDisposer;                     // 動く�
 - テスト：N5 スモーク
 - 状態：実装済み（自動テストとスモーク PASS。実機は NOT VERIFIED）
 
+### NWN-14 起動中は、選んだ画面の形が出るまでスプラッシュを出す
+- 受け入れ条件：起動するとすぐスプラッシュが出て、選んだ画面の形（natural・simple・classic）が描けてから本体の窓に替わる。途中で classic は見えない。同じ枠のまま画面を読み直すときも classic は見えない。画面の形の準備ができた知らせが、読み込みのあと 10 秒来なければ、そのまま本体の窓を出す。
+- 関連コード：`startup-progress-lifecycle.ts`、`main.ts`、`renderer/main.ts`、`renderer/exo-host.css`
+- テスト：`startup-progress-lifecycle.test.ts`、`exo-startup-splash-smoke.mjs`、`brand-progress-smoke.mjs`
+- 状態：実装済み（自動テストとスモーク PASS。実機は NOT VERIFIED）
+
 ## 決めてほしいこと（推薦の案で進めている）
 1. 子の Ctrl+W は、その子を閉じる（パネルは本体に戻る）。原稿は閉じない。
 2. 別ウィンドウの中では、パネルをタブでまとめるだけ。分割と、窓どうしのドラッグは作らない。

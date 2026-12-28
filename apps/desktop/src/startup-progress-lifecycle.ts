@@ -75,8 +75,16 @@ export class StartupProgressReadiness<T> {
 
 export type RendererStartupState = "pending" | "succeeded" | "failed";
 
-/** Completes main-window startup only after both loadFile and ready-to-show succeed. */
+/** How long a loaded page may take to put its screen up before the window is shown anyway. */
+const SCREEN_READY_TIMEOUT_MS = 10_000;
+
+/**
+ * Completes main-window startup after loadFile, ready-to-show and the renderer's word that the chosen screen (exo) is
+ * up. That word is only waited for a bounded time: a screen that never reports must not keep the window hidden.
+ */
 export class RendererStartupGate {
+  private screenReady = false;
+  private screenTimer: ReturnType<typeof setTimeout> | undefined;
   private rendererLoaded = false;
   private windowReady = false;
   private currentState: RendererStartupState = "pending";
@@ -84,6 +92,7 @@ export class RendererStartupGate {
   constructor(
     private readonly onSuccess: () => void,
     private readonly onFailure: (error: unknown) => void,
+    private readonly screenTimeoutMs = SCREEN_READY_TIMEOUT_MS,
   ) {}
 
   get state(): RendererStartupState {
@@ -102,14 +111,29 @@ export class RendererStartupGate {
     this.completeIfReady();
   }
 
+  markScreenReady(): void {
+    if (this.currentState !== "pending") return;
+    this.screenReady = true;
+    this.completeIfReady();
+  }
+
   failRendererLoad(error: unknown): void {
     if (this.currentState !== "pending") return;
     this.currentState = "failed";
+    clearTimeout(this.screenTimer);
     this.onFailure(error);
   }
 
   private completeIfReady(): void {
     if (!this.rendererLoaded || !this.windowReady || this.currentState !== "pending") return;
+    if (!this.screenReady) {
+      this.screenTimer ??= setTimeout(() => {
+        console.warn(`MAGINALIA_SCREEN_READY_TIMEOUT ${this.screenTimeoutMs}ms`);
+        this.markScreenReady();
+      }, this.screenTimeoutMs);
+      return;
+    }
+    clearTimeout(this.screenTimer);
     this.currentState = "succeeded";
     this.onSuccess();
   }

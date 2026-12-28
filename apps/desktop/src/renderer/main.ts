@@ -262,6 +262,20 @@ if (!app) {
   throw new Error("Renderer root element was not found");
 }
 
+const startupExo: SelectableExoId = readActiveExo(safeLocalStorage());
+// Another exo replaces the classic shell at the end of this module: keep the shell from being painted until then.
+if (!firstRunMode && startupExo !== "classic") document.documentElement.dataset.exoStarting = "";
+/** The chosen screen is up and drawn: uncover the page and let main swap the startup splash for this window. */
+async function reportScreenReady(): Promise<void> {
+  delete document.documentElement.dataset.exoStarting;
+  // A window that is not shown yet may draw rarely, so the frames are not waited for longer than this.
+  await Promise.race([
+    new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    new Promise<void>((resolve) => setTimeout(resolve, 250))
+  ]);
+  await window.maginalia.exoWindows?.screenReady().catch(() => undefined);
+}
+
 // Every screen draws the header mark from --brand-mark-image, which style.css picks by the theme's scheme.
 for (const [name, url] of [["light", brandLogoMarkUrl], ["dark", brandLogoMarkDarkUrl]] as const) {
   document.documentElement.style.setProperty(`--brand-mark-${name}`, `url("${new URL(url, document.baseURI).href}")`);
@@ -2006,7 +2020,6 @@ for (const element of [documentStatus, workspaceError, exportStatus]) {
 function safeLocalStorage(): Storage | null {
   try { return window.localStorage; } catch { return null; }
 }
-const startupExo: SelectableExoId = readActiveExo(safeLocalStorage());
 // Size setting for natural: hand it over on <html> as early as possible (classic has no rule for it, so it looks the same).
 applyExoScale(document, readExoScale(safeLocalStorage()));
 /** The exo actually showing. The stored choice until `startExo` (end of this module) says what really started; used by `exo.switch`. */
@@ -6559,7 +6572,8 @@ if (!firstRunMode) {
     runningExo = started.running;
     updateCommandContext();
     showTitleStrip(started.running === "natural");
-  })();
+  })().finally(() => void reportScreenReady());
 } else {
+  void reportScreenReady();
   window.removeEventListener("keydown", onRescueKey, { capture: true });
 }

@@ -106,6 +106,7 @@
     "smoke:h-navigation-acceptance": "npm run build && node test/workdesk-navigation-acceptance-smoke.mjs",
     "smoke:workdesk-persistence": "npm run build && node test/workdesk-persistence-smoke.mjs",
     "smoke:brand-progress": "npm run build && node test/brand-progress-smoke.mjs",
+    "smoke:exo-startup-splash": "npm run build && node test/exo-startup-splash-smoke.mjs",
     "smoke:first-run": "npm run build && node test/first-run-smoke.mjs",
     "package:windows:runtime": "node scripts/build-windows-runtime.mjs",
     "package:windows:stage": "node scripts/stage-windows-app.mjs",

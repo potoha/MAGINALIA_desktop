@@ -17,6 +17,7 @@ import {
   EXO_WINDOWS_FOCUS_CHANNEL,
   EXO_WINDOWS_PREPARE_CHANNEL,
   EXO_WINDOWS_RESTART_CHANNEL,
+  EXO_WINDOWS_SCREEN_READY_CHANNEL,
   EXO_WINDOWS_TITLE_BAR_CHANNEL,
   EXO_WINDOW_ID_PATTERN,
   exoWindowFrameName,
@@ -93,6 +94,8 @@ export interface ExoWindowsDeps {
   readonly platform?: string;
   /** Replaces the main window when the stored screen form needs another frame (window-frame.ts). */
   readonly restartScreen?: () => ExoRestartResult;
+  /** The page of `sender` has its screen up. */
+  readonly onScreenReady?: (sender: object) => void;
 }
 
 export interface ExoWindows {
@@ -383,12 +386,12 @@ export function createExoWindows(deps: ExoWindowsDeps): ExoWindows {
       });
     },
     registerIpc(ipc) {
-      const handle = (channel: string, listener: (argument: unknown) => unknown): void => {
+      const handle = (channel: string, listener: (argument: unknown, sender: object) => unknown): void => {
         ipc.handle(channel, (event, argument) => {
           let trusted = false;
           try { trusted = deps.isTrustedSender?.(event.sender) === true; } catch { trusted = false; }
           if (!trusted) throw new Error("MAGINALIA_IPC_UNTRUSTED_SENDER");
-          return listener(argument);
+          return listener(argument, event.sender);
         });
       };
       handle(EXO_WINDOWS_PREPARE_CHANNEL, (request) => prepare(request));
@@ -399,6 +402,7 @@ export function createExoWindows(deps: ExoWindowsDeps): ExoWindows {
         return clamp(bounds);
       });
       handle(EXO_WINDOWS_RESTART_CHANNEL, () => deps.restartScreen?.() ?? "reload");
+      handle(EXO_WINDOWS_SCREEN_READY_CHANNEL, (_argument, sender) => { deps.onScreenReady?.(sender); });
       handle(EXO_WINDOWS_TITLE_BAR_CHANNEL, (colors) => {
         const { color, symbolColor, height } = (colors ?? {}) as Record<string, unknown>;
         if (typeof color !== "string" || typeof symbolColor !== "string" || !HEX_COLOR.test(color) || !HEX_COLOR.test(symbolColor)) return;

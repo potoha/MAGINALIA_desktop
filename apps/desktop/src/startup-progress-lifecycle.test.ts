@@ -17,17 +17,49 @@ describe("startup progress lifecycle", () => {
     expect(onFailure).toHaveBeenCalledOnce();
   });
 
-  it("reports success only after load and window readiness both complete", () => {
+  it("reports success only after load, window readiness and the screen all complete", () => {
     const onSuccess = vi.fn();
     const gate = new RendererStartupGate(onSuccess, vi.fn());
 
     gate.markWindowReady();
     expect(onSuccess).not.toHaveBeenCalled();
     gate.markRendererLoaded();
-    gate.markRendererLoaded();
+    expect(onSuccess).not.toHaveBeenCalled();
+    gate.markScreenReady();
+    gate.markScreenReady();
 
     expect(gate.state).toBe("succeeded");
     expect(onSuccess).toHaveBeenCalledOnce();
+  });
+
+  it("accepts a screen that is up before the page has finished loading", () => {
+    const onSuccess = vi.fn();
+    const gate = new RendererStartupGate(onSuccess, vi.fn());
+
+    gate.markScreenReady();
+    gate.markWindowReady();
+    expect(onSuccess).not.toHaveBeenCalled();
+    gate.markRendererLoaded();
+
+    expect(onSuccess).toHaveBeenCalledOnce();
+  });
+
+  it("shows the window anyway when a loaded page never reports its screen", () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const onSuccess = vi.fn();
+    const gate = new RendererStartupGate(onSuccess, vi.fn(), 500);
+
+    vi.advanceTimersByTime(5_000);
+    gate.markWindowReady();
+    gate.markRendererLoaded();
+    vi.advanceTimersByTime(499);
+    expect(onSuccess).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+
+    expect(onSuccess).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+    warn.mockRestore();
   });
 
   it("resolves readiness only after the window is marked ready and clears its timeout", async () => {

@@ -75,6 +75,7 @@ function harness() {
     clamp: vi.fn(async (bounds: any) => bounds),
     setTitleBar: vi.fn(async () => undefined),
     restartScreen: vi.fn(async () => "reload" as const),
+    screenReady: vi.fn(async () => undefined),
     onClosed: (listener: any) => { events.closed = listener; return () => undefined; },
     onBounds: (listener: any) => { events.bounds = listener; return () => undefined; }
   };

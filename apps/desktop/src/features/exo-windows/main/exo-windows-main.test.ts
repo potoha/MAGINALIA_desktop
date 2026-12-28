@@ -254,7 +254,7 @@ describe("exo windows: children", () => {
     const h = harness();
     const channels = new Map<string, (event: { sender: object }, argument: unknown) => unknown>();
     h.windows.registerIpc({ handle: (channel, listener) => { channels.set(channel, listener); } });
-    expect(channels.size).toBe(6);
+    expect(channels.size).toBe(7);
     for (const listener of channels.values()) expect(() => listener({ sender: {} }, "w1")).toThrow("MAGINALIA_IPC_UNTRUSTED_SENDER");
     expect(channels.get(EXO_WINDOWS_PREPARE_CHANNEL)!({ sender: h.main.fake.webContents }, { exoId: "natural", id: "w1" })).toMatchObject({ kind: "granted" });
   });
