@@ -1,4 +1,4 @@
-# MAGINALIA desktop α版 "Dancing Goat"
+# MAGINALIA desktop α3 "dancing goat"
 
 [English README](README_en.md)
 
@@ -8,7 +8,7 @@
 
 文書や引用は原則として自分のPCに保存します。Git、ターミナル、プログラミングIDEの知識がなくても使い始められることを目指しています。
 
-> **公開状況:** Windows x64向けのα版「Dancing Goat」（バージョン0.3.0）を公開しています。α版のため、不具合や仕様変更が生じる可能性があります。UIの一部には英語表記が残っています。
+> **公開状況:** Windows x64向けのα3「dancing goat」（バージョン0.3.0）を公開しています。α版のため、不具合や仕様変更が生じる可能性があります。UIの一部には英語表記が残っています。
 
 ## ダウンロードと関連リンク
 

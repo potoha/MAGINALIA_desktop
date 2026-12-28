@@ -1,4 +1,4 @@
-# MAGINALIA desktop alpha "Dancing Goat"
+# MAGINALIA desktop α3 "dancing goat"
 
 [日本語 README](README.md)
 
@@ -8,7 +8,7 @@ It helps students, researchers, and writers organize quotations from books and o
 
 Research data is generally stored on the user's own computer. The goal is to make these workflows accessible without requiring knowledge of Git, terminals, or general-purpose programming IDEs.
 
-> **Release status:** The alpha "Dancing Goat" (version 0.3.0) for Windows x64 is available. This is alpha software: bugs and changes to behavior or interfaces are possible. Some interface labels remain in English.
+> **Release status:** The α3 "dancing goat" (version 0.3.0) for Windows x64 is available. This is alpha software: bugs and changes to behavior or interfaces are possible. Some interface labels remain in English.
 
 ## Download and links
 

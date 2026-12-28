@@ -12,7 +12,7 @@ describe("Electron application identity", () => {
   });
 
   it("uses the branded release name", () => {
-    expect(MAGINALIA_APPLICATION_NAME).toBe("MAGINALIA Dancing Goat");
+    expect(MAGINALIA_APPLICATION_NAME).toBe("MAGINALIA Alpha 3 dancing goat");
     expect(MAGINALIA_APPLICATION_NAME).toBe(PRODUCT_DISPLAY_NAME);
   });
 
@@ -75,9 +75,9 @@ describe("Electron application identity", () => {
     };
     try {
       const identity = establishApplicationIdentity(application);
-      expect(identity.applicationName).toBe("MAGINALIA Dancing Goat");
+      expect(identity.applicationName).toBe("MAGINALIA Alpha 3 dancing goat");
       expect(identity.userDataPath).toBe(alpha1UserData);
-      expect(join(roaming, "MAGINALIA Dancing Goat")).not.toBe(alpha1UserData);
+      expect(join(roaming, "MAGINALIA Alpha 3 dancing goat")).not.toBe(alpha1UserData);
     } finally {
       rmSync(profileParent, { recursive: true, force: true });
     }

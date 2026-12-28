@@ -1,6 +1,6 @@
 {
   "appId": "org.maginalia.desktop.alpha1",
-  "productName": "MAGINALIA Alpha2 Wild Berry",
+  "productName": "MAGINALIA",
   "asar": true,
   "directories": {
     "app": "packaging/.stage/app",
@@ -38,7 +38,7 @@
     "uninstallerIcon": "packaging/.stage/app/dist/branding/maginalia.ico",
     "createStartMenuShortcut": true,
     "createDesktopShortcut": false,
-    "shortcutName": "MAGINALIA Alpha2 Wild Berry",
+    "shortcutName": "MAGINALIA",
     "deleteAppDataOnUninstall": false,
     "runAfterFinish": true,
     "language": 1041,
