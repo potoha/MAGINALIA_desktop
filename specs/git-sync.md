@@ -268,7 +268,7 @@
   - 設定（手動同期、自動同期（10・30・60分）、終了するときに同期）をフッターで変えられる。保存先が無いときは出さない。
   - アイコンは Material Symbols（Apache-2.0）の必要な形だけを同梱する（`icons.ts`）。状態に合わせて変わる。
   - ☁ を押すと、最後に同期した時刻、状態、「今すぐ同期」を持つ小さな欄を開く。
-  - 部品は画面の形ごとの土台（`footerHost`）に差し込む。いまはクラシックの画面だけに接続している。
+  - 部品は画面の形ごとの土台に差し込む。クラシックは `footerHost`、natural は今ある下の帯の中（exo protocol 1.8 の `mountBackupStatus`。帯は増やさない、PO 2026-12-28）。シンプルの画面はまだ接続していない。
 - 関連コード：`apps/desktop/src/features/backup-sync/renderer/register.ts`
 - テスト：`register.test.ts`、実 Electron の通し確認（`backup-sync-electron-probe.mjs`）
 - 状態：実装済み（模擬サーバーと Linux で確認。実 GitHub・Windows は未確認）

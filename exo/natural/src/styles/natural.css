@@ -991,3 +991,39 @@ body:has(> .exo-natural-child) {
   border-top: 1px solid var(--exo-panel-border);
   font-size: 12px;
 }
+
+/* Core's backup status (core's element and classes) inside the status line. The line clips its content, so the small
+   panel is placed against the window. */
+.exo-natural-status-backup .backup-bar {
+  position: static;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+}
+
+.exo-natural-status-backup .backup-status {
+  padding-block: 0;
+  anchor-name: --natural-backup;
+}
+
+.exo-natural-status-backup .backup-bar-send {
+  margin-inline-start: 0;
+}
+
+.exo-natural-status-backup .backup-panel {
+  position: fixed;
+  bottom: calc(var(--exo-statusbar-height) + 4px);
+  position-anchor: --natural-backup;
+  left: anchor(left, 8px);
+  z-index: 1200;
+  white-space: normal;
+}
+
+.exo-natural-statusbar .backup-panel button {
+  padding: 2px 8px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--exo-radius-field);
+}

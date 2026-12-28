@@ -95,7 +95,10 @@ export function createChrome(exo: ExoProtocol, doc: Document): Chrome {
   const report = el(doc, "span", "exo-natural-status-report");
   report.setAttribute("role", "status");
   report.hidden = true;
-  footer.append(status, count, shelf, attention, problem, report, notice, noticeAction, reset);
+  // Core's backup status stands here (protocol 1.8).
+  const backup = el(doc, "span", "exo-natural-status-backup");
+  const offBackup = exo.toolkit.mountBackupStatus?.(backup);
+  footer.append(status, count, shelf, attention, backup, problem, report, notice, noticeAction, reset);
 
   // ------------------------------------------------------------ menus
   const icon = (name: string | undefined): { icon?: string } => (name === undefined ? {} : { icon: name });
@@ -217,6 +220,7 @@ export function createChrome(exo: ExoProtocol, doc: Document): Chrome {
     },
     update,
     dispose() {
+      offBackup?.();
       offCommands();
       offContext();
       offDock();

@@ -9,7 +9,7 @@
  * Design: docs/design/ui-exo-layers.md §4 and docs/design/exo-natural.md §3.
  */
 
-export const EXO_PROTOCOL_VERSION = "1.7";
+export const EXO_PROTOCOL_VERSION = "1.8";
 
 /** The exo that ship with the app. Installed exo (userData/exo/<id>) are out of scope for 1.0. */
 export const EXO_IDS = ["classic", "natural", "simple", "rescue"] as const;
@@ -344,6 +344,8 @@ export interface ExoToolkit {
   /** The one command palette every exo can reach. */
   openPalette(): void;
   showDialog(declaration: ExoDialogDeclaration): Promise<ExoDialogResult>;
+  /** 1.8: hands core's backup status (cloud, words, send setting) a place in the exo's status line. */
+  mountBackupStatus?(host: HTMLElement): ExoDisposer;
   /** 1.2: shown the next time the settings are opened. */
   addSettingsSection(section: ExoSettingsSection): ExoDisposer;
 }

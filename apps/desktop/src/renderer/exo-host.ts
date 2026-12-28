@@ -99,6 +99,8 @@ export interface ExoHostDeps {
   readonly openPalette: () => void;
   /** Hands the document editor a place to live; the returned function gives it back. */
   readonly mountEditor: (host: HTMLElement) => () => void;
+  /** Omitted: `mountBackupStatus` puts nothing there. */
+  readonly mountBackupStatus?: (host: HTMLElement) => ExoDisposer;
   /** Omitted: `mountServiceView` throws `ExoUnsupportedError`. */
   readonly mountServiceView?: (id: ExoServiceViewId, host: HTMLElement) => ExoDisposer;
   /** Omitted: a presenter is never used. */
@@ -246,6 +248,7 @@ function createSlots(deps: ExoHostDeps): ExoSlots {
 function createToolkit(deps: ExoHostDeps): ExoToolkit {
   return {
     mountEditor: (host) => deps.mountEditor(host),
+    mountBackupStatus: (host) => deps.mountBackupStatus?.(host) ?? NOOP_DISPOSER,
     mountPreview: () => { throw new ExoUnsupportedError("toolkit.mountPreview"); },
     mountServiceView: (id, host) => {
       if (deps.mountServiceView === undefined) throw new ExoUnsupportedError("toolkit.mountServiceView");

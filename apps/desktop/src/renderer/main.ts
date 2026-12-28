@@ -2081,6 +2081,14 @@ function buildExoHost(exoId: ExoId) {
       // The editor must re-measure after it changes parent (the resize event covers it).
       return moveEditorInto(editorArea, host, () => window.dispatchEvent(new Event("resize")));
     },
+    mountBackupStatus: (host) => {
+      // The one element moves, so the words, the setting and the panel stay the ones core keeps up to date.
+      const bar = document.querySelector<HTMLElement>(".backup-bar");
+      const home = bar?.parentElement;
+      if (!bar || !home) return () => undefined;
+      host.append(bar);
+      return () => home.append(bar);
+    },
     ...(exoId !== "classic" && exoId !== "rescue" && exoUi !== undefined ? { ui: exoUi } : {}),
     listPanels: () => panelsFromViews(WORKBENCH_VIEW_MANIFEST),
     mountServiceView: (id, host) => serviceViews.mount(id, host),

@@ -169,7 +169,8 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
   let newSend: SyncSendMode = "manual";
 
   // Footer: ☁ button with the status in words, the send setting, and a small panel.
-  const footer = el(doc, "footer", { className: "backup-bar", attrs: { "aria-label": "バックアップ" } });
+  // Not a <footer>: an exo may stand it inside its own status line (natural).
+  const footer = el(doc, "div", { className: "backup-bar", attrs: { role: "group", "aria-label": "バックアップ" } });
   footer.hidden = api === undefined;
   const panel = el(doc, "div", { className: "backup-panel", attrs: { id: "backup-panel", role: "group", "aria-label": "バックアップ" } });
   panel.hidden = true;
