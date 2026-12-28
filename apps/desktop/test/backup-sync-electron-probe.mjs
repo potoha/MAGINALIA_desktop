@@ -80,12 +80,19 @@ try {
 
   const status = page.locator("#backup-status");
   await status.waitFor({ timeout: 30000 });
-  const inToolbar = await status.evaluate((el) => Boolean(el.closest("#workbench-toolbar")));
-  check("status button visible in the toolbar", (await status.isVisible()) && inToolbar, await status.textContent());
-  await shot(page, "backup-01-toolbar.png");
+  const inFooter = await status.evaluate((el) => Boolean(el.closest("#workbench > footer.backup-bar")));
+  check("status in the footer, readable without hovering", (await status.isVisible()) && inFooter && (await status.textContent()).includes("バックアップは未設定です"), await status.textContent());
+  await shot(page, "backup-01-footer.png");
+  const synced = async () => /\d\d:\d\d 同期しました$/.test((await status.textContent()) ?? "");
+  const openDialog = async () => {
+    await status.click();
+    await page.locator("#backup-panel button").last().click();
+  };
 
   await status.focus();
   await page.keyboard.press("Enter");
+  await shot(page, "backup-01b-panel.png");
+  await page.locator("#backup-panel button").last().press("Enter");
   const dlg = page.locator("#backup-dialog");
   await dlg.waitFor({ timeout: 10000 });
   const text = async () => (await dlg.innerText()).replace(/\n+/g, " / ");
@@ -116,7 +123,7 @@ try {
   };
   const repoDir = repoDirOf();
   const record = repoDir ? host.controls.repoRecord(host.login, path.basename(repoDir, ".git")) : null;
-  check("destination created (private) and first backup sent", created.includes("最初のバックアップを送りました") && (await status.textContent()) === "同期済み" && record?.private === true,
+  check("destination created (private) and first backup sent", created.includes("最初のバックアップを送りました") && (await synced()) && record?.private === true,
     `${created} | repo=${repoDir ? path.basename(repoDir) : "none"} private=${record?.private}`);
   await shot(page, "backup-04-created.png");
 
@@ -132,7 +139,7 @@ try {
   await page.waitForTimeout(6000);
   const afterFiles = await gitFiles();
   const count = await gitLog();
-  check("sync now sends the new file as a second commit", afterFiles.includes("notes/e2e-memo.md") && count === "2" && (await status.textContent()) === "同期済み", `commits=${count}`);
+  check("sync now sends the new file as a second commit", afterFiles.includes("notes/e2e-memo.md") && count === "2" && (await synced()), `commits=${count}`);
   await shot(page, "backup-05-synced.png");
 
   // A change from "another device" reaches the document that is open here, and saving still works.
@@ -140,6 +147,24 @@ try {
   await dlg.getByText("送り方を変更しました").waitFor({ timeout: 10000 }).catch(() => undefined);
   check("the setting can be changed after creation", (await dlg.locator("select[data-backup-send]").inputValue()) === "every-30", await text());
   await dlg.getByRole("button", { name: "閉じる" }).click();
+  const footerSend = page.locator("select.backup-bar-send");
+  check("the footer shows the setting", (await footerSend.inputValue()) === "every-30", await footerSend.locator("option:checked").textContent());
+  await footerSend.selectOption("manual");
+  await page.waitForTimeout(1500);
+  fs.writeFileSync(path.join(projectDir, "notes", "unsent.md"), "# 未送信\n", "utf8");
+  await status.click();
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.waitForTimeout(62000);
+  check("a saved file that was not sent is announced", (await status.textContent()).includes("未同期のコンテンツがあります"), await status.textContent());
+  await shot(page, "backup-05a-unsent.png");
+  await status.click();
+  await page.locator("#backup-panel").getByRole("button", { name: "今すぐ同期" }).click();
+  await page.waitForTimeout(6000);
+  check("sync from the footer panel", await synced(), await status.textContent());
+  await footerSend.selectOption("every-30");
+  await page.waitForTimeout(1500);
+  await shot(page, "backup-05c-footer-synced.png");
   const editorText = () => page.locator(".cm-content, .monaco-editor .view-lines").filter({ visible: true }).first().innerText();
   const openText = await editorText().catch((error) => `no editor: ${error.message}`);
   const other = path.join(work, "other-device");
@@ -154,7 +179,7 @@ try {
   fs.writeFileSync(path.join(other, openFile), "別の端末で書いた行\n", "utf8");
   await execFileAsync("git", ["-C", other, "-c", "user.name=o", "-c", "user.email=o@example.invalid", "commit", "-qam", "other"]);
   await execFileAsync("git", ["-C", other, "push", "-q", "origin", "main"]);
-  await status.click();
+  await openDialog();
   await dlg.getByRole("button", { name: "今すぐ同期" }).click();
   await page.waitForTimeout(6000);
   await dlg.getByRole("button", { name: "閉じる" }).click();
@@ -168,7 +193,7 @@ try {
   await page.waitForTimeout(3000);
   const openPath = path.join(docs, "pick1", "projects", fs.readdirSync(path.join(docs, "pick1", "projects"))[0], openFile);
   check("saving after the receive works and keeps the received text", fs.readFileSync(openPath, "utf8").includes("jushingo") && fs.readFileSync(openPath, "utf8").includes("別の端末で書いた行"), fs.readFileSync(openPath, "utf8").slice(0, 80));
-  await status.click();
+  await openDialog();
   await dlg.getByRole("button", { name: "今すぐ同期" }).click();
   await page.waitForTimeout(6000);
 
@@ -198,7 +223,7 @@ try {
       check("Shelf: destination created; records sent, images not sent", Boolean(files) && files.includes("library.json") && files.some((f) => f.startsWith("books/")) && !files.some((f) => /\.(png|jpe?g|pdf)$/i.test(f)) && (await text()).includes("同期済み"), `${repo} ${files?.length} files`);
     }
   }
-  check("toolbar button still shows the project", (await status.textContent()) === "同期済み", await status.textContent());
+  check("footer still shows the project", await synced(), await status.textContent());
   await dlg.locator('.backup-targets button[data-target="project"]').click();
 
   const gitConfig = fs.readFileSync(path.join(projectDir, ".git", "config"), "utf8");

@@ -2886,6 +2886,31 @@ export async function createHistorySnapshot(
 }
 
 /**
+ * Read-only: does the working tree hold anything `main` does not? Uses the same
+ * capture rules as a snapshot and writes nothing, so the backup status can say
+ * "not sent yet" for edits no History entry covers.
+ */
+export async function hasUnrecordedChanges(root: string, options?: LocalRepositoryOptions): Promise<boolean> {
+  const rootReal = await assertFilesystemRoot(root);
+  const head = await resolveMainHeadWithoutValidation(rootReal);
+  if (!head || !SHA1.test(head)) return true;
+  const tree = await readHeadTree(rootReal, head, options?.limits);
+  const captured = await captureWorkingTree(rootReal, {
+    limits: options?.limits,
+    trackedPaths: new Set(tree.files.map((file) => file.path)),
+    modeHints: new Map(tree.files.map((file) => [file.path, file.mode] as const)),
+    isIgnored: makeIgnorePredicate(rootReal),
+    excludedDirectories: options?.excludedDirectories,
+  });
+  if (captured.files.length !== tree.files.length) return true;
+  const recorded = new Map(tree.files.map((file) => [file.path, file.oid] as const));
+  for (const file of captured.files) {
+    if (recorded.get(file.path) !== (await git().hashBlob({ object: file.bytes })).oid) return true;
+  }
+  return false;
+}
+
+/**
  * Run `work` under the same per-root queue and `.git/maginalia-operation.lock`
  * that History snapshots use, after any interrupted snapshot is recovered.
  * The backup Sync uses this so fetch, fast-forward and push never run at the

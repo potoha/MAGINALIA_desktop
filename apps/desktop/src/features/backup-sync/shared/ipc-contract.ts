@@ -18,6 +18,8 @@ export const BACKUP_CREATE_DESTINATION_CHANNEL = "maginalia:backup:create-destin
 export const BACKUP_SET_SEND_CHANNEL = "maginalia:backup:set-send";
 /** Main → renderer: files under an open folder changed by a receive. */
 export const BACKUP_RECEIVED_CHANNEL = "maginalia:backup:received";
+/** Main → renderer: a Sync run started or ended; read the status again. */
+export const BACKUP_CHANGED_CHANNEL = "maginalia:backup:changed";
 export const BACKUP_PEEK_DOCUMENT_CHANNEL = "maginalia:backup:peek-document";
 export const BACKUP_ACCEPT_DOCUMENT_CHANNEL = "maginalia:backup:accept-document";
 export const BACKUP_SYNC_NOW_CHANNEL = "maginalia:backup:sync-now";
@@ -68,6 +70,8 @@ export interface BackupStatusView {
   /** Is there an open folder this status refers to? */
   readonly hasFolder: boolean;
   readonly state: SyncState;
+  /** The folder holds something its backup destination does not. */
+  readonly unsent: boolean;
   /** The folder's setting, or null when it has no backup destination. */
   readonly send: SyncSendMode | null;
   readonly reviewCause: NeedsReviewCause | null;
