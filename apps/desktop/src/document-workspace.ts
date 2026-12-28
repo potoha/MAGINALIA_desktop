@@ -760,6 +760,18 @@ export class DocumentWorkspaceService {
     } catch (_error: unknown) { return EXPLORER_ENTRY_UNAVAILABLE; }
   }
 
+  /** Main-process only: the open root of this window that holds `filePath`; the innermost one when roots nest. */
+  public rootContaining(owner: object, filePath: string): string | null {
+    let found: string | null = null;
+    for (const document of this.documents.values()) {
+      if (document.owner !== owner) continue;
+      const inside = path.relative(document.canonicalRoot, filePath);
+      if (inside === "" || inside.startsWith(`..${path.sep}`) || inside === ".." || path.isAbsolute(inside)) continue;
+      if (found === null || document.canonicalRoot.length > found.length) found = document.canonicalRoot;
+    }
+    return found;
+  }
+
   private findDocument(owner: unknown, documentId: unknown): DocumentRecord | DocumentWorkspaceFailure {
     if (!isOwner(owner)) return INVALID_OWNER;
     if (!isOpaqueId(documentId)) return {

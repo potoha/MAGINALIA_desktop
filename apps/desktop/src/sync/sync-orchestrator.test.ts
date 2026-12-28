@@ -5,7 +5,7 @@ import git from "isomorphic-git";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { startFakeGitHost, type FakeGitHost } from "../../test/fake-git-host.mjs";
-import { MAIN_REF, createAutosaveCheckpoint, createHistorySnapshot, gitFs } from "../repository-local-history.js";
+import { MAIN_REF, createHistorySnapshot, gitFs } from "../repository-local-history.js";
 import { MemoryCredentialStore } from "./credential-store.js";
 import type { FetchLike } from "./device-flow.js";
 import { IsomorphicGitTransport, type GitTransport } from "./git-transport.js";
@@ -129,6 +129,42 @@ describe("setup creates a private destination and sends the first backup (S5)", 
     expect(files.some((f) => f.startsWith("assets/"))).toBe(false);
   });
 
+  it("excludes .maginalia/knowledge/ (originals and document.json) from new Project History", async () => {
+    const deps = await makeDeps();
+    const root = await makeHistoryRoot(temp, "project", "資料あり", uniqueId(), { withoutHistory: true });
+    await writeFile(root, ".maginalia/knowledge/doc-1/original.pdf", Buffer.from("%PDF-1.4\n% dummy\n"));
+    await writeFile(root, ".maginalia/knowledge/doc-1/document.json", JSON.stringify({ title: "取り込んだ論文", segments: [{ text: "本文全体" }] }));
+    const outcome = await setupBackupDestination(root, deps);
+    if (outcome.kind !== "created") throw new Error(`setup failed: ${outcome.kind}`);
+    const gitignore = await fs.readFile(join(root, ".gitignore"), "utf8");
+    expect(gitignore).toContain(".maginalia/knowledge/");
+    const files = await git.listFiles({ fs: gitFs(), dir: root, ref: await readMain(root) });
+    expect(files.some((f) => f.startsWith(".maginalia/knowledge/"))).toBe(false);
+    expect(isExcludedPath("project", ".maginalia/knowledge/doc-1/document.json")).toBe(true);
+    expect(isExcludedPath("project", ".maginalia/knowledge/doc-1/original.pdf")).toBe(true);
+  });
+
+  it("blocks backup setup without rewriting History when .maginalia/knowledge/ is already tracked", async () => {
+    const deps = await makeDeps();
+    const id = uniqueId();
+    const root = await makeHistoryRoot(temp, "project", "既追跡資料", id);
+    await fs.writeFile(join(root, ".gitignore"), "assets/\n.maginalia-local/\n", "utf8");
+    await writeFile(root, ".maginalia/knowledge/doc-1/original.pdf", Buffer.from("%PDF-1.4\n% dummy\n"));
+    await writeFile(root, ".maginalia/knowledge/doc-1/document.json", JSON.stringify({ title: "既追跡", segments: [{ text: "本文" }] }));
+    await createHistorySnapshot(root);
+    const headBefore = await readMain(root);
+    const outcome = await setupBackupDestination(root, deps);
+    expect(outcome.kind).toBe("history-blocked");
+    if (outcome.kind === "history-blocked") {
+      expect(outcome.findings.map((f) => f.path)).toContain(".maginalia/knowledge/doc-1/document.json");
+      expect(outcome.findings.map((f) => f.path)).toContain(".maginalia/knowledge/doc-1/original.pdf");
+    }
+    expect(host.controls.repoRecord(host.login, backupRepositoryName("project", id))).toBeNull();
+    // Adding .gitignore in setup creates at most a forward snapshot, never rewrites earlier History.
+    const log = await git.log({ fs: gitFs(), dir: root, ref: await readMain(root) });
+    expect(log.some((entry) => entry.oid === headBefore)).toBe(true);
+  });
+
   it("repo names carry no private words", () => {
     expect(backupRepositoryName("shelf", FIXTURE_IDS.shelf)).toBe("maginalia-shelf-7c9e6679");
     expect(backupRepositoryName("workbench", FIXTURE_IDS.workbench)).toBe("maginalia-workdesk-6ba7b810");
@@ -214,17 +250,13 @@ describe("setup creates a private destination and sends the first backup (S5)", 
     expect((await runSync(root, deps, { trigger: "explicit" })).state.state).toBe("SYNCED");
   });
 
-  it("autosave checkpoints (#64 layer 2) stay on this computer: Sync sends main only", async () => {
+  it("a ref left by an earlier build neither blocks a snapshot nor is sent", async () => {
     const { deps, root, bare } = await configured();
+    const left = await git.resolveRef({ fs: gitFs(), dir: root, ref: "main" });
+    await git.writeRef({ fs: gitFs(), dir: root, ref: "refs/maginalia/autosave", value: left });
     await writeFile(root, "manuscript.md", "# 下書き\n\n途中の文。\n");
-    const autosave = await createAutosaveCheckpoint(root);
-    expect(autosave.created).toBe(true);
-    const result = await runSync(root, deps, { trigger: "explicit" });
-    expect(result.state.state).toBe("SYNCED");
-    const remoteRefs = await git.listRefs({ fs: gitFs(), gitdir: bare, filepath: "refs" });
-    expect(remoteRefs).toEqual(["heads/main"]);
-    const sent = await git.log({ fs: gitFs(), gitdir: bare, ref: "main" });
-    expect(sent.some((c) => c.oid === autosave.head)).toBe(false);
+    expect((await runSync(root, deps, { trigger: "explicit" })).state.state).toBe("SYNCED");
+    expect(await git.listRefs({ fs: gitFs(), gitdir: bare, filepath: "refs" })).toEqual(["heads/main"]);
   });
 
   it("a fresh Shelf can be backed up: covers/README.md is allowed, images are not", async () => {
@@ -395,6 +427,17 @@ describe("runSync follows the decision table (S8)", () => {
     const run = await runSync(root, deps, { trigger: "explicit" });
     expect(run.state).toEqual({ state: "NEEDS_REVIEW", reviewCause: "excluded-content" });
     expect(run.findings.map((finding) => finding.path)).toContain("assets/figure.png");
+    expect(bareHead(bare)).toBe(before);
+  });
+
+  it(".maginalia/knowledge/ committed later blocks the push even without .gitignore", async () => {
+    const { deps, root, bare } = await configured();
+    const before = bareHead(bare);
+    await fs.writeFile(join(root, ".gitignore"), "", "utf8");
+    await writeFile(root, ".maginalia/knowledge/doc-1/document.json", JSON.stringify({ segments: [{ text: "読み取り本文" }] }));
+    const run = await runSync(root, deps, { trigger: "explicit" });
+    expect(run.state).toEqual({ state: "NEEDS_REVIEW", reviewCause: "excluded-content" });
+    expect(run.findings.map((finding) => finding.path)).toContain(".maginalia/knowledge/doc-1/document.json");
     expect(bareHead(bare)).toBe(before);
   });
 
