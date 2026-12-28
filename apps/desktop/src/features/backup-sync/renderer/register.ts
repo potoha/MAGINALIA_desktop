@@ -3,7 +3,7 @@
  *
  * - Registers the Sync Command IDs; the status button, the dialog buttons and
  *   the Command Palette all dispatch the same IDs.
- * - Shows a footer that is always visible: the ☁ button with the open project's
+ * - Shows a footer that is always visible: the cloud button with the open project's
  *   status in words, and the send setting. The wording contains no
  *   developer vocabulary. Only the setup part of the dialog names GitHub.
  * - Builds DOM with textContent only; nothing from the main process is parsed
@@ -15,6 +15,7 @@ import type { BackupPreloadApi } from "../shared/preload-api";
 import type { BackupStatusView, BackupTarget } from "../shared/ipc-contract";
 import type { SyncSendMode } from "../../../sync/sync-remotes-schema";
 import "./backup-sync.css";
+import { BACKUP_ICONS, type BackupIcon } from "./icons";
 
 export const BACKUP_COMMAND_CATEGORY = "バックアップ";
 
@@ -115,6 +116,25 @@ export function footerText(status: BackupStatusView | null, now = new Date()): s
   return time ? `${time} 同期しました` : status.label;
 }
 
+/** The footer's cloud follows the sentence beside it. */
+export function footerIcon(status: BackupStatusView | null): BackupIcon {
+  if (!status || status.state === "NOT_CONFIGURED") return "cloud";
+  if (status.state === "SYNCING") return "sync";
+  if (status.state === "RECONNECT" || status.state === "NEEDS_REVIEW") return "alert";
+  if (status.unsent) return "upload";
+  return status.lastSyncAt ? "done" : "cloud";
+}
+
+function svgIcon(doc: Document): { svg: Element; path: Element } {
+  const svg = doc.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", "backup-cloud");
+  svg.setAttribute("viewBox", "0 -960 960 960");
+  svg.setAttribute("aria-hidden", "true");
+  const path = doc.createElementNS("http://www.w3.org/2000/svg", "path");
+  svg.append(path);
+  return { svg, path };
+}
+
 const TARGET_ORDER: readonly BackupTarget[] = ["project", "workdesk", "shelf"];
 
 function el<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, options: { className?: string; text?: string; attrs?: Record<string, string> } = {}): HTMLElementTagNameMap[K] {
@@ -157,9 +177,9 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
     className: "backup-status",
     attrs: { type: "button", id: "backup-status", "aria-expanded": "false", "aria-controls": "backup-panel", "data-state": "NOT_CONFIGURED" }
   });
-  const cloud = el(doc, "span", { className: "backup-cloud", text: "☁", attrs: { "aria-hidden": "true" } });
+  const cloud = svgIcon(doc);
   const statusText = el(doc, "span", { attrs: { role: "status" } });
-  button.append(cloud, statusText);
+  button.append(cloud.svg, statusText);
   const footerSend = el(doc, "select", { className: "backup-bar-send", attrs: { "aria-label": "自動同期の設定" } });
   for (const choice of FOOTER_SEND_CHOICES) footerSend.append(el(doc, "option", { text: choice.text, attrs: { value: choice.value } }));
   footerSend.hidden = true;
@@ -224,6 +244,7 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
     projectStatus = next;
     const text = footerText(next);
     statusText.textContent = text;
+    cloud.path.setAttribute("d", BACKUP_ICONS[footerIcon(next)]);
     button.dataset.state = next?.state ?? "NOT_CONFIGURED";
     button.dataset.unsent = String(next?.unsent ?? false);
     button.title = next?.note ?? text;

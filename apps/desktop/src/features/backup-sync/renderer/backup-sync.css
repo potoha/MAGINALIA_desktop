@@ -34,7 +34,10 @@
 }
 
 .backup-cloud {
-  font-size: 1.15em;
+  flex: 0 0 auto;
+  width: 1.35em;
+  height: 1.35em;
+  fill: currentColor;
 }
 
 .backup-bar-send {

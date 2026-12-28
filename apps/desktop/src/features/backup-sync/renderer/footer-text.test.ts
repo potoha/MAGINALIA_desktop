@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BackupStatusView } from "../shared/ipc-contract";
-import { footerText } from "./register";
+import { footerIcon, footerText } from "./register";
 
 const base: BackupStatusView = {
   available: true, unavailableReason: null, connected: true, accountLogin: "a", hasFolder: true,
@@ -27,5 +27,15 @@ describe("footerText", () => {
   it("does not hide a problem behind the unsent message", () => {
     expect(footerText({ ...base, state: "NEEDS_REVIEW", label: "同期に確認が必要", unsent: true }, now)).toBe("同期に確認が必要");
     expect(footerText(null, now)).toBe("バックアップは未設定です");
+  });
+});
+
+describe("footerIcon", () => {
+  it("follows the sentence beside it", () => {
+    expect(footerIcon(null)).toBe("cloud");
+    expect(footerIcon(base)).toBe("done");
+    expect(footerIcon({ ...base, unsent: true })).toBe("upload");
+    expect(footerIcon({ ...base, state: "SYNCING" })).toBe("sync");
+    expect(footerIcon({ ...base, state: "RECONNECT", unsent: true })).toBe("alert");
   });
 });
