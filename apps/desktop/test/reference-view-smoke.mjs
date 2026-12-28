@@ -164,6 +164,10 @@ try {
   await page.evaluate(() => navigator.clipboard.writeText(""));
   await inFrame("選んだ所をコピー").click();
   check("so does the button, for the mouse alone", await until(async () => await page.evaluate(() => navigator.clipboard.readText()) === "乙だけの一文。"));
+  await page.evaluate(() => navigator.clipboard.writeText(""));
+  await body.locator("p").last().click({ clickCount: 3 });
+  await inFrame("選んだ所をコピー").click();
+  check("a triple click on the last paragraph copies too", await until(async () => (await page.evaluate(() => navigator.clipboard.readText())).length > 0), await frame.locator(".reference-view-status").innerText());
   check("the frame says no source is attached", (await frame.locator(".reference-view-status").innerText()).includes("出典は付きません"));
 
   // ------------------------------------------------------------ §4 (1) and (2): writing and importing go to 甲

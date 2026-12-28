@@ -295,7 +295,7 @@ MOD の登録コマンドは、MOD を読み込むたびに registry へ出入�
 | `maginalia.historyTree.toggle` | 履歴ツリーの分岐を開く・たたむ | `apps/desktop/src/features/document-history/renderer/register.ts:87` |
 | `maginalia.link.openExternal` | Open External Link | `apps/desktop/src/renderer/link-commands.ts:111` |
 | `maginalia.link.openInTab` | Open Internal Link in Tab | `apps/desktop/src/renderer/link-commands.ts:81` |
-| `maginalia.repository.history.select` | 保存した版を選ぶ | `apps/desktop/src/renderer/main.ts:6389` |
+| `maginalia.repository.history.select` | 保存した版を選ぶ | `apps/desktop/src/renderer/main.ts:6396` |
 | `maginalia.shelf.selectResult` | Shelf の結果を選択 | `apps/desktop/src/renderer/search-commands.ts:49` |
 | `maginalia.workdesk.removeProject` | Remove Project from Research Table | `apps/desktop/src/renderer/main.ts:2824` |
 

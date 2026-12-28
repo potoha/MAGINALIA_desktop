@@ -5342,6 +5342,13 @@ function getExplorerApi(): ExplorerApi | null {
   };
 }
 
+// Files can change outside the app (a folder put back from the recycle bin), so the list is read again on the way back.
+window.addEventListener("focus", () => {
+  const projectId = projectController?.getState().project?.projectId;
+  // A name being typed in the list is not drawn over (NFL-04).
+  if (projectId !== undefined && explorerEditing === null) void refreshExplorer(projectId);
+});
+
 async function refreshExplorer(projectId: string): Promise<void> {
   const api = getExplorerApi();
   if (!api) return;

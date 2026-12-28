@@ -210,7 +210,7 @@ natural の画面から、マウスだけで各機能に何回押せば届くか
 | 見出しに合わせた字下げを切り替え | `maginalia.editor.toggleOutlineIndent` | 表示 → 原稿の見え方（3） |  |
 | 書く（エディタ） | `maginalia.renderer.showEdit` | 表示 → 原稿の見え方（3） | 文書の枠の切り替えボタン（1） |
 | プレビュー（読み取り専用） | `maginalia.renderer.showPreview` | 表示 → 原稿の見え方（3） |  |
-| 印刷ビュー（読み取り専用） | `maginalia.renderer.showPrintView` | 表示 → 原稿の見え方（3） | 「書き出し」のボタン（1）<br>「noteFormat」のボタン（1） |
+| 印刷ビュー（読み取り専用） | `maginalia.renderer.showPrintView` | 表示 → 原稿の見え方（3） | 「書き出し」のボタン（1）<br>「noteFormat」のボタン（1）<br>文書の枠の切り替えボタン（1） |
 | ソースコードモード | `maginalia.renderer.showSource` | 表示 → 原稿の見え方（3） | 「文書の情報」のボタン（1）<br>文書の枠の切り替えボタン（1） |
 | テーマを書き出す | `maginalia.theme.export` | 表示 → テーマと大きさ（3） |  |
 | テーマを読み込む | `maginalia.theme.import` | 表示 → テーマと大きさ（3） |  |

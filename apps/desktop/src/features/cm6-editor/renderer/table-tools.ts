@@ -216,7 +216,8 @@ class TableTools {
       this.cancelDrag?.();
       this.hover = { ...this.hover, from: update.changes.mapPos(this.hover.from, -1) };
     }
-    if (update.docChanged || update.geometryChanged) this.view.requestMeasure({ key: this, read: () => undefined, write: () => this.place() });
+    // Moving the caret can widen a column (the marks of its cell appear), so it moves the ＋ too.
+    if (update.docChanged || update.geometryChanged || update.selectionSet) this.view.requestMeasure({ key: this, read: () => undefined, write: () => this.place() });
   }
 
   public destroy(): void {

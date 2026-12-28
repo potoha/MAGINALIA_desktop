@@ -74,8 +74,16 @@ export function createReferenceFrame(doc: Document, actions: ReferenceViewAction
   /** The selected words, when the selection is in the document. */
   function selected(): string {
     const selection = doc.getSelection();
-    if (selection === null || selection.isCollapsed || !body.contains(selection.anchorNode) || !body.contains(selection.focusNode)) return "";
-    return selection.toString();
+    if (selection === null || selection.isCollapsed || selection.rangeCount === 0) return "";
+    const range = selection.getRangeAt(0);
+    if (!body.contains(range.startContainer)) return "";
+    if (!body.contains(range.endContainer)) {
+      // A triple click on the last paragraph ends just past the document, with no words from outside it.
+      const beyond = range.cloneRange();
+      beyond.setStart(body, body.childNodes.length);
+      if (beyond.toString().trim() !== "") return "";
+    }
+    return selection.toString().replace(/\n+$/u, "");
   }
   async function copySelection(): Promise<void> {
     const text = selected();
