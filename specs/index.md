@@ -1,6 +1,6 @@
 # 仕様書 索引（v0.2.0、下書き）
 
-**下書きです。** ユーザーが確認してから正本にします。「検証済み」の状態は、最終チェックで「満たす」と判定された後にだけ付けます。2026-11-25 の最終チェックで、9 件（WIZ-02・04・05・07、INS-05、COL-13、LIC-01〜03）を検証済みにした。それ以外は実装済みのまま。LIC-04 は、spec 上は未着手のままで、Collector リポジトリの MIT 表記が未確認。
+**下書きです。** ユーザーが確認してから正本にします。「検証済み」の状態は、最終チェックで「満たす」と判定された後にだけ付けます。2026-11-25 の最終チェックで、9 件（WIZ-02・04・05・07、INS-05、COL-13、LIC-01〜03）を検証済みにした。それ以外は実装済みのまま。LIC-04 は、このリポジトリの分だけ実装済みで、Collector リポジトリの MIT 表記は未確認。2026-12-28 に、2026-12-09 の Collector 縮小に合わせて COL・WIZ・INS を書き直した。作りが変わった WIZ-04・07、INS-05、COL-13 は実装済みに戻し、WIZ-05 は廃止にした。
 
 - 基準：ブランチ `codex/mb-s8-b4-wiring`（`a2a1824`、2026-11-25 時点）。ライセンス（PR #112）はこのブランチにマージ済み（AGPL-3.0-or-later）。
 - 状態の種類：未着手 / 実装済み / 検証済み / 廃止
@@ -9,46 +9,47 @@
 
 | 要件ID | 概要 | 機能ファイル | 状態 |
 | --- | --- | --- | --- |
-| COL-01 | Host manifest と登録先（HKCU の Chrome・Edge キー）の固定値 | specs/collector.md | 実装済み |
-| COL-02 | 登録（setup） | specs/collector.md | 実装済み |
-| COL-03 | 修復（repair） | specs/collector.md | 実装済み |
-| COL-04 | 起動時の自動更新（refresh） | specs/collector.md | 実装済み |
-| COL-05 | 解除（remove） | specs/collector.md | 実装済み |
-| COL-06 | 解除の取り消し（cancelRemove） | specs/collector.md | 実装済み |
-| COL-07 | 状態の判定（inspect、7 状態） | specs/collector.md | 実装済み |
-| COL-08 | 自己確認（self-check） | specs/collector.md | 実装済み |
+| COL-01 | Host の manifest と登録先（HKCU の Chrome・Edge キー）の固定値 | specs/collector.md | 実装済み |
+| COL-02 | 登録（インストーラ） | specs/collector.md | 実装済み |
+| COL-03 | 修復 | specs/collector.md | 廃止 |
+| COL-04 | 起動時の自動更新 | specs/collector.md | 廃止 |
+| COL-05 | 解除 | specs/collector.md | 廃止 |
+| COL-06 | 解除の取り消し | specs/collector.md | 廃止 |
+| COL-07 | 状態の判定（読むだけ） | specs/collector.md | 実装済み |
+| COL-08 | 自己確認 | specs/collector.md | 廃止 |
 | COL-09 | Host の host_info と接触記録 | specs/collector.md | 実装済み |
-| COL-10 | 保存先の設定（既存コマンドの再利用） | specs/collector.md | 実装済み |
-| COL-11 | 通知と α1 からの移行通知 | specs/collector.md | 実装済み |
-| COL-12 | テスト起動での分離（E2E isolation） | specs/collector.md | 実装済み |
-| COL-13 | IPC は意図だけを送る | specs/collector.md | 検証済み |
+| COL-10 | 保存先の設定と解除 | specs/collector.md | 実装済み |
+| COL-11 | 通知と α1 からの移行通知 | specs/collector.md | 廃止 |
+| COL-12 | テスト起動での連携の無効化 | specs/collector.md | 廃止 |
+| COL-13 | IPC は意図だけを送る | specs/collector.md | 実装済み |
 | COL-14 | コマンドとメニュー | specs/collector.md | 実装済み |
-| COL-15 | ブラウザーの組織ポリシー | specs/collector.md | 実装済み |
-| COL-16 | ペイロードの固定（pin）と同梱の検証 | specs/collector.md | 実装済み |
+| COL-15 | ブラウザーの組織ポリシー | specs/collector.md | 廃止 |
+| COL-16 | 拡張機能の固定（pin）と同梱の検証 | specs/collector.md | 実装済み |
 | COL-17 | ブラウザー表（Chrome・Edge・Vivaldi） | specs/collector.md | 実装済み |
 | WIZ-01 | ウィザードの開き方 | specs/wizard.md | 実装済み |
 | WIZ-02 | 初回セットアップ完了画面からの任意の案内 | specs/wizard.md | 検証済み |
 | WIZ-03 | 手順の構成と進捗表示 | specs/wizard.md | 実装済み |
-| WIZ-04 | ブラウザーの選択肢（通常／Chrome／Edge） | specs/wizard.md | 検証済み |
-| WIZ-05 | おすすめと初期選択（既定ブラウザーのみ） | specs/wizard.md | 検証済み |
-| WIZ-06 | 既定ブラウザー別の案内文（reason） | specs/wizard.md | 実装済み |
-| WIZ-07 | ボタンの並び順 | specs/wizard.md | 検証済み |
-| WIZ-08 | 登録の結果表示（ステップ B） | specs/wizard.md | 実装済み |
-| WIZ-09 | policy でブロックされた場合（D074） | specs/wizard.md | 実装済み |
-| WIZ-10 | 保存先の確認（ステップ C） | specs/wizard.md | 実装済み |
-| WIZ-11 | 拡張機能の読み込み案内（ステップ D） | specs/wizard.md | 実装済み |
-| WIZ-12 | 接続の確認（ステップ E） | specs/wizard.md | 実装済み |
+| WIZ-04 | ブラウザーの選択（Chrome・Edge・Vivaldi） | specs/wizard.md | 実装済み |
+| WIZ-05 | おすすめと初期選択 | specs/wizard.md | 廃止 |
+| WIZ-06 | 既定ブラウザー別の案内文 | specs/wizard.md | 廃止 |
+| WIZ-07 | ボタンの並び順 | specs/wizard.md | 実装済み |
+| WIZ-08 | 登録の結果表示 | specs/wizard.md | 廃止 |
+| WIZ-09 | policy でブロックされた場合（D074） | specs/wizard.md | 廃止 |
+| WIZ-10 | 保存先の確認（手順 1） | specs/wizard.md | 実装済み |
+| WIZ-11 | 拡張機能の読み込み案内（手順 2） | specs/wizard.md | 実装済み |
+| WIZ-12 | 接続の確認（手順 3） | specs/wizard.md | 実装済み |
 | WIZ-13 | キーボード操作とアクセシビリティ | specs/wizard.md | 実装済み |
 | INS-01 | インストーラの形式と識別 | specs/installer.md | 実装済み |
 | INS-02 | コード署名なし（未署名） | specs/installer.md | 実装済み |
 | INS-03 | Desktop ショートカット（任意） | specs/installer.md | 実装済み |
 | INS-04 | アンインストール時の Collector 連携の後始末 | specs/installer.md | 実装済み |
-| INS-05 | アンインストール時のデータの保持 | specs/installer.md | 検証済み |
-| INS-06 | Collector のペイロードの同梱 | specs/installer.md | 実装済み |
+| INS-05 | アンインストール時のデータの保持 | specs/installer.md | 実装済み |
+| INS-06 | Collector の同梱 | specs/installer.md | 実装済み |
+| INS-07 | 更新のときに動いている Host を止める | specs/installer.md | 実装済み |
 | LIC-01 | Desktop のライセンスは AGPL-3.0-or-later | specs/license.md | 検証済み |
 | LIC-02 | 貢献者同意（CLA 相当）を置く | specs/license.md | 検証済み |
 | LIC-03 | TRADEMARKS（名称・ロゴの扱い） | specs/license.md | 検証済み |
-| LIC-04 | Collector（別リポジトリ）の MIT の扱い | specs/license.md | 未着手 |
+| LIC-04 | Collector（別リポジトリ）の MIT の扱い | specs/license.md | 実装済み |
 | REV-01 | 取り込み画面の文言は「スマホ」と書く | specs/reviewer.md | 実装済み |
 | REV-02 | ページ画像の回転 API | specs/reviewer.md | 実装済み |
 | REV-03 | 回転に合わせた座標の変換 | specs/reviewer.md | 実装済み |
@@ -329,19 +330,19 @@
 | NWN-12 | natural の上の帯がタイトルバーを兼ねる | specs/natural-windows.md | 実装済み |
 | NWN-13 | メモリの増えが小さい | specs/natural-windows.md | 実装済み |
 
-合計 318 要件（ORQ 9 を含む。NWN 13、PRV 8、COL 17、WIZ 13、INS 6、LIC 4、REV 59、SET 16、THM 10、EXP 12、KNW 8、SYN 12、NTF 3、EDT 11、QIN 8、IUI 8、NTB 8、NFL 6、PRE 7、SHC 7、PEX 4、OCR 9、CIT 5、FIX 2、BIB 5、STA 10、MSC 4、LIX 8、CNT 6、MOD 8、NUM 6、LAY 6）。実装済み 230、未着手 2、検証済み 83、廃止 3。REV（Reviewer、v0.2.1）の REV-01〜39 は specs/reviewer.md で、すべて実装済み止まり。2026-12-04 の最終チェック（Opus 判定、HEAD da9e4ed）で、REV-40〜48・50・52・53・55 を検証済みにした。REV-54・56 は、実 Collector 出力の .magicap を da9e4ed のビルドで取り込む実機確認（条件 C2）を PO が 2026-12-04 に PASS したため、検証済みにした。現状は、REV-40〜48・52〜56 が検証済み（REV-50 は 2026-12-24 に受け入れ条件を変えたので実装済みに戻した）、REV-49・51（native の実排他・2 プロセス・本物のクラッシュが NOT VERIFIED）と REV-57（一度でも承認された結合引用は解除を拒否する、PO 決定 2026-12-04。実機は NOT VERIFIED）が実装済み。REV-42〜51 は specs/reviewer-supplement.md（REV-48〜51 は Desktop の自動テストのみ。ネイティブの書き込み調整の経路と実機は NOT VERIFIED）。実機確認：REV-40・41・52 と、REV-42〜51 の補足の適用・再補足・同期は、PO が 2026-12-03 にビルド 3ae45e8 で PASS（引用ライブラリ・Bundle 取り込み・ローカル日付を含む）。native の実排他・2 プロセス・OneDrive/日本語パスの rename と、REV-01〜39、REV-53・55 の実機は NOT VERIFIED（REV-54・56 は C2 で実 Collector 出力の取り込みを PASS。余分なバイトの拒否を実機で断らせた確認は無い）（自動テストのみ）。SET（v0.2.2 設定パネル。旧表記 v0.2.1、hotfix が 0.2.1 になったため繰り下げ）は SET-01〜16 がすべて検証済み（SET-01〜15 は最終チェック 2026-12-01、smoke は Electron で実行済み。SET-16 は Product Owner の実機確認 2026-12-07 で PASS）。THM（v0.2.3 トークン基盤とテーマ、specs/theme.md）は THM-01〜10 がすべて検証済み（Product Owner の Windows 実機確認 2026-12-07、ビルド c948abe で全項目 PASS）。EXP（v0.2.4 書き出し設定の拡張とプリセット、specs/export-settings.md）は EXP-01〜12 が検証済み（Windows 実機ノート 2026-12-07、ビルド 1037d58、自動 16 項目 PASS と PO の目視 OK）。KNW（v0.2.4 資料の取り込み、specs/knowledge-importer.md）は KNW-01〜08 が検証済み（同じ実機ノート）。SYN（v0.2.5 特殊記法、specs/special-syntax.md）は SYN-01〜07（SYN-08〜11 は #174、2026-12-24 追加、Linux の Electron スモーク 10/10 PASS）、EDT（v0.2.5 CodeMirror エディタ、specs/cm6-editor.md）は EDT-01〜08 が実装済み（Linux の Electron スモーク 22/22 PASS、Windows 実機と日本語 IME の実機は未確認）。EDT-09〜11（v0.2.6、CodeMirror を既定にする判断の準備）は実装済み（Linux の Electron スモーク 23/23 と 13/13 PASS、20 万字の入力遅延は中央値 約 19ms・p95 約 32ms。Windows 実機は未確認）。QIN（v0.2.7 引用の挿入、specs/quote-insertion.md）は QIN-01〜06 が実装済み（Linux の Electron スモーク 16/16 PASS、Windows 実機と日本語 IME は未確認）。IUI（v0.2.8 挿入 UI、specs/insertion-ui.md）は IUI-01〜05 が実装済み（Linux の Electron スモーク 14/14 PASS、Windows 実機は未確認）。IUI-06（v0.2.9 引用者注記）と PRE（v0.2.9 書き出し前のチェック、specs/preflight.md）の PRE-01〜07、QIN-07（長さによる文中→段落の自動切り替え）は実装済み（Linux の Electron スモーク 12/12・6/6 PASS、Windows 実機は未確認）。SHC（v0.2.10 選んだ文を Shelf に追加）と PEX（v0.2.10 Project の文書の一部を挿入、specs/selection-capture.md）は SHC-01〜05・PEX-01〜04 が実装済み（Linux の Electron スモーク 9/9・13/13 PASS。Shelf への実際の書き込みは Windows 実機で未確認）。OCR（v0.2.11 資料の文字認識、specs/knowledge-importer.md）は OCR-01〜09 が実装済み（Linux の Electron スモーク 13/13 PASS、偽の NDLOCR 実行ファイルで確認。本物の NDLOCR-Lite と Windows 実機は未確認）。CIT（v0.2.12 引用の使用箇所と Project の引用一覧、specs/citation-uses.md）の CIT-01〜05 と FIX（#116 の不具合修正）の FIX-01〜02 は実装済み（Linux の Electron スモーク 15/15 PASS、Windows 実機は未確認）。BIB（v0.2.13 参考文献の確認・修正・手入力、specs/bibliography.md）は BIB-01〜05 が実装済み（Linux の Electron スモーク 14/14 PASS、Windows 実機は未確認）。STA（v0.2.14 執筆の記録、specs/writing-stats.md）は STA-01〜05 が実装済み（Linux の Electron スモーク 11/11 PASS、Windows 実機と日本語 IME は未確認）。STA-06〜10（2026-12-24、ダッシュボードと称号の拡張）は実装済み（同スモーク 18/18 PASS、Windows 実機は未確認）。QIN-08（v0.2.14 追加、PO 依頼：原稿に入っている引用から一部を切り出す）は実装済み（Linux の Electron スモーク 12/12 PASS、Windows 実機は未確認）。LIX（v0.2.15 ライブラリ索引、specs/library-index.md）は LIX-02・03・05 が検証済み（Windows 実機ノート 2026-12-08、ビルド 64a2203、自動 24 件と手 h1・h2 PASS）、LIX-01・04（h4・h3 が FAIL のため修正後に再確認）と LIX-06〜08（PO 2026-12-08 依頼の詳細検索・結果の画面・変化の自動検出）は実装済み（Linux の Electron スモーク 34/34 PASS、Windows 実機は未確認）。CNT（v0.2.16 表記の自動補完、specs/citation-notation.md）は CNT-01〜06 が検証済み（PO の Windows 実機ノート 2026-12-08、ビルド 10a1903、自動 18 項目と手確認 4 項目 PASS）。2026-12-10 の D-CNT-06（著者年方式で同上を使わない）は Linux の Electron スモーク 16/16 PASS、Windows 実機は未確認。MOD（v0.2.17 MOD ローダーと MOD 管理、specs/mod-manager.md）は MOD-01〜08 が実装済み（Linux の Electron スモーク 18/18 PASS、Windows 実機は未確認。安全対策 D-MOD-01 は PO 決定 2026-12-08（導入時の警告＋権限の宣言））。NUM（v0.2.18 数字表記の統一、specs/number-notation.md）は NUM-01〜06 が実装済み（Linux の Electron スモーク 23/23 PASS、Windows 実機は未確認）。LAY（v0.2.19 仮、段組み・縦横の自動判別、specs/layout-probe.md）は LAY-01〜05 が検証済み（Windows 実機ノート 2026-12-08、ビルド c9843e1 で自動 4 項目・目視 3 項目 PASS）。LAY-06（Reviewer の OCR ボタンで段ごとに読む、PO 決定 2026-12-10）は実装済み（コンテナで本物の NDLOCR-Lite 1.3.1 を使って確認、Windows 実機は未確認）。
+合計 320 要件（ORQ 9 を含む。NWN 13、PRV 8、COL 17、WIZ 13、INS 7、LIC 4、REV 59、SET 16、THM 10、EXP 12、KNW 8、SYN 12、NTF 3、EDT 12、QIN 8、IUI 8、NTB 8、NFL 6、PRE 7、SHC 7、PEX 4、OCR 9、CIT 5、FIX 2、BIB 5、STA 10、MSC 4、LIX 8、CNT 6、MOD 8、NUM 6、LAY 6）。実装済み 225、未着手 1、検証済み 78、廃止 16。REV（Reviewer、v0.2.1）の REV-01〜39 は specs/reviewer.md で、すべて実装済み止まり。2026-12-04 の最終チェック（Opus 判定、HEAD da9e4ed）で、REV-40〜48・50・52・53・55 を検証済みにした。REV-54・56 は、実 Collector 出力の .magicap を da9e4ed のビルドで取り込む実機確認（条件 C2）を PO が 2026-12-04 に PASS したため、検証済みにした。現状は、REV-40〜48・52〜56 が検証済み（REV-50 は 2026-12-24 に受け入れ条件を変えたので実装済みに戻した）、REV-49・51（native の実排他・2 プロセス・本物のクラッシュが NOT VERIFIED）と REV-57（一度でも承認された結合引用は解除を拒否する、PO 決定 2026-12-04。実機は NOT VERIFIED）が実装済み。REV-42〜51 は specs/reviewer-supplement.md（REV-48〜51 は Desktop の自動テストのみ。ネイティブの書き込み調整の経路と実機は NOT VERIFIED）。実機確認：REV-40・41・52 と、REV-42〜51 の補足の適用・再補足・同期は、PO が 2026-12-03 にビルド 3ae45e8 で PASS（引用ライブラリ・Bundle 取り込み・ローカル日付を含む）。native の実排他・2 プロセス・OneDrive/日本語パスの rename と、REV-01〜39、REV-53・55 の実機は NOT VERIFIED（REV-54・56 は C2 で実 Collector 出力の取り込みを PASS。余分なバイトの拒否を実機で断らせた確認は無い）（自動テストのみ）。SET（v0.2.2 設定パネル。旧表記 v0.2.1、hotfix が 0.2.1 になったため繰り下げ）は SET-01〜16 がすべて検証済み（SET-01〜15 は最終チェック 2026-12-01、smoke は Electron で実行済み。SET-16 は Product Owner の実機確認 2026-12-07 で PASS）。THM（v0.2.3 トークン基盤とテーマ、specs/theme.md）は THM-01〜10 がすべて検証済み（Product Owner の Windows 実機確認 2026-12-07、ビルド c948abe で全項目 PASS）。EXP（v0.2.4 書き出し設定の拡張とプリセット、specs/export-settings.md）は EXP-01〜12 が検証済み（Windows 実機ノート 2026-12-07、ビルド 1037d58、自動 16 項目 PASS と PO の目視 OK）。KNW（v0.2.4 資料の取り込み、specs/knowledge-importer.md）は KNW-01〜08 が検証済み（同じ実機ノート）。SYN（v0.2.5 特殊記法、specs/special-syntax.md）は SYN-01〜07（SYN-08〜11 は #174、2026-12-24 追加、Linux の Electron スモーク 10/10 PASS）、EDT（v0.2.5 CodeMirror エディタ、specs/cm6-editor.md）は EDT-01〜08 が実装済み（Linux の Electron スモーク 22/22 PASS、Windows 実機と日本語 IME の実機は未確認）。EDT-09〜11（v0.2.6、CodeMirror を既定にする判断の準備）は実装済み（Linux の Electron スモーク 23/23 と 13/13 PASS、20 万字の入力遅延は中央値 約 19ms・p95 約 32ms。Windows 実機は未確認）。QIN（v0.2.7 引用の挿入、specs/quote-insertion.md）は QIN-01〜06 が実装済み（Linux の Electron スモーク 16/16 PASS、Windows 実機と日本語 IME は未確認）。IUI（v0.2.8 挿入 UI、specs/insertion-ui.md）は IUI-01〜05 が実装済み（Linux の Electron スモーク 14/14 PASS、Windows 実機は未確認）。IUI-06（v0.2.9 引用者注記）と PRE（v0.2.9 書き出し前のチェック、specs/preflight.md）の PRE-01〜07、QIN-07（長さによる文中→段落の自動切り替え）は実装済み（Linux の Electron スモーク 12/12・6/6 PASS、Windows 実機は未確認）。SHC（v0.2.10 選んだ文を Shelf に追加）と PEX（v0.2.10 Project の文書の一部を挿入、specs/selection-capture.md）は SHC-01〜05・PEX-01〜04 が実装済み（Linux の Electron スモーク 9/9・13/13 PASS。Shelf への実際の書き込みは Windows 実機で未確認）。OCR（v0.2.11 資料の文字認識、specs/knowledge-importer.md）は OCR-01〜09 が実装済み（Linux の Electron スモーク 13/13 PASS、偽の NDLOCR 実行ファイルで確認。本物の NDLOCR-Lite と Windows 実機は未確認）。CIT（v0.2.12 引用の使用箇所と Project の引用一覧、specs/citation-uses.md）の CIT-01〜05 と FIX（#116 の不具合修正）の FIX-01〜02 は実装済み（Linux の Electron スモーク 15/15 PASS、Windows 実機は未確認）。BIB（v0.2.13 参考文献の確認・修正・手入力、specs/bibliography.md）は BIB-01〜05 が実装済み（Linux の Electron スモーク 14/14 PASS、Windows 実機は未確認）。STA（v0.2.14 執筆の記録、specs/writing-stats.md）は STA-01〜05 が実装済み（Linux の Electron スモーク 11/11 PASS、Windows 実機と日本語 IME は未確認）。STA-06〜10（2026-12-24、ダッシュボードと称号の拡張）は実装済み（同スモーク 18/18 PASS、Windows 実機は未確認）。QIN-08（v0.2.14 追加、PO 依頼：原稿に入っている引用から一部を切り出す）は実装済み（Linux の Electron スモーク 12/12 PASS、Windows 実機は未確認）。LIX（v0.2.15 ライブラリ索引、specs/library-index.md）は LIX-02・03・05 が検証済み（Windows 実機ノート 2026-12-08、ビルド 64a2203、自動 24 件と手 h1・h2 PASS）、LIX-01・04（h4・h3 が FAIL のため修正後に再確認）と LIX-06〜08（PO 2026-12-08 依頼の詳細検索・結果の画面・変化の自動検出）は実装済み（Linux の Electron スモーク 34/34 PASS、Windows 実機は未確認）。CNT（v0.2.16 表記の自動補完、specs/citation-notation.md）は CNT-01〜06 が検証済み（PO の Windows 実機ノート 2026-12-08、ビルド 10a1903、自動 18 項目と手確認 4 項目 PASS）。2026-12-10 の D-CNT-06（著者年方式で同上を使わない）は Linux の Electron スモーク 16/16 PASS、Windows 実機は未確認。MOD（v0.2.17 MOD ローダーと MOD 管理、specs/mod-manager.md）は MOD-01〜08 が実装済み（Linux の Electron スモーク 18/18 PASS、Windows 実機は未確認。安全対策 D-MOD-01 は PO 決定 2026-12-08（導入時の警告＋権限の宣言））。NUM（v0.2.18 数字表記の統一、specs/number-notation.md）は NUM-01〜06 が実装済み（Linux の Electron スモーク 23/23 PASS、Windows 実機は未確認）。LAY（v0.2.19 仮、段組み・縦横の自動判別、specs/layout-probe.md）は LAY-01〜05 が検証済み（Windows 実機ノート 2026-12-08、ビルド c9843e1 で自動 4 項目・目視 3 項目 PASS）。LAY-06（Reviewer の OCR ボタンで段ごとに読む、PO 決定 2026-12-10）は実装済み（コンテナで本物の NDLOCR-Lite 1.3.1 を使って確認、Windows 実機は未確認）。
 
 ## テストが無い要件
-- INS-02（未署名）、LIC-01〜LIC-04：テストなし。
+- INS-02（未署名）、LIC-01〜LIC-04：テストなし。COL-16：単体テストなし（ビルドのときに検査する）。
 - REV-01（スマホ表記）：専用テストなし。
 
 ## 要確認の重点（詳細は各ファイル末尾）
-1. 解決：PO 判断（2026-11-25）で、対応ブラウザーは Chrome・Edge・Vivaldi の 3 つ（登録先キーは Chrome と Edge の 2 つ。Vivaldi は Chrome のキーを借りる。Vivaldi は実機でも確認済み）、コードを正とする（collector.md 冒頭、#1）。
+1. 解決：PO 判断（2026-11-25）で、対応ブラウザーは Chrome・Edge・Vivaldi の 3 つ（登録先キーは Chrome と Edge の 2 つ。Vivaldi は Chrome のキーを借りる。Vivaldi は実機でも確認済み）、コードを正とする（collector.md 冒頭）。
 2. 解決：PO 指示で、完了画面に任意の案内を実装（WIZ-02、94d82f9）。
 3. 解決：ライセンス（PR #112）はこのブランチにマージ済み（license.md #1）。
 4. 解決：PO 判断（2026-11-25、D075）で CLA 相当を採用（license.md #2）。
-5. D074「進めない」と、ウィザードの Vivaldi の抜け道コードの関係（wizard.md #3）。
-6. 未署名・SmartScreen の注意書きは README.md:43 にある。導入ガイドに実行手順まで書くかは未決定（installer.md #3）。
+5. 解決：D074 の対象だった画面は、2026-12-09 の縮小でなくなった（WIZ-09 は廃止）。
+6. 未署名・SmartScreen の注意書きは README にある。導入ガイドに実行手順まで書くかは未決定（installer.md 要確認 #2）。
 7. REV：結合引用は開始ページだけが Shelf に届く、Shelf 同期済みの結合引用の解除が Shelf に及ばない問題（解決：PO 決定 2026-12-04 で承認歴のある結合引用の解除を拒否、REV-57。Shelf の取り下げ契約は別スライス）、画面操作に Command Registry の ID が無い、MAGINALIA_IDE/plan への書き戻しが未了（reviewer.md「未解決の判断」）。
 8. SET（設定パネル）：Ctrl+W のフック 1 行を SET-12 の例外として認めるか、文書が無いときの Ctrl+W、smoke で検証できなくなった 3 件、実機未確認の項目（settings-panel.md の SET-01・SET-12・SET-14 の備考）。
 9. 解決：PO 判断（2026-12-07）で、THM（テーマ）は夜テーマを 0.2.3 に同梱、テーマ画面の Figma 設計は後で、文字（フォント）は D-05 決定後に #56 で扱う（theme.md「決定事項」）。
