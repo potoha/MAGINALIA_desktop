@@ -1,6 +1,6 @@
 # Windows packaging notes
 
-The application release version is read from `apps/desktop/package.json`. The staged manifest and NSIS product metadata use that version; the installer artifact name includes it. The display name is `MAGINALIA Alpha2 Wild Berry`. The `appId` (`org.maginalia.desktop.alpha1`), the staged manifest name and the userData location are intentionally unchanged from α1 so that an upgrade keeps its install identity and data.
+The application release version is read from `apps/desktop/package.json`. The staged manifest and NSIS product metadata use that version; the installer artifact name includes it. The installed name (Start Menu, shortcuts, exe) is `MAGINALIA Alpha2 Wild Berry`; the name shown inside the app follows the release codename and is separate (`src/branding.ts`). The `appId` (`org.maginalia.desktop.alpha1`), the staged manifest name and the userData location are intentionally unchanged from α1 so that an upgrade keeps its install identity and data.
 
 ## Optional Desktop shortcut
 

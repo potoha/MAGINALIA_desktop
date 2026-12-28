@@ -11,8 +11,8 @@ describe("Electron application identity", () => {
     expect(MAGINALIA_APP_USER_MODEL_ID).toBe(builder.appId);
   });
 
-  it("uses the branded Alpha2 Wild Berry name", () => {
-    expect(MAGINALIA_APPLICATION_NAME).toBe("MAGINALIA Alpha2 Wild Berry");
+  it("uses the branded release name", () => {
+    expect(MAGINALIA_APPLICATION_NAME).toBe("MAGINALIA Dancing Goat");
     expect(MAGINALIA_APPLICATION_NAME).toBe(PRODUCT_DISPLAY_NAME);
   });
 
@@ -75,9 +75,9 @@ describe("Electron application identity", () => {
     };
     try {
       const identity = establishApplicationIdentity(application);
-      expect(identity.applicationName).toBe("MAGINALIA Alpha2 Wild Berry");
+      expect(identity.applicationName).toBe("MAGINALIA Dancing Goat");
       expect(identity.userDataPath).toBe(alpha1UserData);
-      expect(join(roaming, "MAGINALIA Alpha2 Wild Berry")).not.toBe(alpha1UserData);
+      expect(join(roaming, "MAGINALIA Dancing Goat")).not.toBe(alpha1UserData);
     } finally {
       rmSync(profileParent, { recursive: true, force: true });
     }

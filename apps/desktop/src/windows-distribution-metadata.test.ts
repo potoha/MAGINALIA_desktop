@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
-import { PRODUCT_DISPLAY_NAME } from "./branding";
+import { INSTALLED_PRODUCT_NAME } from "./branding";
 
 const repositoryRoot = path.resolve(import.meta.dirname, "../../..");
 
@@ -26,11 +26,11 @@ describe("Windows distribution metadata", () => {
     expect(lock.packages["apps/desktop"]).toMatchObject({ name: app.name, version: app.version });
     expect(installer).toMatchObject({
       appId: "org.maginalia.desktop.alpha1",
-      productName: PRODUCT_DISPLAY_NAME,
+      productName: INSTALLED_PRODUCT_NAME,
       win: { artifactName: "MAGINALIA-desktop-${version}-Setup.exe" },
       nsis: { perMachine: false, deleteAppDataOnUninstall: false },
     });
-    expect(installer.nsis).toMatchObject({ shortcutName: PRODUCT_DISPLAY_NAME });
+    expect(installer.nsis).toMatchObject({ shortcutName: INSTALLED_PRODUCT_NAME });
     expect(stageScript).toContain("version: desktopPackage.version");
   });
 });

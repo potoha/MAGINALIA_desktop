@@ -200,11 +200,12 @@ installed α1 profile.
 ## Branding source of truth and splash text
 
 - `apps/desktop/src/branding.ts` owns `PRODUCT_NAME` (`MAGINALIA`),
-  `RELEASE_CODENAME` (`Alpha2 Wild Berry`) and `PRODUCT_DISPLAY_NAME`
-  (`MAGINALIA Alpha2 Wild Berry`, ASCII-only on purpose). The version comes
+  `RELEASE_CODENAME` and `PRODUCT_DISPLAY_NAME` (`Dancing Goat` and
+  `MAGINALIA Dancing Goat` since 0.3.0, ASCII-only on purpose), and
+  `INSTALLED_PRODUCT_NAME` (`MAGINALIA Alpha2 Wild Berry`, unchanged since 0.2.0). The version comes
   from `app.getVersion()`. `windows-distribution-metadata.test.ts` asserts that
   `productName` and `nsis.shortcutName` in `electron-builder.json` equal
-  `PRODUCT_DISPLAY_NAME`.
+  `INSTALLED_PRODUCT_NAME`.
 - The installer also retires a stale `MAGINALIA α2 wild berry.lnk` from a
   pre-release build, only when it points at that old-named executable inside
   the install directory (same rule as the α1 shortcut).

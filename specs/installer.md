@@ -15,7 +15,7 @@
 ### INS-01 インストーラの形式と識別
 - 受け入れ条件：
   - ビルドの成果物の名前は `MAGINALIA-desktop-<version>-Setup.exe`、対象は Windows x64 の NSIS、言語は日本語（1041）。
-  - 製品名は「MAGINALIA Alpha2 Wild Berry」、バージョンは `apps/desktop/package.json` の値。
+  - 製品名（スタートメニュー、実行ファイル）は「MAGINALIA Alpha2 Wild Berry」。アプリの中に出る名前（窓の題、起動画面）は「MAGINALIA Dancing Goat」で、別に持つ（`src/branding.ts`）。バージョンは `apps/desktop/package.json` の値。
   - `appId`（`org.maginalia.desktop.alpha1`）、staged manifest の名前、userData の場所は α1 から変えない。α1 の上にインストールしたとき、userData、Research Table、Shelf、初回セットアップの記録が残る。
   - インストール先の変更は許可しない（`allowToChangeInstallationDirectory`=false）。
   - 「自分のみ」のインストールに固定し、方式の選択ページ（自分のみ／全員）は出さない。管理者の権限は求めない（`allowElevation`=false）。
