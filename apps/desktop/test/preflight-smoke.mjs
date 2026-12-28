@@ -111,7 +111,7 @@ try {
   await page.keyboard.press("Control+Z");
   await page.waitForTimeout(200);
   await selectInLine(12, 2);
-  await line.click({ button: "right", position: { x: 20, y: 6 } }).catch(() => undefined);
+  await line.click({ button: "right", position: { x: 40, y: 6 } }).catch(() => undefined);
   await page.waitForTimeout(300);
   const menuText = await page.locator(".workbench-context-menu").first().innerText().catch(() => "");
   const hasSupplement = menuText.includes("〔 〕で補う");

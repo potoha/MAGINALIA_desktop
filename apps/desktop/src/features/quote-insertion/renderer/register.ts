@@ -5,7 +5,7 @@
  */
 import type { CommandArgs, CommandRegistry } from "../../../renderer/command-registry";
 import type { ContextMenuRegistry } from "../../../renderer/context-menu-registry";
-import type { CapturedInsertionTarget, WritingSourceEditResult, WritingSourceEditTarget, WritingTextRange } from "../../../renderer/controller";
+import { IME_COMPOSING_MESSAGE, type CapturedInsertionTarget, type WritingSourceEditResult, type WritingSourceEditTarget, type WritingTextRange } from "../../../renderer/controller";
 import type { ShelfInsertShape } from "../../../renderer/shelf-controller";
 import { QUOTE_INSERTION_CATEGORY, QUOTE_INSERTION_COMMANDS, QUOTE_INSERTION_MENU } from "../manifest";
 import { INLINE_QUOTE_LIMIT, displayedQuoteLength, excerptedQuoteRef, findQuoteRefAt, initialRanges, isTooLongForInline, planReplaceQuoteRef, planToggleDisplay } from "../shared/plan";
@@ -21,6 +21,7 @@ export interface QuoteInsertionShelfPort {
 export interface QuoteInsertionWritingPort {
   getDocumentState(): { readonly currentText: string } | null;
   captureInsertionTarget(): CapturedInsertionTarget | null;
+  isComposing?(): boolean;
   applyCommandEdit(target: WritingSourceEditTarget, selection: WritingTextRange): WritingSourceEditResult;
   focus?(): void;
 }
@@ -68,8 +69,12 @@ export function registerQuoteInsertion(deps: RegisterQuoteInsertionDeps): () => 
     if (port === null || quotation === null) throw new Error(NO_SELECTION);
     return { port, quotation };
   };
+  const assertNotComposing = (): void => {
+    if (deps.writing.isComposing?.() === true) throw new Error(IME_COMPOSING_MESSAGE);
+  };
   const handlers: Record<string, (args?: CommandArgs) => void | Promise<void>> = {
     "maginalia.quote.insertSelectedInline": async (args) => {
+      assertNotComposing();
       const { port, quotation } = selected(args);
       // D-QIN-06: a quotation too long to run in the sentence goes in its own paragraph instead.
       const plain = { quoteId: quotation.annotationId, mode: "normal" as const };
@@ -83,13 +88,16 @@ export function registerQuoteInsertion(deps: RegisterQuoteInsertionDeps): () => 
       deps.writing.focus?.();
     },
     "maginalia.quote.insertSelectedPart": async (args) => {
+      assertNotComposing();
       const { port, quotation } = selected(args);
       const result = await openPartDialog(deps.document, quotation);
       deps.writing.focus?.();
       if (result === null) return;
+      assertNotComposing();
       await port.insert(quotation.annotationId, { display: result.display, ...(result.excerpt === undefined ? {} : { excerpt: result.excerpt }) });
     },
     "maginalia.quote.excerptAtCursor": async () => {
+      assertNotComposing();
       const state = deps.writing.getDocumentState();
       const target = deps.writing.captureInsertionTarget();
       if (state === null || target === null) throw new Error("原稿を開いてから実行してください。");
@@ -112,6 +120,7 @@ export function registerQuoteInsertion(deps: RegisterQuoteInsertionDeps): () => 
       });
       deps.writing.focus?.();
       if (result === null) return;
+      assertNotComposing();
       const latest = deps.writing.getDocumentState();
       if (latest === null || latest.currentText !== state.currentText) throw new Error("切り出している間に原稿が変わったため、書き換えませんでした。もう一度実行してください。");
       const plan = planReplaceQuoteRef(state.currentText, found, excerptedQuoteRef(found.quoteRef.quoteId, result.display, result.excerpt));
@@ -120,6 +129,7 @@ export function registerQuoteInsertion(deps: RegisterQuoteInsertionDeps): () => 
       if (applied.kind !== "applied") throw new Error(applied.message);
     },
     "maginalia.quote.toggleDisplay": () => {
+      assertNotComposing();
       const state = deps.writing.getDocumentState();
       const target = deps.writing.captureInsertionTarget();
       if (state === null || target === null) return;

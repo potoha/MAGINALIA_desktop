@@ -17,6 +17,7 @@ function dependencies() {
     pickExistingProjectFolder: vi.fn<() => Promise<WorkdeskFolderSelection>>(async () => ({ canceled: true, filePaths: [] })),
     confirmAdoptWorkdesk: vi.fn(async () => false),
     confirmRegisterExistingProject: vi.fn(async (): Promise<ExistingProjectRegistrationChoice> => "register"),
+    confirmOpenUnlinkedProject: vi.fn(async () => false),
     service: {
       open: serviceOpen,
       openForActivation: vi.fn(async (root: string) => serviceOpen(root)),
@@ -32,6 +33,7 @@ function dependencies() {
       setLastActiveContext: vi.fn(async () => undefined),
       lastActiveContext: vi.fn(async (): Promise<WorkdeskLastActiveContext> => ({ kind: "home" })),
       resolveRegisteredProject: vi.fn(),
+      unlinkedProjectRoot: vi.fn(async (): Promise<string | null> => null),
       validateExternalProject: vi.fn(),
       validateDirectChildProject: vi.fn(),
       prepareChildProjectDirectory: vi.fn(),
@@ -498,6 +500,33 @@ describe("Workdesk IPC boundary", () => {
       });
     expect(values.service.registerProjectLocation).not.toHaveBeenCalled();
     expect(values.projects.openForOwner).toHaveBeenCalledOnce();
+  });
+
+  it("opens a Project that belongs to no Research Table without registering it, after asking", async () => {
+    const values = dependencies();
+    const workdeskId = "11111111-1111-4111-8111-111111111111";
+    const projectId = "22222222-2222-4222-8222-222222222222";
+    const desk = { canonicalRoot: "desk-main-process-only", identity: { id: workdeskId, title: "Desk", kind: "workbench" } };
+    values.service.restorePrimary.mockResolvedValue(desk);
+    values.projects.openWorkdeskLooseFilesForOwner.mockResolvedValue({
+      kind: "opened", project: { projectId: workdeskId, displayName: "Desk" }, files: []
+    });
+    values.pickExistingProjectFolder.mockResolvedValue({ canceled: false, filePaths: ["D:\\研究\\研究A"] });
+    values.service.unlinkedProjectRoot.mockResolvedValue("unlinked-root");
+    values.projects.validateProjectRoot.mockResolvedValue({ kind: "opened", project: { projectId, displayName: "研究A" }, files: [] });
+    values.projects.openForOwner.mockResolvedValue({ kind: "opened", project: { projectId, displayName: "研究A" }, files: [] });
+    values.confirmOpenUnlinkedProject.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    const handlers = createWorkdeskHandlers(values as never);
+
+    await handlers.restoreWorkdesk({ sender: owner });
+    await expect(handlers.registerWorkdeskProject({ sender: owner }, { workdeskIdentityId: workdeskId }))
+      .resolves.toEqual({ kind: "cancelled" });
+    expect(values.projects.openForOwner).not.toHaveBeenCalled();
+    await expect(handlers.registerWorkdeskProject({ sender: owner }, { workdeskIdentityId: workdeskId }))
+      .resolves.toMatchObject({ kind: "opened-unregistered" });
+    expect(values.projects.openForOwner).toHaveBeenCalledWith(owner, "unlinked-root");
+    expect(values.service.registerProjectLocation).not.toHaveBeenCalled();
+    expect(values.confirmRegisterExistingProject).not.toHaveBeenCalled();
   });
 
   it("keeps Workdesk active and writes no registration when the selected Project belongs elsewhere", async () => {

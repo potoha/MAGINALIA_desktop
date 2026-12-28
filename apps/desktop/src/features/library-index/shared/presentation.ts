@@ -189,6 +189,8 @@ export function viewOf(entry: IndexEntry, query: string): ResultView {
 export type ResultAction =
   | { readonly kind: "open-document"; readonly label: string; readonly relativePath: string; readonly line?: number }
   | { readonly kind: "open-in-project"; readonly label: string; readonly projectKey: string; readonly relativePath: string; readonly line?: number }
+  /** Beside the manuscript, only to look at; the open Project stays. */
+  | { readonly kind: "view-document"; readonly label: string; readonly projectKey: string; readonly relativePath: string }
   | { readonly kind: "run-command"; readonly label: string; readonly command: string; readonly projectKey?: string }
   | { readonly kind: "copy"; readonly label: string; readonly text: string };
 
@@ -197,6 +199,8 @@ export interface ActionContext {
   readonly openProjectKey?: string;
   /** True when a Project with this key can be opened from the Workdesk now. */
   readonly canOpenProject: (projectKey: string) => boolean;
+  /** True when the screen can show another registered Project's document read-only. */
+  readonly canViewDocuments?: boolean;
 }
 
 export interface ActionsOf { readonly actions: readonly ResultAction[]; readonly note?: string }
@@ -225,6 +229,7 @@ export function actionsOf(entry: IndexEntry, context: ActionContext): ActionsOf 
       const actions: ResultAction[] = [];
       if (inOpen) actions.push({ kind: "open-document", label: entry.kind === "citation" ? "その行を開く" : "開く", relativePath: entry.relativePath, ...line });
       else if (openable) actions.push({ kind: "open-in-project", label: "Project を開いて移動", projectKey: entry.projectKey!, relativePath: entry.relativePath, ...line });
+      if (elsewhere && context.canViewDocuments === true && entry.projectKey!.startsWith("project:")) actions.push({ kind: "view-document", label: "見るだけで開く", projectKey: entry.projectKey!, relativePath: entry.relativePath });
       if (entry.kind === "citation" && entry.fields.quote !== undefined) actions.push({ kind: "copy", label: "引用文をコピー", text: citationText(entry) });
       return elsewhere && !openable ? { actions, note: unreachable } : { actions };
     }

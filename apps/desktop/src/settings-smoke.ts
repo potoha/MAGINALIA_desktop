@@ -395,7 +395,7 @@ export async function runSettingsSmoke(window: BrowserWindow, restore: boolean):
     console.log("MAGINALIA_SETTINGS_STAGE shared-commands");
     await evaluate(window, "document.querySelector('#editor').dispatchEvent(new Event('maginalia-smoke-focus'))");
     await key(window, "F9", ["control", "shift"]);
-    await waitFor(window, direction("vertical"), "effective binding in Monaco context");
+    await waitFor(window, direction("vertical"), "effective binding in editor context");
     if (!/^(?:Ctrl|Control)\+Shift\+F9$/u.test(String(menuItem(boundCommand).accelerator))) throw new Error("Native menu did not display the effective shortcut");
     if (menuItem(boundCommand).registerAccelerator) throw new Error("Native accelerator would duplicate renderer key dispatch");
 

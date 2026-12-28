@@ -547,9 +547,7 @@ export async function runHSmoke(options: {
   }
   await activatePaletteSelection(options.window, "running the registered native Find command");
   await waitForRenderer(options.window,
-    // 0.2.6: CodeMirror is the default engine; Monaco remains selectable.
-    `document.querySelector(".monaco-editor .find-widget")?.classList.contains("visible") === true
-      || document.querySelector(".maginalia-cm6 .cm-search input[name=search]") !== null`,
+    `document.querySelector(".maginalia-cm6 .cm-search input[name=search]") !== null`,
     "the editor's native Find panel");
   await openPaletteShortcut(options.window, "commands");
   const replaceCommand = await searchPalette(options.window, "> 本文内を置換");
@@ -558,8 +556,7 @@ export async function runHSmoke(options: {
   }
   await activatePaletteSelection(options.window, "running the registered native Replace command");
   await waitForRenderer(options.window,
-    `document.querySelector(".monaco-editor .find-widget")?.classList.contains("replaceToggled") === true
-      || document.querySelector(".maginalia-cm6 .cm-search input[name=replace]") !== null`,
+    `document.querySelector(".maginalia-cm6 .cm-search input[name=replace]") !== null`,
     "the editor's native Find and Replace panel");
   const sourceTextAfterFind = await options.window.webContents.executeJavaScript(
     `document.querySelector("#editor")?.dataset.smokeText ?? null`, true

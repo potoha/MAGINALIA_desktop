@@ -243,7 +243,9 @@ document.querySelector('#credentialForm').addEventListener('submit',async event=
 document.querySelector('#credentialAccount').value=localStorage.getItem('marginaliaGithubAccount')||'';
 async function saveOcrOrientation(value){if(!currentPageData)return;try{await api('/api/pages/'+encodeURIComponent(currentPageData.id)+'/ocr-orientation',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({orientation:value})});await refreshCurrentPage();showNotice('success','OCR の読み順を更新しました。')}catch(error){const friendly=friendlyError('save',error);showNotice('error',friendly.summary,friendly.detail)}}
 document.addEventListener('change',event=>{if(event.target?.id==='ocrOrientation')saveOcrOrientation(event.target.value)});
-api('/api/session').then(async session=>{csrf=session.csrfToken;await loadPages();if(session.recoveredPages)showNotice('info',`前回中断された文字認識 ${session.recoveredPages}ページを、再実行できる状態に戻しました。`)}).catch(error=>{const friendly=friendlyError('load',error);showNotice('error','MAGINALIAを開始できませんでした。',friendly.detail)});
+async function openLinkedAnnotation(){const match=/^#annotation=([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i.exec(location.hash);if(!match)return;history.replaceState(null,'',location.pathname);try{const found=await api('/api/annotations/'+match[1]+'/page');await openPage(found.pageId,match[1])}catch(error){if(error?.status===404)showNotice('error','この引用は、この Reviewer の記録に見つかりません。ゴミ箱に入れたか、別の PC で取り込んだ引用かもしれません。');else{const friendly=friendlyError('load',error);showNotice('error',friendly.summary,friendly.detail)}}}
+let sessionReady=false;window.addEventListener('hashchange',()=>{if(sessionReady)openLinkedAnnotation()});
+api('/api/session').then(async session=>{csrf=session.csrfToken;await loadPages();sessionReady=true;await openLinkedAnnotation();if(session.recoveredPages)showNotice('info',`前回中断された文字認識 ${session.recoveredPages}ページを、再実行できる状態に戻しました。`)}).catch(error=>{const friendly=friendlyError('load',error);showNotice('error','MAGINALIAを開始できませんでした。',friendly.detail)});
 </script>
 </body>
 </html>"""

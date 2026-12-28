@@ -81,7 +81,8 @@ function escapeMarkdownLiteral(value: string): string {
   for (const character of value) {
     output += MARKDOWN_CONTROL_CHARACTERS.has(character) ? `\\${character}` : character;
   }
-  return output;
+  // `==` marks a highlight; a single = is ordinary text.
+  return output.replace(/={2,}/gu, (run) => "\\=".repeat(run.length));
 }
 
 function escapeProvenanceField(value: string): string {
@@ -89,7 +90,8 @@ function escapeProvenanceField(value: string): string {
   for (const character of value) {
     output += PROVENANCE_CONTROL_CHARACTERS.has(character) ? `\\${character}` : character;
   }
-  return output;
+  // `==` marks a highlight; a single = is ordinary text.
+  return output.replace(/={2,}/gu, (run) => "\\=".repeat(run.length));
 }
 
 function cleanExternalText(value: unknown): string {

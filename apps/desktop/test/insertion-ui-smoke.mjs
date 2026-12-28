@@ -122,7 +122,7 @@ try {
   // Foot note from the context menu.
   if (process.env.SMOKE_DEBUG) await page.screenshot({ path: "/tmp/before-menu.png" });
   await selectFromLineStart(6, 6);
-  await line.click({ button: "right", position: { x: 20, y: 6 } }).catch(() => undefined);
+  await line.click({ button: "right", position: { x: 40, y: 6 } }).catch(() => undefined);
   await page.waitForTimeout(300);
   const menuText = await page.locator(".workbench-context-menu").first().innerText().catch(() => "");
   const hasFoot = menuText.includes("脚注を入れる");

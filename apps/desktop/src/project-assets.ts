@@ -1,6 +1,6 @@
 import { lstat, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import * as path from "node:path";
-import sharp from "sharp";
+import { sharp } from "./lazy-modules";
 import type { DocumentWorkspaceService } from "./document-workspace";
 
 export type ProjectAssetKind = "image" | "video";
@@ -168,7 +168,7 @@ export class ProjectAssetService {
       // Transform fully before creating a Project asset.  A decoding failure
       // therefore cannot leave a partial image behind.
       const contents = optimize
-        ? await sharp(source.canonicalPath, { failOn: "error" })
+        ? await sharp()(source.canonicalPath, { failOn: "error" })
         // sharp's default output excludes EXIF/GPS metadata; rotate applies
         // orientation before that metadata is stripped. withoutEnlargement
         // protects small source files and WebP retains alpha when present.

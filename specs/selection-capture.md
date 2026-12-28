@@ -1,6 +1,6 @@
 # 選んだ文を Shelf に追加・Project の文書の一部を挿入（#71）
 
-- 機能の略称：SHC（Shelf に追加）、PEX（Project の文書の一部）
+- 機能の略称：SHC（Shelf に追加・Shelf の引用の訂正）、PEX（Project の文書の一部）
 - 追加バージョン：v0.2.10
 - 計画：Issue #71（[UX] MD 選択範囲の Shelf 登録と Project 部分引用ダイアログの改善）。plan/31 の次の候補として 2026-12-07 に着手（plan/31 との照合は PC の plan を読めてから）。
 - 実装ブランチ：`claude/project-thread-lzbn5w`（0.2.9 の上に積む）
@@ -11,7 +11,8 @@
 | 項目 | 決定 | 日付 |
 | --- | --- | --- |
 | D-SHC-01 書き込みの経路 | 新しい Shelf の書き手を作らない。Collector と同じ `commitShelfQuoteWithNativeLock`（Shelf v0.4、Windows の名前付きミューテックス、要求のジャーナル）で書く。Shelf の同一性の確認と書き込みの調整は Reviewer の取り込みと同じ（`getReviewerShelfWriteCoordination`） | 2026-12-07（エージェント案、要確認） |
-| D-SHC-02 出典の種類 | 今の共有の書き手は Web ページ（`source.kind: website`、http/https の URL が必須）だけを受ける。本（ISBN・ページ）を出典にするには共有の書き手の契約を広げる必要があり、設計の承認が要るので今は扱わない。URL の無い出典をでっち上げない | 2026-12-07（範囲外、要 PO 判断） |
+| D-SHC-02 出典の種類 | URL を必須とするのは Collector から来た引用だけ。Desktop で足す引用は URL が無くてもよく、そのときは題を必須にし、`source.kind: bookwithoutisbn` で記録する。URL をでっち上げない。共有の書き手は、Desktop が明示したとき（`allowMissingUrl`）だけ URL なしを受ける | 2026-12-24（PO 決定。題の必須と記録の種類はエージェント案） |
+| D-SHC-06 引用の誤りを直す場所 | Reviewer から来た引用は Reviewer で直す（Reviewer → Shelf の一方通行）。Reviewer を通らない引用（Collector の Web の引用、Desktop で足した引用）は Shelf にしか記録が無いので、Shelf の記録をその場で直す | 2026-12-24（一方通行は PO 決定、その場で直す範囲はエージェント案） |
 | D-SHC-03 メモの置き場所 | ダイアログの「メモ」は `privateMemo`（Reviewer の承認と同じ）。Collector の既定の `comment` は使わない | 2026-12-07（エージェント案、要確認） |
 | D-SHC-04 元の場所の記録 | 共有の書き手は `location`・`deviceMetadata` を受けないため、元の Project・ファイル・位置は記録しない（契約を変えずに持てる場所が無い）。D-SHC-02 と同じ設計で扱う | 2026-12-07（範囲外） |
 | D-SHC-05 二重の操作 | 同じ内容を同じ分（YYYYMMDDHHMM）の中で送り直したら同じ要求（要求 ID は内容と日時の SHA-256）として扱い、2 件目を作らない。分が変われば別の引用として登録する | 2026-12-07（エージェント案、要確認） |
@@ -26,11 +27,11 @@
 - テスト：`features/shelf-capture/shelf-capture.test.ts`、`test/shelf-capture-smoke.mjs`
 
 ### SHC-02 ダイアログ
-- 受け入れ条件：選んだ文を読み取り専用で出し、出典の URL（必須）・題・著者（、で区切る）・メモを入れる。URL が無い・http/https でないときは閉じずに理由を出す。Ctrl+Enter で追加、Escape・キャンセルでは何もしない。閉じたらエディタにフォーカスを戻す。選んだ文はダイアログを開く前に読むので、開いている間の編集は影響しない。原稿は変えない。
+- 受け入れ条件：選んだ文を読み取り専用で出し、出典の URL・題・著者（、で区切る）・メモを入れる。URL も題も無いとき、URL が http/https でないときは閉じずに理由を出す。Ctrl+Enter で追加、Escape・キャンセルでは何もしない。閉じたらエディタにフォーカスを戻す。選んだ文はダイアログを開く前に読むので、開いている間の編集は影響しない。原稿は変えない。
 - テスト：`test/shelf-capture-smoke.mjs`
 
 ### SHC-03 書き込み
-- 受け入れ条件：D-SHC-01 の経路で、Web ページの Book（既存の同じ URL の Book があれば再利用）と Annotation（`quote` は選んだ文、改行は LF）を 1 件ずつ作る。main は送られてきた内容を検証し直し、知らない項目・パスは受けない。送り手は main の窓だけ。
+- 受け入れ条件：D-SHC-01 の経路で、出典の Book（既存の同じ URL の Book があれば再利用。URL が無いときは SHC-06）と Annotation（`quote` は選んだ文、改行は LF）を 1 件ずつ作る。main は送られてきた内容を検証し直し、知らない項目・パスは受けない。送り手は main の窓だけ。
 - テスト：`shelf-capture.test.ts`（一時 Shelf に実際の書き手で書く）
 
 ### SHC-04 失敗とフィードバック
@@ -40,6 +41,23 @@
 ### SHC-05 独立モジュール
 - 受け入れ条件：`features/shelf-capture/`。renderer・main・preload からの登録はそれぞれ 1 か所。shared は DOM・Node に依存しない。
 - テスト：`shelf-capture.test.ts`
+
+### SHC-06 URL の無い出典
+- 受け入れ条件：URL を空にして題を入れると追加できる。Book と注釈は `bookwithoutisbn` で、`url` を持たない。題と著者がまったく同じ、URL・ISBN・元の資料の無い Book があれば再利用し、無ければ新しく作る。Collector の受け口と共有の書き手は、従来どおり URL の無い要求を断る。
+- 関連コード：`spec/shelf-book.schema.json`・`spec/shelf-annotation.schema.json`（`bookwithoutisbn` は ISBN も URL も無くてよい。Book は `title` が必須）、`shelf-write-core.ts`（`matchShelfBookWithoutLocator`）、`shelf-write-coordination.ts`
+- テスト：`shelf-capture.test.ts`、`test/shelf-capture-smoke.mjs`
+- 既知の制限：旧版の MAGINALIA はこの記録を形式違反として読み飛ばす（ファイルは変えない）。
+
+### SHC-07 引用の誤りを直す
+- 受け入れ条件：
+  - `maginalia.quote.correctAtCursor`（この引用の誤りを直す…。原稿の引用の上。パレットと右クリック）と `maginalia.shelf.correctSelected`（本棚で選んだ引用の誤りを直す…）がある。
+  - Reviewer から来た引用は REV-59 で Reviewer を開く。Shelf の記録は書き換えない。
+  - それ以外の引用は、引用文・ページ・メモを直すダイアログを開く。引用文は空にできない。ページは 1 以上の数字か空。
+  - 書き込みは Shelf の排他の中で行い、ダイアログを開いたときの記録と同じ内容のときだけ置き換える。その間に変わっていれば何も書かず、そのことを伝える。注釈の ID は変えない。元の書き込みの受領記録も合わせるので、Collector が同じ要求を送り直しても 2 件目はできず、古い本文にも戻らない。
+  - 原稿のファイルは変えない。直した後に Shelf の一覧を更新する。
+- 関連コード：`features/quote-correction/`、`shelf-quote-correction.ts`、`shelf-annotation-replace.ts`
+- テスト：`shelf-quote-correction.test.ts`、`features/quote-correction/quote-correction.test.ts`、`test/quote-correction-smoke.mjs`
+- 既知の制限：直せるのは引用文・ページ・メモ。題・著者など本の情報は対象外（文献目録の「参考文献をみる・なおす」は Project ごとの上書き）。古い形式（v0.1〜）の記録と `.json` 以外のファイルは直せない。一部だけ切り出した引用は、本文が変わると範囲の選び直しが要ることがある（QIN-02）。
 
 ### PEX-01 コマンド
 - 受け入れ条件：`maginalia.project.insertExcerpt`（Project の文書の一部を挿入…）が、Project を開いて文書を編集しているときにパレット（一部・抜粋・文書・写す など）にある。
@@ -58,6 +76,6 @@
 - テスト：`project-excerpt.test.ts`
 
 ## 既知の制限
-- 本を出典にした登録（D-SHC-02）、元の場所の記録（D-SHC-04）、部分同期（D-PEX-02）は設計の承認待ち。
+- 元の場所の記録（D-SHC-04）、部分同期（D-PEX-02）は設計の承認待ち。
 - Shelf への実際の書き込みは Windows の名前付きミューテックスが要るため、Linux のコンテナでは失敗の表示までしか確かめていない（書き手そのものは一時 Shelf で単体テスト）。Windows 実機は NOT VERIFIED。
 - #39（エディタ以外の面の選択の取り込み）とはまだつないでいない。

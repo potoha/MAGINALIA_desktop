@@ -2,6 +2,8 @@ import { quoteTextFor } from "@maginalia/writing-core";
 import type { ResolvedQuoteRef, UnresolvedQuoteRef } from "../reviewer-resolution";
 import type { WritingDirection } from "./renderer-preferences";
 import {
+  CELL_BREAK,
+  inlineSourceOfCell,
   parseMarkdownInlines,
   quoteMarkerAt,
   QUOTE_MARKER_PREFIX,
@@ -13,6 +15,7 @@ import {
 } from "./markdown-inline";
 import { isMarkdownTableTerminator } from "./markdown-table-commands";
 import { projectMarkdownBody } from "./document-properties";
+import { parseHeadingMark } from "../features/chapter-outline/shared/numbering";
 import { isMarkdownFenceClosing, openingMarkdownFence } from "./markdown-fence";
 import { isMarkdownBlockquoteLine, parseMarkdownHeading, parseMarkdownListItem } from "./markdown-structure";
 import { isSyncedBlockStructuralLine, parseSyncedBlockMarker, type ComposedSyncedBlock } from "./synced-block";
@@ -150,7 +153,7 @@ export function parseMarkdownBlocks(
     }
     const heading = parseMarkdownHeading(line);
     if (heading !== null) {
-      blocks.push({ kind: "heading", depth: heading.level, content: parseMarkdownInlines(heading.content, quotes, internalLinks, media) });
+      blocks.push({ kind: "heading", depth: heading.level, content: parseMarkdownInlines(parseHeadingMark(heading.content).title, quotes, internalLinks, media) });
       index += 1;
       continue;
     }
@@ -171,13 +174,13 @@ export function parseMarkdownBlocks(
         if (row === null) break;
         const cells = row.slice(0, columnCount);
         while (cells.length < columnCount) cells.push("");
-        rows.push(cells.map((cell) => parseMarkdownInlines(cell, quotes, internalLinks, media)));
+        rows.push(cells.map((cell) => parseMarkdownInlines(inlineSourceOfCell(cell), quotes, internalLinks, media)));
         index += 1;
       }
       blocks.push({
         kind: "table",
         alignments: table.alignments,
-        header: table.header.map((cell) => parseMarkdownInlines(cell, quotes, internalLinks, media)),
+        header: table.header.map((cell) => parseMarkdownInlines(inlineSourceOfCell(cell), quotes, internalLinks, media)),
         rows
       });
       continue;
@@ -279,7 +282,12 @@ function appendInlines(
 ): void {
   for (const node of nodes) {
     switch (node.kind) {
-      case "text": if (node.text !== "") parent.append(document.createTextNode(node.text)); break;
+      case "text":
+        for (const [index, line] of node.text.split(CELL_BREAK).entries()) {
+          if (index > 0) parent.append(document.createElement("br"));
+          if (line !== "") parent.append(document.createTextNode(line));
+        }
+        break;
       case "code": {
         const code = document.createElement("code"); code.textContent = node.text; parent.append(code); break;
       }
@@ -427,7 +435,7 @@ export function renderMarkdownPreview(
           const open = document.createElement("button");
           open.type = "button";
           open.className = "rendered-synced-block-open-source";
-          open.textContent = "Open source";
+          open.textContent = "元の文書を開く";
           open.addEventListener("click", () => options.onOpenSyncedBlock?.({ fileId: resolved.fileId!, target: resolved.target! }));
           header.append(open);
         }

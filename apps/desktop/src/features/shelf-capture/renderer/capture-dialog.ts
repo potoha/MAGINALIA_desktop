@@ -1,7 +1,7 @@
 /**
  * 「選んだ文を Shelf に追加」dialog (0.2.10, #71 A). Minimal on purpose (the UI is renewed once every feature
- * exists). The selected text is shown read-only; the writer types the source (URL required, title, authors,
- * memo). The dialog itself never writes: it returns the validated request, or null when cancelled.
+ * exists). The selected text is shown read-only; the writer types the source (a URL or at least a
+ * title, authors, memo). The dialog itself never writes: it returns the validated request, or null when cancelled.
  */
 import { type ShelfCaptureForm, validateCapture } from "../shared/capture";
 import type { ShelfCaptureRequest } from "../shared/ipc-contract";
@@ -24,7 +24,7 @@ export function openCaptureDialog(doc: Document, selection: string, initial: Cap
   dialog.setAttribute("aria-labelledby", "shelf-capture-title");
   const title = el(doc, "h2", "shelf-capture-title", "選んだ文を Shelf に追加");
   title.id = "shelf-capture-title";
-  const help = el(doc, "p", "shelf-capture-help", "選んだ文だけを Private Shelf の引用として登録します。原稿は変えません。出典は Web ページとして記録します（本の出典はまだ選べません）。");
+  const help = el(doc, "p", "shelf-capture-help", "選んだ文だけを Private Shelf の引用として登録します。原稿は変えません。出典は、Web ページなら URL を、本や配布資料なら題を入れてください。");
   const quoteLabel = el(doc, "label", "shelf-capture-label", "登録する文（編集はできません）");
   const quote = el(doc, "textarea", "shelf-capture-quote");
   quote.id = "shelf-capture-quote";
@@ -46,9 +46,9 @@ export function openCaptureDialog(doc: Document, selection: string, initial: Cap
     return input;
   };
   const form = el(doc, "div", "shelf-capture-form");
-  const url = field("shelf-capture-url", "出典の URL（必須）", initial.url ?? "", "https://");
+  const url = field("shelf-capture-url", "出典の URL（Web ページのとき）", initial.url ?? "", "https://");
   if (url instanceof HTMLInputElement) url.type = "url";
-  const sourceTitle = field("shelf-capture-source-title", "題（ページや記事の題）", initial.title ?? "", "");
+  const sourceTitle = field("shelf-capture-source-title", "題（ページ・記事・本・資料の名前。URL が無いときは必須）", initial.title ?? "", "");
   const authors = field("shelf-capture-authors", "著者（、で区切る）", initial.authors ?? "", "");
   const comment = field("shelf-capture-comment", "メモ", "", "", true);
   const error = el(doc, "p", "shelf-capture-error");

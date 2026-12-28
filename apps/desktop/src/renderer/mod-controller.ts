@@ -79,7 +79,7 @@ function errorResponse(message: string): ModCapabilityResponse {
 /**
  * Renderer-side consumer of declarative Mod contributions.
  *
- * It owns no Mod code and receives no Electron/Monaco object.  Capability
+ * It owns no Mod code and receives no Electron/editor object.  Capability
  * requests are translated into the public WritingController/Session APIs.
  * D.5 intentionally refuses a second placement for a document that already
  * has a central view; the future multi-pane slice can relax this policy in

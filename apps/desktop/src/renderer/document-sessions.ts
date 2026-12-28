@@ -53,7 +53,7 @@ function cloneSnapshot(
 
 /**
  * Renderer-local source of truth for open Markdown sessions and placements.
- * It deliberately has no filesystem path or Electron/Monaco dependency.
+ * It deliberately has no filesystem path or Electron/editor dependency.
  */
 export class DocumentSessionStore {
   private readonly sessions = new Map<DocumentId, DocumentSession>();
@@ -144,6 +144,15 @@ export class DocumentSessionStore {
     this.sessions.set(documentId, next);
     this.notify();
     return copySession(next);
+  }
+
+  /** Show a newer version of the file. A document with unsaved edits is left alone. */
+  public replaceFromDisk(documentId: DocumentId, text: string): boolean {
+    const current = this.sessions.get(documentId);
+    if (current === undefined || current.currentText !== current.savedText) return false;
+    this.sessions.set(documentId, { ...current, currentText: text, savedText: text, revision: current.revision + 1 });
+    this.notify();
+    return true;
   }
 
   public discardChanges(documentId: DocumentId): DocumentSession | null {

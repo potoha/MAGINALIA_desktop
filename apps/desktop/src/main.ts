@@ -6,6 +6,8 @@ import {
   clipboard,
   dialog,
   ipcMain,
+  screen,
+  safeStorage,
   shell,
   type IpcMainInvokeEvent,
   type LoadFileOptions,
@@ -29,7 +31,7 @@ import {
 } from "./brand-progress";
 import { runBrandProgressElectronSmoke } from "./brand-progress-smoke";
 import { RendererStartupGate, StartupProgressReadiness } from "./startup-progress-lifecycle";
-import { DocumentWorkspaceService } from "./document-workspace";
+import { DocumentWorkspaceService, isExcludedRelativeName } from "./document-workspace";
 import {
   createDocumentWorkspaceHandlers,
   createExplorerHandlers,
@@ -41,7 +43,7 @@ import {
   OPEN_DOCUMENT_CHANNEL,
   OPEN_MANUSCRIPT_CHANNEL
 } from "./document-workspace-ipc";
-import { MarkdownFileService } from "./markdown-file-service";
+import { MarkdownFileService, sessionKeyForPath } from "./markdown-file-service";
 import {
   CREATE_PROJECT_CHANNEL,
   CREATE_PROJECT_FILE_CHANNEL,
@@ -54,15 +56,26 @@ import { FileProjectPathStore, ProjectService } from "./project-service";
 import { FileWorkdeskPathStore, WorkdeskService } from "./workdesk-service";
 import { registerSettingsPanelMain } from "./features/settings-panel/main/register-main";
 import { registerThemeMain } from "./features/theme/main/theme-main";
+import { registerBackupSyncMain, type BackupSyncMainRegistration } from "./features/backup-sync/main/backup-sync-main";
 import { registerExportPresetsMain } from "./features/export-presets/main/export-presets-main";
+import { registerExoStorageMain } from "./features/exo-storage/main/exo-storage-main";
 import { registerBibliographyMain } from "./features/bibliography/main/bibliography-main";
+import { registerManuscriptCountMain } from "./features/manuscript-count/main/project-count";
+import { registerTutorialMain } from "./features/tutorial/main/tutorial-main";
 import { registerLibraryIndexMain } from "./features/library-index/main/library-index-main";
+import { registerReferenceViewMain } from "./features/reference-view/main/reference-view-main";
 import { withRecordMemos } from "./features/library-index/main/builder";
 import { registerKnowledgeMain } from "./features/knowledge/main/knowledge-main";
 import { createModStateStore, electronModManagerUi, registerModManagerMain } from "./features/mod-manager/main/mod-manager-main";
 import { createNdlocrEngine } from "./features/knowledge/main/ocr/ndlocr-engine";
 import { commitShelfQuoteWithNativeLock } from "./shelf-native-write-lock";
-import { registerShelfCaptureMain, ShelfCaptureTargetError } from "./features/shelf-capture/main/shelf-capture-main";
+import { DocumentHistory } from "./features/document-history/main/document-history";
+import { registerDocumentHistoryMain } from "./features/document-history/main/document-history-main";
+import { findDocumentHome } from "./features/document-history/main/document-home";
+import { HistoryStore } from "./features/document-history/main/history-store";
+import { registerQuoteCorrectionMain } from "./features/quote-correction/main/quote-correction-main";
+import { registerShelfCaptureMain, ShelfCaptureTargetError, type ShelfCaptureTarget } from "./features/shelf-capture/main/shelf-capture-main";
+import { correctShelfQuote, readCorrectableShelfQuote } from "./shelf-quote-correction";
 import {
   COPY_WORKDESK_FILE_TO_PROJECT_CHANNEL,
   CREATE_WORKDESK_CHANNEL,
@@ -165,7 +178,7 @@ import { createCollectorLink, type CollectorLink } from "./collector-link";
 import * as collectorLinkWindows from "./collector-link-windows";
 import { createReferenceHandlers } from "./reference-ipc";
 import { resolveShelfQuoteRefs } from "./shelf-resolution";
-import { PackagedReviewerLaunchStrategy, ReviewerProcessManager, UserDataReviewerWorkspaceLocator } from "./reviewer-process-manager";
+import { PackagedReviewerLaunchStrategy, ReviewerProcessManager, resolveReviewerJobCommand, UserDataReviewerWorkspaceLocator } from "./reviewer-process-manager";
 import { createReviewerEmbeddedHost, isSafeReviewerViewBounds } from "./reviewer-embedded-view-host";
 import {
   CLOSE_REVIEWER_VIEW_CHANNEL,
@@ -207,6 +220,7 @@ import {
   createRepositoryHandlers
 } from "./repository-ipc";
 import { LocalRepositoryService } from "./repository-service";
+import { readIdentity as readRepositoryIdentity } from "./repository-local-history";
 import { createSecureWebPreferences } from "./security";
 import {
   parseQuotationSmokeMode,
@@ -248,7 +262,9 @@ import {
   type AutosaveFlushResponseResult
 } from "./autosave-ipc";
 import { AutosaveShutdownCoordinator, WindowCloseFlushGuard } from "./autosave-shutdown";
-import { establishApplicationIdentity, MAGINALIA_APPLICATION_NAME } from "./application-identity";
+import { establishApplicationIdentity, MAGINALIA_APPLICATION_NAME, MAGINALIA_APP_USER_MODEL_ID } from "./application-identity";
+import { createFrameRestarter, mainFrameOptions, readMainFrameKind, type MainFrameKind } from "./features/exo-windows/main/window-frame";
+import { createExoWindows } from "./features/exo-windows/main/exo-windows-main";
 import { enforceE2EIsolationBeforeStartup } from "./e2e-isolation";
 import { FirstRunCoordinator } from "./first-run-coordinator";
 import { FirstRunJournalStore } from "./first-run-setup";
@@ -280,6 +296,7 @@ const e2eIsolationState = enforceE2EIsolationBeforeStartup(app);
 // is not silently moved to a new MAGINALIA-named directory.
 const applicationIdentity = establishApplicationIdentity(app);
 const userDataPath = applicationIdentity.userDataPath;
+if (process.platform === "win32") app.setAppUserModelId(MAGINALIA_APP_USER_MODEL_ID);
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 
 if (!hasSingleInstanceLock) {
@@ -331,7 +348,10 @@ const smokeMode = quickSmokeMode
   || brandProgressSmoke
   || firstRunSmoke
   || firstRunRestoreSmoke;
-const markdownFileService = new MarkdownFileService();
+// Earlier states of every document (#64), in the app's own folder on this PC: never in a Project, never sent anywhere.
+const documentHistoryStore = new HistoryStore({ root: path.join(userDataPath, "document-history"), findHome: findDocumentHome });
+const documentHistory = new DocumentHistory(documentHistoryStore);
+const markdownFileService = new MarkdownFileService(documentHistory);
 const workspaceStateStore = new FileWorkspaceStateStore(path.join(userDataPath, "workspace-state.json"));
 const workspaceStateHandlers = createWorkspaceStateHandlers({
   load: () => workspaceStateStore.load(),
@@ -372,10 +392,17 @@ function getShelfBindingStorage(): {
 
 let collectorSaveDestinationBusy = false;
 
+/** Owner of an OS dialog: the exo child window the person is in, else the main window. */
+function dialogOwner(): BrowserWindow | null {
+  const owner = (exoWindows.focusedChild() as BrowserWindow | null) ?? mainWindow;
+  return owner === null || owner.isDestroyed() ? null : owner;
+}
+
 async function showCollectorSaveDestinationDialog(options: MessageBoxOptions) {
-  return mainWindow === null || mainWindow.isDestroyed()
+  const owner = dialogOwner();
+  return owner === null
     ? dialog.showMessageBox(options)
-    : dialog.showMessageBox(mainWindow, options);
+    : dialog.showMessageBox(owner, options);
 }
 
 /** Runs one Collector save-destination command; dialogs are owned by the main process. */
@@ -480,10 +507,9 @@ async function getActivePrivateShelfForDesktop(owner: object) {
   // explicit registry says its Private Shelf is null.
   let selection: OpenDialogReturnValue;
   try {
-    selection = await dialog.showOpenDialog({
-      title: "Choose Private Shelf",
-      properties: ["openDirectory"],
-    });
+    const options: OpenDialogOptions = { title: "Choose Private Shelf", properties: ["openDirectory"] };
+    const parent = dialogOwner();
+    selection = parent === null ? await dialog.showOpenDialog(options) : await dialog.showOpenDialog(parent, options);
   } catch {
     return active;
   }
@@ -552,9 +578,10 @@ async function getReviewerShelfWriteCoordination(shelfRoot: string) {
         cancelId: 1,
         noLink: true,
       };
-      const result = mainWindow === null
+      const owner = dialogOwner();
+      const result = owner === null
         ? await dialog.showMessageBox(options)
-        : await dialog.showMessageBox(mainWindow, options);
+        : await dialog.showMessageBox(owner, options);
       return result.response === 0;
     },
     reloadConfiguration: async () => {
@@ -578,18 +605,20 @@ function getLiveMainWindowWebContents(): WebContents | undefined {
 }
 
 async function showPrivateShelfSettingsDialog(options: MessageBoxOptions) {
-  return mainWindow === null || mainWindow.isDestroyed()
+  const owner = dialogOwner();
+  return owner === null
     ? dialog.showMessageBox(options)
-    : dialog.showMessageBox(mainWindow, options);
+    : dialog.showMessageBox(owner, options);
 }
 
 const changePrivateShelf = createPrivateShelfChanger({
   getOwner: getLiveMainWindowWebContents,
   pickFolder: () => {
     const options: OpenDialogOptions = { title: "登録する Shelf のフォルダーを選択", properties: ["openDirectory"] };
-    return mainWindow === null || mainWindow.isDestroyed()
+    const owner = dialogOwner();
+    return owner === null
       ? dialog.showOpenDialog(options)
-      : dialog.showOpenDialog(mainWindow, options);
+      : dialog.showOpenDialog(owner, options);
   },
   inspectCandidate: inspectPrivateShelfCandidate,
   isRegisteredPrivateShelf,
@@ -692,7 +721,7 @@ function getReviewerViewController(): ReviewerViewController {
   reviewerViewController ??= new ReviewerViewController({
     getManagedReviewerBaseUrl,
     hostFactory: {
-      create: () => createReviewerEmbeddedHostForMain()
+      create: (windowId) => createReviewerEmbeddedHostForMain(windowId)
     }
   });
   return reviewerViewController;
@@ -702,8 +731,9 @@ function getReviewerViewController(): ReviewerViewController {
  * Mount the Reviewer as one bounded central service View inside the existing
  * Workbench window. It never becomes a BrowserWindow or DocumentSession.
  */
-function createReviewerEmbeddedHostForMain() {
-  const owner = mainWindow;
+function createReviewerEmbeddedHostForMain(windowId?: string) {
+  // `childById` only knows the exo windows this process opened.
+  const owner = windowId === undefined ? mainWindow : exoWindows.childById(windowId) as BrowserWindow | null;
   if (owner === null || owner.isDestroyed()) throw new Error("No Workbench window is available.");
   return createReviewerEmbeddedHost<WebContentsView>(owner, () => {
     const view = new WebContentsView({
@@ -887,6 +917,7 @@ const explorerHandlers = createExplorerHandlers({
     const detached = source.kind === "resolved"
       ? await markdownFileService.detachSessionsUnder(owner, source.canonicalPath)
       : undefined;
+    const sourceKey = source.kind === "resolved" ? await sessionKeyForPath(source.canonicalPath) : null;
     const moved = await documentWorkspaceService.moveExplorerEntryForOwner(
       owner,
       request.documentId,
@@ -900,6 +931,10 @@ const explorerHandlers = createExplorerHandlers({
     }
     if (moved.kind !== "moved") return moved;
     const changed = moved.previousRelativeName !== moved.entry.relativeName;
+    if (changed && source.kind === "resolved" && sourceKey !== null) {
+      const root = path.resolve(source.canonicalPath, ...moved.previousRelativeName.split("/").map(() => ".."));
+      await documentHistory.moved(sourceKey, await sessionKeyForPath(path.join(root, moved.entry.relativeName)));
+    }
     const referencingFileCount = changed && moved.entry.kind !== "file"
       ? await projectService.countPathReferencesForOwner(owner, request.documentId, moved.previousRelativeName, moved.entry.kind === "folder").catch(() => 0)
       : 0;
@@ -910,7 +945,10 @@ const explorerHandlers = createExplorerHandlers({
 async function explorerRefreshedFiles(owner: object, documentId: string): Promise<ExplorerRefreshedFiles | null> {
   try {
     const refreshed = await projectService.refreshFilesForOwner(owner, documentId);
-    return refreshed.kind === "opened" ? { files: refreshed.files } : null;
+    if (refreshed.kind !== "opened") return null;
+    // The Research Table's own list never holds the documents of the Projects kept under it.
+    const excluded = await explorerExcludedRelativeRoots(owner, documentId);
+    return { files: refreshed.files.filter((file) => !isExcludedRelativeName(file.displayName, excluded)) };
   } catch {
     return null;
   }
@@ -1004,9 +1042,10 @@ const workdeskHandlers = createWorkdeskHandlers({
       cancelId: 1,
       noLink: true,
     };
-    const response = mainWindow === null
+    const parent = dialogOwner();
+    const response = parent === null
       ? await dialog.showMessageBox(options)
-      : await dialog.showMessageBox(mainWindow, options);
+      : await dialog.showMessageBox(parent, options);
     return response.response === 0;
   },
   confirmRegisterExistingProject: async (): Promise<ExistingProjectRegistrationChoice> => {
@@ -1026,10 +1065,28 @@ const workdeskHandlers = createWorkdeskHandlers({
       cancelId: 1,
       noLink: true,
     };
-    const response = mainWindow === null
+    const parent = dialogOwner();
+    const response = parent === null
       ? await dialog.showMessageBox(options)
-      : await dialog.showMessageBox(mainWindow, options);
+      : await dialog.showMessageBox(parent, options);
     return workdeskProjectRegistrationChoice(response.response);
+  },
+  confirmOpenUnlinkedProject: async (): Promise<boolean> => {
+    const options: MessageBoxOptions = {
+      type: "question",
+      title: "Projectを開く",
+      message: "このプロジェクトは、どのResearch Tableにも属していません。",
+      detail: "一覧に登録せず、このProjectだけを開きます。Projectのファイルは変わりません。",
+      buttons: ["開く", "キャンセル"],
+      defaultId: 0,
+      cancelId: 1,
+      noLink: true,
+    };
+    const parent = dialogOwner();
+    const response = parent === null
+      ? await dialog.showMessageBox(options)
+      : await dialog.showMessageBox(parent, options);
+    return response.response === 0;
   },
   service: workdeskService,
   projects: projectService,
@@ -1138,6 +1195,9 @@ function createIsolatedPdfWindow(): BrowserWindow {
       contextIsolation: true,
       sandbox: true,
       webSecurity: true,
+      // V8 keeps this window's heap small. Making a PDF is where the app needs
+      // the most memory. The editor does not get the flag: it slows typing.
+      additionalArguments: ["--js-flags=--optimize-for-size"],
     },
   });
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
@@ -1172,9 +1232,10 @@ const exportHandlers = createExportHandlers({
         extensions: [format === "markdown" ? "md" : format]
       }]
     };
-    return ownerWindow === null
+    const parent = (exoWindows.focusedChild() as BrowserWindow | null) ?? ownerWindow;
+    return parent === null
       ? dialog.showSaveDialog(options)
-      : dialog.showSaveDialog(ownerWindow, options);
+      : dialog.showSaveDialog(parent, options);
   },
   resolveProjectAsset: (owner, projectId, relativePath) =>
     projectAssetService.resolveForOwner(owner, projectId, relativePath),
@@ -1256,7 +1317,7 @@ function installNativeApplicationMenu(snapshot: Parameters<typeof createApplicat
       window.webContents.send(channel, validatedCommandId);
     });
   }, process.platform);
-  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+  exoWindows.keepChildrenBare(() => Menu.setApplicationMenu(Menu.buildFromTemplate(template)));
 }
 
 function resolveModCapability(requestId: string, response: ModCapabilityResponse): boolean {
@@ -1342,6 +1403,8 @@ function rendererDocumentUrl(url: string): string | null {
 }
 
 let trustedRendererDocumentUrl: string | null = null;
+/** The same page as a URL (`trustedRendererDocumentUrl` is a comparison key). */
+let trustedRendererDocumentHref: string | null = null;
 
 function isTrustedRendererUrl(url: string): boolean {
   return trustedRendererDocumentUrl !== null && rendererDocumentUrl(url) === trustedRendererDocumentUrl;
@@ -1364,6 +1427,54 @@ function isTrustedMainWindowEvent(event: Electron.IpcMainInvokeEvent): boolean {
   const frame = event.senderFrame;
   return frame !== null && frame === event.sender.mainFrame && isTrustedRendererUrl(frame.url);
 }
+
+/** Native windows of the exo (exo protocol 1.3). `screen` is read lazily: Electron has it only once ready. */
+const exoWindows = createExoWindows({
+  restartScreen: () => (smokeMode ? "reload" : frameRestarter.restart()),
+  getRendererDocumentUrl: () => trustedRendererDocumentHref,
+  screen: { getAllDisplays: () => screen.getAllDisplays(), getPrimaryDisplay: () => screen.getPrimaryDisplay() },
+  getIconPath: () => applicationIconPath(),
+  isTrustedSender: isLiveMainWindowSender
+});
+// The Reviewer view in a closing window is closed with it, before the window is destroyed.
+exoWindows.onBeforeChildClose((id) => {
+  if (reviewerViewController?.targetWindowId() === id) reviewerViewController.close();
+});
+
+/** Which frame the current main window was made with (it cannot be changed afterwards). */
+let mainWindowFrameKind: MainFrameKind = "ordinary";
+
+/** 「画面の形」 changed to one with another frame: a new main window takes over, then the old one goes. */
+const frameRestarter = createFrameRestarter<BrowserWindow>({
+  current: () => mainWindow,
+  currentKind: () => mainWindowFrameKind,
+  wantedKind: () => readMainFrameKind(userDataPath),
+  release: () => {
+    reviewerViewController?.close();
+    exoWindows.closeAll();
+  },
+  create: (frame, bounds) => {
+    const previous = mainWindow!;
+    const previousGuard = mainWindowCloseGuard;
+    const previousFrame = mainWindowFrameKind;
+    const keepOld = (): void => {
+      mainWindow = previous;
+      mainWindowCloseGuard = previousGuard;
+      mainWindowFrameKind = previousFrame;
+      exoWindows.attachMainWindow(previous);
+    };
+    let loaded: () => void = () => undefined;
+    let failed: (error: unknown) => void = () => undefined;
+    const ready = new Promise<void>((resolve, reject) => { loaded = resolve; failed = reject; });
+    try {
+      mainWindow = createMainWindow({ frame, bounds, loaded, failed });
+    } catch (error: unknown) {
+      keepOld();
+      throw error;
+    }
+    return { window: mainWindow, ready, keepOld };
+  }
+});
 
 /** `ipcMain.handle` for main-window channels, with the sender check applied to every request. */
 const mainWindowIpc = {
@@ -1605,7 +1716,13 @@ async function handleOpenMarkdown(event: IpcMainInvokeEvent): Promise<OpenMarkdo
 
 function handleSaveMarkdown(event: IpcMainInvokeEvent, value: unknown): Promise<SaveMarkdownResult> {
   if (!isSaveMarkdownRequest(value)) return Promise.resolve(INVALID_REQUEST);
-  return markdownFileService.saveForOwner(event.sender, value);
+  return markdownFileService.saveForOwner(event.sender, value).then((result) => {
+    // Told here and not only by the page: on a close, the page is gone before its own message arrives.
+    const filePath = result.kind === "saved" ? markdownFileService.pathForOwner(event.sender, value.sessionId) : null;
+    const root = filePath === null ? null : documentWorkspaceService.rootContaining(event.sender, filePath);
+    if (root !== null) backupSync?.noteSaved(root);
+    return result;
+  });
 }
 
 async function handleLoadMods(event: IpcMainInvokeEvent, ...args: readonly unknown[]) {
@@ -1714,6 +1831,8 @@ async function logWorkdeskPersistenceDiagnostic(action: "open" | "restore", resu
   })}`);
 }
 
+let backupSync: BackupSyncMainRegistration | undefined;
+
 function registerMarkdownIpc(): void {
   mainWindowIpc.handle(UPDATE_APPLICATION_MENU_CHANNEL, createApplicationMenuUpdateHandler(
     () => mainWindow === null || mainWindow.isDestroyed() ? null : mainWindow.webContents,
@@ -1811,7 +1930,11 @@ function registerMarkdownIpc(): void {
   mainWindowIpc.handle(CHANGE_PRIVATE_SHELF_CHANNEL, rendererPrivateShelfHandlers.changePrivateShelf);
   mainWindowIpc.handle(REVIEWER_SHELF_STATUS_CHANNEL, reviewerShelfSettingsHandlers.getShelfStatus);
   mainWindowIpc.handle(REVIEWER_SHELF_CHANGE_CHANNEL, reviewerShelfSettingsHandlers.requestShelfChange);
-  mainWindowIpc.handle(OPEN_REVIEWER_VIEW_CHANNEL, () => getReviewerViewController().open());
+  mainWindowIpc.handle(OPEN_REVIEWER_VIEW_CHANNEL, (_event, windowId: unknown, annotationId: unknown) => {
+    // Never a URL: only the id of an exo window that is open (an unknown id fails in the host factory) and a quotation's id.
+    if (windowId !== undefined && typeof windowId !== "string") throw new Error("MAGINALIA_REVIEWER_INVALID_WINDOW");
+    return getReviewerViewController().open(windowId, typeof annotationId === "string" ? annotationId : undefined);
+  });
   mainWindowIpc.handle(CLOSE_REVIEWER_VIEW_CHANNEL, () => getReviewerViewController().close());
   mainWindowIpc.handle(SET_REVIEWER_VIEW_BOUNDS_CHANNEL, (event, bounds: unknown) => {
     if (event.sender !== mainWindow?.webContents || !isSafeReviewerViewBounds(bounds)) return;
@@ -1836,10 +1959,51 @@ function registerMarkdownIpc(): void {
   mainWindowIpc.handle(OPEN_REPOSITORY_HISTORY_CHANNEL, repositoryHandlers.openRepositoryHistory);
   mainWindowIpc.handle(OPEN_REPOSITORY_DOCUMENT_CHANNEL, repositoryHandlers.openRepositoryDocument);
   mainWindowIpc.handle(USE_REPOSITORY_SHELF_CHANNEL, repositoryHandlers.useRepositoryShelf);
-  registerSettingsPanelMain({ ipcMain, getUserDataPath: () => userDataPath, resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId), electron: { dialog, BrowserWindow }, isTrustedSender: isLiveMainWindowSender });
-  registerThemeMain({ ipcMain, getUserDataPath: () => userDataPath, electron: { dialog, BrowserWindow }, isTrustedSender: isLiveMainWindowSender });
+  exoWindows.registerIpc(mainWindowIpc);
+  // OS dialogs open over the exo window in front.
+  const dialogWindows = exoWindows.dialogParent(BrowserWindow);
+  registerSettingsPanelMain({ ipcMain, getUserDataPath: () => userDataPath, resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId), electron: { dialog, BrowserWindow: dialogWindows }, isTrustedSender: isLiveMainWindowSender });
+  registerThemeMain({ ipcMain, getUserDataPath: () => userDataPath, electron: { dialog, BrowserWindow: dialogWindows }, isTrustedSender: isLiveMainWindowSender });
+  backupSync ??= registerBackupSyncMain({
+    ipcMain,
+    getUserDataPath: () => userDataPath,
+    safeStorage,
+    openExternal: (url) => shell.openExternal(url),
+    chooseEmptyFolder: async (sender) => {
+      const owner = dialogWindows.fromWebContents(sender as WebContents);
+      const options: OpenDialogOptions = { title: "復元先の空のフォルダを選択", properties: ["openDirectory", "createDirectory"] };
+      const result = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options);
+      return result.canceled || result.filePaths.length !== 1 ? null : result.filePaths[0] ?? null;
+    },
+    resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId),
+    resolveFolderRoot: async (owner, target) => {
+      if (target === "workdesk") {
+        const workdesk = await workdeskService.restorePrimary().catch(() => undefined);
+        return workdesk && "identity" in workdesk ? workdesk.canonicalRoot : null;
+      }
+      const shelf = await getActivePrivateShelfForDesktop(owner).catch(() => undefined);
+      return shelf && shelf.kind === "private-shelf" && !shelf.folderIdentityRecovery ? shelf.canonicalRoot : null;
+    },
+    historyOptions: async (root) => {
+      const identity = await readRepositoryIdentity(root);
+      return identity.kind === "workbench" ? { excludedDirectories: await workdeskService.historyExcludedChildDirectories(root, identity) } : undefined;
+    },
+    documents: {
+      changedOnDisk: (owner, underRoot) => markdownFileService.changedOnDiskForOwner(owner, underRoot),
+      peek: (owner, sessionId) => markdownFileService.peekForOwner(owner, sessionId),
+      accept: (owner, sessionId, text) => markdownFileService.acceptForOwner(owner, sessionId, text)
+    },
+    afterFastForward: async (owner, target) => {
+      if (target === "shelf") await libraryService.reloadForOwner(owner);
+    },
+    isTrustedSender: isLiveMainWindowSender,
+    isPackaged: app.isPackaged
+  });
   registerExportPresetsMain({ ipcMain, resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId), isTrustedSender: isLiveMainWindowSender });
+  registerExoStorageMain({ ipcMain, getUserDataPath: () => userDataPath, electron: { dialog, BrowserWindow: dialogWindows }, resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId), isTrustedSender: isLiveMainWindowSender });
   registerBibliographyMain({ ipcMain, resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId), isTrustedSender: isLiveMainWindowSender });
+  registerManuscriptCountMain({ ipcMain, isTrustedSender: isLiveMainWindowSender, resolve: referenceResolution, listMarkdown: (owner, projectId) => documentWorkspaceService.listProjectMarkdownForOwner(owner, projectId) });
+  registerTutorialMain({ ipcMain, isTrustedSender: isLiveMainWindowSender, getActivePrivateShelf: getActivePrivateShelfForDesktop, tutorialRoot: getTutorialResourceRoot });
   // 0.2.15 (#45): a rebuildable cache over the Private Shelf and the Projects' files; never an authority.
   registerLibraryIndexMain({
     ipcMain,
@@ -1864,28 +2028,63 @@ function registerMarkdownIpc(): void {
       return resolved.kind === "resolved" ? { root: resolved.canonicalRoot, title: path.basename(resolved.canonicalRoot) } : null;
     }
   });
-  registerKnowledgeMain({ ipcMain, resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId), electron: { dialog, BrowserWindow }, isTrustedSender: isLiveMainWindowSender, storeOptions: { ocr: createNdlocrEngine({ configPath: getDesktopConfigurationPaths().ndlocrConfigPath }) } });
-  registerModManagerMain({ ipcMain, userDataPath, host: modHost, state: modStateStore, ui: electronModManagerUi({ dialog, BrowserWindow, shell }), isTrustedSender: isLiveMainWindowSender });
+  // MPV: a document of another registered Project, shown read-only beside the manuscript.
+  registerReferenceViewMain({
+    ipcMain,
+    isTrustedSender: isLiveMainWindowSender,
+    registeredProjects: async () => {
+      const workdesk = await workdeskService.restorePrimary().catch(() => undefined);
+      return workdesk === undefined || "kind" in workdesk ? [] : workdeskService.listRegisteredProjects(workdesk);
+    },
+    resolveProjectRoot: async (projectIdentityId) => {
+      const workdesk = await workdeskService.restorePrimary();
+      return workdesk === undefined || "kind" in workdesk ? null : (await workdeskService.resolveRegisteredProject(workdesk, projectIdentityId)).canonicalRoot;
+    }
+  });
+  registerKnowledgeMain({ ipcMain, resolveProjectRoot: (owner, projectId) => documentWorkspaceService.resolveDocumentRoot(owner, projectId), electron: { dialog, BrowserWindow: dialogWindows }, isTrustedSender: isLiveMainWindowSender, storeOptions: { ocr: createNdlocrEngine({ configPath: getDesktopConfigurationPaths().ndlocrConfigPath, pageReader: () => resolveReviewerJobCommand(app.isPackaged ? resolvePackagedRuntimePaths(process.resourcesPath).reviewerExecutable : null) }) } });
+  registerModManagerMain({ ipcMain, userDataPath, host: modHost, state: modStateStore, ui: electronModManagerUi({ dialog, BrowserWindow: dialogWindows, shell }), isTrustedSender: isLiveMainWindowSender });
+  // Same Shelf identity checks and write coordination as Reviewer materialization.
+  const resolveActiveShelfRoot = async (): Promise<string> => {
+    const owner = mainWindow?.webContents;
+    if (owner === undefined || owner.isDestroyed()) throw new ShelfCaptureTargetError("shelf-unavailable", "The Desktop window is unavailable.");
+    const active = await getConfiguredPrivateShelf().getActive(owner);
+    if (active.kind !== "private-shelf") {
+      throw new ShelfCaptureTargetError(await getConfiguredPrivateShelf().isPrivateShelfUnconfigured() ? "shelf-unconfigured" : "shelf-unavailable", "The Private Shelf is not available.");
+    }
+    return active.canonicalRoot;
+  };
+  const resolveShelfWriteTarget = async (): Promise<ShelfCaptureTarget> => {
+    const shelfRoot = await resolveActiveShelfRoot();
+    const coordination = await getReviewerShelfWriteCoordination(shelfRoot);
+    return { shelfRoot, expectedShelfId: coordination.expectedShelfId, coordinationRoot: coordination.coordinationRoot };
+  };
   registerShelfCaptureMain({
     ipcMain,
     isTrustedSender: isLiveMainWindowSender,
-    // Same Shelf identity checks and write coordination as Reviewer materialization; the write itself is the
-    // Collector's web-quote writer under the native Shelf mutex (no second Shelf writer).
-    resolveTarget: async () => {
-      const owner = mainWindow?.webContents;
-      if (owner === undefined || owner.isDestroyed()) throw new ShelfCaptureTargetError("shelf-unavailable", "The Desktop window is unavailable.");
-      const active = await getConfiguredPrivateShelf().getActive(owner);
-      if (active.kind !== "private-shelf") {
-        throw new ShelfCaptureTargetError(await getConfiguredPrivateShelf().isPrivateShelfUnconfigured() ? "shelf-unconfigured" : "shelf-unavailable", "The Private Shelf is not available.");
-      }
-      const coordination = await getReviewerShelfWriteCoordination(active.canonicalRoot);
-      return { shelfRoot: active.canonicalRoot, expectedShelfId: coordination.expectedShelfId, coordinationRoot: coordination.coordinationRoot };
-    },
+    resolveTarget: resolveShelfWriteTarget,
+    // The Collector's quote writer under the native Shelf mutex (no second Shelf writer).
     writeQuote: (request) => commitShelfQuoteWithNativeLock(request)
+  });
+  registerDocumentHistoryMain({
+    ipcMain: mainWindowIpc,
+    isTrustedSender: isLiveMainWindowSender,
+    store: documentHistoryStore,
+    history: documentHistory,
+    savedState: (owner, sessionId) => markdownFileService.getSavedStateForOwner(owner, sessionId)
+  });
+  registerQuoteCorrectionMain({
+    ipcMain,
+    isTrustedSender: isLiveMainWindowSender,
+    resolveShelfRoot: resolveActiveShelfRoot,
+    resolveTarget: resolveShelfWriteTarget,
+    readQuote: readCorrectableShelfQuote,
+    correctQuote: correctShelfQuote
   });
 }
 
 function unregisterMarkdownIpc(): void {
+  backupSync?.dispose();
+  backupSync = undefined;
   ipcMain.removeHandler(UPDATE_APPLICATION_MENU_CHANNEL);
   ipcMain.removeHandler(OPEN_BUNDLED_MANUAL_CHANNEL);
   ipcMain.removeHandler(CONFIGURE_COLLECTOR_SAVE_DESTINATION_CHANNEL);
@@ -2192,11 +2391,23 @@ function failMainRendererLoad(window: BrowserWindow, error: unknown): void {
   }
 }
 
-function createMainWindow(): BrowserWindow {
+/** A main window that takes over from the running one; it shows itself only when its page is there. */
+interface MainWindowReplacement {
+  readonly frame: MainFrameKind;
+  readonly bounds: Electron.Rectangle;
+  readonly loaded: () => void;
+  readonly failed: (error: unknown) => void;
+}
+
+function createMainWindow(replacement?: MainWindowReplacement): BrowserWindow {
   const icon = applicationIconPath();
+  // First-run setup shows no exo, so it keeps the ordinary frame.
+  mainWindowFrameKind = replacement?.frame ?? (firstRunOnLaunch ? "ordinary" : readMainFrameKind(userDataPath));
   const window = new BrowserWindow({
     width: 960,
     height: 640,
+    ...mainFrameOptions(mainWindowFrameKind),
+    ...replacement?.bounds,
     title: MAGINALIA_APPLICATION_NAME,
     ...(icon === null ? {} : { icon }),
     show: writingSmoke.requested
@@ -2216,7 +2427,7 @@ function createMainWindow(): BrowserWindow {
   });
   if (!smokeMode) updateStartupProgress("編集画面を準備しています", 0.82);
   const rendererStartupGate = new RendererStartupGate(
-    () => {
+    replacement?.loaded ?? (() => {
       if (brandProgressSmoke) {
         void waitForStartupProgressWindow().then(async (splash) => {
           const outputDirectory = process.env.MAGINALIA_BRAND_SMOKE_OUTPUT
@@ -2242,8 +2453,8 @@ function createMainWindow(): BrowserWindow {
       } else if (!smokeMode) {
         completeStartupProgress(window);
       }
-    },
-    (error) => failMainRendererLoad(window, error),
+    }),
+    replacement?.failed ?? ((error) => failMainRendererLoad(window, error)),
   );
   window.once("ready-to-show", () => rendererStartupGate.markWindowReady());
   // Resolve once at window creation so an existing explicit registry is ready
@@ -2253,7 +2464,8 @@ function createMainWindow(): BrowserWindow {
   const rendererPath = brandProgressSmoke && process.env.MAGINALIA_BRAND_SMOKE_FAIL_RENDERER === "1"
     ? path.join(app.getPath("temp"), `maginalia-missing-renderer-${process.pid}.html`)
     : path.join(__dirname, "..", "renderer", "index.html");
-  trustedRendererDocumentUrl = rendererDocumentUrl(pathToFileURL(rendererPath).href);
+  trustedRendererDocumentHref = pathToFileURL(rendererPath).href;
+  trustedRendererDocumentUrl = rendererDocumentUrl(trustedRendererDocumentHref);
   // The main window only ever shows MAGINALIA's own page. A file dropped outside
   // the editor, a link without a handler, or script must not navigate it away
   // (that would drop unsaved text and hand the preload API to a foreign page).
@@ -2263,7 +2475,7 @@ function createMainWindow(): BrowserWindow {
   window.webContents.on("will-redirect", (event, destination) => {
     if (rendererDocumentUrl(destination) !== trustedRendererDocumentUrl) event.preventDefault();
   });
-  window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  exoWindows.attachMainWindow(window);
   window.webContents.on("will-attach-webview", (event) => event.preventDefault());
 
   if (firstRunSmoke) {
@@ -2791,7 +3003,7 @@ function createMainWindow(): BrowserWindow {
                     : hSmoke.restore ? "h-restore" : "h" } }
                 : gSmoke.requested
                   ? { query: { smoke: gSmoke.restore ? "g-restore" : "g" } }
-                  : firstRunOnLaunch
+                  : firstRunOnLaunch && replacement === undefined
                     ? { query: { setup: "first-run" } }
                     : undefined;
   void window.loadFile(rendererPath, loadOptions).then(
@@ -2912,22 +3124,30 @@ function requestRendererAutosaveFlush(window: BrowserWindow): Promise<boolean> {
 const autosaveShutdown = new AutosaveShutdownCoordinator({
   requestFlush: async () => {
     const window = mainWindow;
-    const autosaveFlushed = window === null || window.isDestroyed()
+    // While a window is being replaced, everything was saved just before and the new page is still loading.
+    const autosaveFlushed = window === null || window.isDestroyed() || frameRestarter.busy()
       ? true
       : await requestRendererAutosaveFlush(window);
     if (!autosaveFlushed) return false;
+    await documentHistory.flush();
+    // Backup: one budgeted Sync per folder with unsent saves (F16). It never
+    // blocks quitting beyond its budget and never fails the shutdown.
+    await backupSync?.shutdown().catch(() => undefined);
     // before-quit is the real awaitable lifecycle boundary. The manager first
     // requests graceful sidecar shutdown and escalates only after its bound.
     try {
       await reviewerProcessManager?.shutdown();
       return true;
     } catch {
+      backupSync?.resume();
       return false;
     }
   },
   quit: () => {
     // The quit handshake already flushed; the window close that follows must not ask again.
     mainWindowCloseGuard?.allowClose();
+    // Silently, before app.quit closes every window: a child closed by the quit must not look like the person's close.
+    exoWindows.closeAll();
     app.quit();
   },
   onFailure: () => {

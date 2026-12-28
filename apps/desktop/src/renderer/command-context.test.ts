@@ -8,7 +8,7 @@ describe("ContextKeyService", () => {
     context.patch({ "editor.hasDocument": true, "renderer.orientation": "vertical" });
     expect(matchesWhen(context.snapshot(), "editor.hasDocument && renderer.orientation == vertical")).toBe(true);
     expect(matchesWhen(context.snapshot(), "editor.hasSelection")).toBe(false);
-    expect(matchesWhen(context.snapshot(), "window.monaco == live")).toBe(false);
+    expect(matchesWhen(context.snapshot(), "window.editor == live")).toBe(false);
     expect(matchesWhen(context.snapshot(), "editor.hasDocument || editor.hasSelection")).toBe(false);
   });
 

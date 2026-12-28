@@ -333,6 +333,18 @@ describe("Workdesk portable and local state", () => {
     expect(local.workdesks[desk.identity.id]?.projects[project.identity.id]?.rootPath).toBe(await realpath(project.root));
   });
 
+  it("tells a Project that belongs to no Research Table from a linked one, and leaves its marker unchanged", async () => {
+    const desk = await fixture("workbench", "Desk");
+    const loose = await fixture("project", "Loose");
+    const linked = await fixture("project", "Linked", desk.identity.id);
+    const service = new WorkdeskService(new FileWorkdeskPathStore(path.join(desk.root, "app-local.json")));
+    const markerBefore = await readFile(path.join(loose.root, "project.magi"), "utf8");
+    expect(await service.unlinkedProjectRoot(loose.root)).toBe(await realpath(loose.root));
+    expect(await service.unlinkedProjectRoot(linked.root)).toBeNull();
+    expect(await service.unlinkedProjectRoot(desk.root)).toBeNull();
+    expect(await readFile(path.join(loose.root, "project.magi"), "utf8")).toBe(markerBefore);
+  });
+
   it("does not mint a missing Project identity while validating Workdesk registration", async () => {
     const desk = await fixture("workbench", "Desk");
     const projectRoot = path.join(desk.root, "external", "未登録Project");

@@ -155,7 +155,7 @@ try {
   // 開く: the document opens in the editor and the dialog closes.
   await search(page, "古文書");
   await page.locator(`${dialogSel} .library-index-result`, { hasText: "メモ.md" }).locator(".library-index-open").click();
-  const editorOpened = await page.waitForFunction(() => (document.querySelector(".maginalia-cm6 .cm-content, .monaco-editor .view-lines")?.textContent ?? "").includes("古文書の読み方"), undefined, { timeout: 15_000 }).then(() => true, () => false);
+  const editorOpened = await page.waitForFunction(() => (document.querySelector(".maginalia-cm6 .cm-content")?.textContent ?? "").includes("古文書の読み方"), undefined, { timeout: 15_000 }).then(() => true, () => false);
   check("開く opens the document of the open Project", editorOpened && await page.locator(dialogSel).count() === 0);
 
   // 開く on a usage (citation) moves the caret to that line of 本稿.md (PO 2026-12-08: h3 FAIL on Windows).

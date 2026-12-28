@@ -48,7 +48,7 @@ Markdown export produces a single `.md` file. Referenced images are not bundled,
 
 ## For developers and contributors
 
-`MAGINALIA_ALPHA` is the **development source repository** for the independent Electron + Monaco desktop application. It is not the public installer download location. Internal APIs, interfaces, and development-only features may change.
+`MAGINALIA_ALPHA` is the **development source repository** for the independent Electron + CodeMirror desktop application. It is not the public installer download location. Internal APIs, interfaces, and development-only features may change.
 
 MAGINALIA follows a local-first approach, keeping ordinary files as the authoritative research data. Markdown, YAML, JSON, images, and Git-backed history are intended to remain portable instead of locking users' work into an opaque application-specific database. An AI service is not required.
 

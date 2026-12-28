@@ -154,6 +154,8 @@ export interface WorkdeskHandlerDependencies {
   readonly pickExistingProjectFolder: () => Promise<WorkdeskFolderSelection>;
   readonly confirmAdoptWorkdesk: () => Promise<boolean>;
   readonly confirmRegisterExistingProject: () => Promise<ExistingProjectRegistrationChoice>;
+  /** For a Project that belongs to no Research Table: open it as it is, without registering it? */
+  readonly confirmOpenUnlinkedProject: () => Promise<boolean>;
   readonly service: WorkdeskService;
   readonly projects: ProjectService;
   /**
@@ -516,6 +518,15 @@ export function createWorkdeskHandlers(dependencies: WorkdeskHandlerDependencies
       if (selected.canceled || selected.filePaths.length === 0) return { kind: "cancelled" };
       if (selected.filePaths.length !== 1) return failure("invalid-request", "Choose one Project folder.");
       try {
+        const unlinked = await dependencies.service.unlinkedProjectRoot(selected.filePaths[0]!);
+        if (unlinked !== null) {
+          const checked = await dependencies.projects.validateProjectRoot(unlinked);
+          if (checked.kind !== "opened") return failure(checked.code, checked.message);
+          if (!(await dependencies.confirmOpenUnlinkedProject())) return { kind: "cancelled" };
+          const project = await dependencies.projects.openForOwner(event.sender, unlinked);
+          if (project.kind !== "opened") return failure(project.code, project.message);
+          return Object.freeze({ kind: "opened-unregistered", project });
+        }
         const boundary = await dependencies.service.validateExternalProject(selected.filePaths[0]!, {
           expectedWorkdeskIdentityId: desk.identity.id,
           requireExistingMarker: true,

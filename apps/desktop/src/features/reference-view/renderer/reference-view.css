@@ -1,0 +1,48 @@
+/* The read-only document of another Project beside the manuscript (MPV). Theme tokens only. */
+.editor-area[data-reference-view="side"] { padding-inline-end: var(--reference-view-width, 45%); }
+.editor-area[data-reference-view="below"] { padding-block-end: var(--reference-view-height, 45%); }
+.reference-view {
+  position: absolute; z-index: 2; box-sizing: border-box; display: flex; flex-direction: column; min-width: 0; min-height: 0;
+  background: var(--color-surface-sidebar); color: var(--color-ink-primary);
+}
+.editor-area[data-reference-view="side"] > .reference-view { inset: 0 0 0 auto; width: var(--reference-view-width, 45%); border-inline-start: 1px solid var(--color-border-strong); }
+.editor-area[data-reference-view="below"] > .reference-view { inset: auto 0 0 0; height: var(--reference-view-height, 45%); border-block-start: 1px solid var(--color-border-strong); }
+.reference-view-header { flex: 0 0 auto; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--color-border-default); }
+.reference-view-title { display: flex; align-items: baseline; gap: 0.5rem; min-width: 0; }
+.reference-view-badge { flex: none; padding: 0 0.5em; border: 1px solid var(--color-accent-border); border-radius: var(--radius-sm, 4px); background: var(--color-accent-surface); font-size: 0.8em; }
+.reference-view-project { flex: 0 1 auto; overflow: hidden; color: var(--color-ink-secondary, var(--color-ink-muted)); text-overflow: ellipsis; white-space: nowrap; }
+.reference-view-document { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reference-view-buttons { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.4rem; }
+.reference-view-button, .reference-picker button {
+  font: inherit; font-size: 0.86em; padding: 0.25em 0.7em; cursor: pointer; border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm, 4px); background: var(--color-surface); color: inherit;
+}
+.reference-view-button:hover, .reference-picker button:hover { border-color: var(--color-accent-border, var(--color-accent)); }
+.reference-view :focus-visible, .reference-picker :focus-visible { outline: 2px solid var(--color-focus, var(--color-accent)); outline-offset: 1px; }
+.reference-view-status { margin: 0.4rem 0 0; font-size: 0.86em; }
+.reference-view-status:empty { display: none; }
+.reference-view-body { flex: 1 1 auto; min-height: 0; overflow: auto; user-select: text; cursor: text; }
+.reference-view-body:focus-visible { outline-offset: -2px; }
+.reference-view-body .markdown-preview-document { padding: 1.25rem clamp(1rem, 4cqi, 2.5rem) 3rem; }
+.reference-view-body .markdown-preview-document > :first-child { margin-top: 0; }
+.reference-view-body [data-internal-link-target] { color: var(--color-link); text-decoration: underline; cursor: pointer; }
+.reference-view-failure { margin: 1.5rem 1rem; line-height: 1.8; }
+
+.reference-picker {
+  box-sizing: border-box; width: min(36rem, 92vw); max-height: 86vh; padding: 1rem 1.25rem; border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm, 6px); background: var(--color-surface); color: var(--color-ink-primary); box-shadow: 0 12px 32px var(--color-shadow-dialog, rgba(0, 0, 0, 0.25));
+}
+.reference-picker[open] { display: flex; flex-direction: column; gap: 0.6rem; }
+.reference-picker::backdrop { background: var(--color-backdrop, rgba(0, 0, 0, 0.3)); }
+.reference-picker-title, .reference-picker-note, .reference-picker-message { margin: 0; }
+.reference-picker-title { font-size: 1.1em; }
+.reference-picker-note, .reference-picker-message { font-size: 0.9em; }
+.reference-picker-field { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.9em; }
+.reference-picker-project, .reference-picker-filter {
+  font: inherit; padding: 0.4em 0.5em; border: 1px solid var(--color-border-input, var(--color-border-strong)); border-radius: var(--radius-sm, 4px);
+  background: var(--color-surface-input, var(--color-surface)); color: inherit;
+}
+.reference-picker-list { flex: 1 1 auto; min-height: 6rem; margin: 0; padding: 0; overflow: auto; list-style: none; }
+.reference-picker button.reference-picker-document { display: block; width: 100%; padding: 0.45em 0.6em; border-color: transparent; background: transparent; font-size: 1em; text-align: start; overflow-wrap: anywhere; }
+.reference-picker button.reference-picker-document:hover, .reference-picker button.reference-picker-document:focus-visible { background: var(--color-accent-surface); }
+.reference-picker-cancel { align-self: flex-end; }

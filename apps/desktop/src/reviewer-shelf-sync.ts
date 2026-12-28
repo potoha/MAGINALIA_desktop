@@ -37,6 +37,8 @@ export interface ReviewerShelfSyncResult {
   readonly supplemented?: number;
   /** Supplements not applied because the Shelf disagrees (included in `conflicts`; present only when > 0). */
   readonly supplementConflicts?: number;
+  /** Annotations updated with text corrected in the Reviewer (present only when > 0). */
+  readonly corrected?: number;
   /** Number of records left pending by the existing reconciliation core. */
   readonly pending: number;
   readonly pendingRecords: readonly ReviewerReconciliationPending[];
@@ -350,6 +352,7 @@ function mapMaterializationResult(
     conflicts: materialized.conflicts,
     ...((materialized.supplemented ?? 0) > 0 ? { supplemented: materialized.supplemented } : {}),
     ...((materialized.supplementConflicts ?? 0) > 0 ? { supplementConflicts: materialized.supplementConflicts } : {}),
+    ...((materialized.corrected ?? 0) > 0 ? { corrected: materialized.corrected } : {}),
     failed
   });
 }

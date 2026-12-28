@@ -466,9 +466,9 @@ export class KeybindingService {
     }
     if (this.platform === "windows") {
       const redoCommand = this.registry.get("maginalia.editor.redo");
-      const monacoRedoAlternate = "Mod+Shift+Z";
-      if (redoCommand !== null && redoCommand.visibility !== "internal" && this.getBinding(redoCommand.id) !== monacoRedoAlternate) {
-        shadowed.add(monacoRedoAlternate);
+      const nativeRedoAlternate = "Mod+Shift+Z";
+      if (redoCommand !== null && redoCommand.visibility !== "internal" && this.getBinding(redoCommand.id) !== nativeRedoAlternate) {
+        shadowed.add(nativeRedoAlternate);
       }
     }
     return [...shadowed].sort();

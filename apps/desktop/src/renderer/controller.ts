@@ -28,25 +28,38 @@ import type {
   AutosaveStatusChange
 } from "./autosave-coordinator";
 
+export const IME_COMPOSING_MESSAGE = "日本語の変換中です。変換を確定してから、もう一度押してください。";
+
 export interface WritingSurface {
   replaceDocument(text: string): void;
   getText(): string;
   getLineEnding?(): WritingTextLineEnding;
   getSelection(): WritingTextRange;
+  isComposing?(): boolean;
   applyEdit(range: WritingTextRange, text: string, selection: WritingTextRange): void;
   onTextChange(listener: (text: string) => void): () => void;
   onSelectionChange?(listener: (range: WritingTextRange) => void): () => void;
   focus(): void;
-  /** Optional editor command capability; the controller never exposes Monaco. */
+  /** Optional editor command capability; the controller never exposes the editor. */
   undo?(): void;
   redo?(): void;
+  canUndo?(): boolean;
+  canRedo?(): boolean;
   find?(): void;
   findReplace?(): void;
 }
 
+/** Told when the surface changes from one document to another (undo steps per document, #74). */
+export interface SurfaceDocumentObserver {
+  /** The surface still holds this document. */
+  leave(documentId: DocumentId): void;
+  /** The surface holds this document now. */
+  enter(documentId: DocumentId): void;
+}
+
 export type WritingTextLineEnding = "\n" | "\r\n" | "\r";
 
-/** UTF-16 offsets shared by Writing Core and the Monaco adapter. */
+/** UTF-16 offsets shared by Writing Core and the editor adapter. */
 export interface WritingTextRange {
   readonly start: number;
   readonly end: number;
@@ -150,6 +163,9 @@ export class WritingController {
   private readonly autosaveStatuses = new Map<DocumentId, AutosaveStatus>();
   private nextSaveId = 1;
   private replacingSurface = false;
+  /** The document whose text (and undo steps) the surface holds. */
+  private surfaceDocumentId: DocumentId | null = null;
+  private surfaceObserver: SurfaceDocumentObserver | undefined;
   private errorMessage: string | undefined;
   private readonly documentChangeListeners = new Set<WritingDocumentChangeListener>();
   private readonly sessionChangeListeners = new Set<(change: DocumentSessionChange) => void>();
@@ -164,7 +180,7 @@ export class WritingController {
     this.store = options.sessionStore ?? new DocumentSessionStore();
     this.removeTextListener = this.surface.onTextChange((text) => this.handleTextChange(text));
     this.removeSelectionListener = this.surface.onSelectionChange?.((range) => {
-      // A Monaco gesture takes ownership immediately; a Preview range must
+      // An editor gesture takes ownership immediately; a Preview range must
       // never continue to shadow the active editor selection.
       this.externalSelection = undefined;
       this.notifySelectionChange(range);
@@ -181,6 +197,10 @@ export class WritingController {
   public hasUnsavedChanges(): boolean {
     const current = this.getActiveSession();
     return current !== null && isDirty(current);
+  }
+
+  public setSurfaceDocumentObserver(observer: SurfaceDocumentObserver): void {
+    this.surfaceObserver = observer;
   }
 
   public getSessionStore(): DocumentSessionStore {
@@ -220,6 +240,17 @@ export class WritingController {
       });
     }
     this.render();
+  }
+
+  /** After a backup receive: show the received text unless this document has unsaved edits. */
+  public replaceFromDisk(documentId: DocumentId, text: string): boolean {
+    if (!this.store.replaceFromDisk(documentId, text)) return false;
+    if (this.getActiveSession()?.documentId === documentId) {
+      this.replaceSurfaceForActiveSession(false);
+      this.notifyDocumentChange();
+    }
+    this.render();
+    return true;
   }
 
   public activateDocument(documentId: DocumentId, region: "main" | "secondary" = "main"): boolean {
@@ -318,12 +349,17 @@ export class WritingController {
     return this.externalSelection ?? this.surface.getSelection();
   }
 
+  /** True while the active writing surface has an uncommitted IME composition. */
+  public isComposing(): boolean {
+    return this.externalSelection === undefined && this.surface.isComposing?.() === true;
+  }
+
   /** Report the active writing surface's EOL for source edits at an empty document tail. */
   public getLineEnding(): WritingTextLineEnding {
     return this.surface.getLineEnding?.() ?? "\n";
   }
 
-  /** Current Preview-owned selection, if any; callers must not fall back to hidden Monaco. */
+  /** Current Preview-owned selection, if any; callers must not fall back to a hidden editor. */
   public getExternalSelection(): WritingTextRange | null {
     return this.externalSelection ?? null;
   }
@@ -352,8 +388,8 @@ export class WritingController {
       || typeof target.replacement !== "string") {
       return { kind: "error", code: "surface-failed", message: "The Preview edit range is invalid." };
     }
-    // The surface stores the document in its own line ending (CM6 and Monaco both
-    // convert inserted text). Use that ending here too, so the stored text and
+    // The surface stores the document in its own line ending (CM6
+    // converts inserted text). Use that ending here too, so the stored text and
     // the caret offset match what the surface holds in a CRLF document.
     const replacement = target.replacement.replace(/\r\n|\r|\n/gu, this.getLineEnding());
     const nextText = `${current.currentText.slice(0, start)}${replacement}${current.currentText.slice(end)}`;
@@ -433,7 +469,13 @@ export class WritingController {
     return true;
   }
 
-  /** Monaco remains behind WritingSurface; undo follows its normal edit stack. */
+  /** Whether the active document has something to undo / redo (an engine that cannot say counts as yes). */
+  public editHistory(): { readonly canUndo: boolean; readonly canRedo: boolean } {
+    if (this.getActiveSession() === null) return { canUndo: false, canRedo: false };
+    return { canUndo: this.surface.canUndo?.() ?? true, canRedo: this.surface.canRedo?.() ?? true };
+  }
+
+  /** The editor remains behind WritingSurface; undo follows its normal edit stack. */
   public undo(): boolean {
     if (this.getActiveSession() === null || this.surface.undo === undefined) return false;
     this.surface.undo();
@@ -446,14 +488,14 @@ export class WritingController {
     return true;
   }
 
-  /** Open Monaco's native Find widget for the active source document. */
+  /** Open the editor's Find widget for the active source document. */
   public find(): boolean {
     if (this.getActiveSession() === null || this.surface.find === undefined) return false;
     this.surface.find();
     return true;
   }
 
-  /** Open Monaco's native Find and Replace widget for the active source document. */
+  /** Open the editor's Find and Replace widget for the active source document. */
   public findReplace(): boolean {
     if (this.getActiveSession() === null || this.surface.findReplace === undefined) return false;
     this.surface.findReplace();
@@ -483,7 +525,7 @@ export class WritingController {
   /**
    * Insert a stable QuoteRef through the same captured-target and Writing
    * Surface boundary as legacy literal quotations.  The Shelf never receives
-   * or manipulates the Monaco surface directly.
+   * or manipulates the editor surface directly.
    */
   public insertQuoteRef(
     target: CapturedInsertionTarget,
@@ -579,7 +621,7 @@ export class WritingController {
       };
     }
 
-    // Monaco emits the normal text-change event synchronously. A small test
+    // The editor emits the normal text-change event synchronously. A small test
     // surface may not, so keep the Core state correct in either case.
     const surfaceEmittedChange = this.getActiveSession()?.revision !== revisionBeforeEdit;
     if (!surfaceEmittedChange) {
@@ -594,7 +636,7 @@ export class WritingController {
 
   /**
    * Apply one complete-document edit through the WritingSurface boundary.
-   * Consumers such as derived-reference refresh must not touch Monaco.
+   * Consumers such as derived-reference refresh must not touch the editor.
    */
   public replaceText(nextText: string): boolean {
     const current = this.getActiveSession();
@@ -605,7 +647,7 @@ export class WritingController {
     const currentSelection = this.getSelection();
     const clamp = (offset: number): number => Math.max(0, Math.min(nextText.length, offset));
     const revisionBeforeEdit = current.revision;
-    // Monaco stores a UTF-8 BOM as model metadata. `getText()` exposes that
+    // The editor stores a UTF-8 BOM as model metadata. `getText()` exposes that
     // character to Writing Core, but inserting it through executeEdits would
     // create a second BOM. Keep the authoring text unchanged while passing
     // only the model payload through the surface boundary.
@@ -622,7 +664,7 @@ export class WritingController {
       return false;
     }
 
-    // Monaco emits the normal text-change event synchronously. A small test
+    // The editor emits the normal text-change event synchronously. A small test
     // surface may not, so keep the Core state correct in either case.
     const surfaceEmittedChange = this.getActiveSession()?.revision !== revisionBeforeEdit;
     if (!surfaceEmittedChange) {
@@ -687,12 +729,7 @@ export class WritingController {
       this.saveErrors.delete(active);
     }
     this.setActiveDocumentId(null);
-    this.replacingSurface = true;
-    try {
-      this.surface.replaceDocument("");
-    } finally {
-      this.replacingSurface = false;
-    }
+    this.replaceSurfaceForActiveSession(false);
     this.render();
     this.notifyDocumentChange();
   }
@@ -707,12 +744,7 @@ export class WritingController {
       this.store.removeSession(session.documentId);
     }
     this.setActiveDocumentId(null);
-    this.replacingSurface = true;
-    try {
-      this.surface.replaceDocument("");
-    } finally {
-      this.replacingSurface = false;
-    }
+    this.replaceSurfaceForActiveSession(false);
     this.render();
     this.notifyDocumentChange();
   }
@@ -829,7 +861,14 @@ export class WritingController {
   private replaceSurfaceForActiveSession(focus: boolean): void {
     const session = this.getActiveSession();
     const nextText = session?.currentText ?? "";
-    if (this.surface.getText() !== nextText) {
+    const nextId = session?.documentId ?? null;
+    const previousId = this.surfaceDocumentId;
+    const changed = nextId !== previousId;
+    const replaced = changed || this.surface.getText() !== nextText;
+    // Leave while the surface still holds the previous text (in-place replace included), then enter after replacing.
+    if (replaced && previousId !== null) this.surfaceObserver?.leave(previousId);
+    // Another document gets a fresh surface even when both hold the same text: undo must not cross documents.
+    if (replaced) {
       this.replacingSurface = true;
       try {
         this.surface.replaceDocument(nextText);
@@ -837,6 +876,8 @@ export class WritingController {
         this.replacingSurface = false;
       }
     }
+    this.surfaceDocumentId = nextId;
+    if (replaced && nextId !== null) this.surfaceObserver?.enter(nextId);
     if (focus) this.surface.focus();
   }
 

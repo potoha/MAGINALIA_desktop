@@ -397,6 +397,13 @@ def create_app(
             raise HTTPException(404, "取り込みが見つかりません")
         return result
 
+    @app.get("/api/annotations/{annotation_id}/page")
+    def annotation_page(annotation_id: str) -> dict[str, str]:
+        page_id = workspace.page_of_annotation(annotation_id)
+        if page_id is None:
+            raise HTTPException(404, "annotation not found")
+        return {"pageId": page_id}
+
     @app.get("/api/pages/{page_id}")
     def page(page_id: str) -> dict[str, object]:
         result = page_or_404(page_id)

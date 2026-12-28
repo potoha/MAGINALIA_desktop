@@ -8,7 +8,7 @@ import { KNOWLEDGE_RELATIVE_ROOT, validateNormalizedDocument } from "../../share
 import { adaptImage } from "../adapters/image-adapter";
 import { adaptPdf } from "../adapters/pdf-adapter";
 import { createKnowledgeStore } from "../knowledge-store";
-import { createNdlocrEngine, NDLOCR_COMMIT, NDLOCR_ENGINE, NDLOCR_REPOSITORY, NDLOCR_VERSION, parseNdlocrOutput } from "./ndlocr-engine";
+import { createNdlocrEngine, NDLOCR_COMMIT, NDLOCR_ENGINE, NDLOCR_REPOSITORY, NDLOCR_VERSION, parseNdlocrOutput, parsePageReaderOutput } from "./ndlocr-engine";
 import { imageInfo, ocrLinesToParagraphs, type OcrEngine, type OcrLine } from "./ocr-engine";
 
 const temporary: string[] = [];
@@ -58,10 +58,27 @@ describe("parseNdlocrOutput (OCR-03)", () => {
     expect(lines).toEqual([{ text: "本文", left: 0.1, top: 0.1, right: 0.9, bottom: 0.2 }]);
     expect(parseNdlocrOutput({ width: 100, height: 100, regions: [{ bbox: [0, 0, 50, 10], text: "a" }, { bbox: { x: 0, y: 50, width: 100, height: 10 }, text: "b" }] }, 100, 100).map((item) => item.text)).toEqual(["a", "b"]);
   });
+  it("leaves out a box that lies in the square padding of a wide or tall image, and still refuses a real overshoot", () => {
+    const page = (box: number[][]): unknown => ({ imginfo: { img_width: 1031, img_height: 461 }, contents: [[{ boundingBox: [[10, 10], [40, 10], [40, 400], [10, 400]], text: "本文" }, { boundingBox: box, text: "0.00" }]] });
+    // The numbers NDLOCR-Lite 1.3.1 gave for the image of one 段.
+    expect(parseNdlocrOutput(page([[0, 459], [1025, 459], [1025, 1030], [0, 1030]]), 1031, 461).map((item) => item.text)).toEqual(["本文"]);
+    expect(() => parseNdlocrOutput(page([[0, 300], [1025, 300], [1025, 1030], [0, 1030]]), 1031, 461)).toThrow();
+    expect(() => parseNdlocrOutput(page([[0, 459], [1025, 459], [1025, 1400], [0, 1400]]), 1031, 461)).toThrow();
+  });
   it("refuses a size mismatch, a box outside the image and a missing regions array", () => {
     expect(() => parseNdlocrOutput({ width: 99, height: 100, regions: [] }, 100, 100)).toThrow();
     expect(() => parseNdlocrOutput({ width: 100, height: 100, regions: [{ bbox: [0, 0, 200, 10], text: "a" }] }, 100, 100)).toThrow();
     expect(() => parseNdlocrOutput({ width: 100, height: 100 }, 100, 100)).toThrow();
+  });
+});
+
+describe("parsePageReaderOutput (OCR-09)", () => {
+  it("refuses another version, another image size and a line outside the page", () => {
+    const good = { schemaVersion: 1, width: 10, height: 20, lines: [{ text: "a", left: 0, top: 0, right: 1, bottom: 0.5 }] };
+    expect(parsePageReaderOutput(good, 10, 20)).toEqual(good.lines);
+    expect(() => parsePageReaderOutput({ ...good, schemaVersion: 2 }, 10, 20)).toThrow();
+    expect(() => parsePageReaderOutput(good, 20, 10)).toThrow();
+    expect(() => parsePageReaderOutput({ ...good, lines: [{ ...good.lines[0], right: 1.2 }] }, 10, 20)).toThrow();
   });
 });
 
@@ -199,5 +216,43 @@ fs.writeFileSync(path.join(out, "result.json"), result);
     expect((await createNdlocrEngine({ configPath }).recognize(image)).kind).toBe("failed");
     await setMode("garbage");
     expect((await createNdlocrEngine({ configPath }).recognize(image)).kind).toBe("failed");
+  });
+
+  /** Stands in for the Reviewer runtime's one-page mode (sidecars/reviewer page_ocr.py). */
+  async function reader(body: string): Promise<() => { command: string; args: string[]; cwd: string }> {
+    const cwd = await tempDir();
+    const script = path.join(cwd, "reader.cjs");
+    await writeFile(script, `const fs = require("node:fs"); const a = process.argv.slice(2); const get = (name) => a[a.indexOf(name) + 1];\n${body}`);
+    return () => ({ command: process.execPath, args: [script], cwd });
+  }
+  const texts = (result: Awaited<ReturnType<OcrEngine["recognize"]>>): string[] => result.kind === "ok" ? result.lines.map((item) => item.text) : [];
+
+  it("takes the lines of the page reader in their order (OCR-09)", async () => {
+    const { configPath } = await runtime();
+    const pageReader = await reader(`
+if (!fs.existsSync(get("--ocr-page")) || !fs.existsSync(get("--ndlocr-config"))) process.exit(1);
+const box = { left: 0.1, top: 0.1, right: 0.2, bottom: 0.4 };
+fs.writeFileSync(get("--ocr-output"), JSON.stringify({ schemaVersion: 1, width: 320, height: 480, layout: { mode: "per-band" }, lines: [{ text: "上の段", ...box }, { text: "下の段", ...box }] }));`);
+    const result = await createNdlocrEngine({ configPath, pageReader }).recognize(image);
+    expect(result).toMatchObject({ kind: "ok", info: { engine: NDLOCR_ENGINE, version: NDLOCR_VERSION } });
+    expect(texts(result)).toEqual(["上の段", "下の段"]);
+  });
+
+  it("reads the whole page when the page reader is missing, fails or writes something unreadable (OCR-09)", async () => {
+    const { configPath } = await runtime();
+    const absent = (): { command: string; args: string[]; cwd: string } => ({ command: path.join(os.tmpdir(), "no-such-reader"), args: [], cwd: os.tmpdir() });
+    for (const pageReader of [() => null, absent, await reader("process.exit(1);"), await reader(`fs.writeFileSync(get("--ocr-output"), "{}");`)]) {
+      expect(texts(await createNdlocrEngine({ configPath, pageReader }).recognize(image))).toEqual(["偽の認識結果。"]);
+    }
+  });
+
+  it("does not start over when the page reader ran out of time, and never starts it without a verified runtime (OCR-09)", async () => {
+    const { configPath } = await runtime();
+    const pageReader = await reader("setTimeout(() => undefined, 60_000);");
+    expect((await createNdlocrEngine({ configPath, pageReader, timeoutMs: 100 }).recognize(image)).kind).toBe("failed");
+    const { configPath: tampered } = await runtime({ tamper: "executable" });
+    let asked = 0;
+    expect((await createNdlocrEngine({ configPath: tampered, pageReader: () => { asked += 1; return null; } }).recognize(image)).kind).toBe("unavailable");
+    expect(asked).toBe(0);
   });
 });

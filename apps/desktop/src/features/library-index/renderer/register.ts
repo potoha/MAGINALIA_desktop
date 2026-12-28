@@ -29,6 +29,8 @@ export interface RegisterLibraryIndexDeps {
   readonly canOpenProject?: (projectKey: string) => boolean;
   /** Open the Project with this index key from the Workdesk; true when it is the open Project afterwards. */
   readonly openProject?: (projectKey: string) => Promise<boolean>;
+  /** Show a document of another registered Project beside the manuscript, only to look at; true when it is shown. */
+  readonly viewDocument?: (projectKey: string, relativePath: string) => Promise<boolean>;
   /** Run another public command (the materials, the reference list); true when it ran. */
   readonly runCommand?: (id: string) => Promise<boolean>;
   readonly copyText?: (text: string) => Promise<void>;
@@ -240,6 +242,10 @@ export function registerLibraryIndex(deps: RegisterLibraryIndexDeps): () => void
             else deps.reportStatus({ level: "error", message: `${entry.fields.project ?? "Project"} は開きましたが、${action.relativePath} を開けませんでした。` });
             return;
           }
+          case "view-document":
+            if (await deps.viewDocument?.(action.projectKey, action.relativePath) === true) done();
+            else deps.reportStatus({ level: "error", message: `${action.relativePath} を見つけられませんでした。索引を作り直してから、もう一度試してください。` });
+            return;
           case "run-command":
             if (action.projectKey !== undefined && (deps.openProject === undefined || !await deps.openProject(action.projectKey))) {
               deps.reportStatus({ level: "error", message: `${entry.fields.project ?? "Project"} を開けませんでした。` });
@@ -264,7 +270,7 @@ export function registerLibraryIndex(deps: RegisterLibraryIndexDeps): () => void
       if (lastResult === null) return;
       const query = lastQuery;
       const order = sort.value as SortOrder;
-      const context = { openProjectKey: lastResult.summary.openProjectKey, canOpenProject: (key: string) => deps.canOpenProject?.(key) === true };
+      const context = { openProjectKey: lastResult.summary.openProjectKey, canOpenProject: (key: string) => deps.canOpenProject?.(key) === true, canViewDocuments: deps.viewDocument !== undefined };
       list.replaceChildren(...sortResults(lastResult.results, order).map((entry, index) => {
         const view = viewOf(entry, query);
         const { actions, note } = actionsOf(entry, context);

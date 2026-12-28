@@ -144,12 +144,20 @@ describe("preload boundary", () => {
       "onAutosaveFlushRequest",
       "settingsPanel",
       "theme",
+      "backup",
       "exportPresets",
+      "exoStorage",
+      "exoWindows",
       "knowledge",
       "modManager",
       "shelfCapture",
+      "quoteCorrection",
+      "documentHistory",
       "bibliography",
-      "libraryIndex"
+      "manuscriptCount",
+      "tutorial",
+      "libraryIndex",
+      "referenceView"
     ]);
     await api.getFirstRunStatus();
     await api.runFirstRunSetup({ workdeskMode: "new", privateShelfMode: "existing", registerPublicShelf: false });
@@ -247,7 +255,17 @@ describe("preload boundary", () => {
         lineHeight: 1.7,
         writingMode: "horizontal",
         columns: 1,
-        citationNotation: "author-date"
+        citationNotation: "author-date",
+        notePlacement: "end",
+        noteSectionLevel: 2,
+        noteFormat: false,
+        headNoteShare: 20,
+        footNoteShare: 20,
+        headNoteFontSize: 8,
+        footNoteFontSize: 8,
+        noteRule: true,
+        headingNumbers: true,
+        headingNumberSeparator: "-"
       }
     });
     await api.resolveInternalLink({ projectId: "77777777-7777-4777-8777-777777777777", target: "notes/eco.md" });
@@ -418,7 +436,17 @@ describe("preload boundary", () => {
             lineHeight: 1.7,
             writingMode: "horizontal",
             columns: 1,
-            citationNotation: "author-date"
+            citationNotation: "author-date",
+        notePlacement: "end",
+        noteSectionLevel: 2,
+        noteFormat: false,
+        headNoteShare: 20,
+        footNoteShare: 20,
+        headNoteFontSize: 8,
+        footNoteFontSize: 8,
+        noteRule: true,
+        headingNumbers: true,
+        headingNumberSeparator: "-"
           }
         }]
       },

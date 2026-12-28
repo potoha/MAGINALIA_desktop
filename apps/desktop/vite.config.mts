@@ -71,17 +71,46 @@ export default defineConfig(({ mode }) => {
     };
   }
 
+  const rendererRoot = path.join(desktopRoot, "src/renderer");
+  // exo child pages live with their exo, outside the root. Served under a virtual path inside it, so that they are
+  // emitted as dist/renderer/exo/<id>/window.html.
+  const exoPages = [{
+    virtual: path.join(rendererRoot, "exo/natural/window.html").replace(/\\/gu, "/"),
+    folder: path.join(desktopRoot, "../../exo/natural")
+  }];
+  const exoPageOf = (id: string | undefined) => exoPages.find((page) => page.virtual === id?.replace(/\\/gu, "/"));
+
   return {
-    root: path.join(desktopRoot, "src/renderer"),
+    root: rendererRoot,
     base: "./",
+    plugins: [{
+      name: "maginalia-exo-pages",
+      enforce: "pre" as const,
+      resolveId(source: string, importer: string | undefined) {
+        if (exoPageOf(source) !== undefined) return source;
+        const page = exoPageOf(importer);
+        return page !== undefined && source.startsWith("./") ? path.join(page.folder, source).replace(/\\/gu, "/") : null;
+      },
+      load(id: string) {
+        const page = exoPageOf(id);
+        return page === undefined ? null : readFileSync(path.join(page.folder, "window.html"), "utf8");
+      }
+    }],
     resolve: {
       alias: {
-        "@maginalia/writing-core": path.join(desktopRoot, "../../packages/writing-core/src/index.ts")
+        "@maginalia/writing-core": path.join(desktopRoot, "../../packages/writing-core/src/index.ts"),
+      "@maginalia/exo-protocol": path.join(desktopRoot, "../../packages/exo-protocol/src/index.ts"),
+      "@maginalia/toolkit": path.join(desktopRoot, "../../packages/toolkit/src/index.ts")
       }
     },
     build: {
       outDir: path.join(desktopRoot, "dist/renderer"),
-      emptyOutDir: true
+      emptyOutDir: true,
+      // Electron supports modulepreload itself; with two pages the polyfill would become a chunk shared with index.html.
+      modulePreload: { polyfill: false },
+      rollupOptions: {
+        input: [path.join(rendererRoot, "index.html"), ...exoPages.map((page) => page.virtual)]
+      }
     }
   };
 });

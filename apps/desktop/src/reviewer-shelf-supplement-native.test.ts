@@ -244,8 +244,8 @@ describe("provenance supplement under native write coordination", () => {
     expect(await materializeReviewerRecords(f.root, [supplemented(one, "selfpublish", "202603040000")], LOOKUP, f.coordination))
       .toMatchObject({ supplementConflicts: 1, supplemented: 0 });
     expect(await snapshot(f.root)).toEqual(before);
-    // A sibling whose content changed in the sidecar blocks the Book as well.
-    const changed = supplemented({ ...two, comment: "変わったコメント" }, "selfpublish", "202603040000");
+    // A sibling whose source changed in the sidecar blocks the Book as well.
+    const changed = supplemented({ ...two, isbn13: "9784101010014" }, "selfpublish", "202603040000");
     expect(await materializeReviewerRecords(f.root, [supplemented(one, "selfpublish", "202603040000"), changed], LOOKUP, f.coordination))
       .toMatchObject({ supplemented: 0, supplementConflicts: 1, conflicts: 2 });
     expect(await snapshot(f.root)).toEqual(before);
@@ -595,5 +595,79 @@ describe("provenance supplement under native write coordination", () => {
       .toMatchObject({ supplemented: 1, conflicts: 0 });
     expect(await snapshot(f.root)).toEqual(done);
     await expect(assessShelfWriteRecoveryState({ shelfRoot: f.root, ...f.coordination })).resolves.toBeDefined();
+  });
+
+  describe("correction made in the Reviewer (REV-58)", () => {
+    const plain = (id: string, packageId: string, quote: string) => ({ ...derived(id, packageId, quote), provenanceDerived: undefined });
+
+    it("updates the annotation and its receipt, and later syncs and recovery checks stay green", async () => {
+      const f = await fixture();
+      const one = plain(ID_1, PACKAGE_A, "誤った引用");
+      const other = plain(ID_2, PACKAGE_B, "別の引用");
+      await materializeReviewerRecords(f.root, [one, other], LOOKUP, f.coordination);
+      const before = await snapshot(f.root);
+      const fixed = { ...one, quote: "正しい引用", pageLabel: "34" };
+      expect(await materializeReviewerRecords(f.root, [fixed, other], LOOKUP, f.coordination))
+        .toMatchObject({ corrected: 1, unchanged: 1, conflicts: 0 });
+      const after = await snapshot(f.root);
+      expect(after.books).toEqual(before.books);
+      expect(Object.keys(after.annotations).sort()).toEqual(Object.keys(before.annotations).sort());
+      const changed = Object.keys(after.annotations).filter((name) => after.annotations[name] !== before.annotations[name]);
+      expect(changed).toHaveLength(1);
+      expect(JSON.parse(after.annotations[changed[0]!]!)).toMatchObject({ quote: "正しい引用", location: { page: 34 } });
+      const journal = (await journalFile(f, ID_1)).record;
+      expect(journal.annotationDigest).toBe(digestOf(after.annotations[changed[0]!]!));
+      expect(journal.previousAnnotationDigest).toBeUndefined();
+      expect((await assessShelfWriteRecoveryState({ shelfRoot: f.root, ...f.coordination })).divergedRequestIds).toEqual([]);
+      expect(await materializeReviewerRecords(f.root, [fixed, other], LOOKUP, f.coordination))
+        .toMatchObject({ corrected: 0, unchanged: 2, conflicts: 0 });
+      expect(await snapshot(f.root)).toEqual(after);
+    });
+
+    it("restores the receipt when the file cannot be replaced, and finishes on the next sync", async () => {
+      const f = await fixture();
+      const one = plain(ID_1, PACKAGE_A, "誤った引用");
+      await materializeReviewerRecords(f.root, [one], LOOKUP, f.coordination);
+      const before = await snapshot(f.root);
+      const recorded = (await journalFile(f)).record.annotationDigest;
+      const fixed = { ...one, quote: "正しい引用" };
+      state.failAnnotationReplace = true;
+      expect(await materializeReviewerRecords(f.root, [fixed], LOOKUP, f.coordination)).toMatchObject({ corrected: 0, conflicts: 1 });
+      state.failAnnotationReplace = false;
+      expect(await snapshot(f.root)).toEqual(before);
+      expect((await journalFile(f)).record.annotationDigest).toBe(recorded);
+      await expect(assessShelfWriteRecoveryState({ shelfRoot: f.root, ...f.coordination })).resolves.toBeDefined();
+      expect(await materializeReviewerRecords(f.root, [fixed], LOOKUP, f.coordination)).toMatchObject({ corrected: 1, conflicts: 0 });
+      expect(parsed((await snapshot(f.root)).annotations)[0]).toMatchObject({ quote: "正しい引用" });
+    });
+
+    it("writes nothing when the lease is lost", async () => {
+      const f = await fixture();
+      const one = plain(ID_1, PACKAGE_A, "誤った引用");
+      await materializeReviewerRecords(f.root, [one], LOOKUP, f.coordination);
+      const before = await snapshot(f.root);
+      state.leaseLost = true;
+      await expect(materializeReviewerRecords(f.root, [{ ...one, quote: "正しい引用" }], LOOKUP, f.coordination)).rejects.toThrow("lease lost");
+      expect(await snapshot(f.root)).toEqual(before);
+    });
+
+    it("applies a correction and a supplement of a shared Book in one sync", async () => {
+      const f = await fixture();
+      const one = derived(ID_1, PACKAGE_A, "引用一");
+      const two = derived(ID_2, PACKAGE_A, "誤った引用");
+      await materializeReviewerRecords(f.root, [one, two], LOOKUP, f.coordination);
+      const targets = [
+        supplemented(one, "selfpublish", "202603040000"),
+        supplemented({ ...two, quote: "正しい引用" }, "selfpublish", "202603040000")
+      ];
+      expect(await materializeReviewerRecords(f.root, targets, LOOKUP, f.coordination))
+        .toMatchObject({ corrected: 1, supplemented: 2, conflicts: 0 });
+      const after = await snapshot(f.root);
+      expect(parsed(after.annotations).map((value) => value.quote).sort()).toEqual(["引用一", "正しい引用"].sort());
+      expect(parsed(after.books)[0]).toMatchObject({ source: { kind: "selfpublish" } });
+      expect(await materializeReviewerRecords(f.root, targets, LOOKUP, f.coordination))
+        .toMatchObject({ corrected: 0, supplemented: 0, unchanged: 2, conflicts: 0 });
+      await expect(assessShelfWriteRecoveryState({ shelfRoot: f.root, ...f.coordination })).resolves.toBeDefined();
+    });
   });
 });

@@ -211,11 +211,19 @@ import {
 } from "./application-menu-contract";
 import { createSettingsPanelPreloadApi, type SettingsPanelPreloadApi } from "./features/settings-panel/shared/preload-api";
 import { createThemePreloadApi, type ThemePreloadApi } from "./features/theme/shared/preload-api";
+import { createBackupPreloadApi, type BackupPreloadApi } from "./features/backup-sync/shared/preload-api";
 import { createExportPresetsPreloadApi, type ExportPresetsPreloadApi } from "./features/export-presets/shared/preload-api";
+import { createExoStoragePreloadApi, type ExoStoragePreloadApi } from "./features/exo-storage/shared/preload-api";
+import { createExoWindowsPreloadApi, type ExoWindowsPreloadApi } from "./features/exo-windows/shared/preload-api";
+import { createManuscriptCountPreloadApi, type ManuscriptCountPreloadApi } from "./features/manuscript-count/shared/ipc-contract";
+import { createTutorialPreloadApi, type TutorialPreloadApi } from "./features/tutorial/shared/ipc-contract";
 import { createBibliographyPreloadApi, type BibliographyPreloadApi } from "./features/bibliography/shared/preload-api";
+import { createReferenceViewPreloadApi, type ReferenceViewPreloadApi } from "./features/reference-view/shared/preload-api";
 import { createLibraryIndexPreloadApi, type LibraryIndexPreloadApi } from "./features/library-index/shared/preload-api";
 import { createKnowledgePreloadApi, type KnowledgePreloadApi } from "./features/knowledge/shared/preload-api";
 import { createModManagerPreloadApi, type ModManagerPreloadApi } from "./features/mod-manager/shared/preload-api";
+import { createDocumentHistoryPreloadApi, type DocumentHistoryPreloadApi } from "./features/document-history/shared/preload-api";
+import { createQuoteCorrectionPreloadApi, type QuoteCorrectionPreloadApi } from "./features/quote-correction/shared/preload-api";
 import { createShelfCapturePreloadApi, type ShelfCapturePreloadApi } from "./features/shelf-capture/shared/preload-api";
 
 export const OPEN_MARKDOWN_CHANNEL = "maginalia:open-markdown";
@@ -427,8 +435,11 @@ export interface MarkdownPreloadApi {
   changePrivateShelf?(): Promise<PrivateShelfChangeIpcResult>;
   /** Fires (without arguments) after the Private Shelf registry was changed from any surface. */
   onPrivateShelfChanged?(callback: () => void): EventUnsubscribe;
-  /** Opens the one managed Reviewer View; it accepts no renderer-controlled URL. */
-  openReviewerView?(): Promise<ReviewerViewOpenResult>;
+  /**
+   * Opens the one managed Reviewer View, optionally in an exo child window and at one quotation; it accepts no
+   * renderer-controlled URL.
+   */
+  openReviewerView?(windowId?: string, annotationId?: string): Promise<ReviewerViewOpenResult>;
   closeReviewerView?(): Promise<ReviewerViewCloseResult>;
   /** Layout-only bounds for the fixed Reviewer central service view. */
   setReviewerViewBounds?(bounds: ReviewerViewBounds): Promise<void>;
@@ -499,7 +510,8 @@ export type CompleteMarkdownPreloadApi = MarkdownPreloadApi & {
   refreshShelf(): Promise<RefreshShelfResult>;
   changePrivateShelf(): Promise<PrivateShelfChangeIpcResult>;
   onPrivateShelfChanged(callback: () => void): EventUnsubscribe;
-  openReviewerView(): Promise<ReviewerViewOpenResult>;
+  /** `windowId` names an exo child window to show the view in; the main window without it. */
+  openReviewerView(windowId?: string, annotationId?: string): Promise<ReviewerViewOpenResult>;
   closeReviewerView(): Promise<ReviewerViewCloseResult>;
   setReviewerViewBounds(bounds: ReviewerViewBounds): Promise<void>;
   resolveReferences(request: ResolveReferencesRequest): Promise<ResolveReferencesResult>;
@@ -528,12 +540,21 @@ export type CompleteMarkdownPreloadApi = MarkdownPreloadApi & {
   onAutosaveFlushRequest(callback: AutosaveFlushCallback): EventUnsubscribe;
   settingsPanel: SettingsPanelPreloadApi;
   theme: ThemePreloadApi;
+  backup: BackupPreloadApi;
   exportPresets: ExportPresetsPreloadApi;
+  exoStorage: ExoStoragePreloadApi;
+  exoWindows: ExoWindowsPreloadApi;
   knowledge: KnowledgePreloadApi;
   modManager: ModManagerPreloadApi;
   shelfCapture: ShelfCapturePreloadApi;
+  quoteCorrection: QuoteCorrectionPreloadApi;
+  documentHistory: DocumentHistoryPreloadApi;
   bibliography: BibliographyPreloadApi;
+  manuscriptCount: ManuscriptCountPreloadApi;
+  /** The practice quotations of チュートリアル. */
+  tutorial: TutorialPreloadApi;
   libraryIndex: LibraryIndexPreloadApi;
+  referenceView: ReferenceViewPreloadApi;
 };
 
 export type MarkdownInvoke = (channel: string, ...args: readonly unknown[]) => Promise<unknown>;
@@ -616,7 +637,9 @@ export function createMarkdownPreloadApi(
         if (value === PRIVATE_SHELF_CHANGED_EVENT_VALUE) callback();
       });
     },
-    openReviewerView: () => invoke(OPEN_REVIEWER_VIEW_CHANNEL) as Promise<ReviewerViewOpenResult>,
+    openReviewerView: (windowId, annotationId) => (annotationId !== undefined
+      ? invoke(OPEN_REVIEWER_VIEW_CHANNEL, windowId, annotationId)
+      : windowId === undefined ? invoke(OPEN_REVIEWER_VIEW_CHANNEL) : invoke(OPEN_REVIEWER_VIEW_CHANNEL, windowId)) as Promise<ReviewerViewOpenResult>,
     closeReviewerView: () => invoke(CLOSE_REVIEWER_VIEW_CHANNEL) as Promise<ReviewerViewCloseResult>,
     setReviewerViewBounds: (bounds) => invoke(SET_REVIEWER_VIEW_BOUNDS_CHANNEL, bounds) as Promise<void>,
     resolveReferences: (request) =>
@@ -716,11 +739,19 @@ export function createMarkdownPreloadApi(
     },
     settingsPanel: createSettingsPanelPreloadApi(invoke),
     theme: createThemePreloadApi(invoke),
+    backup: createBackupPreloadApi(invoke, subscribe),
     exportPresets: createExportPresetsPreloadApi(invoke),
+    exoStorage: createExoStoragePreloadApi(invoke),
+    exoWindows: createExoWindowsPreloadApi(invoke, subscribe),
     knowledge: createKnowledgePreloadApi(invoke),
     modManager: createModManagerPreloadApi(invoke),
     shelfCapture: createShelfCapturePreloadApi(invoke),
+    quoteCorrection: createQuoteCorrectionPreloadApi(invoke),
+    documentHistory: createDocumentHistoryPreloadApi(invoke),
     bibliography: createBibliographyPreloadApi(invoke),
+    manuscriptCount: createManuscriptCountPreloadApi(invoke),
+    tutorial: createTutorialPreloadApi(invoke),
     libraryIndex: createLibraryIndexPreloadApi(invoke),
+    referenceView: createReferenceViewPreloadApi(invoke),
   };
 }

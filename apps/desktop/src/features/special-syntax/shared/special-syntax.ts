@@ -4,6 +4,8 @@
  * - Retreat `%%`: a paragraph whose first line starts with `%%` (and has no closing `%%`) is retreated; inside
  *   a line `%%memo%%` retreats a range (no closing `%%` = to the end of the paragraph).
  * - Note `^[body]`: `^["body]` is a head note, `^[_body]` a foot note, a doubled prefix is a literal character.
+ * - Emphasis dots `《《body》》` (#174): 傍点 in every writing mode; the body has no 《 》 and no line break.
+ * - Marks (NTB-03): `~~deleted~~`, `<u>underlined</u>`, `==highlighted==`, each inside one line.
  * - Ruby `(base)[ruby]`: the reverse of a link. `|` separates mono ruby (`(漢字)[かん|じ]`).
  *
  * Front matter, fenced code, code spans, HTML comments (MAGINALIA markers), Markdown links and bare URLs are
@@ -22,6 +24,8 @@ export type SpecialSyntaxSpan =
     readonly placement: "default" | "head" | "foot";
     readonly literalPrefix: boolean;
   }
+  | { readonly kind: "bouten"; readonly from: number; readonly to: number; readonly bodyFrom: number; readonly bodyTo: number }
+  | { readonly kind: "mark"; readonly mark: TextMark; readonly from: number; readonly to: number; readonly bodyFrom: number; readonly bodyTo: number }
   | {
     readonly kind: "ruby";
     readonly from: number;
@@ -34,6 +38,13 @@ export type SpecialSyntaxSpan =
     readonly rubyFrom: number;
     readonly rubyTo: number;
   };
+
+export type TextMark = "strike" | "underline" | "highlight";
+export const TEXT_MARKS: Readonly<Record<TextMark, { readonly open: string; readonly close: string }>> = Object.freeze({
+  strike: { open: "~~", close: "~~" },
+  underline: { open: "<u>", close: "</u>" },
+  highlight: { open: "==", close: "==" }
+});
 
 interface Range { readonly from: number; readonly to: number }
 
@@ -307,6 +318,26 @@ function parseInline(
         continue;
       }
     }
+    if (char === "《" && text[index + 1] === "《") {
+      const body = /^[^《》\r\n]+(?=》》)/u.exec(text.slice(index + 2, to))?.[0];
+      if (body !== undefined) {
+        const bodyFrom = index + 2;
+        const bodyTo = bodyFrom + body.length;
+        spans.push({ kind: "bouten", from: index, to: bodyTo + 2, bodyFrom, bodyTo });
+        parseInline(text, bodyFrom, bodyTo, exclusions, spans, false);
+        index = bodyTo + 2;
+        continue;
+      }
+    }
+    if (char === "~" || char === "=" || char === "<") {
+      const mark = parseMark(text, index, to, exclusions);
+      if (mark !== null) {
+        spans.push(mark);
+        parseInline(text, mark.bodyFrom, mark.bodyTo, exclusions, spans, allowRetreat);
+        index = mark.to;
+        continue;
+      }
+    }
     if (char === "(") {
       const ruby = parseRuby(text, index, to, exclusions);
       if (ruby !== null) {
@@ -317,6 +348,32 @@ function parseInline(
     }
     index += 1;
   }
+}
+
+/** `a == b` and `x==1 && y==2` stay text: a mark stands against its words, and `==` not between two ASCII words. */
+function parseMark(text: string, open: number, to: number, exclusions: readonly Range[]): Extract<SpecialSyntaxSpan, { kind: "mark" }> | null {
+  const mark: TextMark = text[open] === "~" ? "strike" : text[open] === "=" ? "highlight" : "underline";
+  const marks = TEXT_MARKS[mark];
+  if (!text.startsWith(marks.open, open)) return null;
+  const bodyFrom = open + marks.open.length;
+  const sign = mark === "underline" ? "" : marks.open[0]!;
+  if (sign !== "" && (text[bodyFrom] === sign || text[open - 1] === sign || /\s/u.test(text[bodyFrom] ?? " "))) return null;
+  if (mark === "highlight" && /[A-Za-z0-9_)\]]/u.test(text[open - 1] ?? " ") && /[A-Za-z0-9_("'-]/u.test(text[bodyFrom] ?? " ")) return null;
+  for (let index = bodyFrom; index < to && text[index] !== "\n" && text[index] !== "\r";) {
+    const excluded = insideAny(exclusions, index);
+    if (excluded !== undefined) { index = excluded.to; continue; }
+    if (text[index] === "\\") { index += 2; continue; }
+    if (index > bodyFrom && text.startsWith(marks.close, index)) {
+      if (sign === "") return { kind: "mark", mark, from: open, to: index + marks.close.length, bodyFrom, bodyTo: index };
+      let run = marks.close.length;
+      while (text[index + run] === sign) run += 1;
+      if (run === marks.close.length && !/\s/u.test(text[index - 1]!)) return { kind: "mark", mark, from: open, to: index + run, bodyFrom, bodyTo: index };
+      index += run;
+      continue;
+    }
+    index += 1;
+  }
+  return null;
 }
 
 function parseRuby(text: string, open: number, to: number, exclusions: readonly Range[]): SpecialSyntaxSpan | null {
@@ -364,6 +421,16 @@ export function parseSpecialSyntax(text: string): SpecialSyntaxSpan[] {
   return spans.sort((left, right) => left.from - right.from || right.to - left.to);
 }
 
+/** Front matter and fenced code, blank lines in them included. */
+export function literalBlocks(text: string): readonly { readonly from: number; readonly to: number }[] {
+  return blocks(text).excluded;
+}
+
+/** The paragraphs outside front matter and fenced code, with what stays literal inside each. For the text commands. */
+export function syntaxParagraphs(text: string): readonly { readonly from: number; readonly to: number; readonly literal: readonly Range[] }[] {
+  return blocks(text).paragraphs.map((paragraph) => ({ ...paragraph, literal: inlineExclusions(text, paragraph.from, paragraph.to) }));
+}
+
 /** The text of a note body with a doubled literal prefix collapsed. */
 export function noteBody(text: string, span: Extract<SpecialSyntaxSpan, { kind: "note" }>): string {
   return text.slice(span.bodyFrom, span.bodyTo);
@@ -401,19 +468,21 @@ export function stripRetreatForExport(text: string): string {
 
 /**
  * Plain-text projection for Pandoc (DOCX): notes become Pandoc inline notes without the placement prefix,
- * ruby becomes `親（るび）`. Retreat must already be stripped.
+ * ruby becomes `親（るび）`, 傍点 a span with the character style "Bouten". Retreat must already be stripped.
  */
 export function prepareSpecialSyntaxForPandoc(text: string): string {
-  const spans = parseSpecialSyntax(text).filter((span) => span.kind === "note" || span.kind === "ruby");
+  const spans = parseSpecialSyntax(text).filter((span) => span.kind === "note" || span.kind === "ruby" || span.kind === "bouten" || span.kind === "mark");
   return rewrite(text, spans, (span, inner) => {
     if (span.kind === "ruby") return `${span.base}（${span.ruby.join("")}）`;
     if (span.kind === "note") return `^[${inner}]`;
+    if (span.kind === "bouten") return `[${inner}]{custom-style="Bouten"}`;
+    if (span.kind === "mark") return span.mark === "strike" ? `~~${inner}~~` : `[${inner}]{.${span.mark === "underline" ? "underline" : "mark"}}`;
     return text.slice(span.from, span.to);
   });
 }
 
 /**
- * Rewrite nested note/ruby spans from the inside out. `inner` is the already rewritten note body.
+ * Rewrite nested spans from the inside out. `inner` is the already rewritten body of a note, 傍点 or a mark.
  */
 export function rewrite(
   text: string,
@@ -429,13 +498,29 @@ export function rewrite(
   for (const span of top.sort((left, right) => left.from - right.from)) {
     if (span.from < cursor) continue;
     output += text.slice(cursor, span.from);
-    const inner = span.kind === "note"
+    const inner = span.kind === "note" || span.kind === "bouten" || span.kind === "mark"
       ? rewrite(text, spans.filter((other) => other !== span), render, span.bodyFrom, span.bodyTo)
       : "";
     output += render(span, inner);
     cursor = span.to;
   }
   return output + text.slice(cursor, to);
+}
+
+/** Put 傍点 on the selection, or take them off when it is (or lies inside) a `《《…》》`. */
+export function toggleBouten(text: string, selection: { readonly start: number; readonly end: number }): TextEditProposal | null {
+  const { start, end } = selection;
+  if (start >= end) return null;
+  for (const span of parseSpecialSyntax(text)) {
+    if (span.kind !== "bouten" || span.from > start || span.to < end) continue;
+    const inner = text.slice(span.bodyFrom, span.bodyTo);
+    return { range: { start: span.from, end: span.to }, replacement: inner, selection: { start: span.from, end: span.from + inner.length } };
+  }
+  const replacement = `《《${text.slice(start, end)}》》`;
+  const next = text.slice(0, start) + replacement + text.slice(end);
+  // Only when it reads back as 傍点: not across lines, in code or around another one.
+  if (!parseSpecialSyntax(next).some((span) => span.kind === "bouten" && span.from === start && span.to === start + replacement.length)) return null;
+  return { range: { start, end }, replacement, selection: { start: start + 2, end: end + 2 } };
 }
 
 const FULL_WIDTH_START = 0xff01;

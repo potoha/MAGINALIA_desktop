@@ -1,7 +1,7 @@
-import type { WritingController } from "./controller";
+import { IME_COMPOSING_MESSAGE, type WritingController } from "./controller";
 import type { ContextKeyService } from "./command-context";
 import type { CommandRegistry } from "./command-registry";
-import { insertLink, setBlockStyle, toggleInline, toggleLinePrefix } from "./markdown-commands";
+import { changedPart, cycleHeading, insertLink, setBlockStyle, toggleInline, toggleLinePrefix } from "./markdown-commands";
 
 export interface CoreCommandActions {
   readonly writing: WritingController;
@@ -14,12 +14,22 @@ export interface CoreCommandActions {
   readonly contextKeys: ContextKeyService;
 }
 
+function assertNotComposing(writing: Pick<WritingController, "isComposing">): void {
+  if (writing.isComposing?.() === true) throw new Error(IME_COMPOSING_MESSAGE);
+}
+
 function currentTextEdit(writing: WritingController, transform: (text: string, start: number, end: number) => { readonly text: string; readonly changed: boolean }): void {
+  assertNotComposing(writing);
   const document = writing.getDocumentState();
   if (document === null) return;
   const selection = writing.getSelection();
   const result = transform(document.currentText, selection.start, selection.end);
-  if (result.changed) writing.replaceText(result.text);
+  if (!result.changed) return;
+  const target = writing.captureInsertionTarget();
+  if (target === null) { writing.replaceText(result.text); return; }
+  const edit = changedPart(document.currentText, result.text, selection);
+  const applied = writing.applyCommandEdit({ ...target, range: edit.range, replacement: edit.replacement }, edit.selection);
+  if (applied.kind !== "applied") throw new Error("文書が変更されたため実行できませんでした。もう一度お試しください。");
 }
 
 /** Register Core actions once.  Surfaces use these IDs instead of private handlers. */
@@ -27,9 +37,25 @@ export function registerCoreCommands(registry: CommandRegistry, actions: CoreCom
   const register = (id: string, title: string, handler: () => void | Promise<void>, category = "Editor", keywords: readonly string[] = [], when = "editor.hasDocument") => {
     registry.register({ id, title, category, keywords, when }, handler);
   };
-  register("maginalia.editor.undo", "Undo", () => { actions.writing.undo(); }, "Editor", ["undo"]);
-  register("maginalia.editor.redo", "Redo", () => { actions.writing.redo(); }, "Editor", ["redo"]);
+  register("maginalia.editor.undo", "Undo", () => { assertNotComposing(actions.writing); actions.writing.undo(); }, "Editor", ["undo"]);
+  register("maginalia.editor.redo", "Redo", () => { assertNotComposing(actions.writing); actions.writing.redo(); }, "Editor", ["redo"]);
   register("maginalia.editor.setParagraph", "Set Paragraph", () => currentTextEdit(actions.writing, (text, start, end) => setBlockStyle(text, start, end, 0)), "Editor", ["paragraph", "block"]);
+  registry.register({
+    id: "maginalia.editor.cycleHeading",
+    title: "見出し（押すたびにレベルを下げる）",
+    description: "カーソルのある段落を見出し 1 にします。続けて実行すると見出し 2、3 … 6 と下がり、6 の次は本文に戻ります。",
+    category: "Editor",
+    keywords: ["heading", "level", "cycle", "見出し", "レベル", "本文"],
+    when: "editor.hasDocument"
+  }, () => {
+    assertNotComposing(actions.writing);
+    const document = actions.writing.getDocumentState();
+    const target = actions.writing.captureInsertionTarget();
+    if (document === null || target === null) return;
+    const edit = cycleHeading(document.currentText, target.range.start, target.range.end);
+    const result = actions.writing.applyCommandEdit({ ...target, range: edit.range, replacement: edit.replacement }, edit.selection);
+    if (result.kind !== "applied") throw new Error("見出しにできませんでした。もう一度押してください。");
+  });
   for (let level = 1; level <= 6; level += 1) {
     const heading = level;
     register(`maginalia.editor.setHeading${heading}`, `Set Heading ${heading}`, () => currentTextEdit(actions.writing, (text, start, end) => setBlockStyle(text, start, end, heading)), "Editor", [`h${heading}`, "heading", "block"]);

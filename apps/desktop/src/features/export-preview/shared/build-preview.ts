@@ -16,6 +16,7 @@ import type { ExportModHooks } from "../../../renderer/export-controller";
 import type { ComposedMarkdownProjection } from "../../../renderer/synced-block";
 import { collectExportImageReferences, type ExportImageAsset, type ExportImageAssets } from "../../../export-project-images";
 import type { ExportPresentationSettings } from "../../../export-presentation-settings";
+import { inlineNumberedNotes } from "../../special-syntax/shared/numbered-notes";
 import { stripRetreatForExport } from "../../special-syntax/shared/special-syntax";
 import { PAGE_DIMENSIONS, renderExportDocumentHtml } from "../../export-pdf/shared/export-html";
 
@@ -67,7 +68,11 @@ function addStyle(html: string, css: string): string {
   return html.replace("</style></head>", `${css}\n</style></head>`);
 }
 
-/** 流す表示（ページに切らない）の本文幅。折り返し位置がページ表示と同じになるよう、用紙から余白を引く。 */
+/**
+ * The paper of the flow view (not cut into pages). A line is as long as on the page: the paper minus its margins.
+ * Vertical text flows to the left, so the paper has no fixed width there: it grows with the text and is never
+ * narrower than one page. Its lines are also kept inside the window, so reading only scrolls sideways.
+ */
 export function flowLayoutCss(settings: ExportPresentationSettings): string {
   const [short, long] = PAGE_DIMENSIONS[settings.paperSize];
   const [width, height] = settings.orientation === "portrait" ? [short, long] : [long, short];
@@ -77,13 +82,40 @@ export function flowLayoutCss(settings: ExportPresentationSettings): string {
   return [
     "html { background: #f4f4f4; }",
     vertical
-      ? `body { box-sizing: content-box; block-size: ${line}mm; padding: ${margins.top}mm ${margins.right}mm ${margins.bottom}mm ${margins.left}mm; background: #fff; }`
+      ? `body { box-sizing: content-box; inline-size: ${line}mm; max-inline-size: calc(100% - ${margins.top + margins.bottom}mm); min-block-size: ${width - margins.left - margins.right}mm; margin: auto 0; padding: ${margins.top}mm ${margins.right}mm ${margins.bottom}mm ${margins.left}mm; background: #fff; }`
       : `body { box-sizing: content-box; inline-size: ${line}mm; margin: 0 auto; padding: ${margins.top}mm ${margins.right}mm ${margins.bottom}mm ${margins.left}mm; background: #fff; }`
   ].join("\n");
 }
 
+const FOOTNOTE_OPEN = '<span class="footnote">';
+
+/**
+ * Only the page typesetting knows `float: footnote`; the flow view would print such a 脚注 inside its sentence
+ * (PRV-01). Here each one leaves a numbered mark and is listed after the text. The text is escaped, so every
+ * `<span` in it is a real element and nesting can be counted.
+ */
+function listFootnotes(html: string): string {
+  const notes: string[] = [];
+  let output = "";
+  let from = 0;
+  for (let at = html.indexOf(FOOTNOTE_OPEN); at >= 0; at = html.indexOf(FOOTNOTE_OPEN, from)) {
+    const tags = /<span\b|<\/span>/gu;
+    tags.lastIndex = at + FOOTNOTE_OPEN.length;
+    let depth = 1;
+    let tag: RegExpExecArray | null = null;
+    while (depth > 0 && (tag = tags.exec(html)) !== null) depth += tag[0] === "</span>" ? -1 : 1;
+    if (tag === null) break;
+    notes.push(html.slice(at + FOOTNOTE_OPEN.length, tag.index));
+    output += `${html.slice(from, at)}<sup class="note-call"><span class="note-number">${notes.length}</span></sup>`;
+    from = tags.lastIndex;
+  }
+  if (notes.length === 0) return html;
+  const items = notes.map((body, index) => `<p class="note-item"><span class="note-label"><span class="note-number">${index + 1}</span></span>${body}</p>`);
+  return `${output}${html.slice(from)}`.replace("</body>", () => `<aside class="flow-footnotes">${items.join("")}</aside></body>`);
+}
+
 export function flowDocumentHtml(built: BuiltPreview, settings: ExportPresentationSettings): string {
-  return addStyle(built.html, flowLayoutCss(settings));
+  return addStyle(listFootnotes(built.html), `${flowLayoutCss(settings)}\n.flow-footnotes { border-block-start: 1px solid #888; margin-block-start: 2em; padding-block-start: 0.5em; }`);
 }
 
 function replaceMissingImages(text: string, missing: readonly string[]): string {
@@ -117,7 +149,7 @@ export async function buildExportPreview(input: PreviewBuildInput, deps: Preview
       issues.push("同期ブロックを組み込めません");
     }
   }
-  composedText = stripRetreatForExport(composedText);
+  composedText = inlineNumberedNotes(stripRetreatForExport(composedText));
   const snapshot = Object.freeze({ documentId: input.documentId, revision: input.revision, currentText: composedText });
 
   let resolution: ReviewerResolutionResult;

@@ -64,6 +64,7 @@ export const APPLICATION_MENU_MANIFEST = [
       { kind: "command", id: "maginalia.view.toggleSecondarySidebar", label: "Shelf サイドバーを表示／非表示" },
       { kind: "command", id: "maginalia.view.toggleActivityBar", label: "アクティビティバーを表示／非表示" },
       { kind: "command", id: "maginalia.view.toggleEditorOnly", label: "エディターのみの表示を切り替え" },
+      { kind: "command", id: "natural.scale.toggle", label: "文字とボタンの大きさを切り替える" },
       { kind: "separator" },
       { kind: "command", id: "maginalia.workbench.showCommandPalette", label: "コマンドパレットを表示…" }
     ]
@@ -93,7 +94,7 @@ export const APPLICATION_MENU_MANIFEST = [
       { kind: "command", id: "maginalia.editor.toggleInlineCode", label: "インラインコード" },
       { kind: "command", id: "maginalia.editor.toggleBulletList", label: "箇条書き" },
       { kind: "command", id: "maginalia.editor.toggleNumberedList", label: "番号付きリスト" },
-      { kind: "command", id: "maginalia.editor.toggleBlockquote", label: "引用" },
+      { kind: "command", id: "maginalia.editor.toggleBlockquote", label: "字下げ（引用の段落）" },
       { kind: "separator" },
       { kind: "command", id: "maginalia.renderer.setHorizontal", label: "書き出しを横書きに" },
       { kind: "command", id: "maginalia.renderer.setVertical", label: "書き出しを縦書きに" }
@@ -109,6 +110,7 @@ export const APPLICATION_MENU_MANIFEST = [
   {
     label: "ヘルプ",
     items: [
+      { kind: "command", id: "maginalia.tutorial.open", label: "チュートリアルをえらぶ…" },
       { kind: "command", id: "maginalia.help.openManual", label: "取扱説明書を開く" },
       { kind: "command", id: "maginalia.help.cheatSheet", label: "ショートカット一覧" }
     ]

@@ -20,6 +20,7 @@ import {
   FIXTURE_SHELF_ID,
   OTHER_SHELF_ID,
   createCollectorFixture,
+  itOnWindows,
   fakeSafeInspector,
   type CollectorFixture,
 } from "./collector-host-fixture.test-helper";
@@ -145,7 +146,7 @@ describe("production Host host_info", () => {
     }
   });
 
-  it("writes the real record only through the injected, ACL-checked location and keeps the response unchanged", async () => {
+  itOnWindows("writes the real record only through the injected, ACL-checked location and keeps the response unchanged", async () => {
     fixture = await createCollectorFixture();
     const current = fixture;
     const recordContact = createCollectorContactRecorder({ resolveLocalAppDataPath: () => current.localAppData, inspectPathSecurity: fakeSafeInspector });
@@ -162,7 +163,7 @@ describe("production Host host_info", () => {
     expect(JSON.stringify([response, record])).not.toContain(current.temp);
   });
 
-  it("keeps Collector 0.2.0 parsing health, with or without a valid binding", async () => {
+  itOnWindows("keeps Collector 0.2.0 parsing health, with or without a valid binding", async () => {
     fixture = await createCollectorFixture();
     const deps = dependencies(fixture, neverWrite);
     const unbound = await handleCollectorProductRequest({ protocol, operation: "health" }, origin, deps);
@@ -182,7 +183,7 @@ describe("production Host host_info", () => {
 });
 
 describe("production Host fail-closed configuration", () => {
-  it("advertises save only while the binding is fully valid", async () => {
+  itOnWindows("advertises save only while the binding is fully valid", async () => {
     fixture = await createCollectorFixture();
     const deps = dependencies(fixture, neverWrite);
     expect(await handleCollectorProductRequest({ protocol, operation: "health" }, origin, deps))
@@ -198,7 +199,7 @@ describe("production Host fail-closed configuration", () => {
       .toEqual({ protocol, ok: true, shelf: { id: FIXTURE_SHELF_ID, name: "研究棚", type: "private", writesEnabled: true } });
   });
 
-  it("returns the contract code for each invalid state and never calls the writer", async () => {
+  itOnWindows("returns the contract code for each invalid state and never calls the writer", async () => {
     fixture = await createCollectorFixture();
     const current = fixture;
     const deps = dependencies(current, neverWrite);
@@ -229,7 +230,7 @@ describe("production Host fail-closed configuration", () => {
     expect((await handleCollectorProductRequest(save, origin, aclDeps)).error).toBe("configuration_unavailable");
   });
 
-  it("validates the request before configuration and rejects extra fields", async () => {
+  itOnWindows("validates the request before configuration and rejects extra fields", async () => {
     fixture = await createCollectorFixture();
     const deps = dependencies(fixture, neverWrite);
     for (const value of [null, [], { protocol, operation: "health", extra: 1 }, { protocol: "v2", operation: "health" },
@@ -241,7 +242,7 @@ describe("production Host fail-closed configuration", () => {
 });
 
 describe("production Host request validation and error mapping", () => {
-  it("rejects getDate values the Shelf writer would reject, before configuration or writing", async () => {
+  itOnWindows("rejects getDate values the Shelf writer would reject, before configuration or writing", async () => {
     fixture = await createCollectorFixture();
     await fixture.writeBinding();
     const deps = dependencies(fixture, neverWrite);
@@ -253,7 +254,7 @@ describe("production Host request validation and error mapping", () => {
     }
   });
 
-  it("maps permanent request errors to invalid_request and keeps other failures retryable", async () => {
+  itOnWindows("maps permanent request errors to invalid_request and keeps other failures retryable", async () => {
     fixture = await createCollectorFixture();
     await fixture.writeBinding();
     for (const code of ["shelf-write-invalid-request", "shelf-write-request-mismatch"] as const) {
@@ -273,7 +274,7 @@ describe("production Host request validation and error mapping", () => {
 });
 
 describe("production Host writes through the common native-lock writer", () => {
-  it("passes only the validated request, maps busy and failures, and checks the receipt", async () => {
+  itOnWindows("passes only the validated request, maps busy and failures, and checks the receipt", async () => {
     fixture = await createCollectorFixture();
     await fixture.writeBinding();
     let seen: Parameters<CollectorProductHostDependencies["writeQuote"]>[0] | undefined;

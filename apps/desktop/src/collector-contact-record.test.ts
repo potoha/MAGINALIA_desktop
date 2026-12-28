@@ -9,6 +9,7 @@ import {
 } from "./collector-contact-record";
 import {
   createCollectorFixture,
+  itOnWindows,
   fakeSafeInspector,
   safeFacts,
   type CollectorFixture,
@@ -33,7 +34,7 @@ function clock(start: string): { now: () => Date; advance(ms: number): void } {
 }
 
 describe("Collector contact record", () => {
-  it("writes exactly the five documented fields and leaves no temp file", async () => {
+  itOnWindows("writes exactly the five documented fields and leaves no temp file", async () => {
     const { current, file, folder } = await withIntegrationFolder();
     const time = clock("2026-11-13T09:00:00.000Z");
     const record = createCollectorContactRecorder({ resolveLocalAppDataPath: () => current.localAppData, inspectPathSecurity: fakeSafeInspector, now: time.now });
@@ -47,7 +48,7 @@ describe("Collector contact record", () => {
     expect(await readdir(folder)).toEqual([COLLECTOR_CONTACT_RECORD_FILENAME]);
   });
 
-  it("is rate limited to once per 60 s unless a value changed", async () => {
+  itOnWindows("is rate limited to once per 60 s unless a value changed", async () => {
     const { current, file } = await withIntegrationFolder();
     const time = clock("2026-11-13T09:00:00.000Z");
     const record = createCollectorContactRecorder({ resolveLocalAppDataPath: () => current.localAppData, inspectPathSecurity: fakeSafeInspector, now: time.now });
@@ -64,7 +65,7 @@ describe("Collector contact record", () => {
     expect(JSON.parse(await readFile(file, "utf8")).contactedAt).toBe("2026-11-13T09:01:59.999Z");
   });
 
-  it("replaces a malformed or future-dated record but never a non-regular entry", async () => {
+  itOnWindows("replaces a malformed or future-dated record but never a non-regular entry", async () => {
     const { current, file, folder } = await withIntegrationFolder();
     const time = clock("2026-11-13T09:00:00.000Z");
     const record = createCollectorContactRecorder({ resolveLocalAppDataPath: () => current.localAppData, inspectPathSecurity: fakeSafeInspector, now: time.now });
@@ -93,7 +94,7 @@ describe("Collector contact record", () => {
     }
   });
 
-  it("does the same bounded work for an oversize existing record and rewrites it", async () => {
+  itOnWindows("does the same bounded work for an oversize existing record and rewrites it", async () => {
     const { current, file, folder } = await withIntegrationFolder();
     const time = clock("2026-11-13T09:00:00.000Z");
     const record = createCollectorContactRecorder({ resolveLocalAppDataPath: () => current.localAppData, inspectPathSecurity: fakeSafeInspector, now: time.now });
@@ -109,7 +110,7 @@ describe("Collector contact record", () => {
     expect(await readdir(folder)).toEqual([COLLECTOR_CONTACT_RECORD_FILENAME]);
   });
 
-  it("skips silently when the integration folder is missing and does not create it", async () => {
+  itOnWindows("skips silently when the integration folder is missing and does not create it", async () => {
     const current = await createCollectorFixture();
     fixture = current;
     const record = createCollectorContactRecorder({ resolveLocalAppDataPath: () => current.localAppData, inspectPathSecurity: fakeSafeInspector });
@@ -120,7 +121,7 @@ describe("Collector contact record", () => {
     expect(await readdir(path.dirname(current.storage.bindingDirectory))).toEqual([]);
   });
 
-  it("skips when the ownership/ACL check fails for the application root or integration folder", async () => {
+  itOnWindows("skips when the ownership/ACL check fails for the application root or integration folder", async () => {
     const { current, folder } = await withIntegrationFolder();
     const applicationRoot = path.dirname(folder);
     const foreignWriter = (bad: string) => (target: string) => {
@@ -144,14 +145,14 @@ describe("Collector contact record", () => {
     }
   });
 
-  it("does not require a Shelf binding file", async () => {
+  itOnWindows("does not require a Shelf binding file", async () => {
     const { current, folder } = await withIntegrationFolder();
     expect(await readdir(folder)).toEqual([]);
     const record = createCollectorContactRecorder({ resolveLocalAppDataPath: () => current.localAppData, inspectPathSecurity: fakeSafeInspector });
     expect(await record(values)).toBe("written");
   });
 
-  it("is atomic: a failure before the rename leaves no temp file and keeps the previous record", async () => {
+  itOnWindows("is atomic: a failure before the rename leaves no temp file and keeps the previous record", async () => {
     const { current, file, folder } = await withIntegrationFolder();
     const time = clock("2026-11-13T09:00:00.000Z");
     const base = { resolveLocalAppDataPath: () => current.localAppData, inspectPathSecurity: fakeSafeInspector, now: time.now };

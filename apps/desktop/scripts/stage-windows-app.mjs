@@ -44,7 +44,7 @@ for (const entry of localPackages) {
   const record = JSON.parse(packed.stdout)[0];
   dependencies[entry.name] = `file:./vendor/${record.filename}`;
 }
-for (const name of ["fflate", "isomorphic-git", "monaco-editor", "sharp", "unpdf", "yaml"]) {
+for (const name of ["fflate", "isomorphic-git", "sharp", "unpdf", "yaml"]) {
   const version = lock.packages[`apps/desktop/node_modules/${name}`]?.version
     ?? lock.packages[`node_modules/${name}`]?.version;
   if (typeof version !== "string") throw new Error(`The workspace lockfile has no exact runtime version for ${name}.`);
@@ -75,6 +75,7 @@ async function writeThirdPartyNotices() {
   // NOTICE points readers at the 0.1.x MIT text by this file name.
   await cp(path.join(repositoryRoot, "LICENSE-MIT-0.1.txt"), path.join(noticesRoot, "LICENSE-MIT-0.1.txt"));
   await cp(path.join(desktopRoot, "assets", "fonts", "jost", "OFL.txt"), path.join(noticesRoot, "Jost-OFL.txt"));
+  await cp(path.join(desktopRoot, "src", "features", "backup-sync", "renderer", "material-symbols-LICENSE.txt"), path.join(noticesRoot, "Material-Symbols-LICENSE.txt"));
   try { await cp(path.join(runtimeRoot, "collector-host", "NODE-LICENSE.txt"), path.join(noticesRoot, "Collector-Host-NODE-LICENSE.txt")); } catch { throw new Error("The staged Collector Host payload has no NODE-LICENSE.txt."); }
   try { await cp(path.join(runtimeRoot, "collector-host", "NOTICE.txt"), path.join(noticesRoot, "Collector-Host-NOTICE.txt")); } catch { throw new Error("The staged Collector Host payload has no NOTICE.txt."); }
   await collectNpmNotices(path.join(stageRoot, "node_modules"), path.join(noticesRoot, "node"));

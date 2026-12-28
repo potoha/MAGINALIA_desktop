@@ -67,6 +67,11 @@ function validDescriptor(value: CommandDescriptor): boolean {
 export class CommandRegistry {
   private readonly commands = new Map<string, RegisteredCommand>();
   private readonly listeners = new Set<() => void>();
+  /**
+   * Every command in display order, until one is added or removed. An exo lists the commands several times per
+   * keystroke and sorting Japanese titles is slow. Whether a command is enabled is never kept: it follows the context.
+   */
+  private sorted: readonly CommandDescriptor[] | null = null;
   /** 0.2.8 (#160): extra search keywords contributed for a command registered elsewhere (e.g. Japanese). */
   private readonly extraKeywords = new Map<string, Set<readonly string[]>>();
   /** Hiragana readings of a command's name, so romaji ("hozon") and kana ("ほぞん") reach it. */
@@ -124,11 +129,11 @@ export class CommandRegistry {
   public get(id: string): CommandDescriptor | null { return this.commands.get(id)?.descriptor ?? null; }
 
   public list(context: CommandContext, includeDisabled = false, includeInternal = false): readonly CommandDescriptor[] {
-    return [...this.commands.values()]
-      .filter(({ descriptor }) => (includeInternal || descriptor.visibility !== "internal")
-        && (includeDisabled || matchesWhen(context, descriptor.when)))
+    this.sorted ??= [...this.commands.values()]
       .map(({ descriptor }) => descriptor)
       .sort((left, right) => left.title.localeCompare(right.title) || left.id.localeCompare(right.id));
+    return this.sorted.filter((descriptor) => (includeInternal || descriptor.visibility !== "internal")
+      && (includeDisabled || matchesWhen(context, descriptor.when)));
   }
 
   public discover(query: string, context: CommandContext, includeInternal = false): readonly CommandDescriptor[] {
@@ -230,6 +235,7 @@ export class CommandRegistry {
   }
 
   private notify(): void {
+    this.sorted = null;
     for (const listener of this.listeners) {
       try { listener(); } catch { /* one surface cannot break commands */ }
     }
@@ -243,7 +249,8 @@ const MAX_COMMAND_ARG_LENGTH = 4_096;
 function copyCommandArgs(value: unknown): CommandArgs | null {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
   const prototype = Object.getPrototypeOf(value);
-  if (prototype !== Object.prototype && prototype !== null) return null;
+  // A plain object of any realm (an exo's child window builds its own): its prototype ends the chain.
+  if (prototype !== null && Object.getPrototypeOf(prototype) !== null) return null;
   const entries = Object.entries(value as Record<string, unknown>);
   if (entries.length > MAX_COMMAND_ARGS) return null;
   const copy: Record<string, string> = {};

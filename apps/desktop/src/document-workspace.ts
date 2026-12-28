@@ -242,6 +242,31 @@ function errorCode(error: unknown): string | undefined {
   return typeof code === "string" ? code : undefined;
 }
 
+type BigIntLstat = (
+  targetPath: string,
+  options: { readonly bigint: true }
+) => Promise<{ readonly dev: bigint; readonly ino: bigint }>;
+
+/**
+ * Return true when `candidatePath` already exists as a distinct filesystem entry from `sourcePath`.
+ * Uses `{ bigint: true }` so 64-bit NTFS file IDs on Windows compare accurately without precision loss.
+ */
+export async function isDistinctExistingEntry(
+  sourcePath: string,
+  candidatePath: string,
+  readLstat: BigIntLstat = (targetPath, options) => lstat(targetPath, options)
+): Promise<boolean> {
+  let candidateStat;
+  try {
+    candidateStat = await readLstat(candidatePath, { bigint: true });
+  } catch (error: unknown) {
+    if (errorCode(error) === "ENOENT") return false;
+    throw error;
+  }
+  const sourceStat = await readLstat(sourcePath, { bigint: true });
+  return candidateStat.dev !== sourceStat.dev || candidateStat.ino !== sourceStat.ino;
+}
+
 function rootFailure(error: unknown): DocumentWorkspaceFailure {
   switch (errorCode(error)) {
     case "ENOENT":
@@ -359,7 +384,7 @@ interface ExplorerRecord extends ExplorerEntry {
  * letter case or Unicode form: on Windows and macOS `Projects` is the same
  * folder as `projects`.
  */
-function isExcludedRelativeName(relativeName: string, excludedRelativeRoots: readonly string[]): boolean {
+export function isExcludedRelativeName(relativeName: string, excludedRelativeRoots: readonly string[]): boolean {
   if (excludedRelativeRoots.length === 0) return false;
   const caseInsensitive = process.platform === "win32" || process.platform === "darwin";
   const fold = (value: string) => caseInsensitive ? value.normalize("NFC").toLowerCase() : value.normalize("NFC");
@@ -408,8 +433,11 @@ function explorerSummary({ canonicalPath: _canonicalPath, ...entry }: ExplorerRe
 }
 
 export class DocumentWorkspaceService {
-  private readonly documents = new Map<string, DocumentRecord>();
-  private readonly owners = new Map<object, DocumentRecord>();
+  /**
+   * One open root per owner. Owners never share records: the same folder may be open for the window, for a
+   * validation and for a read-only view at once, and closing or replacing one leaves the others usable.
+   */
+  private owners = new WeakMap<object, DocumentRecord>();
 
   /** Explorer-only visibility rules never change the physical tree or Project search. */
   public async listExplorerForOwner(
@@ -495,10 +523,13 @@ export class DocumentWorkspaceService {
         return { kind: "error", code: "invalid-entry-name", message: "That name is reserved here. Choose another name." };
       }
       if (candidate === record.canonicalPath) return { kind: "moved", entry: explorerSummary(record), previousRelativeName: record.relativeName };
-      // A case-only rename of the same entry is allowed; any other existing name is not.
+      // A case-only rename of the same entry is allowed; any other existing entry is not.
       const sameEntryCaseChange = path.dirname(candidate) === path.dirname(record.canonicalPath)
         && normalizedName.toLowerCase() === record.displayName.toLowerCase();
-      if (!sameEntryCaseChange && await this.hasNameCollision(parentPath, normalizedName)) {
+      const collision = sameEntryCaseChange
+        ? await isDistinctExistingEntry(record.canonicalPath, candidate)
+        : await this.hasNameCollision(parentPath, normalizedName);
+      if (collision) {
         return { kind: "error", code: "entry-exists", message: "An entry with that name already exists. Choose another name." };
       }
       await rename(record.canonicalPath, candidate);
@@ -590,10 +621,7 @@ export class DocumentWorkspaceService {
       manuscripts
     };
 
-    const previous = this.owners.get(owner);
-    if (previous) this.documents.delete(previous.documentId);
     this.owners.set(owner, document);
-    this.documents.set(document.documentId, document);
 
     return {
       kind: "opened",
@@ -739,8 +767,8 @@ export class DocumentWorkspaceService {
       ...document,
       manuscripts: new Map(manuscriptRecords.map((manuscript) => [manuscript.manuscriptId, manuscript] as const))
     };
-    this.documents.set(updated.documentId, updated);
-    this.owners.set(updated.owner, updated);
+    // The owner may have opened another root while the folder was being read; that newer choice stays.
+    if (this.owners.get(updated.owner) === document) this.owners.set(updated.owner, updated);
     return {
       kind: "opened",
       document: { documentId: updated.documentId, displayName: updated.displayName },
@@ -824,8 +852,7 @@ export class DocumentWorkspaceService {
   }
 
   public dispose(): void {
-    this.documents.clear();
-    this.owners.clear();
+    this.owners = new WeakMap();
   }
 
   private async hasNameCollision(directory: string, name: string): Promise<boolean> {
@@ -860,6 +887,15 @@ export class DocumentWorkspaceService {
     } catch (_error: unknown) { return EXPLORER_ENTRY_UNAVAILABLE; }
   }
 
+  /** Main-process only: the root this window has open, if it holds `filePath`. */
+  public rootContaining(owner: object, filePath: string): string | null {
+    const document = this.owners.get(owner);
+    if (!document) return null;
+    const inside = path.relative(document.canonicalRoot, filePath);
+    const outside = inside === "" || inside === ".." || inside.startsWith(`..${path.sep}`) || path.isAbsolute(inside);
+    return outside ? null : document.canonicalRoot;
+  }
+
   private findDocument(owner: unknown, documentId: unknown): DocumentRecord | DocumentWorkspaceFailure {
     if (!isOwner(owner)) return INVALID_OWNER;
     if (!isOpaqueId(documentId)) return {
@@ -868,8 +904,8 @@ export class DocumentWorkspaceService {
       message: "The Document ID is invalid."
     };
 
-    const document = this.documents.get(documentId);
-    if (!document || document.owner !== owner) return DOCUMENT_NOT_OWNED;
+    const document = this.owners.get(owner);
+    if (!document || document.documentId !== documentId) return DOCUMENT_NOT_OWNED;
     return document;
   }
 }

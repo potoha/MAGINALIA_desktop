@@ -73,13 +73,27 @@ describe("flow layout", () => {
     const horizontal = createExportPresentationSettings({ paperSize: "A4", margins: { top: 20, right: 25, bottom: 20, left: 25 } });
     expect(flowLayoutCss(horizontal)).toContain("inline-size: 160mm");
     const vertical = createExportPresentationSettings({ paperSize: "A4", writingMode: "vertical", margins: { top: 20, right: 25, bottom: 20, left: 25 } });
-    expect(flowLayoutCss(vertical)).toContain("block-size: 257mm");
+    const css = flowLayoutCss(vertical);
+    expect(css).toContain("; inline-size: 257mm; max-inline-size: calc(100% - 40mm);");
+    // In vertical text the block size is the width: fixing it cuts the paper off behind the text.
+    expect(css).toContain("; min-block-size: 160mm;");
+    expect(css).not.toMatch(/[{;] block-size:/u);
   });
 
   it("adds the flow style to the same HTML the page view uses", async () => {
     const settings = createExportPresentationSettings({});
     const built = await buildExportPreview({ documentId: "d", revision: 1, currentText: "本文\n", settings }, deps());
     expect(flowDocumentHtml(built, settings)).toContain(built.html.slice(0, 200));
+  });
+
+  it("lists 脚注 after the text in the flow view instead of leaving them inside the sentence (PRV-01)", async () => {
+    const settings = createExportPresentationSettings({});
+    const built = await buildExportPreview({ documentId: "d", revision: 1, currentText: "前の文^[_**脚注**の本文]と後の文^[_二つ目]。\n", settings }, deps());
+    const html = flowDocumentHtml(built, settings);
+    expect(html).not.toContain('<span class="footnote">');
+    expect(html).toMatch(/前の文<sup class="note-call"><span class="note-number">1<\/span><\/sup>と後の文<sup/u);
+    expect(html).toMatch(/<aside class="flow-footnotes">.*<strong>脚注<\/strong>の本文.*二つ目.*<\/aside><\/body>/su);
+    expect(built.html).toContain('<span class="footnote">');
   });
 });
 

@@ -135,6 +135,15 @@ try {
   const selectedMatch = await page.locator(".cm-searchMatch-selected").count();
   const selectionLayer = await page.locator(".cm-selectionBackground").count();
   check("Enter in the search field selects the next match", found === "りんご" || selectedMatch === 1 || selectionLayer > 0, `${JSON.stringify(found)} selected-match=${selectedMatch} selection-layer=${selectionLayer}`);
+  // The look of the panel (EDT-17): the count, Japanese names, and one row or three by the width it has.
+  const status = page.locator(".cm-search .mg-search-status");
+  const says = async (text) => { await page.waitForTimeout(400); return (await status.innerText()) === text; };
+  check("the panel says which match is selected", await says("1 / 2"), await status.innerText());
+  const names = await page.locator(".cm-search :is(button, input)").evaluateAll((items) => items.map((item) => item.getAttribute("aria-label") ?? item.textContent));
+  check("everything in the panel has a Japanese name", names.length === 11 && names.every((name) => /[ぁ-んァ-ヶ一-龠]/u.test(name)), JSON.stringify(names));
+  await page.locator(".cm-search input[name=search]").fill("ぶどう");
+  await page.locator(".cm-search input[name=search]").dispatchEvent("change");
+  check("words that are not in the manuscript are said to be missing", await says("見つかりません"), await status.innerText());
   await page.keyboard.press("Escape");
   await page.waitForTimeout(200);
   check("Escape closes the search panel", await panel.count() === 0);
@@ -145,7 +154,7 @@ try {
   await page.locator(".maginalia-cm6 .cm-search input[name=search]").fill("りんご");
   await page.locator(".maginalia-cm6 .cm-search input[name=replace]").fill("梨");
   await page.locator(".maginalia-cm6 .cm-search button[name=replaceAll]").click();
-  await page.waitForTimeout(200);
+  check("the panel says how many were replaced", await says("2 件を置換"), await status.innerText());
   await page.keyboard.press("Escape");
   await content.click();
   await page.keyboard.press("Control+End");
@@ -163,7 +172,9 @@ try {
   const blocks = [];
   let length = 0;
   for (let index = 1; length < 200_000; index += 1) {
-    const block = index % 20 === 1 ? `## 第${index}節\n\n${paragraph}\n` : `${paragraph}${paragraph}\n`;
+    // Every 20 blocks a heading, and every 50 a small table (the table preview must not slow typing down, EDT-13).
+    const block = index % 50 === 25 ? `| 年 | 出来事 |\n|---|---|\n| ${index} | 表の行 |\n`
+      : index % 20 === 1 ? `## 第${index}節\n\n${paragraph}\n` : `${paragraph}${paragraph}\n`;
     blocks.push(block);
     length += block.length + 1;
   }

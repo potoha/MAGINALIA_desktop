@@ -15,6 +15,8 @@ export interface ExportPreviewViewOptions {
   readonly frameUrl: string;
   readonly onOpenSettings: () => void;
   readonly onExportPdf: () => void;
+  /** The print view finished laying out this build. */
+  readonly onPages?: (built: BuiltPreview, settings: ExportPresentationSettings, pages: number) => void;
 }
 
 interface FrameStatus {
@@ -36,11 +38,14 @@ export class ExportPreviewView implements ExportPreviewViewPort {
   private frame: HTMLIFrameElement | null = null;
   private frameLayout: PreviewLayout | null = null;
   private frameReady = false;
+  /** The frame has been given a document to lay out. */
+  private frameUsed = false;
   private pendingHtml: string | null = null;
   private renderId = 0;
   private busy = false;
   private pageStatus = "";
   private layout: PreviewLayout = "flow";
+  private shown: { readonly built: BuiltPreview; readonly settings: ExportPresentationSettings } | null = null;
   private readonly onMessage = (event: MessageEvent): void => this.receive(event);
 
   public constructor(options: ExportPreviewViewOptions) {
@@ -74,6 +79,7 @@ export class ExportPreviewView implements ExportPreviewViewPort {
 
   public show(built: BuiltPreview, layout: PreviewLayout, settings: ExportPresentationSettings): void {
     this.layout = layout;
+    this.shown = { built, settings };
     this.summary.textContent = `${LAYOUT_LABEL[layout]}（読み取り専用）: ${summarizeExportSettings(settings)}`;
     if (built.issues.length > 0) {
       this.notice.hidden = false;
@@ -121,6 +127,7 @@ export class ExportPreviewView implements ExportPreviewViewPort {
     this.frame = null;
     this.frameLayout = null;
     this.frameReady = false;
+    this.frameUsed = false;
     this.pendingHtml = null;
   }
 
@@ -158,6 +165,9 @@ export class ExportPreviewView implements ExportPreviewViewPort {
   }
 
   private showPages(html: string): void {
+    // A layout cannot be stopped, and it would go on writing its pages (in the former direction or paper size) between
+    // the new ones. The frame goes away with it; the next document gets a new frame.
+    if (this.frameUsed) this.dropFrame();
     const frame = this.ensureFrame("pages");
     this.pendingHtml = html;
     this.pageStatus = "組版中…";
@@ -167,6 +177,7 @@ export class ExportPreviewView implements ExportPreviewViewPort {
   private flushPages(frame: HTMLIFrameElement): void {
     if (this.pendingHtml === null) return;
     this.renderId += 1;
+    this.frameUsed = true;
     frame.contentWindow?.postMessage({ type: "maginalia-preview-render", id: this.renderId, html: this.pendingHtml }, "*");
     this.pendingHtml = null;
   }
@@ -182,7 +193,10 @@ export class ExportPreviewView implements ExportPreviewViewPort {
       return;
     }
     if (data.id !== this.renderId) return;
-    if (data.state === "complete") this.pageStatus = `${data.pages ?? 0} ページ`;
+    if (data.state === "complete") {
+      this.pageStatus = `${data.pages ?? 0} ページ`;
+      if (this.shown !== null && (data.pages ?? 0) > 0) this.options.onPages?.(this.shown.built, this.shown.settings, data.pages!);
+    }
     else if (data.state === "error") this.pageStatus = `組版できませんでした${data.message ? `（${data.message}）` : ""}`;
     else this.pageStatus = "組版中…";
     this.renderStatus();

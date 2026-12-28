@@ -55,6 +55,15 @@ describe("romaji and kana reach commands", () => {
     expect(searchCommandText("ほんだな.md", "zzzz")).toBeNull();
   });
 
+  it("finds 画面の形を切り替える by romaji and kana (exo.switch)", () => {
+    const r = new CommandRegistry();
+    r.register({ id: "exo.switch", title: "画面の形を切り替える…" }, () => undefined);
+    r.addReadings("exo.switch", COMMAND_READINGS["exo.switch"] ?? []);
+    for (const query of ["gamennokatachi", "がめんのかたち", "がめんのかたちをきりかえる", "gamen"]) {
+      expect(r.search(query, context)[0]?.descriptor.id, query).toBe("exo.switch");
+    }
+  });
+
   it("every reading is hiragana", () => {
     for (const [id, readings] of Object.entries(COMMAND_READINGS)) {
       for (const reading of readings) expect(isKanaOnly(reading.replace(/[・（）()]/gu, "")), `${id}: ${reading}`).toBe(true);

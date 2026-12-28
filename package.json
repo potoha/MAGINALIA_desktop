@@ -7,6 +7,8 @@
     "packages/repository-core",
     "packages/source-core",
     "packages/writing-core",
+    "packages/exo-protocol",
+    "packages/toolkit",
     "apps/desktop"
   ],
   "scripts": {

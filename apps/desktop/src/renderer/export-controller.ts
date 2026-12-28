@@ -14,6 +14,7 @@ import {
 } from "../export-presentation-settings";
 import { planExportQuoteHookItems, renderResolvedMarkdown, type ExportQuoteOverride } from "./export-renderer";
 import type { ExportDocumentHookInput, ExportQuoteHookInput } from "../features/mod-manager/shared/mod-contract";
+import { inlineNumberedNotes } from "../features/special-syntax/shared/numbered-notes";
 import { stripRetreatForExport } from "../features/special-syntax/shared/special-syntax";
 import type { ComposedMarkdownProjection } from "./synced-block";
 
@@ -190,6 +191,8 @@ export class ExportController {
     // Retreated paragraphs and memos (#120) never reach any export format, and quotations inside them are
     // neither resolved nor counted.
     composedText = stripRetreatForExport(composedText);
+    // Markdown keeps `[^1]` notes as written; PDF and DOCX set them like the inline ones.
+    if (format !== "markdown") composedText = inlineNumberedNotes(composedText);
     const composedSnapshot: ResolveExportRequest = Object.freeze({ ...snapshot, currentText: composedText });
 
     let resolved: ResolveExportResult;

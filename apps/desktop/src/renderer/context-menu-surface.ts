@@ -103,9 +103,11 @@ export class ContextMenuSurface {
     button.dataset.commandId = item.command;
     button.textContent = item.title;
     button.addEventListener("click", () => {
-      void this.options.commandRegistry.execute(item.command, this.options.getContext()).then((result) => {
+      // Close before running: a command may open a dialog (ruby, image size) and the menu must not stay over it.
+      const context = this.options.getContext();
+      this.close();
+      void this.options.commandRegistry.execute(item.command, context).then((result) => {
         if (result.kind === "failed") this.options.onError?.(result.error.message);
-        if (result.kind === "executed" || result.kind === "disabled" || result.kind === "missing") this.close();
       });
     });
     return button;

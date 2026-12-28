@@ -1,0 +1,49 @@
+/* 「この文書の前の状態」 (#64). Theme tokens only. */
+.document-history-dialog {
+  width: min(64rem, 94vw);
+  max-height: 90vh;
+  box-sizing: border-box;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-ink-primary);
+  background: var(--color-surface);
+}
+.document-history-dialog::backdrop { background: rgb(0 0 0 / 0.35); }
+.document-history-title { margin: 0 0 var(--space-2); font-size: var(--font-size-heading); overflow-wrap: anywhere; }
+.document-history-help, .document-history-summary { margin: 0 0 var(--space-2); color: var(--color-ink-muted); }
+.document-history-error { margin: 0 0 var(--space-2); color: var(--color-danger); }
+.document-history-body { display: grid; grid-template-columns: minmax(12rem, 1fr) 3fr; gap: var(--space-3); height: 56vh; }
+.document-history-list { overflow: auto; }
+.document-history-day-title { margin: var(--space-2) 0 4px; font-size: 1em; }
+.document-history-entry {
+  display: flex;
+  gap: var(--space-2);
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: inherit;
+  background: none;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.document-history-entry:hover { border-color: var(--color-border-strong); }
+.document-history-entry[aria-pressed="true"] { border-color: var(--color-accent-border); background: var(--color-accent-surface); }
+.document-history-detail { color: var(--color-ink-muted); }
+.document-history-side { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.document-history-preview {
+  flex: 1;
+  overflow: auto;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  line-height: 1.8;
+  user-select: text;
+}
+.document-history-line { display: block; min-height: 1.8em; white-space: pre-wrap; overflow-wrap: anywhere; color: inherit; background: none; }
+mark.document-history-line { border-inline-start: 3px solid var(--color-accent-border); padding-inline-start: 6px; background: var(--color-accent-surface); }
+.document-history-actions { display: flex; gap: var(--space-2); justify-content: flex-end; margin-top: var(--space-3); }
+.document-history-actions .document-history-button:not(.document-history-restore) { border: 1px solid var(--color-border-strong); color: inherit; background: none; }
+.document-history-button:focus-visible, .document-history-entry:focus-visible, .document-history-preview:focus-visible { outline: 2px solid var(--color-focus-ring, var(--color-accent-border)); outline-offset: -2px; }

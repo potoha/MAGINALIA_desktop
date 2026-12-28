@@ -1,0 +1,278 @@
+From 504353081333e6583e87d41f3dce6a34e4cf60d1 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 06:43:42 +0000
+Subject: [PATCH] feat(exo): start with natural when no screen has been chosen
+
+The owner decides when to take this (D-NAT-05). A profile without a choice starts natural in a window whose title bar is
+natural's own band; a stored "classic" stays classic.
+
+Before merging: the smokes that drive the classic screen (explorer-smoke and the others without "exo-" in their name)
+start without a choice and must choose classic first.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01VCRhHyhw3LnkeQ6wF13Cur
+---
+ .../exo-windows/main/window-frame.test.ts        | 10 +++++-----
+ .../features/exo-windows/main/window-frame.ts    | 10 +++++-----
+ apps/desktop/src/renderer/exo-selection.test.ts  | 12 ++++++------
+ apps/desktop/src/renderer/exo-selection.ts       |  6 +++---
+ apps/desktop/src/renderer/main.ts                |  5 +++--
+ apps/desktop/test/exo-natural-smoke.mjs          | 14 +++++++++-----
+ apps/desktop/test/exo-natural-titlebar-smoke.mjs |  4 +++-
+ docs/design/exo-access-map.md                    | 16 ++++++++--------
+ 8 files changed, 42 insertions(+), 35 deletions(-)
+
+diff --git a/apps/desktop/src/features/exo-windows/main/window-frame.test.ts b/apps/desktop/src/features/exo-windows/main/window-frame.test.ts
+index 4a29b1c..68ad06f 100644
+--- a/apps/desktop/src/features/exo-windows/main/window-frame.test.ts
++++ b/apps/desktop/src/features/exo-windows/main/window-frame.test.ts
+@@ -7,10 +7,10 @@ import {
+ const settings = (value: unknown) => JSON.stringify({ version: 1, values: { "maginalia.exo.active": value }, keybindings: { overrides: {} } });
+ 
+ describe("main window frame", () => {
+-  it("hides the title bar only for a stored natural", () => {
+-    expect(mainFrameKind(settings("natural"))).toBe("title-bar-overlay");
+-    for (const text of [settings("classic"), settings("other"), "{", "[]", "{\"version\":9,\"values\":{}}", "{\"version\":1,\"values\":{}}"]) {
+-      expect(mainFrameKind(text)).toBe("ordinary");
++  it("hides the title bar unless classic is stored", () => {
++    expect(mainFrameKind(settings("classic"))).toBe("ordinary");
++    for (const text of [settings("natural"), settings("other"), "{", "[]", "{\"version\":9,\"values\":{}}", "{\"version\":1,\"values\":{}}"]) {
++      expect(mainFrameKind(text)).toBe("title-bar-overlay");
+     }
+   });
+ 
+@@ -18,7 +18,7 @@ describe("main window frame", () => {
+     const read = vi.fn(() => settings("natural"));
+     expect(readMainFrameKind("data", read)).toBe("title-bar-overlay");
+     expect(read.mock.calls[0]![0 as never]).toMatch(/data.settings.user-settings\.json$/u);
+-    expect(readMainFrameKind("data", () => { throw new Error("ENOENT"); })).toBe("ordinary");
++    expect(readMainFrameKind("data", () => { throw new Error("ENOENT"); })).toBe("title-bar-overlay");
+   });
+ 
+   it("adds no option to an ordinary frame", () => {
+diff --git a/apps/desktop/src/features/exo-windows/main/window-frame.ts b/apps/desktop/src/features/exo-windows/main/window-frame.ts
+index accd993..9f6cbbb 100644
+--- a/apps/desktop/src/features/exo-windows/main/window-frame.ts
++++ b/apps/desktop/src/features/exo-windows/main/window-frame.ts
+@@ -1,7 +1,7 @@
+ /**
+  * The frame of the main window (design 5.1, NWN-12). A frame is chosen when a window is made, so main reads the
+- * stored 「画面の形」 from the user settings file itself: "natural" hides the title bar (natural's top band is it),
+- * anything else is the ordinary frame. Switching to a form with another frame replaces the main window.
++ * stored 「画面の形」 from the user settings file itself: "classic" has the ordinary frame,
++ * anything else is natural, whose top band is the title bar. Switching to a form with another frame replaces the main window.
+  */
+ import { readFileSync } from "node:fs";
+ import path from "node:path";
+@@ -17,15 +17,15 @@ const READY_TIMEOUT_MS = 20_000;
+ 
+ export function mainFrameKind(settingsText: string): MainFrameKind {
+   const parsed = parseUserSettings(settingsText);
+-  return parsed.kind === "ok" && parsed.file.values["maginalia.exo.active"] === "natural" ? "title-bar-overlay" : "ordinary";
++  return parsed.kind === "ok" && parsed.file.values["maginalia.exo.active"] === "classic" ? "ordinary" : "title-bar-overlay";
+ }
+ 
+-/** Synchronous and tolerant: a missing or unreadable file means the ordinary frame. */
++/** Synchronous and tolerant: a missing or unreadable file means natural, as in the renderer. */
+ export function readMainFrameKind(userDataPath: string, read: (file: string) => string = (file) => readFileSync(file, "utf8")): MainFrameKind {
+   try {
+     return mainFrameKind(read(path.join(userDataPath, ...USER_SETTINGS_RELATIVE_PATH.split("/"))));
+   } catch {
+-    return "ordinary";
++    return "title-bar-overlay";
+   }
+ }
+ 
+diff --git a/apps/desktop/src/renderer/exo-selection.test.ts b/apps/desktop/src/renderer/exo-selection.test.ts
+index bd58c15..9ac4dcb 100644
+--- a/apps/desktop/src/renderer/exo-selection.test.ts
++++ b/apps/desktop/src/renderer/exo-selection.test.ts
+@@ -21,19 +21,19 @@ describe("active exo storage", () => {
+     expect(ACTIVE_EXO_STORAGE_KEY).toBe("maginalia.exo.active.v1");
+   });
+ 
+-  it("reads natural and classic; anything else reads classic", () => {
++  it("reads natural and classic; anything else reads natural", () => {
+     expect(readActiveExo(memory("natural"))).toBe("natural");
+     expect(readActiveExo(memory("classic"))).toBe("classic");
+     for (const bad of [undefined, "", "rescue", "Natural", "{\"exo\":\"natural\"}", "null"]) {
+-      expect(readActiveExo(memory(bad))).toBe("classic");
++      expect(readActiveExo(memory(bad))).toBe("natural");
+     }
+-    expect(readActiveExo(null)).toBe("classic");
+-    expect(readActiveExo(undefined)).toBe("classic");
++    expect(readActiveExo(null)).toBe("natural");
++    expect(readActiveExo(undefined)).toBe("natural");
+   });
+ 
+-  it("reads classic when storage throws", () => {
++  it("reads natural when storage throws", () => {
+     const throwing: ActiveExoStorage = { getItem: () => { throw new Error("denied"); }, setItem: () => { throw new Error("denied"); } };
+-    expect(readActiveExo(throwing)).toBe("classic");
++    expect(readActiveExo(throwing)).toBe("natural");
+   });
+ 
+   it("writes and reads back; reports false when it cannot store", () => {
+diff --git a/apps/desktop/src/renderer/exo-selection.ts b/apps/desktop/src/renderer/exo-selection.ts
+index 5e76500..a5aebd3 100644
+--- a/apps/desktop/src/renderer/exo-selection.ts
++++ b/apps/desktop/src/renderer/exo-selection.ts
+@@ -4,7 +4,7 @@
+  * - The effective value is read synchronously at startup from localStorage (`ACTIVE_EXO_STORAGE_KEY`), because the
+  *   screen must be chosen before the user settings file can be read. The Settings Registry entry
+  *   `maginalia.exo.active` is backed by the same two functions; the user settings file mirrors it.
+- * - Anything missing, unknown or unreadable means "classic": the existing screen is the safe default.
++ * - Anything missing, unknown or unreadable means "natural", the standard screen. If natural cannot start, the loader falls back by itself.
+  * - Everything here is pure and storage-injected. The DOM chooser lives in `exo-switch-dialog.ts`.
+  *
+  * Design: docs/design/exo-natural.md §3 and §10; docs/design/ui-exo-layers.md §8.
+@@ -17,7 +17,7 @@ export const ACTIVE_EXO_SETTING_ID = "maginalia.exo.active";
+ export const ACTIVE_EXO_SETTING_OWNER = "maginalia.exo";
+ export const ACTIVE_EXO_SETTING_CATEGORY = "画面";
+ export const EXO_SWITCH_COMMAND_ID = "exo.switch";
+-export const DEFAULT_ACTIVE_EXO: SelectableExoId = "classic";
++export const DEFAULT_ACTIVE_EXO: SelectableExoId = "natural";
+ 
+ /** The few Storage members used here; localStorage satisfies it. */
+ export interface ActiveExoStorage {
+@@ -42,7 +42,7 @@ export function exoLabel(id: SelectableExoId): string {
+   return EXO_CHOICES.find((choice) => choice.id === id)?.label ?? id;
+ }
+ 
+-/** Missing, unknown or throwing storage all read as "classic". */
++/** Missing, unknown or throwing storage all read as the default. */
+ export function readActiveExo(storage: ActiveExoStorage | null | undefined): SelectableExoId {
+   if (storage === null || storage === undefined) return DEFAULT_ACTIVE_EXO;
+   try {
+diff --git a/apps/desktop/src/renderer/main.ts b/apps/desktop/src/renderer/main.ts
+index cfe0d90..224eecd 100644
+--- a/apps/desktop/src/renderer/main.ts
++++ b/apps/desktop/src/renderer/main.ts
+@@ -74,6 +74,7 @@ import {
+   ACTIVE_EXO_SETTING_CATEGORY,
+   ACTIVE_EXO_SETTING_ID,
+   ACTIVE_EXO_SETTING_OWNER,
++  DEFAULT_ACTIVE_EXO,
+   EXO_SWITCH_COMMAND_ID,
+   readActiveExo,
+   requestExoSwitch,
+@@ -2044,13 +2045,13 @@ settingsRegistry.register({
+   category: ACTIVE_EXO_SETTING_CATEGORY,
+   type: "enum",
+   options: ["natural", "classic"] as const,
+-  defaultValue: "classic",
++  defaultValue: DEFAULT_ACTIVE_EXO,
+   scope: "user",
+   owner: ACTIVE_EXO_SETTING_OWNER
+ }, {
+   getValue: () => readActiveExo(safeLocalStorage()),
+   setValue: (value: string) => {
+-    if (!writeActiveExo(safeLocalStorage(), value === "natural" ? "natural" : "classic")) {
++    if (!writeActiveExo(safeLocalStorage(), value === "classic" ? "classic" : "natural")) {
+       throw new Error("画面の形を保存できませんでした。保存先の空き容量とアクセス権を確認してください。");
+     }
+   }
+diff --git a/apps/desktop/test/exo-natural-smoke.mjs b/apps/desktop/test/exo-natural-smoke.mjs
+index 0d5d04c..e9cfd89 100644
+--- a/apps/desktop/test/exo-natural-smoke.mjs
++++ b/apps/desktop/test/exo-natural-smoke.mjs
+@@ -40,7 +40,7 @@ try {
+   delete childEnv.ELECTRON_RUN_AS_NODE;
+ 
+   app = await _electron.launch({ executablePath: electronExecutable, cwd: desktopRoot, env: childEnv, args: [`--user-data-dir=${profile}`, mainPath] });
+-  const page = await firstAppWindow(app);
++  let page = await firstAppWindow(app);
+   if (process.env.SMOKE_DEBUG) page.on("console", (message) => process.stdout.write(`CONSOLE ${message.type()} ${message.text()}\n`));
+   // window.confirm (the reload question) is answered yes.
+   page.on("dialog", (dialog) => { void dialog.accept().catch(() => undefined); });
+@@ -61,9 +61,9 @@ try {
+     };
+   });
+ 
+-  // 1. Default: classic.
++  // 1. Default: natural.
+   let state = await shellState();
+-  check("default (nothing stored): classic shell visible, no .exo-natural", state.shellVisible && state.natural === 0 && state.rescue === 0 && state.stored === null, JSON.stringify(state));
++  check("default (nothing stored): natural shown, classic shell hidden", !state.shellVisible && state.natural === 1 && state.rescue === 0 && state.stored === null, JSON.stringify(state));
+ 
+   // 2. Natural from the stored choice.
+   await page.evaluate((key) => window.localStorage.setItem(key, "natural"), STORAGE_KEY);
+@@ -136,9 +136,13 @@ try {
+   check("exo.switch from the palette opens the chooser (natural marked as current)", chooserOpen && (await chooser.innerText()).includes("ナチュラル（いま使っている画面）"));
+   if (chooserOpen) {
+     await chooser.locator('input[value="classic"]').check();
+-    const reloaded = page.waitForEvent("framenavigated", { timeout: 20_000 }).then(() => true, () => false);
++    // classic has the ordinary title bar, so the window itself is replaced.
++    const replaced = app.waitForEvent("window", { timeout: 20_000 }).catch(() => null);
+     await chooser.getByRole("button", { name: "切り替える" }).click();
+-    check("exo.switch: confirmed choice reloads the page", await reloaded);
++    const next = await replaced;
++    check("exo.switch: confirmed choice opens the window of the other screen", next !== null);
++    page = next ?? page;
++    page.on("dialog", (dialog) => { void dialog.accept().catch(() => undefined); });
+     await page.waitForSelector("#workbench", { state: "attached", timeout: 30_000 });
+     await page.waitForTimeout(2500);
+     state = await shellState();
+diff --git a/apps/desktop/test/exo-natural-titlebar-smoke.mjs b/apps/desktop/test/exo-natural-titlebar-smoke.mjs
+index fbd7886..73a2b72 100644
+--- a/apps/desktop/test/exo-natural-titlebar-smoke.mjs
++++ b/apps/desktop/test/exo-natural-titlebar-smoke.mjs
+@@ -163,7 +163,9 @@ async function main() {
+ 
+   await launch();
+   check("a profile that says natural gets a hidden title bar", await overlayVisible());
+-  // The first screen follows localStorage, still empty: classic in a hidden frame has core's strip.
++  // The screen follows localStorage: classic in a hidden frame has core's strip.
++  await page.evaluate(() => window.localStorage.setItem("maginalia.exo.active.v1", "classic"));
++  await page.reload();
+   const strip = page.locator(".core-title-strip");
+   await strip.waitFor({ timeout: 15_000 }).catch(() => undefined);
+   check("classic in a hidden frame has the strip", await strip.count() === 1, `${await strip.count()}`);
+diff --git a/docs/design/exo-access-map.md b/docs/design/exo-access-map.md
+index 25d8060..ff7d5de 100644
+--- a/docs/design/exo-access-map.md
++++ b/docs/design/exo-access-map.md
+@@ -205,9 +205,9 @@
+ | パターン | タイトルの形 | 宣言位置 |
+ | --- | --- | --- |
+ | `maginalia.editor.setHeading${heading}` | Set Heading ${heading} | apps/desktop/src/renderer/core-commands.ts:35 |
+-| `maginalia.explorer.new${documentType[0]!.toUpperCase()}${documentType.slice(1)}` | 新しい${({ body: "本文", memo: "メモ", draft: "下書き", other: "その他の文書" } as const)[documentType]} | apps/desktop/src/renderer/main.ts:2791 |
++| `maginalia.explorer.new${documentType[0]!.toUpperCase()}${documentType.slice(1)}` | 新しい${({ body: "本文", memo: "メモ", draft: "下書き", other: "その他の文書" } as const)[documentType]} | apps/desktop/src/renderer/main.ts:2792 |
+ | `maginalia.view.show.${view.id}` | Show ${view.title} | apps/desktop/src/renderer/workbench-commands.ts:42 |
+-| `maginalia.workdesk.new${documentType[0]!.toUpperCase()}${documentType.slice(1)}` | New Workdesk ${documentType} | apps/desktop/src/renderer/main.ts:2908 |
++| `maginalia.workdesk.new${documentType[0]!.toUpperCase()}${documentType.slice(1)}` | New Workdesk ${documentType} | apps/desktop/src/renderer/main.ts:2909 |
+ | `maginalia.theme.use-<name>` | テーマごとに動的生成 | `apps/desktop/src/features/theme/manifest.ts`（`builtinThemeCommandId`） |
+ | MOD が登録するコマンド | MOD の宣言による | `apps/desktop/src/renderer/mod-contribution-bridge.ts`（origin `mod`） |
+ 
+@@ -220,13 +220,13 @@ MOD の登録コマンドは、MOD を読み込むたびに registry へ出入
+ | id | タイトル | 宣言位置 |
+ | --- | --- | --- |
+ | `maginalia.document.activate` | タブを切り替える | `apps/desktop/src/renderer/document-tab-commands.ts:38` |
+-| `maginalia.editor.revealLine` | 指定した行へ移動 | `apps/desktop/src/renderer/main.ts:1778` |
+-| `maginalia.explorer.select` | ファイルやフォルダーを選ぶ | `apps/desktop/src/renderer/main.ts:2849` |
++| `maginalia.editor.revealLine` | 指定した行へ移動 | `apps/desktop/src/renderer/main.ts:1779` |
++| `maginalia.explorer.select` | ファイルやフォルダーを選ぶ | `apps/desktop/src/renderer/main.ts:2850` |
+ | `maginalia.link.openExternal` | Open External Link | `apps/desktop/src/renderer/link-commands.ts:111` |
+ | `maginalia.link.openInTab` | Open Internal Link in Tab | `apps/desktop/src/renderer/link-commands.ts:81` |
+-| `maginalia.repository.history.select` | 保存した版を選ぶ | `apps/desktop/src/renderer/main.ts:5899` |
++| `maginalia.repository.history.select` | 保存した版を選ぶ | `apps/desktop/src/renderer/main.ts:5900` |
+ | `maginalia.shelf.selectResult` | Shelf の結果を選択 | `apps/desktop/src/renderer/search-commands.ts:49` |
+-| `maginalia.workdesk.removeProject` | Remove Project from Workdesk | `apps/desktop/src/renderer/main.ts:2662` |
++| `maginalia.workdesk.removeProject` | Remove Project from Workdesk | `apps/desktop/src/renderer/main.ts:2663` |
+ 
+ ## 6. 届かない機能
+ 
+@@ -250,8 +250,8 @@ MOD の登録コマンドは、MOD を読み込むたびに registry へ出入
+ - `maginalia.editor.preferences.v1`（`apps/desktop/src/features/cm6-editor/shared/editor-preferences.ts:15`）
+ - `maginalia.exo.active.v1`（`apps/desktop/src/renderer/exo-selection.ts:14`）
+ - `maginalia.exo.scale.v1`（`apps/desktop/src/renderer/exo-scale.ts:14`）
+-- `maginalia.explorer.collapsedSections`（`apps/desktop/src/renderer/main.ts:3692`）
+-- `maginalia.explorer.showAllFiles`（`apps/desktop/src/renderer/main.ts:3690`）
++- `maginalia.explorer.collapsedSections`（`apps/desktop/src/renderer/main.ts:3693`）
++- `maginalia.explorer.showAllFiles`（`apps/desktop/src/renderer/main.ts:3691`）
+ - `maginalia.export.body-font`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:119`）
+ - `maginalia.export.citation-notation`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:122`）
+ - `maginalia.export.columns`（`apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts:136`）
+-- 
+2.43.0
+

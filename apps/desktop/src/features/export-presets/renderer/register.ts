@@ -7,6 +7,7 @@
  * 4. returns the settings-panel category ("書き出しプリセット").
  */
 import type { CommandRegistry } from "../../../renderer/command-registry";
+import { EXPORT_SETTINGS_CATEGORY } from "../../../renderer/export-settings-registration";
 import type { SettingsRegistry } from "../../../renderer/settings-registry";
 import type { PanelCategoryProvider } from "../../settings-panel/renderer/panel/category-provider";
 import { EXPORT_PRESETS_COMMANDS, EXPORT_PRESETS_COMMAND_CATEGORY } from "../manifest";
@@ -16,8 +17,6 @@ import { createExportPresetsService, suggestPresetName, type ExportPresetsNotice
 import { createRegistryExportSettingsPort } from "./export-settings-port";
 import "./export-presets.css";
 
-/** The registered category the export setting rows live in (renderer/export-settings-registration.ts). */
-export const EXPORT_SETTINGS_CATEGORY = "書き出し";
 
 export interface RegisterExportPresetsDeps {
   readonly commandRegistry: CommandRegistry;
@@ -30,12 +29,16 @@ export interface RegisterExportPresetsDeps {
   readonly subscribeContext: (listener: () => void) => () => void;
   /** Opens the settings tab at a category. Resolved lazily (the panel is created after this feature). */
   readonly openSettingsCategory: (categoryId: string) => void | Promise<unknown>;
+  /** What the commands open (the export window where the exo has one). Defaults to `openSettingsCategory`. */
+  readonly openExportCategory?: (categoryId: string) => void | Promise<unknown>;
   readonly reportStatus: (notice: ExportPresetsNotice) => void;
 }
 
 export interface ExportPresetsRegistration {
   readonly service: ExportPresetsService;
   readonly category: PanelCategoryProvider;
+  /** The same category for another panel, with its own way to the export rows. */
+  createCategory(openExportSettings: () => void): PanelCategoryProvider;
   dispose(): void;
 }
 
@@ -47,6 +50,7 @@ export function registerExportPresets(deps: RegisterExportPresetsDeps): ExportPr
   });
   const openExportSettings = (): void => { void deps.openSettingsCategory(EXPORT_SETTINGS_CATEGORY); };
   const category = createExportPresetsCategory({ service, openExportSettings });
+  const openFromCommand = deps.openExportCategory ?? deps.openSettingsCategory;
   const disposers: Array<() => void> = [];
   let lastApplied: string | null = null;
 
@@ -55,8 +59,8 @@ export function registerExportPresets(deps: RegisterExportPresetsDeps): ExportPr
   };
 
   const handlers: Record<string, () => Promise<void>> = {
-    "maginalia.export.openSettings": async () => { await deps.openSettingsCategory(EXPORT_SETTINGS_CATEGORY); },
-    "maginalia.exportPreset.open": async () => { await deps.openSettingsCategory(EXPORT_PRESETS_CATEGORY_ID); },
+    "maginalia.export.openSettings": async () => { await openFromCommand(EXPORT_SETTINGS_CATEGORY); },
+    "maginalia.exportPreset.open": async () => { await openFromCommand(EXPORT_PRESETS_CATEGORY_ID); },
     "maginalia.exportPreset.saveCurrent": async () => report(await service.saveCurrentAs(suggestPresetName(service.list()))),
     "maginalia.exportPreset.applyDefault": async () => {
       const id = service.defaultPresetId();
@@ -109,6 +113,7 @@ export function registerExportPresets(deps: RegisterExportPresetsDeps): ExportPr
   return {
     service,
     category,
+    createCategory: (openExportSettings) => createExportPresetsCategory({ service, openExportSettings }),
     dispose(): void {
       for (const dispose of disposers.splice(0).reverse()) {
         try { dispose(); } catch { /* best effort */ }

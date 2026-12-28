@@ -1,0 +1,154 @@
+/* exo host (N1): styles that belong to the host seam, not to one exo. */
+
+/*
+ * The classic editor section (#editor, class "editor") can be moved into any host element an exo provides
+ * (toolkit.mountEditor). Outside .editor-area the classic rule `.editor-area .editor` does not apply, so the host
+ * supplies the same sizing: a flex box that may shrink, with the editor filling it and no frame of its own.
+ */
+[data-exo-editor-host] {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+
+[data-exo-editor-host] > .editor {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+/* 「画面の形を切り替える」chooser (exo-switch-dialog.ts). */
+.exo-switch-dialog {
+  width: min(30rem, 92vw);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-ink-primary);
+  background: var(--color-surface);
+}
+
+.exo-switch-dialog::backdrop { background: rgb(0 0 0 / 0.35); }
+.exo-switch-dialog-title { margin: 0 0 var(--space-2); font-size: var(--font-size-heading); }
+.exo-switch-dialog-note { margin: 0 0 var(--space-3); white-space: pre-line; color: var(--color-ink-muted); }
+.exo-switch-dialog-form { display: grid; gap: var(--space-3); }
+.exo-switch-dialog-choices { display: grid; gap: var(--space-2); margin: 0; padding: 0; border: 0; }
+.exo-switch-dialog-legend { padding: 0; margin-bottom: var(--space-2); color: var(--color-ink-muted); }
+
+.exo-switch-dialog-choice {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  padding: var(--space-2);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.exo-switch-dialog-choice:has(input:checked) { border-color: var(--color-accent); }
+.exo-switch-dialog-choice:has(input:focus-visible) { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.exo-switch-dialog-choice-text { display: grid; gap: 0.15rem; }
+.exo-switch-dialog-choice-summary { color: var(--color-ink-muted); }
+.exo-switch-dialog-actions { display: flex; gap: var(--space-2); justify-content: flex-end; }
+.exo-switch-dialog-button { font: inherit; padding: 0.35rem 0.9rem; }
+.exo-switch-dialog-button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+
+/* Core's own question for a name (name-dialog.ts); the frame is shared with the chooser above. */
+.core-name-dialog-field { display: grid; gap: 0.25rem; }
+.core-name-dialog-input { box-sizing: border-box; width: 100%; min-height: 2rem; padding: 0.25rem 0.5rem; font: inherit; }
+
+/* Only the button that goes ahead is filled: many of these questions are about losing something. */
+.core-name-dialog .exo-switch-dialog-button:not(.exo-switch-dialog-ok) { border: 1px solid var(--color-border-default); background: transparent; color: var(--color-ink-primary); }
+
+/* The classic shell is hidden by the exo loader while another exo shows; no display rule may override it. */
+#workbench[hidden] {
+  display: none;
+}
+
+/*
+ * toolkit.mountEditor moves the whole .editor-area into the exo's host. The exo draws its own tabs, view buttons and
+ * context bar, so the classic ones are hidden there. The tab strip comes back while the settings tab is open, because
+ * its close button lives in it.
+ */
+[data-exo-editor-host] > .editor-area {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+[data-exo-editor-host] > .editor-area > #editor-utility-bar,
+[data-exo-editor-host] > .editor-area > #document-presentation-controls,
+[data-exo-editor-host] > .editor-area:not([data-settings-open]) > #document-tabs {
+  display: none;
+}
+
+/* The Reviewer in a window of its own: the native view covers the slot. */
+.reviewer-window-view { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; height: 100%; color: var(--color-ink-primary); }
+.reviewer-window-message { margin: 2rem 1.5rem 0; text-align: center; }
+.reviewer-window-slot { flex: 1; align-self: stretch; min-height: 0; }
+
+/*
+ * A window without a title bar (natural's frame). Drag regions swallow the mouse, so everything that can lie over a
+ * band takes it back; and when another screen than natural shows, core's own strip stands in for the title bar.
+ */
+dialog,
+[popover],
+.command-palette,
+.workbench-context-menu,
+.exo-natural-popup,
+sp-popover,
+sp-menu,
+sp-menu-item,
+sp-tooltip {
+  -webkit-app-region: no-drag;
+}
+
+body:has(.command-palette:not([hidden])) .exo-natural-topbar {
+  -webkit-app-region: no-drag;
+}
+
+.core-title-strip::before {
+  content: "";
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-inline-end: 8px;
+  background: var(--brand-mark-image) center / contain no-repeat;
+}
+
+.core-title-strip {
+  position: fixed;
+  z-index: 10;
+  inset: 0 0 auto 0;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  height: env(titlebar-area-height, 43px);
+  padding-inline: 12px;
+  background: var(--color-surface-subtle);
+  color: var(--color-ink-primary);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  user-select: none;
+  -webkit-app-region: drag;
+}
+
+html.has-title-strip body {
+  box-sizing: border-box;
+  padding-top: env(titlebar-area-height, 43px);
+}
+
+html.has-title-strip .workbench {
+  height: calc(100vh - env(titlebar-area-height, 43px));
+}
+
+html.has-title-strip .workspace:not(.workbench),
+html.has-title-strip .first-run-setup,
+html.has-title-strip body.first-run-mode #app {
+  min-height: calc(100vh - env(titlebar-area-height, 43px));
+}
+
+html.has-title-strip .exo-rescue {
+  top: env(titlebar-area-height, 43px);
+}

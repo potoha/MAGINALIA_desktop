@@ -20,8 +20,8 @@ export interface AccessMap {
 }
 export function readSources(repoRoot?: string): { path: string; text: string }[];
 export function collectCommands(sources: { path: string; text: string }[]): {
-  commands: Map<string, { id: string; title: string | null; internal: boolean; declaredIn: Set<string> }>;
-  patterns: Map<string, unknown>;
+  commands: Map<string, { id: string; title: string | null; internal: boolean; category: string | null; when: string | null; declaredIn: Set<string> }>;
+  patterns: Map<string, { pattern: string; title: string | null; internal: boolean; files: Set<string> }>;
   constants: Map<string, string>;
 };
 export function buildAccessMap(repoRoot?: string): AccessMap;

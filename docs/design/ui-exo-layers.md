@@ -27,7 +27,7 @@ MAGINALIA を「中身」と「顔」に分けます。中身は文章を開く�
 | `src/renderer/main.ts` | 5,284 行。DOM に触れる箇所 414。画面の HTML を一度に書き、ボタンとコマンドを結ぶ | **顔**（一部に中身の組み立てが混ざる） |
 | `src/renderer/style.css`・`tokens.generated.css` | 3,055 行 | 顔 |
 | `command-palette.ts`・`context-menu-surface.ts`・`utility-bar.ts`・`collector-wizard-panel.ts` | 4 ファイル | 顔（ただしパレットは「どのエクソでも出せる部品」にする） |
-| `markdown-renderer.ts`（プレビュー）・`monaco-surface.ts`・`features/cm6-editor` | — | 部品（エディタとプレビューはエクソが借りて置く） |
+| `markdown-renderer.ts`（プレビュー）・`features/cm6-editor` | — | 部品（エディタとプレビューはエクソが借りて置く） |
 | `features/*/renderer/register.ts` | 17 機能 | コマンドの登録（中身）と、ダイアログ（顔、15 個）が同じファイルに同居 |
 
 わかったこと：

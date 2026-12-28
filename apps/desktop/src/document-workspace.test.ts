@@ -1,9 +1,10 @@
-import { mkdtemp, mkdir, realpath, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { link, mkdtemp, mkdir, realpath, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   DocumentWorkspaceService,
+  isDistinctExistingEntry,
   type DocumentWorkspaceOpened,
   type DocumentWorkspaceResult
 } from "./document-workspace";
@@ -24,6 +25,40 @@ function opened(result: DocumentWorkspaceResult): DocumentWorkspaceOpened {
 }
 
 describe("Document workspace service", () => {
+  it("keeps each owner's root when another owner opens, replaces or validates the same folder", async () => {
+    await withTempDirectory(async (base) => {
+      const left = path.join(base, "甲");
+      const right = path.join(base, "乙");
+      await mkdir(left);
+      await mkdir(right);
+      await writeFile(path.join(left, "本文.md"), "甲", "utf8");
+      const service = new DocumentWorkspaceService();
+      const window = {};
+      const validation = {};
+      const documentId = opened(await service.openForOwner(window, left)).document.documentId;
+      expect(opened(await service.openForOwner(validation, left)).document.documentId).toBe(documentId);
+      expect((await service.resolveDocumentRoot(window, documentId)).kind).toBe("resolved");
+      // The other owner moves on; the window's folder stays usable, and only the other owner loses it.
+      await service.openForOwner(validation, right);
+      expect((await service.refreshForOwner(window, documentId)).kind).toBe("opened");
+      expect(await service.resolveDocumentRoot(validation, documentId)).toMatchObject({ kind: "error", code: "document-not-owned" });
+    });
+  });
+
+  it("does not bring back the previous root when the owner switches during a refresh", async () => {
+    await withTempDirectory(async (base) => {
+      const left = path.join(base, "甲");
+      const right = path.join(base, "乙");
+      await mkdir(left);
+      await mkdir(right);
+      const service = new DocumentWorkspaceService();
+      const owner = {};
+      const first = opened(await service.openForOwner(owner, left)).document.documentId;
+      const [, second] = await Promise.all([service.refreshForOwner(owner, first), service.openForOwner(owner, right)]);
+      expect((await service.resolveDocumentRoot(owner, opened(second).document.documentId)).kind).toBe("resolved");
+    });
+  });
+
   it("lists safe hierarchical metadata while hiding dot names and leading-quote directories only in Explorer", async () => {
     await withTempDirectory(async (root) => {
       for (const name of [".maginalia", ".git", ".codex", ".研究", "'temp", "'資料", "Alice's notes", "資料", "assets", "projects"]) {
@@ -312,6 +347,91 @@ describe("Document workspace service", () => {
 
       expect(resolved).toMatchObject({ kind: "error", code: "manuscript-unavailable" });
       expect(JSON.stringify(resolved)).not.toContain(outside);
+    });
+  });
+
+  it("refuses a case-only rename when a distinct entry already uses the target casing", async (context) => {
+    await withTempDirectory(async (root) => {
+      const lowerPath = path.join(root, "note.md");
+      const upperPath = path.join(root, "Note.md");
+      await writeFile(lowerPath, "OLD_NOTE", "utf8");
+      await writeFile(upperPath, "IMPORTANT_NOTE", "utf8");
+      // Windows and macOS disks treat the two names as one file, so there is no second entry to protect.
+      if ((await readdir(root)).length === 1) context.skip();
+      const owner = {};
+      const service = new DocumentWorkspaceService();
+      const documentId = opened(await service.openForOwner(owner, root)).document.documentId;
+      const listed = await service.listExplorerForOwner(owner, documentId);
+      expect(listed.kind).toBe("listed");
+      if (listed.kind !== "listed") throw new Error("Explorer unavailable");
+      const lowerEntry = listed.entries.find((entry) => entry.displayName === "note.md")!;
+
+      const moved = await service.moveExplorerEntryForOwner(owner, documentId, lowerEntry.entryId, null, "Note.md");
+
+      expect(moved).toMatchObject({ kind: "error", code: "entry-exists" });
+      expect(await readFile(lowerPath, "utf8")).toBe("OLD_NOTE");
+      expect(await readFile(upperPath, "utf8")).toBe("IMPORTANT_NOTE");
+    });
+  });
+
+  it("allows a case-only rename when no distinct target entry exists", async () => {
+    await withTempDirectory(async (root) => {
+      const lowerPath = path.join(root, "note.md");
+      await writeFile(lowerPath, "SOLO", "utf8");
+      const owner = {};
+      const service = new DocumentWorkspaceService();
+      const documentId = opened(await service.openForOwner(owner, root)).document.documentId;
+      const listed = await service.listExplorerForOwner(owner, documentId);
+      expect(listed.kind).toBe("listed");
+      if (listed.kind !== "listed") throw new Error("Explorer unavailable");
+      const lowerEntry = listed.entries.find((entry) => entry.displayName === "note.md")!;
+
+      const moved = await service.moveExplorerEntryForOwner(owner, documentId, lowerEntry.entryId, null, "Note.md");
+
+      expect(moved).toMatchObject({ kind: "moved", entry: { displayName: "Note.md" } });
+      expect(await readFile(path.join(root, "Note.md"), "utf8")).toBe("SOLO");
+    });
+  });
+
+  it("compares filesystem entries using bigint lstat dev and ino", async () => {
+    await withTempDirectory(async (root) => {
+      const first = path.join(root, "a.md");
+      const second = path.join(root, "b.md");
+      const hardlink = path.join(root, "a-link.md");
+      const missing = path.join(root, "missing.md");
+      await writeFile(first, "a", "utf8");
+      await writeFile(second, "b", "utf8");
+      await link(first, hardlink);
+
+      expect(await isDistinctExistingEntry(first, missing)).toBe(false);
+      expect(await isDistinctExistingEntry(first, first)).toBe(false);
+      expect(await isDistinctExistingEntry(first, hardlink)).toBe(false);
+      expect(await isDistinctExistingEntry(first, second)).toBe(true);
+
+      const seenOptions: { readonly bigint: true }[] = [];
+      const fakeLstat = async (targetPath: string, options: { readonly bigint: true }) => {
+        seenOptions.push(options);
+        return targetPath === first
+          ? { dev: 1n, ino: 9007199254740992n }
+          : { dev: 1n, ino: 9007199254740993n };
+      };
+      expect(await isDistinctExistingEntry(first, second, fakeLstat)).toBe(true);
+      expect(seenOptions).toEqual([{ bigint: true }, { bigint: true }]);
+    });
+  });
+});
+
+describe("DocumentWorkspaceService.rootContaining", () => {
+  it("finds the open root that holds a saved file, only for its own window", async () => {
+    await withTempDirectory(async (directory) => {
+      const service = new DocumentWorkspaceService();
+      const owner = {};
+      const result = opened(await service.openForOwner(owner, directory));
+      const root = await service.resolveDocumentRoot(owner, result.document.documentId);
+      if (root.kind !== "resolved") throw new Error("root");
+      expect(service.rootContaining(owner, path.join(root.canonicalRoot, "notes", "a.md"))).toBe(root.canonicalRoot);
+      expect(service.rootContaining(owner, path.join(root.canonicalRoot, "..", "a.md"))).toBeNull();
+      expect(service.rootContaining({}, path.join(root.canonicalRoot, "a.md"))).toBeNull();
     });
   });
 });

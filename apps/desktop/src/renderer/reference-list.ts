@@ -1,4 +1,4 @@
-import type { Source } from "@maginalia/source-core";
+import type { Source } from "@maginalia/source-core" with { "resolution-mode": "import" };
 
 export const REFERENCE_LIST_MARKER_START = "<!-- maginalia:reference-list-start v1 -->";
 export const REFERENCE_LIST_MARKER_END = "<!-- maginalia:reference-list-end v1 -->";
@@ -192,7 +192,7 @@ function normalizeExternalText(value: unknown): string {
 }
 
 function escapeMarkdown(value: string): string {
-  return value.replace(/[\\`*_[\]{}()#+.!|>]/gu, "\\$&");
+  return value.replace(/[\\`*_[\]{}()#+.!|>~<]|=(?==)|(?<==)=/gu, "\\$&");
 }
 
 function sourceLines(sources: readonly Source[], eol: string): string {

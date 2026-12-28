@@ -1,6 +1,6 @@
 /**
  * Main side of 「選んだ文を Shelf に追加」 (0.2.10, #71 A). Fail-closed: the sender must be the live main window,
- * the payload is re-validated, and the write goes through the injected Collector web-quote writer under the
+ * the payload is re-validated, and the write goes through the injected Collector quote writer under the
  * Shelf's native mutex (the same function the Collector host uses). A failed write is never reported as added.
  */
 import { createHash } from "node:crypto";
@@ -16,7 +16,9 @@ export interface ShelfCaptureTarget {
 export interface ShelfCaptureWriteRequest extends ShelfCaptureTarget {
   readonly requestId: string;
   readonly quote: string;
-  readonly url: string;
+  readonly url?: string;
+  /** Only the Collector's quotations must have a URL (D-SHC-02). */
+  readonly allowMissingUrl: true;
   readonly getDate: string;
   readonly title?: string;
   readonly authors?: readonly string[];
@@ -58,7 +60,7 @@ export interface ShelfCaptureIpcMainLike {
 export const SHELF_CAPTURE_PROCESS_LABEL = "desktop-main-shelf-capture";
 
 const MESSAGES: Readonly<Record<ShelfCaptureErrorCode, string>> = Object.freeze({
-  "invalid-request": "追加する内容が正しくありません。選んだ文と出典の URL を確かめてください。",
+  "invalid-request": "追加する内容が正しくありません。選んだ文と出典を確かめてください。",
   "shelf-unconfigured": "Private Shelf が設定されていません。設定で Shelf の場所を選んでから、もう一度実行してください。",
   "shelf-unavailable": "Private Shelf を確かめられないため、追加しませんでした。Shelf の場所と接続を確かめてください。",
   "shelf-busy": "ほかのアプリが Shelf に書き込み中です。少し待ってから、もう一度実行してください。",
@@ -72,7 +74,7 @@ function failure(code: ShelfCaptureErrorCode): ShelfCaptureResult {
 
 /** Same content in the same minute is one request (a double click is a retry, not a second record). */
 export function captureRequestId(request: ShelfCaptureRequest, getDate: string): string {
-  const digest = createHash("sha256").update(JSON.stringify([request.quote, request.url, request.title ?? null, request.authors ?? [], request.comment ?? null, getDate]), "utf8").digest("hex");
+  const digest = createHash("sha256").update(JSON.stringify([request.quote, request.url ?? null, request.title ?? null, request.authors ?? [], request.comment ?? null, getDate]), "utf8").digest("hex");
   return `desktop-capture-${digest.slice(0, 48)}`;
 }
 
@@ -105,7 +107,8 @@ export function createShelfCaptureHandler(options: ShelfCaptureMainOptions) {
           ...target,
           requestId,
           quote: request.quote,
-          url: request.url,
+          ...(request.url === undefined ? {} : { url: request.url }),
+          allowMissingUrl: true,
           getDate,
           ...(request.title === undefined ? {} : { title: request.title }),
           ...(request.authors === undefined ? {} : { authors: request.authors }),

@@ -158,6 +158,16 @@ function collectStringConstants(sources) {
     for (const match of file.text.matchAll(/\b(?:export\s+)?const\s+([A-Za-z_$][\w$]*)(?:\s*:\s*string)?\s*=\s*(["'])((?:\\.|(?!\2)[^\\\n])*)\2/g)) {
       if (!constants.has(match[1])) constants.set(match[1], match[3]);
     }
+    // `const X_COMMAND_IDS = Object.freeze({ key: "maginalia...." })`: ids used as `X_COMMAND_IDS.key`.
+    for (const match of file.text.matchAll(/\bconst\s+([A-Z][A-Z0-9_]*_COMMAND_IDS)\s*=\s*(?:Object\.freeze\(\s*)?\{/g)) {
+      const open = match.index + match[0].length - 1;
+      const end = matchBracket(file.text, open);
+      if (end < 0) continue;
+      for (const entry of flatten(file.text.slice(open, end)).matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)\s*:\s*(["'])(maginalia\.[A-Za-z0-9.-]+)\2/g)) {
+        const key = `${match[1]}.${entry[1]}`;
+        if (!constants.has(key)) constants.set(key, entry[3]);
+      }
+    }
   }
   return constants;
 }
@@ -166,18 +176,19 @@ function resolve(value, constants) {
   if (value === null || value === undefined) return null;
   if (value.literal !== undefined) return value.literal;
   const name = value.name.split(".").at(-1);
-  return constants.get(name) ?? null;
+  return constants.get(value.name) ?? constants.get(name) ?? null;
 }
 
 /** An `id` that is a literal command id, a template (dynamic) or unknown. */
 function classifyId(raw) {
   if (raw === null) return { kind: "unknown" };
   if (raw.includes("${")) return { kind: "dynamic", pattern: raw };
-  return ID_RE.test(raw) && raw.startsWith("maginalia.") ? { kind: "static", id: raw } : { kind: "unknown" };
+  // natural.* are the screen's own commands that core registers (the text size switch).
+  return (ID_RE.test(raw) && raw.startsWith("maginalia.")) || /^natural\.[a-z][A-Za-z0-9.]*$/.test(raw) ? { kind: "static", id: raw } : { kind: "unknown" };
 }
 
 function newCommand(id) {
-  return { id, title: null, internal: false, category: null, declaredIn: new Set(), entrances: [] };
+  return { id, title: null, internal: false, category: null, when: null, declaredIn: new Set(), entrances: [] };
 }
 
 /**
@@ -196,6 +207,7 @@ export function collectCommands(sources) {
     if (info.title !== undefined && info.title !== null && command.title === null) command.title = info.title;
     if (info.internal) command.internal = true;
     if (info.category !== undefined && info.category !== null && command.category === null) command.category = info.category;
+    if (info.when !== undefined && info.when !== null && command.when === null) command.when = info.when;
   };
 
   for (const file of sources) {
@@ -226,8 +238,9 @@ export function collectCommands(sources) {
       const internal = visibility !== null && visibility.literal === "internal";
       const categoryValue = property(flat, "category");
       const category = categoryValue === null ? null : (resolve(categoryValue, constants) ?? null);
+      const when = property(flat, "when")?.literal ?? null;
       void valueStart;
-      if (classified.kind === "static") declare(file, text, match.index, classified.id, { title, internal, category });
+      if (classified.kind === "static") declare(file, text, match.index, classified.id, { title, internal, category, when });
       else if (classified.kind === "dynamic") {
         const entry = patterns.get(classified.pattern) ?? { pattern: classified.pattern, title, internal, files: new Set() };
         entry.files.add(`${file.path}:${lineOf(text, match.index)}`);
@@ -257,7 +270,8 @@ export function collectCommands(sources) {
     }
 
     // (3) rows `[ID_OR_CONST, "title", ...]` (loops that register several commands)
-    for (const match of text.matchAll(/\[\s*(?:(["'])(maginalia\.[A-Za-z0-9.-]+)\1|([A-Z][A-Z0-9_]*_COMMAND_ID))\s*,\s*(["'])((?:\\.|(?!\4)[^\\\n])*)\4/g)) {
+    // A list of ids is not an id with its title.
+    for (const match of text.matchAll(/\[\s*(?:(["'])(maginalia\.[A-Za-z0-9.-]+)\1|([A-Z][A-Z0-9_]*_COMMAND_ID))\s*,\s*(["'])(?!maginalia\.)((?:\\.|(?!\4)[^\\\n])*)\4/g)) {
       const id = match[2] ?? constants.get(match[3]);
       if (id !== undefined && ID_RE.test(id)) declare(file, text, match.index, id, { title: match[5], internal: false });
     }

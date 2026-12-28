@@ -11,7 +11,7 @@ export function createShelfCapturePreloadApi(invoke: ShelfCaptureInvoke): ShelfC
   return {
     add: (request) => invoke(SHELF_CAPTURE_ADD_CHANNEL, {
       quote: request.quote,
-      url: request.url,
+      ...(request.url === undefined ? {} : { url: request.url }),
       ...(request.title === undefined ? {} : { title: request.title }),
       ...(request.authors === undefined ? {} : { authors: [...request.authors] }),
       ...(request.comment === undefined ? {} : { comment: request.comment })

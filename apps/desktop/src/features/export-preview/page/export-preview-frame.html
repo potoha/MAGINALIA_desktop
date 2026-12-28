@@ -5,6 +5,12 @@
 html, body { margin: 0; padding: 0; background: #e8e8ec; }
 #vivliostyle-viewport { padding: 12px 0; }
 #vivliostyle-viewport [data-vivliostyle-page-container] { margin: 0 auto 12px !important; background: #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.3); }
+/* Vivliostyle hides every page but the current one (display: none, for a one-page-at-a-time viewer). The print view
+   shows them all, stacked from the first page down, like its own @media print rules do for the PDF. */
+#vivliostyle-viewport [data-vivliostyle-outer-zoom-box],
+#vivliostyle-viewport [data-vivliostyle-spread-container] { width: auto !important; height: auto !important; transform: none !important; }
+#vivliostyle-viewport [data-vivliostyle-spread-container] { display: block !important; }
+#vivliostyle-viewport [data-vivliostyle-page-container] { display: block !important; }
 </style></head>
 <body><div id="vivliostyle-viewport"></div>
 <!--INLINE_SCRIPT--></body></html>

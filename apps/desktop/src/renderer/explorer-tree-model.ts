@@ -151,6 +151,9 @@ export type ExplorerKeyAction =
   | { readonly kind: "rename"; readonly entryId: string }
   | { readonly kind: "delete"; readonly entryId: string };
 
+/** The keys below that are not already a press of the row (Enter is). */
+export const EXPLORER_KEYS: readonly string[] = ["ArrowDown", "ArrowUp", "Home", "End", "ArrowRight", "ArrowLeft", "F2", "Delete"];
+
 /** WAI-ARIA tree keyboard model, plus F2 rename and Delete. */
 export function explorerKeyAction(rows: readonly ExplorerRow[], currentId: string | null, key: string): ExplorerKeyAction | null {
   if (rows.length === 0) return null;

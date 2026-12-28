@@ -18,12 +18,14 @@
 ## 要件
 
 ### PRV-01 プレビュー（流す表示）
-- 受け入れ条件：コマンド `maginalia.renderer.showPreview` かボタン「プレビュー」で、書き出し設定（書体・字の大きさ・行間・縦横・段組・字下げ）を反映した本文が iframe に出る。本文の幅は用紙から余白を引いた値にそろう。
+- 受け入れ条件：コマンド `maginalia.renderer.showPreview` かボタン「プレビュー」で、書き出し設定（書体・字の大きさ・行間・縦横・段組・字下げ）を反映した本文が iframe に出る。本文の幅は用紙から余白を引いた値にそろう。縦書きでは、紙は本文の長さに合わせて左へ伸び、全部の文字が白い紙の上に載る。1 行の長さは用紙に合わせ、窓に収まらないときは窓の高さで折り返すので、横のスクロールだけで読める（2026-12-26）。ページに切らないので、脚注は文中に番号を置き、本文の後ろにまとめて並べる（2026-12-28）。
 - テスト：`features/export-preview/shared/build-preview.test.ts`、`test/export-preview-smoke.mjs`
 
+natural の原稿の右上の ▤ は印刷ビュー（ページの切れ目が見える）を開く（PO 2026-12-28）。流すプレビューは「表示」とコマンドから開く。
+
 ### PRV-02 印刷ビュー（ページ表示）
-- 受け入れ条件：コマンド `maginalia.renderer.showPrintView` かボタン「印刷ビュー」で、PDF と同じ HTML を Vivliostyle で組んだページ（用紙・余白・柱・ノンブル）が出て、ページ数が表示される。iframe は `sandbox="allow-scripts"`（allow-same-origin なし）で、HTML は postMessage で渡す。
-- テスト：`test/export-preview-smoke.mjs`（実機）
+- 受け入れ条件：コマンド `maginalia.renderer.showPrintView` かボタン「印刷ビュー」で、PDF と同じ HTML を Vivliostyle で組んだページ（用紙・余白・柱・ノンブル）が出て、ページ数が表示される。iframe は `sandbox="allow-scripts"`（allow-same-origin なし）で、HTML は postMessage で渡す。組んだ全ページを 1 ページ目から下へ順に並べ、スクロールで最後のページまで読める（表示しているページの数は状態表示の数と一致）。見開きにはしない。縦書きでも 1 ページ目が上。PDF の出力は変わらない（2026-12-21：Vivliostyle は今のページ以外を `display:none` にするので、画面用の CSS で全ページを出す）。
+- テスト：`test/export-preview-smoke.mjs`（実機。複数ページの文書で、表示中のページ数＝報告のページ数、最後のページまでスクロールできる、見開きでない、縦書きも同じ）
 
 ### PRV-03 書き出しと同じ内容
 - 受け入れ条件：出典の表記（初出・著者年・前掲・同上）、参考文献一覧、ルビ・注、退避段落の除外、MOD の整形（export.quote / export.document）、同期ブロックの合成が、書き出しと同じに出る。
@@ -34,8 +36,8 @@
 - テスト：`export-renderer.test.ts`、`build-preview.test.ts`
 
 ### PRV-05 更新の契機と性能
-- 受け入れ条件：文書の変更・書き出し設定の変更・出典の表記の変更・Shelf の更新・同期ブロックの子の変更で、約 0.7 秒の debounce の後に組み直す。隠れている間は組まない。古い組み立ての結果は捨てる。プレビューと印刷ビューの切り替えでは組み直さない。
-- テスト：`features/export-preview/renderer/controller.test.ts`
+- 受け入れ条件：文書の変更・書き出し設定の変更・出典の表記の変更・Shelf の更新・同期ブロックの子の変更で、約 0.7 秒の debounce の後に組み直す。隠れている間は組まない。古い組み立ての結果は捨てる。印刷ビューは文書ごとに新しい iframe で組むので、組んでいる途中で設定を変えても（縦→横など）前の組版が次に残らない。プレビューと印刷ビューの切り替えでは組み直さない。
+- テスト：`features/export-preview/renderer/controller.test.ts`、`test/note-format-smoke.mjs`（組んでいる途中の縦→横）
 
 ### PRV-06 ソースコードモード
 - 受け入れ条件：コマンド `maginalia.renderer.showSource` かボタンで、マーカー（引用・同期ブロック・参考文献）・front matter・記号がすべて文字のまま見え、行番号と等幅になり、編集できる。「ライブプレビュー」「字下げ」の保存設定は変わらない。書くに戻すと部品表示に戻り、元に戻す履歴は続く。

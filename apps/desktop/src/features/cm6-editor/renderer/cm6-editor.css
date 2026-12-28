@@ -1,15 +1,73 @@
-/* CodeMirror editor (0.2.5). Colours come from the theme tokens, so every theme applies. */
-.editor[data-editor-engine] { position: relative; }
+/* CodeMirror editor (0.2.5). Colours come from the theme tokens, so every theme applies.
+ *
+ * Overridable look (--preview-*): an exo (or a user theme) may set these on an ancestor of the editor. The defaults
+ * are the fallback values in the var() calls below, NOT declarations on .maginalia-cm6, because a declaration on
+ * the editor element itself would beat an ancestor's override. The export path never reads them. Defaults:
+ *   --preview-paper-bg     var(--color-surface-input)      --preview-quote-bg    var(--color-accent-surface)
+ *   --preview-ink          var(--color-ink-document)       --preview-quote-rule  var(--color-accent-border)
+ *   --preview-quote-ink    var(--color-ink-quote)          --preview-note-ink    var(--color-ink-secondary)
+ *   --preview-ruby-ink     inherit                         --preview-max-width   none
+ *   --preview-font-body    "Yu Mincho", ... serif          --preview-font-size   16px
+ *   --preview-line-height  1.8
+ */
+.editor { position: relative; }
 .editor-engine { position: absolute; inset: 0; }
-.maginalia-cm6 { height: 100%; font-size: 16px; color: var(--color-ink-document); background: var(--color-surface-input); }
+.maginalia-cm6 { height: 100%; font-size: var(--preview-font-size, 16px); color: var(--preview-ink, var(--color-ink-document)); background: var(--preview-paper-bg, var(--color-surface-input)); }
 .maginalia-cm6.cm-focused { outline: none; }
-.maginalia-cm6 .cm-scroller { font-family: "Yu Mincho", "YuMincho", "Hiragino Mincho ProN", "Noto Serif CJK JP", serif; line-height: 1.8; padding: 16px 0; }
-.maginalia-cm6 .cm-content { padding: 0 24px; caret-color: var(--color-ink-primary); }
+.maginalia-cm6 .cm-scroller { font-family: var(--preview-font-body, "Yu Mincho", "YuMincho", "Hiragino Mincho ProN", "Noto Serif CJK JP", serif); line-height: var(--preview-line-height, 1.8); padding: 16px 0; }
+.maginalia-cm6 .cm-content { padding: 0 24px; max-width: var(--preview-max-width, none); caret-color: var(--color-ink-primary); }
 .maginalia-cm6 .cm-cursor { border-left-color: var(--color-ink-primary); }
-.maginalia-cm6 .cm-selectionBackground, .maginalia-cm6.cm-focused .cm-selectionBackground { background: var(--color-selection); }
+/* The selection: dark themes turn it round (accent behind, paper colour for the text), so it stays readable. CodeMirror's
+ * own rule for the focused editor is a fixed light violet with a high specificity, hence the long selector. The text
+ * paints its background too: a line with a background of its own (table, code) covers CodeMirror's selection layer. */
+.maginalia-cm6 { --mg-selection-bg: var(--color-selection); --mg-selection-ink: currentColor; }
+:root[data-theme-scheme="dark"] .maginalia-cm6 { --mg-selection-bg: var(--color-accent); --mg-selection-ink: var(--color-canvas); }
+.maginalia-cm6.cm-editor .cm-scroller > .cm-selectionLayer.cm-selectionLayer .cm-selectionBackground.cm-selectionBackground { background: var(--mg-selection-bg); }
+.maginalia-cm6.cm-editor .cm-content .cm-line.cm-line::selection,
+.maginalia-cm6.cm-editor .cm-content .cm-line.cm-line ::selection { background-color: var(--mg-selection-bg) !important; color: var(--mg-selection-ink); }
 .maginalia-cm6 .cm-placeholder { color: var(--color-ink-placeholder); }
 .maginalia-cm6 .cm-panels { background: var(--color-surface); color: var(--color-ink-primary); border-color: var(--color-border-default); }
 .maginalia-cm6 .cm-searchMatch { background: var(--color-highlight); }
+/* The match the search stands on: a frame, because the colour behind the text may be the selection's. */
+.maginalia-cm6 .cm-searchMatch-selected { outline: 2px solid var(--color-accent); outline-offset: 1px; border-radius: 2px; }
+/* The search and replace panel (EDT-17). An exo may set --search-target (size of a button) on an ancestor. */
+.mg-search-panel { container-type: inline-size; font-family: var(--font-family-ui); font-size: 14px; line-height: 1.5; }
+.mg-search { --mg-search-size: var(--search-target, 32px); display: grid; grid-template-columns: minmax(0, 26em) auto 1fr auto; align-items: center; gap: 6px 8px; padding: 6px 8px; }
+.mg-search [name="close"] { grid-area: 1 / 4; }
+.mg-search > :nth-child(3) { grid-area: 2 / 1; }
+.mg-search > :nth-child(4) { grid-area: 2 / 2; }
+.mg-search-field { display: flex; align-items: center; box-sizing: border-box; min-width: 0; height: var(--mg-search-size); padding-inline: 10px; border: 1px solid var(--color-border-strong); border-radius: 8px; background: var(--color-surface-input); }
+.mg-search-field:focus-within { outline: 2px solid var(--color-focus); outline-offset: -1px; }
+.mg-search-field input { flex: 1 1 0; min-width: 0; height: 100%; padding: 0; border: 0; outline: none; background: none; color: var(--color-ink-primary); font: inherit; }
+/* The frame of the field shows the focus, so the field inside draws none (an exo may give every input one). */
+.mg-search-panel .mg-search .mg-search-field input:focus-visible { outline: none; box-shadow: none; }
+.mg-search-field input::placeholder { color: var(--color-ink-secondary); opacity: 1; }
+.mg-search-status { flex: none; margin-inline-start: 8px; color: var(--color-ink-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
+.mg-search-status:empty { display: none; }
+.mg-search-status[data-problem] { color: var(--color-danger); }
+.mg-search-tools, .mg-search-options { display: flex; align-items: center; }
+.mg-search-tools { flex-wrap: wrap; }
+.mg-search-options::before, .mg-search-options::after { content: ""; height: 18px; margin-inline: 3px; border-inline-start: 1px solid var(--color-border-default); }
+.mg-search button, .mg-search-options label { display: inline-flex; flex: none; align-items: center; justify-content: center; box-sizing: border-box; min-width: var(--mg-search-size); height: var(--mg-search-size); margin: 0; padding: 0 8px; border: 1px solid transparent; border-radius: 4px; background: none; color: var(--color-ink-primary); font: inherit; white-space: nowrap; cursor: pointer; }
+.mg-search .mg-search-icon { width: var(--mg-search-size); padding: 0; }
+.mg-search :is(button, label):hover { background: var(--color-selection); }
+.mg-search button:focus-visible, .mg-search-options label:has(:focus-visible) { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+.mg-search :is([name="replace"], [name="replaceAll"]):is(button) { border-color: var(--color-border-strong); }
+.mg-search [name="replaceAll"] { margin-inline-start: 6px; }
+.mg-search svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.mg-search-options label { position: relative; font-size: 13px; font-weight: 600; }
+.mg-search-options label:has(:checked) { border-color: var(--color-accent); background: var(--color-selection); }
+.mg-search-options input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.mg-search-options [name="word"] + span { padding-inline: 2px; border: solid currentColor; border-width: 0 1px 1px; line-height: 1; }
+/* Beside other panels the manuscript is narrow: the buttons of the search go under its field. */
+@container (max-width: 600px) {
+  .mg-search { grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px 6px; }
+  .mg-search > :first-child { grid-area: 1 / 1 / 2 / 3; }
+  .mg-search [name="close"] { grid-area: 1 / 3; }
+  .mg-search > :nth-child(2) { grid-area: 2 / 1 / 3 / 4; }
+  .mg-search > :nth-child(3) { grid-area: 3 / 1; }
+  .mg-search > :nth-child(4) { grid-area: 3 / 2 / 4 / 4; }
+}
 .maginalia-cm6 .cm-md-h { font-family: "Yu Gothic", "YuGothic", "Hiragino Sans", "Noto Sans CJK JP", sans-serif; font-weight: 700; color: var(--color-ink-primary); }
 .maginalia-cm6 .cm-md-h1 { font-size: 1.6em; }
 .maginalia-cm6 .cm-md-h2 { font-size: 1.35em; }
@@ -17,18 +75,54 @@
 .maginalia-cm6 .cm-md-em { font-style: italic; }
 .maginalia-cm6 .cm-md-strong { font-weight: 700; }
 .maginalia-cm6 .cm-md-strike { text-decoration: line-through; }
+.maginalia-cm6 .cm-md-underline { text-decoration: underline; }
+.maginalia-cm6 .cm-md-highlight { background: var(--color-highlight); }
+.maginalia-cm6 .cm-md-task { margin-inline-end: 0.1em; }
 .maginalia-cm6 .cm-md-code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 0.9em; background: var(--color-surface-subtle); border-radius: 3px; }
 .maginalia-cm6 .cm-md-link { color: var(--color-accent); text-decoration: underline; }
-.maginalia-cm6 .cm-md-quote { border-inline-start: 3px solid var(--color-border-strong); color: var(--color-ink-blockquote); }
+/* Line start = CodeMirror's 6px + heading indent (outline-indent-extension.ts) + quotation indent. */
+.maginalia-cm6 .cm-content .cm-line { padding-inline-start: calc(6px + var(--mg-outline-indent, 0em) + var(--mg-quote-indent, 0em)); }
+/* Quotations are indented two characters, like the export (blockquote margin-inline: 2em). The rule sits inside the indent. */
+.maginalia-cm6 .cm-content .cm-line.cm-md-quote,
+.maginalia-cm6 .cm-content .cm-line.cm-mg-quote-line { --mg-quote-indent: 2em; position: relative; }
+.maginalia-cm6 .cm-content .cm-line.cm-md-quote::before,
+.maginalia-cm6 .cm-content .cm-line.cm-mg-quote-line::before { content: ""; position: absolute; top: 0; bottom: 0; inset-inline-start: calc(6px + var(--mg-outline-indent, 0em) + 0.7em); width: 3px; background: var(--color-border-strong); }
+.maginalia-cm6 .cm-md-quote { color: var(--color-ink-blockquote); }
 .maginalia-cm6 .cm-md-fence { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 0.9em; background: var(--color-surface-subtle); }
 .maginalia-cm6 .cm-md-bullet { display: inline-block; min-width: 1ch; color: var(--color-ink-muted, inherit); }
 .maginalia-cm6 .cm-md-list-mark { color: var(--color-ink-muted, inherit); }
 .maginalia-cm6 .cm-md-hr-rule { display: inline-block; width: 100%; height: 0; border-top: 1px solid var(--color-border-strong); vertical-align: middle; }
+/* Tables (EDT-18): each row is a line of the text laid out as a grid; the bars are never shown. The space above and
+ * below holds the handles and the bar that adds a row (table-tools.ts). */
+.maginalia-cm6 .cm-content .cm-line.cm-md-table-row { display: grid; font-size: 0.95em; line-height: 1.6; text-indent: 0; }
+.maginalia-cm6 .cm-content .cm-line.cm-md-table-head { padding-top: 20px; font-weight: 700; }
+.maginalia-cm6 .cm-content .cm-line.cm-md-table-last { padding-bottom: 22px; }
+.maginalia-cm6 .cm-md-cell { grid-row: 1; box-sizing: border-box; min-width: 0; min-height: calc(1.6em + 0.5em); padding: 0.25em 0.6em; border: 0 solid var(--color-border-strong); border-width: 0 1px 1px 0; overflow-wrap: anywhere; cursor: text; }
+.maginalia-cm6 .cm-md-cell[data-table-column="0"] { border-left-width: 1px; }
+.maginalia-cm6 .cm-md-table-head > .cm-md-cell { border-top-width: 1px; background: var(--color-surface-subtle); }
+.maginalia-cm6 .cm-md-table-row > .cm-md-cell.cm-md-cell-selected { background: var(--color-selection); }
+/* A selection in a cell is painted on the text: CodeMirror's own layer would run over the cells beside it. */
+.maginalia-cm6[data-table-selection] .cm-selectionLayer { display: none; }
+.maginalia-cm6.cm-editor[data-table-selection="cells"] .cm-content .cm-line.cm-line.cm-line ::selection { background-color: transparent !important; color: inherit; }
+.maginalia-cm6[data-table-selection="cells"] .cm-cursorLayer { visibility: hidden; }
+.cm-md-table-tools { position: absolute; inset: 0 auto auto 0; width: 0; height: 0; z-index: 2; }
+.cm-md-table-tool { position: absolute; box-sizing: border-box; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 1px solid var(--color-border-default); border-radius: 4px; background: var(--color-surface); color: var(--color-ink-secondary); font: 12px/1 var(--font-family-ui); display: flex; align-items: center; justify-content: center; }
+.cm-md-table-tool[hidden] { display: none; }
+.cm-md-table-tool:hover { border-color: var(--color-accent); background: var(--color-selection); color: var(--color-ink-primary); }
+.cm-md-table-row-handle, .cm-md-table-column-handle { cursor: grab; touch-action: none; }
+.cm-md-table-row-handle:active, .cm-md-table-column-handle:active { cursor: grabbing; }
+.cm-md-table-row-handle::before, .cm-md-table-column-handle::before { content: ""; border: 0 dotted currentColor; }
+.cm-md-table-row-handle::before { height: 14px; border-left-width: 3px; }
+.cm-md-table-column-handle::before { width: 14px; border-top-width: 3px; }
+.cm-md-table-add-row, .cm-md-table-add-column { cursor: pointer; }
+.cm-md-table-drop { border: 0; border-radius: 0; background: var(--color-accent); pointer-events: none; }
+/* A divider row being typed by hand: the table is still text. */
+.maginalia-cm6 .cm-line.cm-md-table-source { background: var(--color-surface-subtle); }
 .maginalia-cm6 .cm-md-image { padding: 0 0.3em; border: 1px solid var(--color-border-strong); border-radius: 3px; font-size: 0.9em; color: var(--color-ink-muted, inherit); }
-.maginalia-cm6 .cm-mg-quote { background: var(--color-accent-surface); border-inline-start: 3px solid var(--color-accent-border); padding: 0 0.3em; border-radius: 3px; color: var(--color-ink-quote); }
+.maginalia-cm6 .cm-mg-quote { background: var(--preview-quote-bg, var(--color-accent-surface)); border-inline-start: 3px solid var(--preview-quote-rule, var(--color-accent-border)); padding: 0 0.3em; border-radius: 3px; color: var(--preview-quote-ink, var(--color-ink-quote)); }
 .maginalia-cm6 .cm-mg-quote[data-quote-state="unresolved"] { color: var(--color-danger); }
 .maginalia-cm6 .cm-mg-quote-cue { color: var(--color-ink-muted); font-size: 0.85em; }
-.maginalia-cm6 .cm-mg-quote[data-quote-display="inline"] { border-inline-start: 0; border-bottom: 1px dotted var(--color-accent-border); border-radius: 0; padding: 0; background: none; }
+.maginalia-cm6 .cm-mg-quote[data-quote-display="inline"] { border-inline-start: 0; border-bottom: 1px dotted var(--preview-quote-rule, var(--color-accent-border)); border-radius: 0; padding: 0; background: none; }
 .maginalia-cm6 .cm-mg-synced { background: var(--color-surface-subtle); border: 1px dashed var(--color-border-strong); padding: 0 0.3em; border-radius: 3px; color: var(--color-ink-secondary); }
 .maginalia-cm6 .cm-mg-synced[data-synced-openable] { cursor: pointer; }
 .maginalia-cm6 .cm-mg-synced-card { box-sizing: border-box; display: block; margin: 0.6rem 0; padding: 0.6rem 0.8rem; border: 1px solid var(--color-border-synced); border-inline-start: 3px solid var(--color-accent-rule); border-radius: 0.25rem; background: var(--color-surface-synced); color: inherit; cursor: pointer; }
@@ -38,12 +132,14 @@
 .maginalia-cm6 .cm-mg-synced-open { flex: none; font: inherit; cursor: pointer; }
 .maginalia-cm6 .cm-mg-synced-body > .markdown-preview-document { max-width: none; }
 .maginalia-cm6 .cm-mg-synced-message { margin: 0; color: var(--color-alert-ink); }
+.maginalia-cm6 .cm-mg-no-indent { display: inline-block; margin-inline-end: 0.3em; padding: 0 0.35em; border: 1px dashed var(--color-border-strong); border-radius: 3px; font-size: 0.75em; line-height: 1.5; color: var(--color-ink-muted, inherit); vertical-align: 0.1em; }
 .maginalia-cm6 .cm-mg-retreat { color: var(--color-ink-faint); background: var(--color-surface-subtle); }
 .maginalia-cm6 .cm-mg-retreat-mark, .maginalia-cm6 .cm-mg-syntax-mark { color: var(--color-ink-placeholder); }
 .maginalia-cm6 .cm-mg-memo { color: var(--color-ink-faint); background: var(--color-surface-subtle); border-radius: 3px; }
-.maginalia-cm6 .cm-mg-note { color: var(--color-ink-secondary); text-decoration: underline dotted var(--color-border-strong); }
+.maginalia-cm6 .cm-mg-note { color: var(--preview-note-ink, var(--color-ink-secondary)); text-decoration: underline dotted var(--color-border-strong); }
 .maginalia-cm6 .cm-mg-note-call { font-size: 0.7em; vertical-align: super; color: var(--color-accent); margin-inline-end: 0.1em; }
-.maginalia-cm6 .cm-mg-ruby rt { font-size: 0.5em; }
+.maginalia-cm6 .cm-mg-bouten { text-emphasis: filled dot; }
+.maginalia-cm6 .cm-mg-ruby rt { font-size: 0.5em; color: var(--preview-ruby-ink, inherit); }
 
 /* ソースコードモード: monospace, plain characters. Marks and markers are not decorated (see setSourceView). */
 .maginalia-cm6-source .cm-content,
@@ -55,3 +151,26 @@
   border-right: 1px solid var(--color-border-default);
   background: transparent;
 }
+
+/* EDT-16: the image itself, sized like the typesetting (percent of the line), with a drag handle at its corner. */
+.maginalia-cm6 .cm-md-image-frame { position: relative; display: inline-block; max-width: 100%; vertical-align: bottom; line-height: 0; text-indent: 0; cursor: default; }
+.maginalia-cm6 .cm-md-image-frame img { display: block; width: 100%; height: auto; }
+.maginalia-cm6 .cm-md-image-frame.natural img { width: auto; max-width: 100%; max-height: 60vh; }
+.maginalia-cm6 .cm-md-image-frame:hover, .maginalia-cm6 .cm-md-image-frame.dragging { outline: 1px solid var(--color-accent, #4a7bd0); }
+.maginalia-cm6 .cm-md-image-handle { position: absolute; right: -5px; bottom: -5px; width: 12px; height: 12px; border: 1px solid #fff; border-radius: 2px; background: var(--color-accent, #4a7bd0); cursor: nwse-resize; opacity: 0; touch-action: none; }
+.maginalia-cm6 .cm-md-image-frame.align-right .cm-md-image-handle { right: auto; left: -5px; cursor: nesw-resize; }
+.maginalia-cm6 .cm-md-image-frame:hover .cm-md-image-handle, .maginalia-cm6 .cm-md-image-frame.dragging .cm-md-image-handle { opacity: 1; }
+.maginalia-cm6 .cm-md-image-size { position: absolute; top: 4px; right: 4px; padding: 1px 6px; border-radius: 3px; background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 12px; line-height: 1.5; pointer-events: none; opacity: 0; }
+.maginalia-cm6 .cm-md-image-frame:hover .cm-md-image-size, .maginalia-cm6 .cm-md-image-frame.dragging .cm-md-image-size { opacity: 1; }
+.maginalia-cm6 .cm-mg-image-line { text-indent: 0; }
+.maginalia-cm6 .cm-mg-image-line.cm-mg-align-left { text-align: left; }
+.maginalia-cm6 .cm-mg-image-line.cm-mg-align-center { text-align: center; }
+.maginalia-cm6 .cm-mg-image-line.cm-mg-align-right { text-align: right; }
+
+/* Chapter numbers and moving by the outline (outline-drag.ts). */
+.maginalia-cm6 .cm-mg-chapter-number { user-select: none; }
+.cm-mg-outline-handle { position: absolute; z-index: 3; box-sizing: border-box; width: 18px; height: 22px; margin: 0; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--color-ink-secondary); font: 14px/22px var(--font-family-ui); text-align: center; cursor: grab; touch-action: none; }
+.cm-mg-outline-handle[hidden], .cm-mg-outline-drop[hidden] { display: none; }
+.cm-mg-outline-handle:hover { background: var(--color-selection); color: var(--color-ink-primary); }
+.cm-mg-outline-dragging, .cm-mg-outline-dragging .cm-mg-outline-handle { cursor: grabbing; }
+.cm-mg-outline-drop { position: absolute; z-index: 3; height: 3px; background: var(--color-accent); pointer-events: none; }
