@@ -38,9 +38,10 @@ try {
   await writeFile(path.join(profile, "first-run-setup.json"), `${JSON.stringify({ schemaVersion: 1, stage: "complete" })}\n`, "utf8");
   const childEnv = { ...process.env };
   delete childEnv.ELECTRON_RUN_AS_NODE;
+  delete childEnv.MAGINALIA_SMOKE_DEFAULT_EXO; // this one checks the real default
 
   app = await _electron.launch({ executablePath: electronExecutable, cwd: desktopRoot, env: childEnv, args: [`--user-data-dir=${profile}`, mainPath] });
-  const page = await firstAppWindow(app);
+  let page = await firstAppWindow(app);
   if (process.env.SMOKE_DEBUG) page.on("console", (message) => process.stdout.write(`CONSOLE ${message.type()} ${message.text()}\n`));
   // The reload question is answered yes.
   await acceptQuestions(page);
@@ -61,9 +62,9 @@ try {
     };
   });
 
-  // 1. Default: classic.
+  // 1. Default: natural.
   let state = await shellState();
-  check("default (nothing stored): classic shell visible, no .exo-natural", state.shellVisible && state.natural === 0 && state.rescue === 0 && state.stored === null, JSON.stringify(state));
+  check("default (nothing stored): natural shown, classic shell hidden", !state.shellVisible && state.natural === 1 && state.rescue === 0 && state.stored === null, JSON.stringify(state));
 
   // 2. Natural from the stored choice.
   await page.evaluate((key) => window.localStorage.setItem(key, "natural"), STORAGE_KEY);
@@ -136,9 +137,13 @@ try {
   check("exo.switch from the palette opens the chooser (natural marked as current)", chooserOpen && (await chooser.innerText()).includes("ナチュラル（いま使っている画面）"));
   if (chooserOpen) {
     await chooser.locator('input[value="classic"]').check();
-    const reloaded = page.waitForEvent("framenavigated", { timeout: 20_000 }).then(() => true, () => false);
+    // classic has the ordinary title bar, so the window itself is replaced.
+    const replaced = app.waitForEvent("window", { timeout: 20_000 }).catch(() => null);
     await chooser.getByRole("button", { name: "切り替える" }).click();
-    check("exo.switch: confirmed choice reloads the page", await reloaded);
+    const next = await replaced;
+    check("exo.switch: confirmed choice opens the window of the other screen", next !== null);
+    page = next ?? page;
+    page.on("dialog", (dialog) => { void dialog.accept().catch(() => undefined); });
     await page.waitForSelector("#workbench", { state: "attached", timeout: 30_000 });
     await page.waitForTimeout(2500);
     state = await shellState();

@@ -163,7 +163,9 @@ async function main() {
 
   await launch();
   check("a profile that says natural gets a hidden title bar", await overlayVisible());
-  // The first screen follows localStorage, still empty: classic in a hidden frame has core's strip.
+  // The screen follows localStorage: classic in a hidden frame has core's strip.
+  await page.evaluate(() => window.localStorage.setItem("maginalia.exo.active.v1", "classic"));
+  await page.reload();
   const strip = page.locator(".core-title-strip");
   await strip.waitFor({ timeout: 15_000 }).catch(() => undefined);
   check("classic in a hidden frame has the strip", await strip.count() === 1, `${await strip.count()}`);

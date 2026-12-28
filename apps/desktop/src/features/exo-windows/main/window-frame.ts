@@ -1,7 +1,7 @@
 /**
  * The frame of the main window (design 5.1, NWN-12). A frame is chosen when a window is made, so main reads the
- * stored 「画面の形」 from the user settings file itself: "natural" hides the title bar (natural's top band is it),
- * anything else is the ordinary frame. Switching to a form with another frame replaces the main window.
+ * stored 「画面の形」 from the user settings file itself: "classic" and "simple" have the ordinary frame,
+ * anything else is natural, whose top band is the title bar. Switching to a form with another frame replaces the main window.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -15,17 +15,22 @@ export const INITIAL_TITLE_BAR = Object.freeze({ color: "#f4f1eb", symbolColor: 
 const OVERLAY_MIN = Object.freeze({ minWidth: 880, minHeight: 480 });
 const READY_TIMEOUT_MS = 20_000;
 
+/** The frame while no screen has been chosen. Test starts may ask for classic (`MAGINALIA_SMOKE_DEFAULT_EXO`). */
+const defaultFrameKind = (): MainFrameKind => (process.env.MAGINALIA_SMOKE_DEFAULT_EXO === "classic" ? "ordinary" : "title-bar-overlay");
+
 export function mainFrameKind(settingsText: string): MainFrameKind {
   const parsed = parseUserSettings(settingsText);
-  return parsed.kind === "ok" && parsed.file.values["maginalia.exo.active"] === "natural" ? "title-bar-overlay" : "ordinary";
+  const chosen = parsed.kind === "ok" ? parsed.file.values["maginalia.exo.active"] : undefined;
+  if (chosen === "classic" || chosen === "simple") return "ordinary";
+  return chosen === "natural" ? "title-bar-overlay" : defaultFrameKind();
 }
 
-/** Synchronous and tolerant: a missing or unreadable file means the ordinary frame. */
+/** Synchronous and tolerant: a missing or unreadable file means natural, as in the renderer. */
 export function readMainFrameKind(userDataPath: string, read: (file: string) => string = (file) => readFileSync(file, "utf8")): MainFrameKind {
   try {
     return mainFrameKind(read(path.join(userDataPath, ...USER_SETTINGS_RELATIVE_PATH.split("/"))));
   } catch {
-    return "ordinary";
+    return defaultFrameKind();
   }
 }
 

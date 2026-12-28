@@ -3006,7 +3006,12 @@ function createMainWindow(replacement?: MainWindowReplacement): BrowserWindow {
                   : firstRunOnLaunch && replacement === undefined
                     ? { query: { setup: "first-run" } }
                     : undefined;
-  void window.loadFile(rendererPath, loadOptions).then(
+  // Smokes written for the classic screen start there while no screen is chosen; a normal start never sets this.
+  const testDefaultExo = process.env.MAGINALIA_SMOKE_DEFAULT_EXO;
+  const pageOptions = testDefaultExo === undefined
+    ? loadOptions
+    : { query: { ...loadOptions?.query, defaultExo: testDefaultExo } };
+  void window.loadFile(rendererPath, pageOptions).then(
     () => rendererStartupGate.markRendererLoaded(),
     (error: unknown) => rendererStartupGate.failRendererLoad(error),
   );

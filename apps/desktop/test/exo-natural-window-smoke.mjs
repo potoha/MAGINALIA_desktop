@@ -93,7 +93,7 @@ const shot = (target, name) => (process.env.SHOTS ? target.screenshot({ path: pa
 
 /** Every command goes through the palette, the one way all of them are reached. */
 async function command(id) {
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((window) => window.webContents.getURL().endsWith("index.html")).focus());
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((window) => window.webContents.getURL().includes("index.html")).focus());
   await page.bringToFront();
   await page.keyboard.press("Control+Shift+P");
   await page.waitForTimeout(300);
@@ -378,7 +378,7 @@ const workScenarios = {
 
 const documentTabs = () => page.locator('.exo-natural [data-tab-panel^="doc:"]').evaluateAll((tabs) => tabs.map((tab) => tab.getAttribute("data-tab-panel")));
 const mainAction = (name, value) => app.evaluate(({ BrowserWindow }, [action, argument]) => {
-  const window = BrowserWindow.getAllWindows().find((entry) => entry.webContents.getURL().endsWith("index.html"));
+  const window = BrowserWindow.getAllWindows().find((entry) => entry.webContents.getURL().includes("index.html"));
   if (action === "setBounds") window.setBounds(argument);
   if (action === "close") window.close();
 }, [name, value]);
@@ -714,7 +714,7 @@ const scenarios = {
     const [info] = await childWindows();
     check("the child has no preload API", await child.evaluate(() => typeof window.maginalia === "undefined" && typeof window.require === "undefined"));
     check("the child reaches its opener, and the handshake names the window", (await smoke()).attached.join() === "w1", (await smoke()).attached.join());
-    check("no renderer process was added", await renderers() === before && info.pid === await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((window) => window.webContents.getURL().endsWith("index.html")).webContents.getOSProcessId()), `renderers ${before} -> ${await renderers()}`);
+    check("no renderer process was added", await renderers() === before && info.pid === await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((window) => window.webContents.getURL().includes("index.html")).webContents.getOSProcessId()), `renderers ${before} -> ${await renderers()}`);
     check("the child has no menu bar, its minimum size and a title", !info.menuBar && info.min[0] === 280 && info.min[1] === 200 && info.title === "MAGINALIA", JSON.stringify(info));
 
     for (const target of ["../../index.html", "https://example.com/"]) {
@@ -772,7 +772,7 @@ const scenarios = {
     const foreign = `file:///${root.replace(/\\/gu, "/")}/foreign.html`;
     await page.evaluate((url) => { window.location.href = url; }, foreign);
     await page.waitForTimeout(1500);
-    check("a navigation the main window refuses keeps the children", (await childWindows()).length === 1 && page.url().endsWith("index.html"), `${(await childWindows()).length} ${page.url()}`);
+    check("a navigation the main window refuses keeps the children", (await childWindows()).length === 1 && page.url().includes("index.html"), `${(await childWindows()).length} ${page.url()}`);
     await chooseNatural();
     await page.reload();
     await page.waitForSelector(".exo-natural .dv-dockview", { timeout: 30_000 });
@@ -783,7 +783,7 @@ const scenarios = {
     await openChild("w10");
     await openChild("work-settings");
     check("two children are open before closing the main window", (await childWindows()).length === 2);
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((window) => window.webContents.getURL().endsWith("index.html")).close()).catch(() => undefined);
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((window) => window.webContents.getURL().includes("index.html")).close()).catch(() => undefined);
     check("closing the main window quits the application", await exitedWithin(mainPid, 30_000));
   }
 };

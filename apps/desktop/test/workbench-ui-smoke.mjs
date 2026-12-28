@@ -658,7 +658,7 @@ async function runChild(userDataPath) {
 
   try {
     await window.loadFile(path.join(desktopRoot, "dist", "renderer", "index.html"), {
-      query: { smoke: "workbench" }
+      query: { smoke: "workbench", defaultExo: "classic" }
     });
     await waitFor(window, "Boolean(document.querySelector('#workbench'))", "the workbench");
     await waitFor(window, "Boolean(document.querySelector('.command-palette'))", "Workbench command registration");
@@ -798,7 +798,7 @@ async function runChild(userDataPath) {
     const previousWindow = window;
     window = createWindow();
     await window.loadFile(path.join(desktopRoot, "dist", "renderer", "index.html"), {
-      query: { smoke: "workbench" }
+      query: { smoke: "workbench", defaultExo: "classic" }
     });
     await waitFor(window, "Boolean(document.querySelector('#workbench'))", "the recreated workbench");
     previousWindow.destroy();
