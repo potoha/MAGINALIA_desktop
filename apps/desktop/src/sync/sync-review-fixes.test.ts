@@ -289,7 +289,7 @@ describe("2: an interrupted receive finishes by itself", () => {
 describe("4: locks left by a dead process", () => {
   it("are reclaimed; another tool's lock is left alone", async () => {
     const { deps, root } = await configured();
-    const dead = Number(execFileSync(process.execPath, ["-e", "console.log(process.pid)"]).toString());
+    const dead = Number(execFileSync(process.execPath, ["-e", "process.stdout.write(String(process.pid))"]).toString());
     const lock = join(root, ".git", "maginalia-operation.lock");
     await fs.writeFile(lock, `${JSON.stringify({ token: "t", pid: dead, startedAt: new Date().toISOString(), operation: "sync" })}\n`);
     await writeFile(root, "n.md", "n\n");
