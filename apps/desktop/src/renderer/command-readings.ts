@@ -37,11 +37,12 @@ export const COMMAND_READINGS: Readonly<Record<string, readonly string[]>> = Obj
   "maginalia.editor.toggleEngine": ["えでぃたをきりかえ"],
   "maginalia.editor.toggleLivePreview": ["らいぶぷれびゅーをきりかえ"],
   "maginalia.editor.toggleOutlineIndent": ["みだしにあわせたじさげ", "じさげ"],
-  "maginalia.renderer.showEdit": ["へんしゅうのがめんにする", "へんしゅう"],
+  "maginalia.renderer.showEdit": ["へんしゅうのがめんにする", "へんしゅう", "かく", "かくがめん"],
   "maginalia.renderer.showPreview": ["しあがりのがめんにする", "しあがり", "ぷれびゅー"],
+  "maginalia.renderer.showPrintView": ["いんさつびゅー", "いんさつ", "ぺーじ"],
   "maginalia.renderer.setHorizontal": ["よこがき"],
   "maginalia.renderer.setVertical": ["たてがき"],
-  "maginalia.renderer.default-writing-direction": ["もじほうこう", "よこがき", "たてがき"],
+  "maginalia.exo.openFunctionIndex": ["きのういちらん", "いちらん", "めにゅー"],
   "maginalia.syncedBlock.insertDocument": ["どうきぶろっくとしてそうにゅう"],
   "maginalia.syncedBlock.openSource": ["どうきぶろっくのもとをひらく"],
   "maginalia.link.openInTab": ["りんくをあたらしいたぶでひらく"],
@@ -124,15 +125,7 @@ export const COMMAND_READINGS: Readonly<Record<string, readonly string[]>> = Obj
   "maginalia.exportPreset.saveCurrent": ["いまのかきだしせっていをぷりせっととしてほぞん", "ぷりせっと"],
   "maginalia.exportPreset.next": ["つぎのかきだしぷりせっとをてきよう", "ぷりせっと"],
   "maginalia.exportPreset.applyDefault": ["ぷろじぇくときていのかきだしぷりせっとをてきよう", "ぷりせっと"],
-  // Backup and history (PR #162)
-  "maginalia.sync.setup": ["ばっくあっぷ・きょうゆうをはじめる", "ばっくあっぷ"],
-  "maginalia.sync.now": ["いますぐばっくあっぷ", "いますぐどうき", "どうき"],
-  "maginalia.sync.showStatus": ["ばっくあっぷのじょうたいをみる", "どうきのじょうたい", "じょうたい"],
-  "maginalia.sync.reconnect": ["さいせつぞく"],
-  "maginalia.sync.restore": ["べつのたんまつ・いぜんのばっくあっぷからふくげん", "ふくげん"],
-  "maginalia.sync.disconnect": ["ばっくあっぷのせつぞくをかいじょ", "せつぞくかいじょ"],
-  "maginalia.history.autosave.list": ["こまかいりれきをみる", "りれき"],
-  "maginalia.history.autosave.recordNow": ["こまかいりれきにいますぐきろく", "きろく"],
+  // History
   "maginalia.repository.history.record": ["りれきをきろく"],
   "maginalia.repository.history.refresh": ["りれきをこうしん"],
   "maginalia.repository.history.openCopy": ["りれきのうつしをひらく"],
@@ -165,11 +158,7 @@ export const COMMAND_READINGS: Readonly<Record<string, readonly string[]>> = Obj
   "maginalia.writingStats.clear": ["しっぴつのきろくをけす", "しっぴつ", "きろく"],
   // Collector
   "maginalia.collector.setup": ["これくたーれんけいをせってい", "これくたー"],
-  "maginalia.collector.repair": ["これくたーれんけいをかくにん・しゅうふく", "これくたー"],
-  "maginalia.collector.removeIntegration": ["これくたーれんけいをかいじょ", "これくたー"],
-  "maginalia.collector.cancelRemove": ["これくたーれんけいのかいじょをとりやめる", "これくたー"],
   "maginalia.collector.openBrowserExtensions": ["ぶらうざーでかくちょうきのうのがめんをひらく", "かくちょうきのう"],
-  "maginalia.collector.dismissNotice": ["これくたーのつうちをとじる", "つうち"],
   "maginalia.collector.configureSaveDestination": ["これくたーのほぞんさきをせってい", "ほぞんさき"],
   "maginalia.collector.clearSaveDestination": ["これくたーのほぞんさきをかいじょ", "ほぞんさき"]
 });

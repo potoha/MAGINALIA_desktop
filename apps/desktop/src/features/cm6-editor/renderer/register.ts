@@ -161,7 +161,7 @@ export function registerCm6Editor(deps: RegisterCm6EditorDeps): Cm6EditorRegistr
   // A swapped document raises no text change; resolve again so it never stays on the bare placeholder.
   disposers.push(surface.onDocumentReplaced(() => { resolver.schedule(true); syncedResolver.schedule(true); }));
   disposers.push(deps.subscribeSyncedTrigger?.(() => syncedResolver.schedule(true)) ?? (() => undefined));
-  disposers.push(deps.subscribeResolveTrigger?.(() => resolver.schedule(true)) ?? (() => undefined));
+  disposers.push(deps.subscribeResolveTrigger?.(() => { resolver.schedule(true); syncedResolver.schedule(true); }) ?? (() => undefined));
   disposers.push(surface.onEngineChange((engine: EditorEngine) => {
     if (engine === "codemirror") codeMirror()?.setSourceView(sourceView);
     deps.reportStatus({ level: "info", message: engine === "codemirror" ? "エディタを CodeMirror に切り替えました。" : "エディタを従来の Monaco に切り替えました。" });

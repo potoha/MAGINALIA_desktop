@@ -10,9 +10,9 @@
  * - Every channel checks the sender (fail-closed).
  */
 import { createHash } from "node:crypto";
-import { readFile, rename, stat } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
-import { writeFileAtomic } from "../../../atomic-file";
+import { fileQueueKey, KeyedSerialQueue, renameWithRetry, writeFileAtomic } from "../../../atomic-file";
 import { buildLibraryIndex, projectFingerprint, shelfFingerprint, type IndexProject, type ShelfEntitiesLike } from "./builder";
 import {
   LIBRARY_INDEX_REBUILD_CHANNEL,
@@ -68,9 +68,11 @@ const REFUSED = { kind: "error", message: "索引の要求が正しくありま�
 export function createLibraryIndexHandlers(options: Omit<RegisterLibraryIndexMainOptions, "ipcMain">) {
   const now = options.now ?? (() => new Date());
   const filePath = path.join(options.indexDirectory, "index.v1.json");
+  const fileQueue = new KeyedSerialQueue();
+  const queueKey = fileQueueKey(filePath);
   let memory: LibraryIndexFile | null = null;
   let keepInMemoryOnly = false;
-  let building: Promise<LibraryIndexFile> | null = null;
+  let building: { readonly key: string; readonly promise: Promise<LibraryIndexFile> } | null = null;
   let checkedAt = Number.NEGATIVE_INFINITY;
 
   const trusted = (event: LibraryIndexInvokeEvent): boolean => {
@@ -101,12 +103,14 @@ export function createLibraryIndexHandlers(options: Omit<RegisterLibraryIndexMai
   }
 
   async function quarantine(): Promise<void> {
-    for (let attempt = 0; attempt < 100; attempt += 1) {
-      const target = `${filePath}.corrupt-${stamp(now())}${attempt === 0 ? "" : `-${attempt}`}`;
-      if (await stat(target).then(() => true, () => false)) continue;
-      await rename(filePath, target);
-      return;
-    }
+    await fileQueue.run(queueKey, async () => {
+      for (let attempt = 0; attempt < 100; attempt += 1) {
+        const target = `${filePath}.corrupt-${stamp(now())}${attempt === 0 ? "" : `-${attempt}`}`;
+        if (await stat(target).then(() => true, () => false)) continue;
+        await renameWithRetry(filePath, target);
+        return;
+      }
+    });
   }
 
   async function loadCache(): Promise<{ file: LibraryIndexFile | null; corrupt: boolean }> {
@@ -126,15 +130,26 @@ export function createLibraryIndexHandlers(options: Omit<RegisterLibraryIndexMai
     }
   }
 
-  async function build(owner: object, projectId: string | null): Promise<LibraryIndexFile> {
-    building ??= (async () => {
+  async function build(owner: object, projectId: string | null, force = false): Promise<LibraryIndexFile> {
+    const key = projectId ?? "";
+    while (building !== null) {
+      if (!force && building.key === key) return building.promise;
+      await building.promise.catch(() => undefined);
+    }
+    const promise = (async () => {
       const { list } = await projectList(owner, projectId);
       const file = await buildLibraryIndex({ readShelf: () => options.readShelf(owner), projects: async () => list, now });
       memory = file;
-      if (!keepInMemoryOnly) await writeFileAtomic(filePath, serializeLibraryIndex(file)).catch(() => undefined);
+      const serialized = serializeLibraryIndex(file);
+      if (!keepInMemoryOnly && Buffer.byteLength(serialized, "utf8") <= MAX_INDEX_FILE_BYTES) {
+        await fileQueue.run(queueKey, () => writeFileAtomic(filePath, serialized)).catch(() => undefined);
+      }
       return file;
-    })().finally(() => { building = null; });
-    return building;
+    })().finally(() => {
+      if (building?.promise === promise) building = null;
+    });
+    building = { key, promise };
+    return promise;
   }
 
   /**
@@ -167,7 +182,7 @@ export function createLibraryIndexHandlers(options: Omit<RegisterLibraryIndexMai
 
   async function obtain(owner: object, projectId: string | null, force: boolean): Promise<{ file: LibraryIndexFile; origin: LibraryIndexSummary["origin"]; openKey?: string }> {
     const { openKey } = await projectList(owner, projectId);
-    if (force) return { file: await build(owner, projectId), origin: "built", ...(openKey === undefined ? {} : { openKey }) };
+    if (force) return { file: await build(owner, projectId, true), origin: "built", ...(openKey === undefined ? {} : { openKey }) };
     let origin: LibraryIndexSummary["origin"] = "memory";
     if (memory === null) {
       const cached = await loadCache();

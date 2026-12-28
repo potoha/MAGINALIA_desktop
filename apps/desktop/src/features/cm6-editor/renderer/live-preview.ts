@@ -140,7 +140,7 @@ class SyncedBlockWidget extends WidgetType {
     card.dataset.syncedState = preview.state;
     card.tabIndex = 0;
     card.setAttribute("role", "group");
-    card.setAttribute("aria-label", `同期ブロック：${name}（読み取り専用）${preview.open === undefined ? "" : "。Mod+Enter で参照元を開きます"}`);
+    card.setAttribute("aria-label", `同期ブロック：${name}（読み取り専用）${preview.open === undefined ? "" : "。Enter で参照元を開きます"}`);
     const header = document.createElement("div");
     header.className = "cm-mg-synced-header";
     const label = document.createElement("span");
@@ -372,23 +372,47 @@ function buildSpecial(state: EditorState, spans: readonly SpecialSyntaxSpan[], o
   }
 }
 
+function isInsideCode(state: EditorState, from: number, to: number): boolean {
+  let inside = false;
+  syntaxTree(state).iterate({
+    from,
+    to,
+    enter: (node) => {
+      if ((node.name === "FencedCode" || node.name === "InlineCode") && node.from <= from && node.to >= to) {
+        inside = true;
+        return false;
+      }
+      return undefined;
+    }
+  });
+  return inside;
+}
+
 /** Atomic MAGINALIA marker widgets; kept in a field so `atomicRanges` sees them even off screen. */
 function markerDecorations(state: EditorState): DecorationSet {
   const quotes = state.field(quotePreviewField, false) ?? new Map();
   const synced = state.field(syncedPreviewField, false) ?? new Map();
-  const ranges = findMaginaliaMarkers(state.doc.toString()).map((marker) => {
-    if (marker.kind === "quote-ref") return Decoration.replace({ widget: new QuoteWidget(marker.marker, quotes.get(marker.marker)) }).range(marker.from, marker.to);
-    // Only a marker that fills its line becomes a block card; one inside a sentence stays a compact label.
-    const block = state.doc.lineAt(marker.from).from === marker.from && state.doc.lineAt(marker.to).to === marker.to;
-    return Decoration.replace({ widget: new SyncedBlockWidget(marker.marker, synced.get(marker.marker), block), block }).range(marker.from, marker.to);
-  });
+  const ranges = findMaginaliaMarkers(state.doc.toString())
+    .filter((marker) => !isInsideCode(state, marker.from, marker.to))
+    .map((marker) => {
+      if (marker.kind === "quote-ref") return Decoration.replace({ widget: new QuoteWidget(marker.marker, quotes.get(marker.marker)) }).range(marker.from, marker.to);
+      // Only a marker that fills its line becomes a block card; one inside a sentence stays a compact label.
+      const block = state.doc.lineAt(marker.from).from === marker.from && state.doc.lineAt(marker.to).to === marker.to;
+      return Decoration.replace({ widget: new SyncedBlockWidget(marker.marker, synced.get(marker.marker), block), block }).range(marker.from, marker.to);
+    });
   return Decoration.set(ranges, true);
 }
 
 const markerField = StateField.define<DecorationSet>({
   create: (state) => markerDecorations(state),
   update(value, transaction) {
-    if (transaction.docChanged || transaction.effects.some((effect) => effect.is(setQuotePreviewEffect) || effect.is(setSyncedPreviewEffect))) return markerDecorations(transaction.state);
+    if (
+      transaction.docChanged
+      || syntaxTree(transaction.startState) !== syntaxTree(transaction.state)
+      || transaction.effects.some((effect) => effect.is(setQuotePreviewEffect) || effect.is(setSyncedPreviewEffect))
+    ) {
+      return markerDecorations(transaction.state);
+    }
     return value;
   },
   provide: (field) => [EditorView.decorations.from(field), EditorView.atomicRanges.of((view) => view.state.field(field))]

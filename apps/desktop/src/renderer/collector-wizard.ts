@@ -60,7 +60,7 @@ export function createCollectorWizardController(deps: CollectorWizardDeps, creat
     try {
       const response = await deps.runCollectorLink({ intent: "status" });
       if (response.kind !== "status") return false;
-      update({ status: response.status });
+      update({ status: response.status, statusFailed: false });
       return true;
     } catch {
       return false;
@@ -93,6 +93,12 @@ export function createCollectorWizardController(deps: CollectorWizardDeps, creat
       switch (action) {
         case "close":
           controller.close();
+          return;
+        case "retry-status":
+          await runBusy(async () => {
+            if (!await refreshStatus()) return { statusFailed: true, problem: "状態を確認できませんでした。もう一度お試しください。" };
+            return { statusFailed: false };
+          });
           return;
         case "back":
         case "next": {
@@ -136,7 +142,11 @@ export function createCollectorWizardController(deps: CollectorWizardDeps, creat
   };
 
   panel.render(wizardView(state), true);
-  void refreshStatus();
+  void refreshStatus().then((ok) => {
+    if (!ok && state.status === null) {
+      update({ statusFailed: true, problem: "状態を確認できませんでした。もう一度お試しください。" });
+    }
+  });
   return controller;
 }
 

@@ -190,8 +190,7 @@ function isReviewerQuotationShape(value: unknown): boolean {
   if (!isPlainRecord(value)
     || typeof value.annotationId !== "string"
     || value.annotationId.length === 0
-    || typeof value.captureId !== "string"
-    || value.captureId.length === 0
+    || (value.captureId !== null && (typeof value.captureId !== "string" || value.captureId.length === 0))
     || typeof value.pageId !== "string"
     || value.pageId.length === 0
     || !isOptionalStringOrNull(value.sourcePageId)

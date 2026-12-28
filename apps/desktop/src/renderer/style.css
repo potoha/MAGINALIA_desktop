@@ -2202,52 +2202,6 @@ button:focus-visible {
   font-size: 0.88em;
 }
 
-/* Presentation only: document bytes and Monaco state are never involved. */
-.markdown-preview-document[data-writing-direction="vertical"] {
-  width: max-content;
-  min-width: 100%;
-  max-width: none;
-  min-height: min-content;
-  max-height: 100%;
-  padding: 2rem 3rem;
-  writing-mode: vertical-rl;
-  text-orientation: mixed;
-}
-
-.markdown-preview-document[data-writing-direction="vertical"] h1,
-.markdown-preview-document[data-writing-direction="vertical"] h2,
-.markdown-preview-document[data-writing-direction="vertical"] h3,
-.markdown-preview-document[data-writing-direction="vertical"] h4,
-.markdown-preview-document[data-writing-direction="vertical"] h5,
-.markdown-preview-document[data-writing-direction="vertical"] h6,
-.markdown-preview-document[data-writing-direction="vertical"] .markdown-prose,
-.markdown-preview-document[data-writing-direction="vertical"] .markdown-structural-paragraph,
-.markdown-preview-document[data-writing-direction="vertical"] blockquote,
-.markdown-preview-document[data-writing-direction="vertical"] ul,
-.markdown-preview-document[data-writing-direction="vertical"] ol {
-  margin-block: 0;
-  margin-inline: 0 1.25rem;
-}
-
-/* Cards and native media retain their normal orientation; never rotate them. */
-.markdown-preview-document[data-writing-direction="vertical"] pre,
-.markdown-preview-document[data-writing-direction="vertical"] .rendered-quote-ref:not(.inline),
-.markdown-preview-document[data-writing-direction="vertical"] img,
-.markdown-preview-document[data-writing-direction="vertical"] video,
-.markdown-preview-document[data-writing-direction="vertical"] .rendered-local-media.unresolved,
-.markdown-preview-document[data-writing-direction="vertical"] .rendered-embed-card,
-.markdown-preview-document[data-writing-direction="vertical"] .rendered-synced-block,
-.markdown-preview-document[data-writing-direction="vertical"] .markdown-table-wrapper {
-  writing-mode: horizontal-tb;
-  text-orientation: mixed;
-}
-
-.markdown-preview-document[data-writing-direction="vertical"] .rendered-local-media.unresolved {
-  display: block;
-  width: min(100%, 32rem);
-  min-width: min(100%, 16rem);
-}
-
 .workbench[data-editor-only="true"] .editor-area {
   width: 100%;
 }

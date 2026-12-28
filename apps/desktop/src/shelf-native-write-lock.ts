@@ -63,8 +63,9 @@
  * Reviewer v2 extension.
  */
 import { randomUUID } from "node:crypto";
-import { lstat, open, readFile, rename, unlink } from "node:fs/promises";
+import { lstat, open, readFile, unlink } from "node:fs/promises";
 import path from "node:path";
+import { renameWithRetry } from "./atomic-file.js";
 import {
   ShelfWriteCoordinationError,
   commitShelfRecordTransaction,
@@ -261,7 +262,7 @@ export async function writeShelfWriterRecoveryState(options: {
     // Re-read immediately before the atomic replace so a malformed marker that appeared
     // during staging is not overwritten.
     await inspectRecoveryMarkerFile(file);
-    await rename(temporary, file);
+    await renameWithRetry(temporary, file);
   } catch (error: unknown) {
     await unlink(temporary).catch(() => {});
     if (error instanceof ShelfWriteCoordinationError) throw error;

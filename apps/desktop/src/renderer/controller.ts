@@ -358,6 +358,7 @@ export class WritingController {
     const replacement = target.replacement.replace(/\r\n|\r|\n/gu, this.getLineEnding());
     const nextText = `${current.currentText.slice(0, start)}${replacement}${current.currentText.slice(end)}`;
     const nextOffset = start + replacement.length;
+    const hadExternalSelection = this.externalSelection !== undefined;
     const revisionBeforeEdit = current.revision;
     try {
       this.surface.applyEdit({ start, end }, replacement, { start: nextOffset, end: nextOffset });
@@ -369,7 +370,7 @@ export class WritingController {
       this.store.updateText(current.documentId, nextText);
       this.saveErrors.delete(current.documentId);
     }
-    this.externalSelection = { start: nextOffset, end: nextOffset };
+    if (hadExternalSelection) this.externalSelection = { start: nextOffset, end: nextOffset };
     this.errorMessage = undefined;
     this.render();
     if (!surfaceEmittedChange) this.notifyDocumentChange();

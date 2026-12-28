@@ -13,10 +13,17 @@ import {
 
 class FakeWebContents implements ReviewerViewWebContents {
   public navigationListener: ((event: ReviewerNavigationEvent, url: string) => void) | undefined;
+  public redirectListener: ((event: ReviewerNavigationEvent, url: string) => void) | undefined;
+  public attachWebviewListener: ((event: ReviewerNavigationEvent) => void) | undefined;
   public windowOpenHandler: ((details: ReviewerWindowOpenDetails) => { action: "deny" }) | undefined;
 
-  public on(_event: "will-navigate", listener: (event: ReviewerNavigationEvent, url: string) => void): void {
-    this.navigationListener = listener;
+  public on(event: "will-navigate", listener: (event: ReviewerNavigationEvent, url: string) => void): void;
+  public on(event: "will-redirect", listener: (event: ReviewerNavigationEvent, url: string) => void): void;
+  public on(event: "will-attach-webview", listener: (event: ReviewerNavigationEvent) => void): void;
+  public on(event: string, listener: (...args: any[]) => void): void {
+    if (event === "will-navigate") this.navigationListener = listener;
+    else if (event === "will-redirect") this.redirectListener = listener;
+    else if (event === "will-attach-webview") this.attachWebviewListener = listener;
   }
 
   public setWindowOpenHandler(handler: (details: ReviewerWindowOpenDetails) => { action: "deny" }): void {
@@ -88,7 +95,7 @@ describe("ReviewerViewController", () => {
     expect(await second).toEqual({ kind: "opened", viewId: REVIEWER_VIEW_ID });
   });
 
-  it("denies remote navigation and every window.open request", async () => {
+  it("denies remote navigation, remote redirects, webview attaches, and every window.open request", async () => {
     const { controller, host } = createController("http://localhost:51003/review");
     await controller.open();
 
@@ -96,9 +103,22 @@ describe("ReviewerViewController", () => {
     host.webContents.navigationListener?.(denied, "https://example.com/");
     expect(denied.preventDefault).toHaveBeenCalledOnce();
 
+    const deniedRedirect = { preventDefault: vi.fn() };
+    host.webContents.redirectListener?.(deniedRedirect, "https://example.com/");
+    expect(deniedRedirect.preventDefault).toHaveBeenCalledOnce();
+
+    const deniedAttach = { preventDefault: vi.fn() };
+    host.webContents.attachWebviewListener?.(deniedAttach);
+    expect(deniedAttach.preventDefault).toHaveBeenCalledOnce();
+
     const allowed = { preventDefault: vi.fn() };
     host.webContents.navigationListener?.(allowed, "http://localhost:51003/import");
     expect(allowed.preventDefault).not.toHaveBeenCalled();
+
+    const allowedRedirect = { preventDefault: vi.fn() };
+    host.webContents.redirectListener?.(allowedRedirect, "http://localhost:51003/import");
+    expect(allowedRedirect.preventDefault).not.toHaveBeenCalled();
+
     expect(host.webContents.windowOpenHandler?.({ url: "https://example.com/" })).toEqual({ action: "deny" });
   });
 
@@ -145,5 +165,39 @@ describe("ReviewerViewController", () => {
     await expect(controller.open()).resolves.toMatchObject({ kind: "unavailable" });
     expect(host.attach).not.toHaveBeenCalled();
     expect(host.dispose).toHaveBeenCalledOnce();
+  });
+
+  it("cancels an in-flight open when close() is called before load completes", async () => {
+    const host = new FakeHost();
+    let resolveLoad: (() => void) | undefined;
+    host.loadURL.mockImplementationOnce(() => new Promise<void>((resolve) => { resolveLoad = resolve; }));
+    const controller = new ReviewerViewController({
+      hostFactory: { create: () => host },
+      getManagedReviewerBaseUrl: async () => "http://127.0.0.1:51007/"
+    });
+
+    const pending = controller.open();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(controller.close()).toEqual({ kind: "not-open" });
+    resolveLoad?.();
+
+    await expect(pending).resolves.toMatchObject({ kind: "unavailable" });
+    expect(host.attach).not.toHaveBeenCalled();
+    expect(host.dispose).toHaveBeenCalledOnce();
+    expect(controller.hasOpenView()).toBe(false);
+  });
+
+  it("validates sender, top frame, and origin in ownsMainFrame", async () => {
+    const { controller, host } = createController("http://127.0.0.1:51008/");
+    await controller.open();
+    const topFrame = { url: "http://127.0.0.1:51008/" };
+    const subFrame = { url: "http://127.0.0.1:51008/sub" };
+    const foreignTopFrame = { url: "https://example.com/" };
+    expect(controller.ownsMainFrame(host.webContents, topFrame, topFrame)).toBe(true);
+    expect(controller.ownsMainFrame(host.webContents, subFrame, topFrame)).toBe(false);
+    expect(controller.ownsMainFrame(host.webContents, foreignTopFrame, foreignTopFrame)).toBe(false);
+    expect(controller.ownsMainFrame({}, topFrame, topFrame)).toBe(false);
+    controller.close();
+    expect(controller.ownsMainFrame(host.webContents, topFrame, topFrame)).toBe(false);
   });
 });

@@ -7,10 +7,11 @@
  * the user's own rights, so installing shows a warning with the declared permissions and needs a yes.
  * Editor text and export hooks are refused unless the manifest declares them (mod-host.ts).
  */
-import { mkdir, readFile, rename, rm } from "node:fs/promises";
-import { KeyedSerialQueue, writeFileAtomic } from "../../../atomic-file";
+import { randomUUID } from "node:crypto";
+import { mkdir, readFile, rm } from "node:fs/promises";
+import { KeyedSerialQueue, fileQueueKey, renameWithRetry, writeFileAtomic } from "../../../atomic-file";
 import * as path from "node:path";
-import type { ModHostSnapshot, ModManifest, ModStatus, ModTransformRun } from "../../../mod-host";
+import { isValidModId, type ModHostSnapshot, type ModManifest, type ModStatus, type ModTransformRun } from "../../../mod-host";
 import {
   MOD_MANAGER_INSTALL_CHANNEL,
   MOD_MANAGER_LIST_CHANNEL,
@@ -26,16 +27,21 @@ import { MOD_PERMISSION_LABELS, isModTransformStage, type ModTransformStage } fr
 import { stageFolder, stageZip, type StagedPackage } from "./mod-package";
 
 export const MOD_STATE_FILE = "mods-state.json";
-const MOD_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9]+(?:-[a-z0-9]+)*)+$/u;
 /** mod-state.json read-modify-writes run one at a time per file (review M-4/M-7). */
 const MOD_STATE_WRITES = new KeyedSerialQueue();
 const MAX_TRANSFORM_INPUT_BYTES = 16 * 1024 * 1024;
 const REFUSED: ModManagerActionResult = Object.freeze({ kind: "error", message: "MOD の操作の要求が正しくありません。" });
 
+function normalizePathForCompare(value: string): string {
+  const resolved = path.resolve(value);
+  return process.platform === "win32" ? resolved.toLowerCase() : resolved;
+}
+
 export interface ModManagerHost {
   readonly modsDirectory: string;
   snapshot(): ModHostSnapshot;
   reload(): Promise<ModHostSnapshot>;
+  stopMod?(modId: string): Promise<void>;
   runTransforms(stage: ModTransformStage, input: unknown): Promise<ModTransformRun>;
 }
 
@@ -88,7 +94,7 @@ export function createModStateStore(userDataPath: string) {
     }
     const parsed = JSON.parse(raw) as Partial<ModStateFile>;
     if (parsed === null || typeof parsed !== "object" || parsed.schemaVersion !== 1 || !Array.isArray(parsed.disabled)
-      || !parsed.disabled.every((id) => typeof id === "string" && MOD_ID.test(id))) {
+      || !parsed.disabled.every((id) => isValidModId(id))) {
       throw new Error(`${MOD_STATE_FILE} is not a valid MOD state file.`);
     }
     return new Set(parsed.disabled);
@@ -99,7 +105,7 @@ export function createModStateStore(userDataPath: string) {
   };
   // One read-modify-write at a time per state file, so quick toggles never lose an update (review M-4/M-7).
   const update = (change: (disabled: Set<string>) => boolean): Promise<void> =>
-    MOD_STATE_WRITES.run(file, async () => {
+    MOD_STATE_WRITES.run(fileQueueKey(file), async () => {
       const disabled = new Set(await read());
       if (change(disabled)) await write(disabled);
     });
@@ -176,7 +182,7 @@ export function createModManagerHandlers(options: ModManagerOptions & { readonly
     setEnabled(request: unknown): Promise<ModManagerActionResult> {
       const modId = field(request, "modId");
       const enabled = field(request, "enabled");
-      if (typeof modId !== "string" || !MOD_ID.test(modId) || typeof enabled !== "boolean") return Promise.resolve(REFUSED);
+      if (!isValidModId(modId) || typeof enabled !== "boolean") return Promise.resolve(REFUSED);
       return exclusive(async () => {
         const mod = findMod(modId);
         if (mod === undefined) return { kind: "error", message: "その MOD は見つかりません。" };
@@ -204,14 +210,17 @@ export function createModManagerHandlers(options: ModManagerOptions & { readonly
         const picked = await ui.pickPackage(event, source);
         if (picked === null) return { kind: "cancelled" };
         await mkdir(stagingRoot, { recursive: true });
-        const staging = path.join(stagingRoot, `install-${process.pid}-${Date.now()}`);
+        const staging = path.join(stagingRoot, `install-${process.pid}-${randomUUID()}`);
         try {
           const staged: StagedPackage = source === "folder" ? await stageFolder(picked, staging) : await stageZip(picked, staging);
           if (staged.kind === "invalid") return { kind: "error", message: staged.message };
           const manifest = staged.manifest;
           const existing = findMod(manifest.id);
           const target = path.join(host.modsDirectory, manifest.id);
-          if (path.resolve(picked) === path.resolve(target) || path.resolve(picked).startsWith(`${path.resolve(host.modsDirectory)}${path.sep}`)) {
+          const normalizedPicked = normalizePathForCompare(picked);
+          const normalizedTarget = normalizePathForCompare(target);
+          const normalizedModsDir = normalizePathForCompare(host.modsDirectory);
+          if (normalizedPicked === normalizedTarget || normalizedPicked.startsWith(`${normalizedModsDir}${path.sep}`)) {
             return { kind: "error", message: "すでに Mods フォルダの中にある MOD は導入し直せません。再読み込みを使ってください。" };
           }
           const confirmed = await ui.confirmInstall(event, { manifest, replacing: existing?.version ?? null });
@@ -221,6 +230,8 @@ export function createModManagerHandlers(options: ModManagerOptions & { readonly
           const previous = existing !== undefined
             ? path.join(host.modsDirectory, existing.directoryName)
             : host.snapshot().mods.some((mod) => mod.directoryName === manifest.id) ? target : undefined;
+          // Stop the running MOD worker before replacing its directory so Windows releases file handles.
+          if (previous !== undefined) await host.stopMod?.(manifest.id).catch(() => undefined);
           // Review M-4: the old folder is first set aside in the staging folder (a rename, so nothing is
           // copied or deleted), and goes to the trash only after the new MOD is in place. If placing the
           // new MOD fails, the old folder is put back, so "the Mods folder is unchanged" stays true. If the
@@ -228,12 +239,12 @@ export function createModManagerHandlers(options: ModManagerOptions & { readonly
           let setAside: string | undefined;
           if (previous !== undefined) {
             setAside = `${staging}-previous`;
-            await rename(previous, setAside);
+            await renameWithRetry(previous, setAside);
           }
           try {
-            await rename(staging, target);
+            await renameWithRetry(staging, target);
           } catch (error) {
-            if (setAside !== undefined && previous !== undefined) await rename(setAside, previous).catch(() => undefined);
+            if (setAside !== undefined && previous !== undefined) await renameWithRetry(setAside, previous).catch(() => undefined);
             throw error;
           }
           if (setAside !== undefined) {
@@ -258,12 +269,13 @@ export function createModManagerHandlers(options: ModManagerOptions & { readonly
 
     remove(event: ModManagerInvokeEvent, request: unknown): Promise<ModManagerActionResult> {
       const modId = field(request, "modId");
-      if (typeof modId !== "string" || !MOD_ID.test(modId)) return Promise.resolve(REFUSED);
+      if (!isValidModId(modId)) return Promise.resolve(REFUSED);
       return exclusive(async () => {
         const mod = findMod(modId);
         if (mod === undefined) return { kind: "error", message: "その MOD は見つかりません。" };
         const confirmed = await ui.confirmRemove(event, mod);
         if (!confirmed) return { kind: "cancelled" };
+        await host.stopMod?.(modId).catch(() => undefined);
         const directory = path.join(host.modsDirectory, mod.directoryName);
         try {
           await ui.trash(directory);

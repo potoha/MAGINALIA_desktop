@@ -139,10 +139,11 @@ export class CommandRegistry {
   public search(query: string, context: CommandContext, includeInternal = false): readonly CommandSearchResult[] {
     const normalized = query.trim().toLocaleLowerCase();
     const tokens = normalized.length === 0 ? [] : normalized.split(/\s+/u);
+    const tokenPairs = tokens.map((token) => ({ token, kana: tokenToKana(token) }));
     const results: CommandSearchResult[] = [];
 
     for (const descriptor of this.list(context, false, includeInternal)) {
-      if (tokens.length === 0) {
+      if (tokenPairs.length === 0) {
         results.push({ descriptor, relevance: 0, titleMatches: [], categoryMatches: [], descriptionMatches: [] });
         continue;
       }
@@ -162,7 +163,7 @@ export class CommandRegistry {
       let matchesEveryToken = true;
 
       const readings = [...(this.extraReadings.get(descriptor.id) ?? [])].flat();
-      for (const token of tokens) {
+      for (const { token, kana } of tokenPairs) {
         let bestScore = Number.NEGATIVE_INFINITY;
         for (const field of fields) {
           const match = fuzzyTextMatch(field.value, token);
@@ -170,7 +171,6 @@ export class CommandRegistry {
           bestScore = Math.max(bestScore, field.weight + match.score);
         }
         // Romaji / kana: "hozon" and "ほぞん" reach 「保存」 through its reading; katakana and hiragana titles match directly.
-        const kana = tokenToKana(token);
         if (kana !== null) {
           for (const field of fields) {
             const match = fuzzyTextMatch(field.value, kana, true);
@@ -188,8 +188,8 @@ export class CommandRegistry {
         relevance += bestScore;
 
         collectPositions(titlePositions, fuzzyTextMatch(descriptor.title, token) ?? (kana === null ? null : fuzzyTextMatch(descriptor.title, kana, true)));
-        collectPositions(categoryPositions, fuzzyTextMatch(descriptor.category ?? "", token));
-        collectPositions(descriptionPositions, fuzzyTextMatch(descriptor.description ?? "", token));
+        collectPositions(categoryPositions, fuzzyTextMatch(descriptor.category ?? "", token) ?? (kana === null ? null : fuzzyTextMatch(descriptor.category ?? "", kana, true)));
+        collectPositions(descriptionPositions, fuzzyTextMatch(descriptor.description ?? "", token) ?? (kana === null ? null : fuzzyTextMatch(descriptor.description ?? "", kana, true)));
       }
 
       if (!matchesEveryToken) continue;

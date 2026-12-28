@@ -10,7 +10,7 @@
     "apps/desktop"
   ],
   "scripts": {
-    "typecheck": "npm run typecheck --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present && npm exec --workspace @maginalia/desktop -- tsc -p ../../exo/classic/tsconfig.json --noEmit",
     "build": "npm run build --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "smoke": "npm run smoke --workspace @maginalia/desktop",

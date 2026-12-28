@@ -66,6 +66,29 @@ describe("buildExportPreview", () => {
     const built = await buildExportPreview(input("本文\n"), deps({ resolveReferences: async () => { throw new Error("x"); } }));
     expect(built.html).toContain("本文");
   });
+
+  it("marks residual synced-block comments when compose fails", async () => {
+    const marker = '<!-- maginalia:synced-block v1 {"target":"child.md"} -->';
+    const built = await buildExportPreview(input(`前\n\n${marker}\n`), deps({ compose: async () => { throw new Error("boom"); } }));
+    expect(built.html).toContain('<span class="preview-unresolved">〔同期ブロック：組み込めませんでした〕</span>');
+    expect(built.html).not.toContain("maginalia:synced-block");
+  });
+
+  it("does not replace missing image syntax inside fenced or inline code", async () => {
+    const built = await buildExportPreview(input([
+      "![[images/miss.png]]",
+      "",
+      "`![[images/miss.png]]`",
+      "",
+      "```md",
+      "![[images/miss.png]]",
+      "```"
+    ].join("\n")), deps());
+    const occurrences = built.html.match(/〔画像：images\/miss\.png が見つかりません〕/gu) ?? [];
+    expect(occurrences).toHaveLength(1);
+    expect(built.html).toContain("<code>![[images/miss.png]]</code>");
+    expect(built.html).toContain("![[images/miss.png]]");
+  });
 });
 
 describe("flow layout", () => {

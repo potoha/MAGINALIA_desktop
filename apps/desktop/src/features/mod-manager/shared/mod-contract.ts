@@ -14,6 +14,13 @@
  * - "export.document"  the whole exported Markdown just before it is written (Markdown, PDF and DOCX).
  */
 
+export const MOD_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9]+(?:-[a-z0-9]+)*)+$/u;
+export const MAX_MOD_ID_LENGTH = 128;
+
+export function isValidModId(value: unknown): value is string {
+  return typeof value === "string" && value.length <= MAX_MOD_ID_LENGTH && MOD_ID_PATTERN.test(value);
+}
+
 export const MOD_PERMISSIONS = Object.freeze(["editor.read", "editor.write", "export.transform"] as const);
 export type ModPermission = (typeof MOD_PERMISSIONS)[number];
 

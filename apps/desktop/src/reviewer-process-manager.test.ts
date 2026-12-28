@@ -504,4 +504,62 @@ describe("ReviewerProcessManager", () => {
     expect(launchStrategy.spawnCount).toBe(0);
     expect(manager.getStatus().status).toBe("failed");
   });
+
+  it("handles asynchronous child process error events without crashing and fails cleanly", async () => {
+    const failingStrategy: ReviewerLaunchStrategy = {
+      spawn: () => {
+        const child = new FakeChildProcess();
+        process.nextTick(() => {
+          const error = new Error("spawn uv ENOENT") as NodeJS.ErrnoException;
+          error.code = "ENOENT";
+          child.emit("error", error);
+        });
+        return child as unknown as ChildProcess;
+      }
+    };
+    const manager = new ReviewerProcessManager({
+      launchStrategy: failingStrategy,
+      workspaceLocator: new FakeWorkspaceLocator(),
+      fetcher: vi.fn(async () => ({ ok: false, status: 503 }) as unknown as Response),
+      readinessTimeoutMs: 200,
+      readinessPollIntervalMs: 10
+    });
+
+    await expect(manager.ensureReady()).rejects.toThrow(/ENOENT/);
+    expect(manager.getStatus().status).toBe("failed");
+  });
+
+  it("does not emit failed status when an early attempt exits during startup retry", async () => {
+    const statuses: string[] = [];
+    let attempt = 0;
+    const retryStrategy: ReviewerLaunchStrategy = {
+      spawn: () => {
+        attempt += 1;
+        const child = new FakeChildProcess();
+        if (attempt === 1) {
+          process.nextTick(() => {
+            child.exitCode = 1;
+            child.emit("exit", 1, null);
+          });
+        }
+        return child as unknown as ChildProcess;
+      }
+    };
+    const manager = new ReviewerProcessManager({
+      launchStrategy: retryStrategy,
+      workspaceLocator: new FakeWorkspaceLocator(),
+      fetcher: vi.fn(async () => attempt >= 2
+        ? ({ ok: true, status: 200, json: async () => ({ service: "maginalia-reviewer", contractVersion: 1 }) } as unknown as Response)
+        : ({ ok: false, status: 503 } as unknown as Response)),
+      readinessTimeoutMs: 500,
+      readinessPollIntervalMs: 10,
+      onStatusChange: (status) => { statuses.push(status); }
+    });
+
+    await expect(manager.ensureReady()).resolves.toBeInstanceOf(URL);
+    expect(attempt).toBe(2);
+    expect(statuses).not.toContain("failed");
+    expect(statuses.at(-1)).toBe("ready");
+    await manager.shutdown();
+  });
 });

@@ -30,7 +30,7 @@ def main() -> None:
     settings = Settings.from_env()
     if args.set_github_token:
         if not settings.enable_legacy_github:
-            parser.error("legacy GitHub publishing is disabled")
+            parser().error("legacy GitHub publishing is disabled")
         GitHubCredentials().set_token(args.set_github_token, getpass.getpass("GitHub token: "))
         print(f"Stored GitHub token for {args.set_github_token} in Windows Credential Manager")
         return

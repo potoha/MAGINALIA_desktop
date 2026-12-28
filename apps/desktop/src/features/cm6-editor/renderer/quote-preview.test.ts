@@ -60,7 +60,7 @@ describe("QuotePreviewResolver", () => {
       if (failing) throw new Error("Reviewer unavailable.");
       return new Map([[A, { state: "resolved" as const, text: "引用文" }]]);
     });
-    const resolver = new QuotePreviewResolver({ getText: () => A, resolve, apply: (map) => applied.push(map), delayMs: 1, retryDelaysMs: [10, 10] });
+    const resolver = new QuotePreviewResolver({ getText: () => A, resolve, apply: (map) => applied.push(map), delayMs: 1, retryDelaysMs: [] });
     resolver.schedule();
     await vi.advanceTimersByTimeAsync(5);
     expect(applied.at(-1)!.get(A)?.reason).toContain("Reviewer に接続できない");
@@ -94,6 +94,24 @@ describe("QuotePreviewResolver", () => {
     new QuotePreviewResolver({ getText: () => A, resolve: async () => new Map(), apply: (map) => applied.push(map), delayMs: 1 }).schedule();
     await vi.advanceTimersByTimeAsync(5);
     expect(applied.at(-1)!.get(A)?.reason).toBe("Quotation unresolved.");
+    vi.useRealTimers();
+  });
+
+  it("preserves the retry backoff timer when non-forced schedule runs with unchanged failed markers", async () => {
+    vi.useFakeTimers();
+    const text = `前\n${A}`;
+    const resolve = vi.fn(async (): Promise<QuotePreviewMap> => { throw new Error("down"); });
+    const resolver = new QuotePreviewResolver({ getText: () => text, resolve, apply: () => undefined, delayMs: 10, retryDelaysMs: [1000] });
+    resolver.schedule();
+    await vi.advanceTimersByTimeAsync(15);
+    expect(resolve).toHaveBeenCalledTimes(1);
+    resolver.schedule();
+    resolver.schedule();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(resolve).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(520);
+    expect(resolve).toHaveBeenCalledTimes(2);
+    resolver.dispose();
     vi.useRealTimers();
   });
 });

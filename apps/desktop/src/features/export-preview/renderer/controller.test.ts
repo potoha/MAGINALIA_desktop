@@ -119,4 +119,35 @@ describe("ExportPreviewController", () => {
     await flush();
     expect(t.shown).toEqual([]);
   });
+
+  it("rebuilds when reopened after hiding an in-flight build", async () => {
+    const t = setup(1);
+    t.controller.setLayout("flow");
+    await flush();
+    t.controller.setLayout(null);
+    t.release();
+    await flush();
+    expect(t.build).toHaveBeenCalledTimes(1);
+    t.controller.setLayout("flow");
+    await flush();
+    expect(t.build).toHaveBeenCalledTimes(2);
+    t.release();
+    await flush();
+    expect(t.shown).toEqual([{ html: "<p>a</p>", layout: "flow" }]);
+  });
+
+  it("cancels an in-flight build and clears busy when the document becomes null", async () => {
+    const t = setup(1);
+    t.controller.setLayout("flow");
+    await flush();
+    t.setDocument(null);
+    t.controller.invalidate();
+    t.fireTimer();
+    await flush();
+    expect(t.view.setBusy).toHaveBeenLastCalledWith(false);
+    expect(t.view.showEmpty).toHaveBeenCalled();
+    t.release();
+    await flush();
+    expect(t.shown).toEqual([]);
+  });
 });

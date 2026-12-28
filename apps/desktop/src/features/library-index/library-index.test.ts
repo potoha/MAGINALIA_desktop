@@ -40,6 +40,13 @@ describe("typed search (LIX-02)", () => {
     expect(searchIndex(entries, "page:p.42 kind:引用").total).toBe(1);
     expect(searchIndex(entries, "山田 存在しない").total).toBe(0);
     expect(searchIndex(entries, "   ").total).toBe(0);
+    expect(parseQuery("toString:foo constructor:bar")).toEqual([
+      { field: null, value: "toString:foo" },
+      { field: null, value: "constructor:bar" }
+    ]);
+    expect(searchIndex(entries, "year:2010-2025").total).toBe(2);
+    expect(searchIndex(entries, "year:2010－2025").total).toBe(2);
+    expect(searchIndex(entries, "2010-2025").total).toBe(0);
   });
 });
 
@@ -190,6 +197,20 @@ describe("advanced search (LIX-06)", () => {
     const onlyQuotes = searchIndex(entries, "思想", undefined, ["quote"]);
     expect([onlyQuotes.total, onlyQuotes.counts]).toEqual([1, { book: 2, quote: 1 }]);
     expect(searchIndex(entries, "-山田").total).toBe(0);
+  });
+  it("prefers 4-digit years and ignores era-prefixed numbers in year ranges", () => {
+    const eraEntries: IndexEntry[] = [
+      { id: "book:reiwa", kind: "book", fields: { title: "令和の本", year: "令和3年（2021）" } },
+      { id: "book:showa", kind: "book", fields: { title: "昭和の本", year: "昭和25年" } },
+      { id: "book:nara", kind: "book", fields: { title: "平安の本", year: "794年" } },
+      { id: "book:kentoshi", kind: "book", fields: { title: "遣唐使の本", year: "西暦894年" } }
+    ];
+    expect(searchIndex(eraEntries, "year:2000..2025").results.map((e) => e.fields.title)).toEqual(["令和の本"]);
+    expect(searchIndex(eraEntries, "year:2000-2025").results.map((e) => e.fields.title)).toEqual(["令和の本"]);
+    expect(searchIndex(eraEntries, "year:..1970").results.map((e) => e.fields.title)).toEqual(["平安の本", "遣唐使の本"]);
+    expect(searchIndex(eraEntries, "year:700..900").results.map((e) => e.fields.title)).toEqual(["平安の本", "遣唐使の本"]);
+    expect(searchIndex(eraEntries, "year:700-900").results.map((e) => e.fields.title)).toEqual(["平安の本", "遣唐使の本"]);
+    expect(searchIndex(eraEntries, "year:昭和25").results.map((e) => e.fields.title)).toEqual(["昭和の本"]);
   });
   it("writes the query from the form and reads it back", () => {
     const form = { ...EMPTY_FORM, words: "近代 日本", phrase: "時代の子", exclude: "未読", author: "山田 太郎", yearFrom: "1950", yearTo: "1970", kinds: ["book", "quote"] as const };

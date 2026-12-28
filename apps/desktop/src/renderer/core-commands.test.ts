@@ -104,4 +104,28 @@ describe("Core command adapters", () => {
     await expect(commands.execute("maginalia.test.saveAfterFailure", context)).resolves.toEqual({ kind: "executed" });
     expect(save).toHaveBeenCalledOnce();
   });
+
+  it("disables editing commands in preview and print read-only modes", async () => {
+    const commands = register();
+    for (const viewId of ["preview", "print"] as const) {
+      const ctx = { "editor.hasDocument": true, "editor.hasSelection": true, "view.id": viewId };
+      for (const id of [
+        "maginalia.editor.undo",
+        "maginalia.editor.redo",
+        "maginalia.editor.setParagraph",
+        "maginalia.editor.setHeading1",
+        "maginalia.editor.toggleBold",
+        "maginalia.editor.toggleItalic",
+        "maginalia.editor.toggleInlineCode",
+        "maginalia.editor.toggleBulletList",
+        "maginalia.editor.toggleNumberedList",
+        "maginalia.editor.toggleBlockquote",
+        "maginalia.editor.insertInternalLink",
+        "maginalia.editor.insertExternalLink",
+      ]) {
+        await expect(commands.execute(id, ctx)).resolves.toEqual({ kind: "disabled" });
+      }
+      await expect(commands.execute("maginalia.document.save", ctx)).resolves.toEqual({ kind: "executed" });
+    }
+  });
 });

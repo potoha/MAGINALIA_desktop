@@ -526,3 +526,58 @@ def test_additive_migration_keeps_legacy_annotation(tmp_path: Path) -> None:
     assert workspace.has_package_id(PACKAGE_ID)
     with sqlite3.connect(path) as db:
         assert db.execute("SELECT package_id FROM imports WHERE id='legacy-import'").fetchone() == (PACKAGE_ID,)
+
+
+def test_capture_approval_conflicts_and_get_page_supplement_and_layout_orientation(tmp_path: Path) -> None:
+    image = jpeg_fixture()
+    bundle = tmp_path / "book.magicap"
+    make_magicap(bundle, image=image, manifest=magicap_manifest(1))
+    app = create_app(Settings(workspace=tmp_path / "workspace"))
+    client = TestClient(app, base_url="http://127.0.0.1")
+    headers = {"X-CSRF-Token": client.get("/api/session").json()["csrfToken"]}
+    with bundle.open("rb") as source:
+        imported = client.post("/api/import", headers=headers, files={"bundle": (bundle.name, source, "application/zip")})
+    assert imported.status_code == 201
+    import_id = imported.json()["importId"]
+    page_id = client.get("/api/pages").json()[0]["id"]
+    annotation_id = client.get(f"/api/pages/{page_id}").json()["annotations"][0]["id"]
+    workspace: Workspace = app.state.workspace
+
+    # save_ocr returns False and preserves existing capture_ocr_json if page is not RUNNING.
+    with workspace.connect() as db:
+        db.execute("UPDATE annotations SET capture_ocr_json=? WHERE id=?", (json.dumps({"keep": True}), annotation_id))
+    assert workspace.save_ocr(page_id, [], {"engine": "test"}, {annotation_id: {"keep": False}}) is False
+    with workspace.connect() as db:
+        saved_raw = db.execute("SELECT capture_ocr_json FROM annotations WHERE id=?", (annotation_id,)).fetchone()[0]
+    assert json.loads(saved_raw) == {"keep": True}
+
+    # approve_page rejects live .magicap capture pages with 409.
+    assert client.put(
+        f"/api/annotations/{annotation_id}", headers=headers, json={"quote": "引用本文", "pageLabel": "10"}
+    ).status_code == 200
+    assert workspace.transition(page_id, {"PENDING"}, "NEEDS_REVIEW")
+    assert client.post(f"/api/pages/{page_id}/approve", headers=headers).status_code == 409
+
+    # approve_capture rejects approval while parent page is RUNNING with 409.
+    assert workspace.transition(page_id, {"NEEDS_REVIEW"}, "RUNNING")
+    assert client.post(f"/api/captures/{annotation_id}/approve", headers=headers).status_code == 409
+
+    # save_ocr returns True when RUNNING and get_page uses provenance layout.orientation & supplements.
+    assert workspace.save_ocr(
+        page_id,
+        [{"left": 0.1, "top": 0.1, "right": 0.2, "bottom": 0.9, "kind": "LINE", "text": "縦"}],
+        {"engine": "test", "layout": {"orientation": "HORIZONTAL"}},
+        {annotation_id: {"regions": [], "provenance": {"layout": {"orientation": "HORIZONTAL"}}}},
+    ) is True
+    assert client.put(
+        f"/api/imports/{import_id}/provenance-supplement",
+        headers=headers,
+        json={"sourceKind": "selfpublish", "acquiredDate": "2026-03-04"},
+    ).status_code == 200
+    page = client.get(f"/api/pages/{page_id}").json()
+    assert page["page_ocr_orientation"] == "HORIZONTAL"
+    assert page["annotations"][0]["capture_ocr_orientation"] == "HORIZONTAL"
+    assert page["source_provenance"]["sourceKind"] == "selfpublish"
+    assert page["source_provenance"]["getDate"] == "202603040000"
+    assert page["source_provenance"]["provenanceSupplemented"] is True
+

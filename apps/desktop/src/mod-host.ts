@@ -3,6 +3,9 @@ import { lstat, mkdir, readFile, readdir, realpath, stat } from "node:fs/promise
 import * as path from "node:path";
 import { KeyedSerialQueue, writeFileAtomic } from "./atomic-file";
 import {
+  MOD_ID_PATTERN,
+  MAX_MOD_ID_LENGTH,
+  isValidModId,
   MOD_PERMISSIONS,
   MOD_TRANSFORM_STAGES,
   CAPABILITY_PERMISSION,
@@ -15,6 +18,8 @@ import {
   type ModPermission,
   type ModTransformStage
 } from "./features/mod-manager/shared/mod-contract";
+
+export { MOD_ID_PATTERN, MAX_MOD_ID_LENGTH, isValidModId };
 
 /**
  * The host side of the pre-alpha Mod boundary.
@@ -30,7 +35,8 @@ export const MOD_API_VERSION = 1 as const;
 export const MOD_DIRECTORY_NAME = "mods" as const;
 export const MOD_MANIFEST_NAME = "maginalia.mod.json" as const;
 
-const MOD_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9]+(?:-[a-z0-9]+)*)+$/u;
+export const MAX_MOD_VERSION_LENGTH = 64;
+export const MAX_MOD_MANIFEST_BYTES = 256 * 1024;
 const MOD_VERSION_PATTERN = /^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/u;
 const CONTRIBUTION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
 const GROUP_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/u;
@@ -357,13 +363,13 @@ export function parseModManifest(value: unknown): ModManifestParseResult {
       || new Set(value.permissions).size !== value.permissions.length)) {
     return { kind: "invalid", message: `Manifest permissions must be a list of: ${MOD_PERMISSIONS.join(", ")}.` };
   }
-  if (typeof value.id !== "string" || !MOD_ID_PATTERN.test(value.id)) {
+  if (!isValidModId(value.id)) {
     return { kind: "invalid", message: "Manifest id must be a lowercase namespaced identifier." };
   }
   if (!boundedText(value.name, MAX_TITLE_LENGTH)) {
     return { kind: "invalid", message: "Manifest name must be non-empty bounded text." };
   }
-  if (typeof value.version !== "string" || !MOD_VERSION_PATTERN.test(value.version)) {
+  if (typeof value.version !== "string" || value.version.length > MAX_MOD_VERSION_LENGTH || !MOD_VERSION_PATTERN.test(value.version)) {
     return { kind: "invalid", message: "Manifest version must be a semantic version." };
   }
   if (value.apiVersion !== MOD_API_VERSION) {
@@ -429,6 +435,9 @@ async function inspectCandidate(
     const manifestStats = await lstat(manifestPath);
     if (!manifestStats.isFile()) {
       return { directoryName, directoryPath, manifestPath, error: "Manifest is not a regular file." };
+    }
+    if (manifestStats.size > MAX_MOD_MANIFEST_BYTES) {
+      return { directoryName, directoryPath, manifestPath, error: "Manifest exceeds the maximum allowed size." };
     }
     const raw = await readFile(manifestPath, "utf8");
     let parsed: unknown;
@@ -870,6 +879,14 @@ export class ModHost {
         finish(() => reject(error instanceof Error ? error : new Error(`Mod ${label} could not be sent.`)));
       }
     });
+  }
+
+  /** Stop one running MOD worker so its directory can be replaced or trashed cleanly on Windows. */
+  public async stopMod(modId: string): Promise<void> {
+    const runtime = this.runtimes.get(modId);
+    if (runtime === undefined) return;
+    this.runtimes.delete(modId);
+    await this.stopRuntime(runtime);
   }
 
   public async dispose(): Promise<void> {

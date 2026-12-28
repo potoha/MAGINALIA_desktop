@@ -301,6 +301,23 @@ describe("WritingController", () => {
     })).toMatchObject({ kind: "error", code: "stale-target" });
   });
 
+  it("does not pin externalSelection when applySourceEdit runs in Edit mode", async () => {
+    const { controller, surface } = makeHarness({
+      open: () => Promise.resolve(opened("edit-mode-1", "edit.md", "alpha beta"))
+    });
+    await controller.open();
+    const initial = controller.getDocumentState()!;
+    const result = controller.applySourceEdit({
+      documentId: initial.documentId,
+      revision: initial.revision,
+      range: { start: 0, end: 5 },
+      replacement: "ALPHA"
+    });
+    expect(result).toMatchObject({ kind: "applied" });
+    surface.select({ start: 6, end: 10 });
+    expect(controller.getSelection()).toEqual({ start: 6, end: 10 });
+  });
+
   it("gives Monaco selection ownership after Preview selection and formats Monaco's range", async () => {
     const { controller, surface } = makeHarness({
       open: () => Promise.resolve(opened("selection-a", "a.md", "old new"))

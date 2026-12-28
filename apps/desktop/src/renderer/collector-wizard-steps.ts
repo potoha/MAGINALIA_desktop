@@ -31,6 +31,7 @@ export type WizardAction =
   | "reveal-folder"
   | "reveal-legacy"
   | "check-connection"
+  | "retry-status"
   | "back"
   | "next"
   | "close";
@@ -38,6 +39,7 @@ export type WizardAction =
 export interface WizardState {
   /** `null` until the first status arrived. */
   readonly status: CollectorLinkStatus | null;
+  readonly statusFailed?: boolean;
   readonly step: WizardStep;
   readonly browser: CollectorBrowserId;
   /** One line about the last action (polite live region). */
@@ -76,7 +78,7 @@ export interface WizardView {
 }
 
 export function initialWizardState(): WizardState {
-  return { status: null, step: 1, browser: "chrome", message: null, problem: null, connection: null, busy: false };
+  return { status: null, statusFailed: false, step: 1, browser: "chrome", message: null, problem: null, connection: null, busy: false };
 }
 
 export const WIZARD_TITLE = "Collector 連携の設定";
@@ -107,6 +109,17 @@ export function wizardView(state: WizardState): WizardView {
 function buildView(state: WizardState): Omit<WizardView, "message" | "problem"> {
   const status = state.status;
   if (status === null) {
+    if (state.statusFailed === true) {
+      return {
+        progress: null,
+        title: WIZARD_TITLE,
+        blocks: [{ kind: "paragraph", text: "Collector 連携の状態を確認できませんでした。再試行してください。", tone: "warning" }],
+        actions: [
+          { action: "retry-status", label: "再試行", primary: true, disabled: state.busy },
+          { action: "close", label: "閉じる" }
+        ]
+      };
+    }
     return { progress: null, title: WIZARD_TITLE, blocks: [{ kind: "paragraph", text: "状態を確認しています…", tone: "muted" }], actions: [{ action: "close", label: "閉じる" }] };
   }
   if (!status.available) {

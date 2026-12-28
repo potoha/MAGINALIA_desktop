@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import hmac
 import json
@@ -24,6 +24,7 @@ from .db import (
     MAX_SEARCH_LIMIT,
     MAX_SEARCH_OFFSET,
     MAX_SEARCH_QUERY_LENGTH,
+    PageApprovalConflict,
     PageRotationConflict,
     Workspace,
 )
@@ -224,6 +225,8 @@ def create_app(
     )
     bundle_importer = BundleV31Importer(workspace, settings.imports_path, magicap_importer.limits, magicap_importer)
     ocr_lock = threading.Lock()
+    active_ocr_pages: set[str] = set()
+    active_ocr_pages_guard = threading.Lock()
     app = FastAPI(title="Digital Marginalia Reviewer", docs_url=None, redoc_url=None)
     app.add_middleware(
         BrowserSecurityMiddleware,
@@ -233,6 +236,7 @@ def create_app(
     app.state.workspace = workspace
     app.state.recovered_pages = recovered
     app.state.ocr_lock = ocr_lock
+    app.state.active_ocr_pages = active_ocr_pages
     app.state.enable_legacy_github = settings.enable_legacy_github
     app.state.book_title_fetcher = settings.book_title_fetcher or default_fetcher
 
@@ -244,7 +248,15 @@ def create_app(
     def index() -> str:
         if settings.enable_legacy_github:
             return INDEX_HTML
-        return INDEX_HTML.replace('<section id="publication"', '<section id="publication" hidden')
+        return (
+            INDEX_HTML
+            .replace(
+                '<p id="settingsLede" class="lede">GitHub連携は、ユーザー名とアクセストークンだけで設定できます。</p>',
+                '<p id="settingsLede" class="lede">このPCのレビュー領域と Shelf の登録先を確認できます。</p>',
+            )
+            .replace('<section id="githubSettings"', '<section id="githubSettings" hidden')
+            .replace('<section id="publication"', '<section id="publication" hidden')
+        )
 
     @app.get("/api/health")
     def health() -> dict[str, object]:
@@ -410,8 +422,11 @@ def create_app(
     def page_ocr_details(page_id: str) -> dict[str, object]:
         from .ocr_details import ocr_details
 
-        result = page_or_404(page_id)
-        return ocr_details(result.get("ocr_regions"), result.get("ocr_provenance"))
+        raw = workspace.get_page_ocr_raw(page_id)
+        if raw is None:
+            raise HTTPException(404, "page not found")
+        regions, provenance = raw
+        return ocr_details(regions, provenance)
 
     @app.get("/api/pages/{page_id}/image")
     def page_image(page_id: str) -> FileResponse:
@@ -428,37 +443,48 @@ def create_app(
                 503,
                 "このPCでは文字認識を利用できません。画像を見ながら引用本文を入力できます。文字認識を使うには、MAGINALIAの修復または再インストールを行ってください。",
             )
-        with ocr_lock:
-            result = page_or_404(page_id)
-            if not workspace.transition(page_id, {"PENDING", "FAILED", "NEEDS_REVIEW"}, "RUNNING"):
-                raise HTTPException(409, "page is already running or approved")
-            try:
-                adapter = NdlocrLiteAdapter(settings.ndlocr_config, settings.ocr_timeout_seconds)
-                regions, provenance = recognize_page_layout_aware(
-                    adapter.recognize, Path(str(result["image_path"])), int(result["width"]), int(result["height"]), page_id
-                )
-                capture_ocr = {
-                    str(annotation["id"]): adapter.recognize_selected_region(
-                        Path(str(result["image_path"])),
-                        int(result["width"]),
-                        int(result["height"]),
-                        page_id,
-                        str(annotation["id"]),
-                        annotation["selected_region"],
+        with active_ocr_pages_guard:
+            if page_id in active_ocr_pages:
+                raise HTTPException(409, "このページの文字認識はすでに実行中です")
+            active_ocr_pages.add(page_id)
+        try:
+            with ocr_lock:
+                result = page_or_404(page_id)
+                if not workspace.transition(page_id, {"PENDING", "FAILED", "NEEDS_REVIEW"}, "RUNNING"):
+                    raise HTTPException(409, "page is already running or approved")
+                try:
+                    adapter = NdlocrLiteAdapter(settings.ndlocr_config, settings.ocr_timeout_seconds)
+                    regions, provenance = recognize_page_layout_aware(
+                        adapter.recognize, Path(str(result["image_path"])), int(result["width"]), int(result["height"]), page_id
                     )
-                    for annotation in result["annotations"]
-                    if annotation.get("selected_region") is not None
-                }
-                workspace.save_ocr(page_id, regions, provenance, capture_ocr)
-            except OcrConfigurationError as exc:
-                workspace.fail_ocr(page_id, "OCR optional component is unavailable")
-                raise HTTPException(
-                    503,
-                    "このPCでは文字認識を利用できません。画像を見ながら引用本文を入力できます。文字認識を使うには、MAGINALIAの修復または再インストールを行ってください。",
-                ) from exc
-            except Exception as exc:
-                workspace.fail_ocr(page_id, str(exc))
-                raise HTTPException(502, str(exc)) from exc
+                    capture_ocr = {
+                        str(annotation["id"]): adapter.recognize_selected_region(
+                            Path(str(result["image_path"])),
+                            int(result["width"]),
+                            int(result["height"]),
+                            page_id,
+                            str(annotation["id"]),
+                            annotation["selected_region"],
+                        )
+                        for annotation in result["annotations"]
+                        if annotation.get("selected_region") is not None
+                    }
+                    if not workspace.save_ocr(page_id, regions, provenance, capture_ocr):
+                        raise HTTPException(409, "page status changed during OCR")
+                except HTTPException:
+                    raise
+                except OcrConfigurationError as exc:
+                    workspace.fail_ocr(page_id, "OCR optional component is unavailable")
+                    raise HTTPException(
+                        503,
+                        "このPCでは文字認識を利用できません。画像を見ながら引用本文を入力できます。文字認識を使うには、MAGINALIAの修復または再インストールを行ってください。",
+                    ) from exc
+                except Exception as exc:
+                    workspace.fail_ocr(page_id, str(exc))
+                    raise HTTPException(502, str(exc)) from exc
+        finally:
+            with active_ocr_pages_guard:
+                active_ocr_pages.discard(page_id)
         return {"status": "NEEDS_REVIEW"}
 
     @app.post("/api/pages/{page_id}/rotate")
@@ -561,6 +587,8 @@ def create_app(
         page_or_404(page_id)
         try:
             approved = workspace.approve_page(page_id, int(time.time() * 1000))
+        except PageApprovalConflict as exc:
+            raise HTTPException(409, str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
         if not approved:
@@ -571,6 +599,8 @@ def create_app(
     def approve_capture(annotation_id: str) -> dict[str, bool]:
         try:
             approved = workspace.approve_capture(annotation_id, int(time.time() * 1000))
+        except PageApprovalConflict as exc:
+            raise HTTPException(409, str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
         if not approved:

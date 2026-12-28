@@ -26,8 +26,9 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { lstat, mkdir, open, readFile, readdir, realpath, rename, link, unlink } from "node:fs/promises";
+import { lstat, mkdir, open, readFile, readdir, realpath, link, unlink } from "node:fs/promises";
 import * as path from "node:path";
+import { renameWithRetry } from "./atomic-file.js";
 import { setTimeout as delay } from "node:timers/promises";
 import type {
   ShelfAnnotationV04,
@@ -524,7 +525,7 @@ async function reapObservedDeadLease(
 
   const quarantine = `${lockPath}.${randomUUID()}.reap`;
   try {
-    await rename(lockPath, quarantine);
+    await renameWithRetry(lockPath, quarantine);
   } catch (error: unknown) {
     try { await unlink(pinPath); } catch { /* Best effort. */ }
     return isMissing(error) ? "changed" : "uncertain";
@@ -741,7 +742,7 @@ async function writeJournalRecord(
     } finally {
       await handle.close();
     }
-    await rename(temporary, target);
+    await renameWithRetry(temporary, target);
   } catch {
     fail("shelf-write-journal-unavailable", "The Shelf write journal record cannot be persisted.");
   } finally {

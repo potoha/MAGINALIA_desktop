@@ -12,9 +12,9 @@
  *
  * Electron is injected, so this file does not import it.
  */
-import { open, readFile, rename, stat } from "node:fs/promises";
+import { open, readFile, stat } from "node:fs/promises";
 import path from "node:path";
-import { KeyedSerialQueue, writeFileAtomic } from "../../../atomic-file";
+import { KeyedSerialQueue, fileQueueKey, renameWithRetry, writeFileAtomic } from "../../../atomic-file";
 import {
   THEME_EXPORT_CHANNEL,
   THEME_IMPORT_CHANNEL,
@@ -95,7 +95,7 @@ export function createThemeStore(userDataPath: string, now: () => Date = () => n
       const target = `${filePath}.corrupt-${stamp(now())}${attempt === 0 ? "" : `-${attempt}`}`;
       const exists = await stat(target).then(() => true, () => false);
       if (exists) continue;
-      await rename(filePath, target);
+      await renameWithRetry(filePath, target);
       return;
     }
     throw new Error("No free quarantine name for the corrupt themes file.");
@@ -151,8 +151,8 @@ export function createThemeStore(userDataPath: string, now: () => Date = () => n
   };
   // Review M-7: loads (which may set a corrupt file aside) and saves of one file run one at a time.
   return {
-    load: () => THEMES_FILE_ACCESS.run(filePath, () => store.load()),
-    save: (value) => THEMES_FILE_ACCESS.run(filePath, () => store.save(value))
+    load: () => THEMES_FILE_ACCESS.run(fileQueueKey(filePath), () => store.load()),
+    save: (value) => THEMES_FILE_ACCESS.run(fileQueueKey(filePath), () => store.save(value))
   };
 }
 

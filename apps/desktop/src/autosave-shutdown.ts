@@ -109,3 +109,14 @@ export class WindowCloseFlushGuard {
       });
   }
 }
+
+export interface MainWindowNavigationDetails {
+  readonly isMainFrame: boolean;
+  readonly isSameDocument: boolean;
+}
+
+/** Clear main-window readiness only when the main frame navigates to a new document (never for iframes or hash/history updates). */
+export function shouldClearRendererReadyOnNavigation(details: MainWindowNavigationDetails): boolean {
+  return details.isMainFrame && !details.isSameDocument;
+}
+

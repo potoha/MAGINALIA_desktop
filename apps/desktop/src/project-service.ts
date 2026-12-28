@@ -1,6 +1,7 @@
-import { lstat, mkdir, readFile, realpath, rename, unlink, writeFile } from "node:fs/promises";
+import { lstat, mkdir, open, readFile, realpath, unlink } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import * as path from "node:path";
+import { renameWithRetry, writeFileExclusive } from "./atomic-file";
 import {
   DocumentWorkspaceService,
   type DocumentWorkspaceFailure,
@@ -193,21 +194,31 @@ export class FileProjectPathStore implements ProjectPathStore {
   }
 
   private async writeNewSettings(value: Record<string, unknown>): Promise<void> {
-    await mkdir(path.dirname(this.filePath), { recursive: true });
     // Exclusive creation means a concurrently appearing config is never
     // replaced by this bootstrap placeholder.
-    await writeFile(this.filePath, serializeProjectPathSettings(value), { encoding: "utf8", flag: "wx" });
+    const outcome = await writeFileExclusive(this.filePath, serializeProjectPathSettings(value));
+    if (outcome === "exists") {
+      const error = new Error("Project path settings already exist.") as NodeJS.ErrnoException;
+      error.code = "EEXIST";
+      throw error;
+    }
   }
 
   private async replaceSettings(previousText: string, value: Record<string, unknown>): Promise<void> {
     const temporary = `${this.filePath}.${randomUUID()}.tmp`;
     try {
-      await writeFile(temporary, serializeProjectPathSettings(value), { encoding: "utf8", flag: "wx" });
+      const handle = await open(temporary, "wx");
+      try {
+        await handle.writeFile(serializeProjectPathSettings(value), "utf8");
+        await handle.sync();
+      } finally {
+        await handle.close();
+      }
       const current = await this.readSettings();
       if (current.kind !== "valid" || current.text !== previousText) {
         throw new Error("Project path settings changed during update.");
       }
-      await rename(temporary, this.filePath);
+      await renameWithRetry(temporary, this.filePath);
     } finally {
       await unlink(temporary).catch(() => undefined);
     }

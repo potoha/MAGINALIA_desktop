@@ -96,4 +96,21 @@ describe("function index view", () => {
     const reopened = r.host.findAll((e) => e.tagName === "details" && e.attributes.has("open"));
     expect(reopened.map((d) => d.dataset.exoGroup)).toEqual([openLabel]);
   });
+
+  it("uses unique heading ids, mounts style once, and falls back focus to summary when a button disables", () => {
+    const first = rig(CMDS);
+    const second = rig(CMDS);
+    const h1 = first.host.findAll((e) => e.tagName === "h3")[0]!;
+    const h2 = second.host.findAll((e) => e.tagName === "h3")[0]!;
+    expect(h1.id).not.toBe(h2.id);
+
+    const styleBefore = first.host.findAll((e) => e.tagName === "style")[0]!;
+    const save = first.buttons().find((b) => b.dataset.exoCommandId === "maginalia.document.save")!;
+    save.focus();
+    first.state.disabled = ["maginalia.document.save"];
+    for (const l of first.listeners) l();
+    expect(first.host.findAll((e) => e.tagName === "style")).toEqual([styleBefore]);
+    expect(first.doc.activeElement?.tagName).toBe("summary");
+    expect(first.doc.activeElement?.dataset.exoGroup).toBe("文書");
+  });
 });

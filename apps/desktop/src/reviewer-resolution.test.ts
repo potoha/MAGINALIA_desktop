@@ -265,4 +265,27 @@ describe("Reviewer QuoteRef source resolution", () => {
     expect(result.kind).toBe("resolved");
     expect(fetcher).toHaveBeenCalledTimes(3);
   });
+
+  it("accepts null captureId while rejecting missing, empty, or non-string values", async () => {
+    const target = quotation("null-capture", { captureId: null });
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (url.searchParams.get("offset") === "0") return searchPage([target], 1, 0);
+      return publication(ISBN);
+    });
+    await expect(adapterWith(fetcher)(marker(target.annotationId))).resolves.toMatchObject({ kind: "resolved" });
+
+    for (const badCaptureId of [undefined, "", 123]) {
+      const badRow = { ...target } as Record<string, unknown>;
+      if (badCaptureId === undefined) delete badRow.captureId;
+      else badRow.captureId = badCaptureId;
+      const result = await adapterWith(async () => new Response(JSON.stringify({
+        results: [badRow],
+        total: 1,
+        limit: REVIEWER_RESOLUTION_SEARCH_LIMIT,
+        offset: 0
+      }), { status: 200 }))(marker(target.annotationId));
+      expect(result).toMatchObject({ kind: "error", code: "pagination-inconsistent" });
+    }
+  });
 });

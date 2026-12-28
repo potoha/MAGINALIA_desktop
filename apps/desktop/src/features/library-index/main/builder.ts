@@ -200,8 +200,17 @@ function digest(parts: readonly string[]): string {
 /** The Shelf as the index saw it: ids, words and memos of every book and annotation (in memory, no file access). */
 export function shelfFingerprint(entities: ShelfEntitiesLike): string {
   const parts: string[] = [];
-  for (const book of entities.books) parts.push(`b:${book.id}:${book.title ?? ""}:${book.authors?.join("、") ?? ""}:${book.publisher ?? ""}:${book.year ?? ""}:${book.url ?? ""}`);
-  for (const annotation of entities.annotations) parts.push(`a:${annotation.id}:${annotation.quote}:${annotation.privateMemo ?? ""}:${annotation.comment ?? ""}:${annotation.location?.page ?? ""}`);
+  for (const book of entities.books) {
+    parts.push(`b:${book.id}:${book.title ?? ""}:${book.authors?.join("、") ?? ""}:${book.publisher ?? ""}:${book.year ?? ""}:${book.isbn13 ?? ""}:${book.url ?? ""}`);
+  }
+  for (const annotation of entities.annotations) {
+    const sourceId = typeof annotation.source === "string" ? annotation.source : annotation.source.id;
+    const reviewer = annotation.deviceMetadata?.maginaliaReviewer;
+    const reviewerAnnotationId = typeof reviewer === "object" && reviewer !== null && typeof (reviewer as { annotationId?: unknown }).annotationId === "string"
+      ? (reviewer as { annotationId: string }).annotationId
+      : "";
+    parts.push(`a:${annotation.id}:${sourceId}:${annotation.quote}:${annotation.privateMemo ?? ""}:${annotation.comment ?? ""}:${annotation.location?.page ?? ""}:${annotation.location?.path ?? ""}:${annotation.isbn13 ?? ""}:${annotation.url ?? ""}:${reviewerAnnotationId}`);
+  }
   return digest(parts.sort());
 }
 
@@ -221,8 +230,12 @@ export async function projectFingerprint(project: IndexProject): Promise<string>
   parts.push(await statPart(path.join(project.root, ...BIBLIOGRAPHY_RELATIVE_PATH.split("/")), "bib"));
   const knowledge = path.join(project.root, ".maginalia", "knowledge");
   if (await isPlainDirectory(knowledge)) {
-    for (const entry of (await readdir(knowledge, { withFileTypes: true })).slice(0, MAX_MATERIALS)) {
-      if (entry.isDirectory()) parts.push(await statPart(path.join(knowledge, entry.name, "document.json"), `k:${entry.name}`));
+    const dirs = (await readdir(knowledge, { withFileTypes: true }))
+      .filter((entry) => entry.isDirectory() && /^doc-[0-9a-f]{16}$/u.test(entry.name))
+      .sort((left, right) => left.name.localeCompare(right.name))
+      .slice(0, MAX_MATERIALS);
+    for (const entry of dirs) {
+      parts.push(await statPart(path.join(knowledge, entry.name, "document.json"), `k:${entry.name}`));
     }
   }
   return digest(parts);

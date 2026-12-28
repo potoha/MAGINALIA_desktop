@@ -309,5 +309,6 @@ export class CodeMirrorMarkdownSurface implements WritingSurface {
     this.view.destroy();
     this.changeListeners.clear();
     this.selectionListeners.clear();
+    this.userEditListeners.clear();
   }
 }

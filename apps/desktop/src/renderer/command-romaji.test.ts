@@ -60,4 +60,13 @@ describe("romaji and kana reach commands", () => {
       for (const reading of readings) expect(isKanaOnly(reading.replace(/[・（）()]/gu, "")), `${id}: ${reading}`).toBe(true);
     }
   });
+
+  it("highlights kana matches in category and description", () => {
+    const r = new CommandRegistry();
+    r.register({ id: "maginalia.test.cat", title: "Sample", category: "テーマ", description: "ほぞんする" }, () => undefined);
+    const catHit = r.search("te-ma", context)[0];
+    expect(catHit?.categoryMatches.length).toBeGreaterThan(0);
+    const descHit = r.search("hozon", context)[0];
+    expect(descHit?.descriptionMatches.length).toBeGreaterThan(0);
+  });
 });

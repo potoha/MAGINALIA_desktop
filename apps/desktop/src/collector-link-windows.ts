@@ -76,8 +76,13 @@ export async function readSmallFile(target: string, maxBytes: number): Promise<U
     const handle = await open(target, "r");
     try {
       const buffer = Buffer.alloc(maxBytes + 1);
-      const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
-      return bytesRead > maxBytes ? null : buffer.subarray(0, bytesRead);
+      let offset = 0;
+      while (offset < buffer.length) {
+        const { bytesRead } = await handle.read(buffer, offset, buffer.length - offset, offset);
+        if (bytesRead === 0) break;
+        offset += bytesRead;
+      }
+      return offset > maxBytes ? null : buffer.subarray(0, offset);
     } finally {
       await handle.close();
     }

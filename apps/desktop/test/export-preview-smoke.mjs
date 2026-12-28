@@ -1,6 +1,6 @@
 // Real Electron smoke for the read-only export preview (プレビュー = 流す表示, 印刷ビュー = ページ表示).
 // Usage: npm run build && node test/export-preview-smoke.mjs [--shots <dir>]
-import { mkdtemp, rm, writeFile, mkdir } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -42,10 +42,11 @@ const fixture = path.join(root, "日本語の原稿.md");
 await writeFile(fixture, FIXTURE, "utf8");
 if (shotsDir) await mkdir(shotsDir, { recursive: true });
 let app;
+const extraElectronArgs = process.platform === "linux" ? ["--no-sandbox"] : [];
 try {
   const env = { ...process.env, MAGINALIA_SMOKE_EXPECTED_USER_DATA: path.join(root, "profile") };
   delete env.ELECTRON_RUN_AS_NODE;
-  app = await _electron.launch({ executablePath: electronExecutable, cwd: desktopRoot, env, args: [`--user-data-dir=${path.join(root, "profile")}`, mainPath, "--smoke-editor", fixture] });
+  app = await _electron.launch({ executablePath: electronExecutable, cwd: desktopRoot, env, args: [...extraElectronArgs, `--user-data-dir=${path.join(root, "profile")}`, mainPath, "--smoke-editor", fixture] });
   const page = await app.firstWindow();
   await page.waitForSelector("#open-markdown", { state: "attached", timeout: 60_000 });
   await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(1500, 950); w.center(); });
@@ -123,6 +124,148 @@ try {
   await page.keyboard.press("Control+Z");
   await page.waitForTimeout(200);
   check("the undo history continued across the mode change", !(await page.locator(".maginalia-cm6 .cm-content").innerText()).includes("追記"));
+  await app.close().catch(() => undefined);
+  app = undefined;
+
+  // Normal-launch (no --smoke-*) close/quit flush checks: opening a preview or print-view iframe
+  // must not clear mainWindowRendererReady and skip the final autosave flush.
+  const waitForMainWindow = async (launched) => {
+    const deadline = Date.now() + 60_000;
+    while (Date.now() < deadline) {
+      for (const candidate of launched.windows()) {
+        if (candidate.isClosed()) continue;
+        const hasWorkbench = await candidate.locator("#workbench").count().catch(() => 0);
+        if (hasWorkbench > 0) return candidate;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    throw new Error("main window with #workbench did not appear within 60s");
+  };
+
+  const runCloseFlushScenario = async ({ label, viewCommand, waitForFrame, exitMode, marker, index }) => {
+    const scenarioRoot = path.join(root, `flush-${index}`);
+    const projectRoot = path.join(scenarioRoot, "研究プロジェクト");
+    const profile = path.join(scenarioRoot, "profile");
+    const manuscript = path.join(projectRoot, "本稿.md");
+    await mkdir(projectRoot, { recursive: true });
+    await mkdir(profile, { recursive: true });
+    await writeFile(manuscript, "# 本稿\n\n本文の段落。\n", "utf8");
+    await writeFile(path.join(profile, "first-run-setup.json"), `${JSON.stringify({ schemaVersion: 1, stage: "complete" })}\n`, "utf8");
+    const childEnv = { ...process.env };
+    delete childEnv.ELECTRON_RUN_AS_NODE;
+    delete childEnv.MAGINALIA_SMOKE_EXPECTED_USER_DATA;
+    const launched = await _electron.launch({ executablePath: electronExecutable, cwd: desktopRoot, env: childEnv, args: [...extraElectronArgs, `--user-data-dir=${profile}`, mainPath] });
+    let exited = false;
+    const exitPromise = new Promise((resolve) => {
+      const proc = launched.process();
+      if (proc.exitCode !== null || proc.signalCode !== null) {
+        exited = true;
+        resolve({ code: proc.exitCode, signal: proc.signalCode });
+        return;
+      }
+      proc.once("exit", (code, signal) => {
+        exited = true;
+        resolve({ code, signal });
+      });
+    });
+    try {
+      const page = await waitForMainWindow(launched);
+      if (process.env.SMOKE_DEBUG) {
+        page.on("console", (m) => process.stdout.write(`FLUSH[${index}] CONSOLE ${m.type()} ${m.text()}\n`));
+        page.on("pageerror", (e) => process.stdout.write(`FLUSH[${index}] PAGEERROR ${e.message}\n`));
+      }
+      await page.waitForTimeout(1500);
+      await launched.evaluate(({ dialog }, folder) => {
+        dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+      }, projectRoot);
+      const runPalette = async (query) => {
+        const input = page.locator(".command-palette input").first();
+        if (await input.isVisible().catch(() => false)) { await page.keyboard.press("Escape"); await page.waitForTimeout(200); }
+        await page.keyboard.press("Control+Shift+P");
+        if (!(await input.waitFor({ timeout: 5_000 }).then(() => true, () => false))) {
+          await page.keyboard.press("Control+Shift+P");
+          await input.waitFor({ timeout: 10_000 });
+        }
+        await page.waitForTimeout(150);
+        await input.fill(`>${query}`);
+        await page.waitForTimeout(250);
+        await page.keyboard.press("Enter");
+        await page.waitForTimeout(300);
+      };
+      await runPalette("Open Project");
+      await page.waitForFunction(() => document.body.innerText.includes("本稿.md"), undefined, { timeout: 15_000 });
+      await page.getByText("本稿.md", { exact: true }).first().click();
+      await page.waitForFunction(() => (document.querySelector(".maginalia-cm6 .cm-content")?.textContent ?? "").includes("本文の段落"), undefined, { timeout: 15_000 });
+
+      await runPalette(viewCommand);
+      const frame = page.frameLocator("#export-preview iframe.export-preview-frame");
+      await waitForFrame(frame);
+
+      await runPalette("書く（エディタ）");
+      await page.locator(".maginalia-cm6").waitFor({ state: "visible", timeout: 10_000 });
+      await page.locator(".maginalia-cm6 .cm-content").click();
+      await page.keyboard.press("Control+End");
+      await page.keyboard.type(marker);
+      const statusBeforeExit = await page.waitForFunction(
+        () => document.querySelector("#document-status")?.dataset.state === "modified",
+        undefined,
+        { timeout: 250 }
+      ).then(() => "modified", async () => (await page.locator("#document-status").getAttribute("data-state")) ?? "missing");
+
+      if (exitMode === "quit") {
+        await launched.evaluate(({ app: electronApp }) => { setTimeout(() => electronApp.quit(), 0); });
+      } else {
+        await launched.evaluate(({ BrowserWindow }) => {
+          const win = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && w.webContents.getURL().endsWith("/index.html")) ?? BrowserWindow.getAllWindows()[0];
+          setTimeout(() => win?.close(), 0);
+        });
+      }
+
+      const exitResult = await Promise.race([
+        exitPromise,
+        new Promise((_, reject) => setTimeout(() => reject(new Error(`${label}: process did not exit within 20s`)), 20_000))
+      ]);
+      const savedText = await readFile(manuscript, "utf8");
+      const ok = statusBeforeExit === "modified" && exitResult.code === 0 && savedText.includes(marker);
+      check(label, ok, `statusBeforeExit=${statusBeforeExit} exit=${exitResult.code ?? exitResult.signal} saved=${savedText.includes(marker)}`);
+    } finally {
+      if (!exited) await launched.close().catch(() => undefined);
+    }
+  };
+
+  const scenarios = [
+    {
+      label: "プレビュー → 書く → 1秒以内 app.quit() で保存される",
+      viewCommand: "プレビュー（読み取り専用）",
+      waitForFrame: (frame) => frame.locator("h1").waitFor({ timeout: 15_000 }),
+      exitMode: "quit",
+      marker: "FLUSH_PREVIEW_QUIT"
+    },
+    {
+      label: "印刷ビュー → 書く → 1秒以内 app.quit() で保存される",
+      viewCommand: "印刷ビュー（読み取り専用）",
+      waitForFrame: (frame) => frame.locator("[data-vivliostyle-page-container]").first().waitFor({ timeout: 60_000 }),
+      exitMode: "quit",
+      marker: "FLUSH_PRINT_QUIT"
+    },
+    {
+      label: "プレビュー → 書く → 1秒以内 × (window.close) で保存される",
+      viewCommand: "プレビュー（読み取り専用）",
+      waitForFrame: (frame) => frame.locator("h1").waitFor({ timeout: 15_000 }),
+      exitMode: "close",
+      marker: "FLUSH_PREVIEW_CLOSE"
+    },
+    {
+      label: "印刷ビュー → 書く → 1秒以内 × (window.close) で保存される",
+      viewCommand: "印刷ビュー（読み取り専用）",
+      waitForFrame: (frame) => frame.locator("[data-vivliostyle-page-container]").first().waitFor({ timeout: 60_000 }),
+      exitMode: "close",
+      marker: "FLUSH_PRINT_CLOSE"
+    }
+  ];
+  for (let index = 0; index < scenarios.length; index += 1) {
+    await runCloseFlushScenario({ ...scenarios[index], index });
+  }
 } catch (error) {
   check("smoke ran to the end", false, error instanceof Error ? error.message : String(error));
   if (process.env.SMOKE_DEBUG) { const w = app ? await app.firstWindow().catch(() => null) : null; if (w) { process.stdout.write(await w.evaluate(() => { const r = document.querySelector("#export-preview"); const f = r?.querySelector("iframe"); return JSON.stringify({ root: r?.getBoundingClientRect(), frame: f?.getBoundingClientRect(), stage: r?.querySelector(".export-preview-stage")?.getBoundingClientRect(), hidden: r?.hidden }); }) + "\n"); if (shotsDir) await w.screenshot({ path: path.join(shotsDir, "fail.png") }); } }
@@ -133,3 +276,4 @@ try {
 const failed = results.filter((result) => !result.ok);
 process.stdout.write(`\n${results.length - failed.length}/${results.length} passed\n`);
 process.exit(failed.length === 0 ? 0 : 1);
+

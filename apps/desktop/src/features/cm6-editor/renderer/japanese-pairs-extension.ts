@@ -34,12 +34,12 @@ export const autoClosers = StateField.define<RangeSet<CloserMarker>>({
 
 export function isAutoCloserAt(view: EditorView, pos: number): boolean {
   let found = false;
-  view.state.field(autoClosers).between(pos, pos + 1, (from) => { if (from === pos) found = true; });
+  view.state.field(autoClosers, false)?.between(pos, pos + 1, (from) => { if (from === pos) found = true; });
   return found;
 }
 
 function afterComposition(view: EditorView, startHead: number): void {
-  if (view.composing) return;
+  if (view.composing || view.state.field(autoClosers, false) === undefined) return;
   const selection = view.state.selection.main;
   if (!selection.empty) return;
   const head = selection.head;
@@ -68,7 +68,10 @@ const compositionTracker = EditorView.domEventHandlers({
     const start = (view as EditorView & { mgCompositionStart?: number }).mgCompositionStart;
     if (start === undefined) return false;
     // Let CodeMirror apply the committed text first; never edit inside the composition itself.
-    setTimeout(() => afterComposition(view, start), 0);
+    setTimeout(() => {
+      if (view.state.field(autoClosers, false) === undefined) return;
+      afterComposition(view, start);
+    }, 0);
     return false;
   }
 });
