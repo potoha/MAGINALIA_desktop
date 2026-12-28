@@ -409,3 +409,11 @@ Keep the requested slice bounded.
 ## Current Reviewer boundary
 
 The Python/FastAPI Reviewer sidecar, `sidecars/contracts/`, and the current Reviewer/Shelf approval flow are supported product paths. Preserve the opaque Reviewer `annotationId` QuoteRef identity and prove lifecycle changes through the real sidecar/Electron smoke where applicable. Historical H.5 recovery notes are not current implementation instructions; use the live source, tests, and accepted MAGINALIA_IDE decisions.
+
+## Spec Kit
+
+Spec Kit 1.5.1 is installed for Claude Code (`.specify/`, `.claude/skills/speckit-*`). Its principles are in `.specify/memory/constitution.md`, derived from this file.
+
+- Bug fixes, including those found with a human-check notebook: run `/speckit-bug-assess`, `/speckit-bug-fix`, `/speckit-bug-test` in order, one slug per bug. Reports go to `.specify/bugs/<slug>/`.
+- New features: `/speckit-specify`, `/speckit-plan`, `/speckit-tasks`, `/speckit-implement`, `/speckit-converge`.
+- `specs/<feature>.md` and `specs/index.md` remain the maintained requirements. `specs/NNN-name/` directories written by Spec Kit are work records; carry accepted requirements back before finishing.
