@@ -24,9 +24,10 @@ import { SyncScheduler } from "../../../sync/sync-scheduler";
 import { readMain } from "../../../sync/sync-repository";
 import { setupBackupDestination, type SetupOutcome } from "../../../sync/sync-setup";
 import type { DerivedSyncState } from "../../../sync/sync-state";
-import { readIdentity } from "../../../repository-local-history";
+import { hasUnrecordedChanges, readIdentity } from "../../../repository-local-history";
 import { hasPendingReceive } from "../../../repository-receive";
 import {
+  BACKUP_CHANGED_CHANNEL,
   BACKUP_CREATE_DESTINATION_CHANNEL,
   BACKUP_ACCEPT_DOCUMENT_CHANNEL,
   BACKUP_DISCONNECT_CHANNEL,
@@ -243,6 +244,8 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
     if (!schedulerInstance) {
       schedulerInstance = new SyncScheduler(ensureDeps(), { sendMode: async (root) => (await entryFor(root))?.send ?? "manual" });
       schedulerInstance.onStateChange((root, _state, run) => {
+        const watcher = folderOwners.get(root)?.owner as { send?: (channel: string) => void; isDestroyed?: () => boolean } | undefined;
+        if (watcher && !watcher.isDestroyed?.()) watcher.send?.(BACKUP_CHANGED_CHANNEL);
         if ((run?.action !== "fast-forward" && !run?.recoveredReceive) || !run) return;
         void notifyReceived(root, run);
       });
@@ -345,6 +348,7 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
     let derived: DerivedSyncState = { state: "NOT_CONFIGURED", reviewCause: null };
     let lastSyncAt: string | null = null;
     let send: SyncSendMode | null = null;
+    let unsent = false;
     const last = run ?? (root ? scheduler().lastResult(root) : null);
     if (root) {
       try {
@@ -356,6 +360,14 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
           if (loaded.status !== "ok") derived = { state: "RECONNECT", reviewCause: null };
           else if (loaded.credential.accountId !== resolution.entry.accountId) derived = { state: "NEEDS_REVIEW", reviewCause: "account-mismatch" };
           else derived = last ? last.state : { state: "PENDING", reviewCause: null };
+          const synced = resolution.entry.lastSyncedCommit;
+          try {
+            unsent = synced === null || await readMain(root) !== synced
+              || await hasUnrecordedChanges(root, await options.historyOptions?.(root));
+          } catch {
+            // Unreadable right now (for example mid-write): leave it to the state.
+          }
+          if (scheduler().isRunning(root)) derived = { state: "SYNCING", reviewCause: null };
         } else if (resolution.kind === "needs-review") {
           derived = { state: "NEEDS_REVIEW", reviewCause: "remote-missing" };
         }
@@ -373,6 +385,7 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
       accountLogin: loaded.status === "ok" ? loaded.credential.login : null,
       hasFolder: root !== null,
       state: derived.state,
+      unsent,
       send,
       reviewCause: derived.reviewCause,
       label: view.label,
@@ -397,7 +410,7 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
 
   const unavailableStatus: BackupStatusView = Object.freeze({
     available: false, unavailableReason: null, connected: false, accountLogin: null, hasFolder: false,
-    state: "NOT_CONFIGURED", send: null, reviewCause: null, label: "バックアップは未設定です", note: null, lastSyncAt: null, detail: null, findings: []
+    state: "NOT_CONFIGURED", unsent: false, send: null, reviewCause: null, label: "バックアップは未設定です", note: null, lastSyncAt: null, detail: null, findings: []
   });
   const genericError = { kind: "error", message: FAILURE_MESSAGES.unknown, status: null } as const;
 

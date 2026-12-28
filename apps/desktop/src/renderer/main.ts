@@ -2409,15 +2409,14 @@ const settingsPanel = registerSettingsPanel({
 });
 // Saved text per document, so that a "saved" notice with no change is not reported to Backup.
 const lastSavedText = new Map<string, string>();
-// Backup / Sync (#65 S9): status button beside the document status, the dialog and the Sync commands.
+// Backup / Sync (#65 S9): footer status, the dialog and the Sync commands.
 const backupSync = registerBackupSync({
   document,
   commandRegistry,
   api: window.maginalia.backup,
   getProjectId: () => projectController?.getState().project?.projectId ?? null,
   executeCommand: (id) => executeCommand(id),
-  statusAnchor: document.querySelector<HTMLElement>("#workdesk-home"),
-  statusPosition: "beforebegin",
+  footerHost: document.querySelector<HTMLElement>("#workbench"),
   flushAll: async () => (await autosaveCoordinator.flushAll()).every((result) => result.kind !== "error"),
   replaceDocument: (documentId, text) => {
     // A document that is no longer open has nothing on screen to protect.

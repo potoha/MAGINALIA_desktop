@@ -1,15 +1,67 @@
 /* Backup / Sync status button and dialog (#65 S9). Uses the theme tokens only. */
-.backup-status {
-  margin-inline-start: auto;
-  margin-inline-end: 0.75rem;
-  padding: 0.1rem 0.6rem;
-  border: 1px solid var(--color-border-default);
-  border-radius: 999px;
-  background: var(--color-surface);
+.backup-bar {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 0.3rem 0.85rem;
+  border-top: 1px solid var(--color-border-default);
+  background: var(--color-status-surface);
   color: var(--color-ink-secondary);
+  font-size: 0.85rem;
+}
+
+.backup-bar[hidden],
+.backup-panel[hidden],
+.backup-bar-send[hidden] {
+  display: none;
+}
+
+.backup-status {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  padding: 0.1rem 0.4rem;
+  border: 1px solid transparent;
+  border-radius: 0.3rem;
+  background: transparent;
+  color: inherit;
   font: inherit;
-  font-size: 0.85em;
   cursor: pointer;
+}
+
+.backup-cloud {
+  font-size: 1.15em;
+}
+
+.backup-bar-send {
+  margin-inline-start: auto;
+  padding: 0.05rem 0.3rem;
+  font: inherit;
+}
+
+.backup-panel {
+  position: absolute;
+  bottom: calc(100% + 0.25rem);
+  left: 0.5rem;
+  z-index: 30;
+  min-width: 16rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 0.4rem;
+  background: var(--color-surface);
+  color: var(--color-ink-primary);
+}
+
+.backup-panel p {
+  margin: 0 0 0.4rem;
+}
+
+.backup-panel button {
+  margin-inline-end: 0.4rem;
 }
 
 .backup-status:hover {
@@ -23,6 +75,7 @@
   outline-offset: 2px;
 }
 
+.backup-status[data-unsent="true"],
 .backup-status[data-state="NEEDS_REVIEW"],
 .backup-status[data-state="RECONNECT"] {
   color: var(--color-ink-primary);
