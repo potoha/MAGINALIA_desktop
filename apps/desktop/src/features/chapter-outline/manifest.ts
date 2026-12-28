@@ -23,7 +23,7 @@ export const CHAPTER_OUTLINE_COMMANDS = Object.freeze([
 ] as const);
 
 export const CHAPTER_OUTLINE_MENU = Object.freeze([
-  { id: "chapter-outline.menu.caret.unnumbered", location: "editor.caret", command: "maginalia.editor.toggleHeadingUnnumbered", group: "outline", order: 10, when: "editor.blockType == 'heading'" },
+  { id: "chapter-outline.menu.caret.unnumbered", location: "editor.caret", command: "maginalia.editor.toggleHeadingUnnumbered", group: "outline", order: 10, when: "editor.blockType == heading" },
   { id: "chapter-outline.menu.caret.select", location: "editor.caret", command: "maginalia.editor.selectOutlineUnit", group: "outline", order: 20 },
   { id: "chapter-outline.menu.caret.up", location: "editor.caret", command: "maginalia.editor.moveOutlineUnitUp", group: "outline", order: 30 },
   { id: "chapter-outline.menu.caret.down", location: "editor.caret", command: "maginalia.editor.moveOutlineUnitDown", group: "outline", order: 40 }
