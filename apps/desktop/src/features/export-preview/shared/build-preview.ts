@@ -87,8 +87,35 @@ export function flowLayoutCss(settings: ExportPresentationSettings): string {
   ].join("\n");
 }
 
+const FOOTNOTE_OPEN = '<span class="footnote">';
+
+/**
+ * Only the page typesetting knows `float: footnote`; the flow view would print such a 脚注 inside its sentence
+ * (PRV-01). Here each one leaves a numbered mark and is listed after the text. The text is escaped, so every
+ * `<span` in it is a real element and nesting can be counted.
+ */
+function listFootnotes(html: string): string {
+  const notes: string[] = [];
+  let output = "";
+  let from = 0;
+  for (let at = html.indexOf(FOOTNOTE_OPEN); at >= 0; at = html.indexOf(FOOTNOTE_OPEN, from)) {
+    const tags = /<span\b|<\/span>/gu;
+    tags.lastIndex = at + FOOTNOTE_OPEN.length;
+    let depth = 1;
+    let tag: RegExpExecArray | null = null;
+    while (depth > 0 && (tag = tags.exec(html)) !== null) depth += tag[0] === "</span>" ? -1 : 1;
+    if (tag === null) break;
+    notes.push(html.slice(at + FOOTNOTE_OPEN.length, tag.index));
+    output += `${html.slice(from, at)}<sup class="note-call"><span class="note-number">${notes.length}</span></sup>`;
+    from = tags.lastIndex;
+  }
+  if (notes.length === 0) return html;
+  const items = notes.map((body, index) => `<p class="note-item"><span class="note-label"><span class="note-number">${index + 1}</span></span>${body}</p>`);
+  return `${output}${html.slice(from)}`.replace("</body>", () => `<aside class="flow-footnotes">${items.join("")}</aside></body>`);
+}
+
 export function flowDocumentHtml(built: BuiltPreview, settings: ExportPresentationSettings): string {
-  return addStyle(built.html, flowLayoutCss(settings));
+  return addStyle(listFootnotes(built.html), `${flowLayoutCss(settings)}\n.flow-footnotes { border-block-start: 1px solid #888; margin-block-start: 2em; padding-block-start: 0.5em; }`);
 }
 
 function replaceMissingImages(text: string, missing: readonly string[]): string {
