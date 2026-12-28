@@ -87,7 +87,10 @@ function makeFakeDocument() {
   const doc = {
     body,
     defaultView: { confirm },
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
     createElement: (tag: string) => new FakeElement(tag),
+    createElementNS: (_namespace: string, tag: string) => new FakeElement(tag),
   };
   return { doc: doc as unknown as Document, body, confirm };
 }
@@ -99,6 +102,7 @@ const CONNECTED_STATUS: BackupStatusView = {
   accountLogin: "alice",
   hasFolder: true,
   state: "SYNCED",
+  unsent: false,
   reviewCause: null,
   label: "バックアップ済み",
   note: null,
@@ -132,6 +136,7 @@ describe("backup-sync disconnect confirmation", () => {
       restore: vi.fn(),
       openAccountSettings: vi.fn(async () => undefined),
       onReceived: () => () => undefined,
+      onChanged: () => () => undefined,
     };
     const registration = registerBackupSync({
       document: doc,
@@ -139,7 +144,7 @@ describe("backup-sync disconnect confirmation", () => {
       executeCommand: (id) => commands.execute(id, {}),
       getProjectId: () => "proj-1",
       reportStatus: () => undefined,
-      statusAnchor: null,
+      footerHost: null,
       flushAll: async () => true,
       api,
       refreshMs: 60_000,

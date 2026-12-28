@@ -46,3 +46,9 @@ Runtime dependency: unpdf 2.2.3 (with its bundled PDF.js build)
 From MAGINALIA 0.2.4 the knowledge importer reads the text layer of PDF files
 with unpdf. Copyright (c) 2023-PRESENT Johann Schopplich, MIT License; the
 bundled PDF.js is Copyright Mozilla Foundation, Apache License 2.0.
+
+Material Symbols icons (Google), Apache License 2.0.
+The cloud icons of the backup footer are bundled from
+@material-symbols/svg-400 0.51.0. The license text is shipped in
+apps/desktop/src/features/backup-sync/renderer/material-symbols-LICENSE.txt and
+in the installed THIRD-PARTY-NOTICES folder.

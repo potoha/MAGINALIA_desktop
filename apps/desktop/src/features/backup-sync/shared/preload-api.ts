@@ -5,6 +5,7 @@
 import {
   BACKUP_CREATE_DESTINATION_CHANNEL,
   BACKUP_ACCEPT_DOCUMENT_CHANNEL,
+  BACKUP_CHANGED_CHANNEL,
   BACKUP_DISCONNECT_CHANNEL,
   BACKUP_PEEK_DOCUMENT_CHANNEL,
   BACKUP_RECEIVED_CHANNEL,
@@ -38,6 +39,8 @@ export interface BackupPreloadApi {
   /** Session ids of opened documents whose files a receive changed. */
   onReceived(callback: (sessionIds: readonly string[]) => void): () => void;
   peekDocument(sessionId: string): Promise<string | null>;
+  /** A Sync run started or ended. */
+  onChanged(callback: () => void): () => void;
   acceptDocument(sessionId: string, text: string): Promise<boolean>;
   syncNow(projectId: string | null, unsaved: boolean, target?: BackupTarget): Promise<BackupActionResult>;
   disconnect(): Promise<BackupActionResult>;
@@ -68,6 +71,7 @@ export function createBackupPreloadApi(invoke: BackupInvoke, subscribe?: BackupS
     onReceived: (callback) => subscribe?.(BACKUP_RECEIVED_CHANNEL, (value) => {
       if (Array.isArray(value) && value.every((id) => typeof id === "string")) callback(value as string[]);
     }) ?? (() => undefined),
+    onChanged: (callback) => subscribe?.(BACKUP_CHANGED_CHANNEL, () => callback()) ?? (() => undefined),
     peekDocument: (sessionId) => invoke(BACKUP_PEEK_DOCUMENT_CHANNEL, { sessionId }) as Promise<string | null>,
     acceptDocument: (sessionId, text) => invoke(BACKUP_ACCEPT_DOCUMENT_CHANNEL, { sessionId, text }) as Promise<boolean>,
     syncNow: (projectId, unsaved, target) => invoke(BACKUP_SYNC_NOW_CHANNEL, { projectId, unsaved: unsaved === true, ...targetField(target) }) as Promise<BackupActionResult>,

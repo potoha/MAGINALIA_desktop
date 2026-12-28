@@ -212,6 +212,10 @@ export class SyncScheduler {
     if (state && !state.running) this.folders.delete(root);
   }
 
+  isRunning(root: string): boolean {
+    return Boolean(this.folders.get(root)?.running);
+  }
+
   lastResult(root: string): SyncRunResult | null {
     return this.folders.get(root)?.last ?? null;
   }

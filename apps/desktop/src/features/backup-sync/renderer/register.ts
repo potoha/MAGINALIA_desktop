@@ -3,8 +3,8 @@
  *
  * - Registers the Sync Command IDs; the status button, the dialog buttons and
  *   the Command Palette all dispatch the same IDs.
- * - Shows a status button beside the document status. Its text and accessible
- *   name come from the fixed wording in `sync-messages.ts`, which contains no
+ * - Shows a footer that is always visible: the cloud button with the open project's
+ *   status in words, and the send setting. The wording contains no
  *   developer vocabulary. Only the setup part of the dialog names GitHub.
  * - Builds DOM with textContent only; nothing from the main process is parsed
  *   as HTML.
@@ -15,6 +15,7 @@ import type { BackupPreloadApi } from "../shared/preload-api";
 import type { BackupStatusView, BackupTarget } from "../shared/ipc-contract";
 import type { SyncSendMode } from "../../../sync/sync-remotes-schema";
 import "./backup-sync.css";
+import { BACKUP_ICONS, type BackupIcon } from "./icons";
 
 export const BACKUP_COMMAND_CATEGORY = "バックアップ";
 
@@ -36,9 +37,8 @@ export interface RegisterBackupSyncDeps {
   readonly getProjectId: () => string | null;
   /** The application's `executeCommand` (context-aware dispatch through the Command Registry). */
   readonly executeCommand: (id: string) => unknown;
-  /** Element beside which the status button is inserted (always-visible toolbar). */
-  readonly statusAnchor: HTMLElement | null;
-  readonly statusPosition?: "beforebegin" | "afterend";
+  /** The shell element the footer is appended to; each screen layout passes its own. */
+  readonly footerHost: HTMLElement | null;
   /** Flush Autosave for every open document; returns true when nothing is left unsaved. */
   readonly flushAll: () => Promise<boolean>;
   readonly reportStatus: (message: string) => void;
@@ -89,6 +89,52 @@ const SEND_CHOICES: ReadonlyArray<{ value: SyncSendMode; text: string }> = Objec
   { value: "every-60", text: "自動（60 分ごとと、アプリを閉じるとき）" },
   { value: "on-close", text: "自動（アプリを閉じるときだけ）" }
 ]);
+/** Short names for the footer's setting. */
+const FOOTER_SEND_CHOICES: ReadonlyArray<{ value: SyncSendMode; text: string }> = Object.freeze([
+  { value: "manual", text: "手動同期" },
+  { value: "every-10", text: "自動同期（10分）" },
+  { value: "every-30", text: "自動同期（30分）" },
+  { value: "every-60", text: "自動同期（60分）" },
+  { value: "on-close", text: "終了するときに同期" }
+]);
+
+/** "HH:MM", with the date in front when it was not today. */
+function clockTime(iso: string, now: Date): string | null {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  const clock = date.toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  return date.toDateString() === now.toDateString() ? clock : `${date.getMonth() + 1}/${date.getDate()} ${clock}`;
+}
+
+/** The one sentence the footer shows for the open project. */
+export function footerText(status: BackupStatusView | null, now = new Date()): string {
+  if (!status || status.state === "NOT_CONFIGURED") return "バックアップは未設定です";
+  if (status.state === "SYNCING") return status.send && status.send !== "manual" ? "同期しています（自動同期オン）" : "同期しています";
+  if (status.state === "RECONNECT" || status.state === "NEEDS_REVIEW") return status.label;
+  if (status.unsent) return "未同期のコンテンツがあります";
+  const time = status.lastSyncAt ? clockTime(status.lastSyncAt, now) : null;
+  return time ? `${time} 同期しました` : status.label;
+}
+
+/** The footer's cloud follows the sentence beside it. */
+export function footerIcon(status: BackupStatusView | null): BackupIcon {
+  if (!status || status.state === "NOT_CONFIGURED") return "cloud";
+  if (status.state === "SYNCING") return "sync";
+  if (status.state === "RECONNECT" || status.state === "NEEDS_REVIEW") return "alert";
+  if (status.unsent) return "upload";
+  return status.lastSyncAt ? "done" : "cloud";
+}
+
+function svgIcon(doc: Document): { svg: Element; path: Element } {
+  const svg = doc.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", "backup-cloud");
+  svg.setAttribute("viewBox", "0 -960 960 960");
+  svg.setAttribute("aria-hidden", "true");
+  const path = doc.createElementNS("http://www.w3.org/2000/svg", "path");
+  svg.append(path);
+  return { svg, path };
+}
+
 const TARGET_ORDER: readonly BackupTarget[] = ["project", "workdesk", "shelf"];
 
 function el<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, options: { className?: string; text?: string; attrs?: Record<string, string> } = {}): HTMLElementTagNameMap[K] {
@@ -122,13 +168,72 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
   /** Choice on the creation screen; every new destination starts as manual. */
   let newSend: SyncSendMode = "manual";
 
-  // Status button.
+  // Footer: ☁ button with the status in words, the send setting, and a small panel.
+  const footer = el(doc, "footer", { className: "backup-bar", attrs: { "aria-label": "バックアップ" } });
+  footer.hidden = api === undefined;
+  const panel = el(doc, "div", { className: "backup-panel", attrs: { id: "backup-panel", role: "group", "aria-label": "バックアップ" } });
+  panel.hidden = true;
   const button = el(doc, "button", {
     className: "backup-status",
-    attrs: { type: "button", id: "backup-status", "data-command-id": SYNC_COMMAND_IDS.showStatus, "data-state": "NOT_CONFIGURED" }
+    attrs: { type: "button", id: "backup-status", "aria-expanded": "false", "aria-controls": "backup-panel", "data-state": "NOT_CONFIGURED" }
   });
-  button.hidden = api === undefined;
-  if (deps.statusAnchor?.parentElement) deps.statusAnchor.insertAdjacentElement(deps.statusPosition ?? "afterend", button);
+  const cloud = svgIcon(doc);
+  const statusText = el(doc, "span", { attrs: { role: "status" } });
+  button.append(cloud.svg, statusText);
+  const footerSend = el(doc, "select", { className: "backup-bar-send", attrs: { "aria-label": "自動同期の設定" } });
+  for (const choice of FOOTER_SEND_CHOICES) footerSend.append(el(doc, "option", { text: choice.text, attrs: { value: choice.value } }));
+  footerSend.hidden = true;
+  footerSend.addEventListener("change", () => void setFooterSend(footerSend.value as SyncSendMode));
+  footer.append(button, footerSend, panel);
+  deps.footerHost?.append(footer);
+  let projectStatus: BackupStatusView | null = null;
+
+  function renderPanel(): void {
+    if (panel.hidden) return;
+    const time = projectStatus?.lastSyncAt ? formatTime(projectStatus.lastSyncAt) : null;
+    panel.replaceChildren(
+      el(doc, "p", { text: `最後に同期した時刻：${time ?? "まだありません"}` }),
+      el(doc, "p", { text: footerText(projectStatus) })
+    );
+    if (projectStatus?.send) panel.append(actionButton("今すぐ同期", SYNC_COMMAND_IDS.syncNow, undefined, true));
+    panel.append(actionButton(projectStatus?.send ? "くわしく見る" : "バックアップを設定", SYNC_COMMAND_IDS.showStatus, undefined));
+  }
+
+  function showPanel(open: boolean): void {
+    panel.hidden = !open;
+    button.setAttribute("aria-expanded", String(open));
+    renderPanel();
+  }
+
+  const closePanelOutside = (event: Event): void => {
+    if (!panel.hidden && !footer.contains(event.target as Node)) showPanel(false);
+  };
+  const closePanelOnEscape = (event: KeyboardEvent): void => {
+    if (event.key === "Escape" && !panel.hidden) {
+      showPanel(false);
+      button.focus();
+    }
+  };
+  doc.addEventListener("pointerdown", closePanelOutside);
+  footer.addEventListener("keydown", closePanelOnEscape);
+  disposers.push(() => doc.removeEventListener("pointerdown", closePanelOutside));
+  // Before the button's own handler, so that a dialog it opens returns focus to ☁.
+  panel.addEventListener("click", (event) => {
+    if (!(event.target as HTMLElement).closest("button")) return;
+    button.focus();
+    showPanel(false);
+  }, true);
+
+  async function setFooterSend(next: SyncSendMode): Promise<void> {
+    if (!api || busy) {
+      footerSend.value = projectStatus?.send ?? "manual";
+      return;
+    }
+    const result = await api.setSend(deps.getProjectId(), next, "project");
+    deps.reportStatus(result.message);
+    if (result.status) setStatus(result.status, "project");
+    else await refresh();
+  }
 
   // Dialog.
   const dialog = el(doc, "dialog", { className: "backup-dialog", attrs: { id: "backup-dialog", "aria-labelledby": "backup-dialog-title" } });
@@ -136,11 +241,16 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
   doc.body.append(dialog);
 
   function setButton(next: BackupStatusView | null): void {
-    const label = next?.label ?? "バックアップは未設定です";
-    button.textContent = label;
+    projectStatus = next;
+    const text = footerText(next);
+    statusText.textContent = text;
+    cloud.path.setAttribute("d", BACKUP_ICONS[footerIcon(next)]);
     button.dataset.state = next?.state ?? "NOT_CONFIGURED";
-    button.setAttribute("aria-label", `バックアップの状態：${label}`);
-    button.title = next?.note ?? label;
+    button.dataset.unsent = String(next?.unsent ?? false);
+    button.title = next?.note ?? text;
+    footerSend.hidden = !next?.send;
+    footerSend.value = next?.send ?? "manual";
+    renderPanel();
   }
 
   /** Status of the dialog's folder; the button follows only when it is the project. */
@@ -451,6 +561,7 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
   };
   if (api) {
     disposers.push(api.onReceived((ids) => void showReceived(ids)));
+    disposers.push(api.onChanged(() => void refresh()));
     for (const command of BACKUP_COMMANDS) {
       disposers.push(deps.commandRegistry.register({
         id: command.id,
@@ -461,7 +572,7 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
       }, handlers[command.id]));
     }
   }
-  button.addEventListener("click", () => void deps.executeCommand(SYNC_COMMAND_IDS.showStatus));
+  button.addEventListener("click", () => showPanel(Boolean(panel.hidden)));
 
   const timer = api ? setInterval(() => void refresh(), deps.refreshMs ?? 60_000) : null;
   void refresh();
@@ -470,6 +581,8 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
     refresh,
     noteSaved(chars, fileAddedOrRemoved) {
       void api?.noteSaved(deps.getProjectId(), chars, fileAddedOrRemoved).catch(() => undefined);
+      // Say so at once; the next status read confirms it from the files.
+      if (projectStatus?.send) setButton({ ...projectStatus, unsent: true });
     },
     projectChanged() {
       const current = deps.getProjectId();
@@ -481,7 +594,7 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
     dispose() {
       if (timer) clearInterval(timer);
       for (const dispose of disposers.splice(0)) dispose();
-      button.remove();
+      footer.remove();
       dialog.remove();
     }
   };
