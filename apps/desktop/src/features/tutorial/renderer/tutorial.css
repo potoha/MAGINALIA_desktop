@@ -64,3 +64,6 @@
   .tutorial-ring { animation: none; }
   .tutorial-progress-filled { transition: none; }
 }
+
+/* A 称号 notice must not cover what the tutorial is pointing at near the bottom of the window. */
+body:has(.tutorial-card) .writing-stats-notices { top: 5rem; bottom: auto; }
