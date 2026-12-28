@@ -31,7 +31,7 @@ const SIZE: Readonly<Record<PanelRegion, number>> = { left: 280, right: 320, bot
 export const VIEW_BUTTONS = [
   { mode: "source", glyph: "</>", name: "ソースコード", command: "maginalia.renderer.showSource" },
   { mode: "edit", glyph: "✎", name: "エディタ", command: "maginalia.renderer.showEdit" },
-  { mode: "preview", glyph: "▤", name: "組版ビュー", command: "maginalia.renderer.showExportPreview" }
+  { mode: "preview", glyph: "▤", name: "印刷ビュー", command: "maginalia.renderer.showPrintView" }
 ] as const;
 
 export interface NaturalDock {
@@ -147,10 +147,7 @@ export function createNaturalDock(exo: ExoProtocol, doc: Document, host: HTMLEle
         item.addEventListener("click", () => {
           const panel = group.activePanel;
           panel?.api.setActive();
-          // Core's typeset view is showExportPreview where it exists, the flow preview until then.
-          const command = view.mode === "preview" && !exo.commands.list({ includeDisabled: true }).some((entry) => entry.id === view.command)
-            ? "maginalia.renderer.showPreview" : view.command;
-          run(command);
+          run(view.command);
         });
         return item;
       });

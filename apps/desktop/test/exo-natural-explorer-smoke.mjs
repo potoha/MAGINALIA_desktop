@@ -184,6 +184,13 @@ try {
   await popup.first().waitFor();
   const menu = await popup.evaluateAll((items) => items.map((item) => item.textContent.trim()));
   check("S14 right click lists what classic lists", same(menu, ["開く", "同期ブロックとして挿入", "新しいメモ…", "新しいフォルダー…", "名前を変更…", "ごみ箱へ移動…"]), JSON.stringify(menu));
+  // A folder that appears outside the app (put back from the recycle bin) shows when the window is returned to.
+  await mkdir(path.join(project, "戻したもの"));
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  check("S14b the list is read again on the way back to the window", await until(async () => (await rows()).includes("1:戻したもの")), JSON.stringify(await rows()));
+  await rm(path.join(project, "戻したもの"), { recursive: true });
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await until(async () => !(await rows()).includes("1:戻したもの"));
   await shot("nex-5-menu");
   await popup.filter({ hasText: "名前を変更…" }).click();
   await nameInput.waitFor();

@@ -368,7 +368,7 @@ try {
   check("… and typing without a click goes into that file only", added.includes("追記甲") && filesAfter.every((text, index) => text === filesBefore[index]), JSON.stringify(added));
 
   await fresh();
-  await page.locator('sp-action-button[aria-label="組版ビュー"]').first().click();
+  await page.locator('sp-action-button[aria-label="印刷ビュー"]').first().click();
   await page.waitForTimeout(4000);
   const preview = await page.locator("#export-preview").boundingBox();
   check("the typeset view has a visible size", preview !== null && preview.width > 200 && preview.height > 200, JSON.stringify(preview));
