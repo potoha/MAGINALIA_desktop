@@ -14,7 +14,7 @@ Research data is generally stored on the user's own computer. The goal is to mak
 
 - **Windows download:** [GitHub Releases](https://github.com/potoha/MAGINALIA_desktop/releases). See the [0.3.0 release notes](docs/release-notes-0.3.0.md) (Japanese) for what changed.
 - **Official website:** Under construction
-- **User manual:** A Japanese PDF manual is bundled with the installer ([the same file](assets/マニュアル.pdf)). It describes the screens of 0.1.0; for 0.3.0, use the tutorial in the app's ヘルプ (Help) menu.
+- **User manual:** A Japanese PDF manual is bundled with the installer ([the same file](assets/マニュアル.pdf)). It also opens from the app's ヘルプ (Help) menu, next to the tutorial. The source is in [manual/](manual/README.md).
 - **MAGINALIA Capture:** Photograph book pages and collect quotations in a phone browser. [Open Capture](https://maginalia-capture.beyond-the-word.workers.dev). It is a separate product from Desktop.
 - **Official Discord:** [MAGINALIA Community](https://discord.gg/RbDJ8DtF7b)
 - **Creator's X (formerly Twitter):** [@Shishow_of_PO](https://x.com/Shishow_of_PO)

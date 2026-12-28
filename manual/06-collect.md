@@ -4,7 +4,7 @@
 
 ## スマホの Capture で本から集める
 
-本のページの文章は、スマホのブラウザーで Web アプリ「Capture」（https://maginalia-capture.beyond-the-word.workers.dev）を開いて集めます。
+本のページの文章は、スマホのブラウザーで Web アプリ「Capture」（[https://maginalia-capture.beyond-the-word.workers.dev](https://maginalia-capture.beyond-the-word.workers.dev)）を開いて集めます。
 
 1. スマホで Capture を開き、裏表紙のバーコード（ISBN）を読み取るか番号を入力して本を登録します。書誌情報は保存の前に確認・修正できます。
 

@@ -14,7 +14,7 @@
 
 - **Windows版ダウンロード:** [GitHub Releases](https://github.com/potoha/MAGINALIA_desktop/releases)。変わった所は[0.3.0 のリリースノート](docs/release-notes-0.3.0.md)にあります。
 - **公式サイト:** 準備中
-- **取扱説明書:** インストーラーに日本語PDFを同梱しています（[同じもの](assets/マニュアル.pdf)）。0.1.0の画面の説明です。0.3.0の使い方は、アプリの「ヘルプ」のチュートリアルが案内します。
+- **取扱説明書:** インストーラーに日本語PDFを同梱しています（[同じもの](assets/マニュアル.pdf)）。アプリの「ヘルプ」の「取扱説明書を開く」でも開けます。原稿は[manual/](manual/README.md)にあります。はじめて使うときは、「ヘルプ」のチュートリアルも案内します。
 - **MAGINALIA Capture:** スマートフォンのブラウザーで、本のページを撮って引用を集めます。[Captureを開く](https://maginalia-capture.beyond-the-word.workers.dev)。Desktopとは別の製品です。
 - **公式Discord:** [MAGINALIA Community](https://discord.gg/RbDJ8DtF7b)
 - **作者のX（旧Twitter）:** [@Shishow_of_PO](https://x.com/Shishow_of_PO)

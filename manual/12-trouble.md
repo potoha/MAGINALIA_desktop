@@ -6,7 +6,7 @@
 
 ### インストール時に Windows の青い警告（SmartScreen）が出る
 
-0.3.0 のインストーラーにはコード署名がないため、警告が出ることがあります。公式リリースページ（https://github.com/potoha/MAGINALIA_desktop/releases）から入手したファイルか確かめ、PowerShell で SHA-256 を照合してから進んでください。手順は [インストールする](01-install.md) にあります。
+0.3.0 のインストーラーにはコード署名がないため、警告が出ることがあります。公式リリースページ（[https://github.com/potoha/MAGINALIA_desktop/releases](https://github.com/potoha/MAGINALIA_desktop/releases)）から入手したファイルか確かめ、PowerShell で SHA-256 を照合してから進んでください。手順は [インストールする](01-install.md) にあります。
 
 ### 0.2.1 から更新したら、画面や注の出方が変わった
 
@@ -64,8 +64,8 @@
 
 解決しないときは、次の窓口から連絡できます。
 
-- beyond the Word.／十六月書房の公式 Discord：https://discord.gg/RbDJ8DtF7b
-- 作者・未田5音の X：https://x.com/Shishow_of_PO（作者はコーディングをしないため、技術的な内容には答えられないことがあります）
+- beyond the Word.／十六月書房の公式 Discord：[https://discord.gg/RbDJ8DtF7b](https://discord.gg/RbDJ8DtF7b)
+- 作者・未田5音の X：[https://x.com/Shishow_of_PO](https://x.com/Shishow_of_PO)（作者はコーディングをしないため、技術的な内容には答えられないことがあります）
 
 不具合を知らせるときは、次の 3 点を書き添えてください。
 
