@@ -218,7 +218,7 @@ reviewer は U2、U3、U5、U7、U9 の後に入れる。
   - 決定（Product Owner、2026-11-29）：(a) Reviewer の退避のための `renderer/main.ts` への追加（約 20 行）を、上の例外 (2) として認める。内容：退避中の `sendReviewerServiceBounds` が、現在の `innerWidth` で退避位置を送り直す（`parkedReviewerServiceBounds`）。`setReviewerServiceViewOpen` は、閉じるときだけ退避フラグを下ろす。`maginalia.shelf.openReviewer` は、退避中（確認ダイアログの表示中）は何もしない。(b) 文書だけが前面のときの Ctrl+W でアプリが終了する問題も、この作業で直す。この修正に伴う `renderer/main.ts` の `closeView` ハンドラ変更（603c553。未保存確認を取り消してタブが残った場合を失敗扱いにしない）も、決定 (b) の範囲として認める（Product Owner、2026-12-01）。そのための既存ファイルの変更（Product Owner 決定により既存の Ctrl+W 割当を整理した）：`renderer/keybinding-service.ts`（`closeView` の既定 `Mod+W` と、macOS の予約）、`application-menu-contract.ts` / `application-menu.ts`（ウィンドウ > 閉じる の扱い）、`renderer/main.ts`（文書が 0 件のときの Ctrl+W を止める条件 1 つ）。経緯は SET-01 を参照。テストは `boundary.test.ts`、`application-menu.test.ts`、`keybinding-collisions.test.ts`、`keybinding-service.test.ts` を更新した。
 
 ### SET-13 テーマカテゴリのプレースホルダ
-- 受け入れ条件：左のカテゴリに「テーマ（0.2.3予定）」が無効状態で表示され、選択もフォーカスによる起動もできない。
+- 受け入れ条件：テーマのカテゴリ（THM-05）が渡されない構成のときだけ、左のカテゴリに「テーマ（0.2.2予定）」が無効状態で表示され、選択もフォーカスによる起動もできない。製品では THM-05 が渡されるので出ない。
 - 関連コード：apps/desktop/src/features/settings-panel/renderer/panel/view-model.ts（`THEME_PLACEHOLDER_ID`）、apps/desktop/src/features/settings-panel/renderer/panel/panel-view.ts
 - テスト：apps/desktop/src/features/settings-panel/renderer/panel/view-model.test.ts、apps/desktop/src/features/settings-panel/renderer/panel/panel-view.test.ts
 - 状態：検証済み
