@@ -1071,6 +1071,23 @@ const workdeskHandlers = createWorkdeskHandlers({
       : await dialog.showMessageBox(parent, options);
     return workdeskProjectRegistrationChoice(response.response);
   },
+  confirmOpenUnlinkedProject: async (): Promise<boolean> => {
+    const options: MessageBoxOptions = {
+      type: "question",
+      title: "Projectを開く",
+      message: "このプロジェクトは、どのResearch Tableにも属していません。",
+      detail: "一覧に登録せず、このProjectだけを開きます。Projectのファイルは変わりません。",
+      buttons: ["開く", "キャンセル"],
+      defaultId: 0,
+      cancelId: 1,
+      noLink: true,
+    };
+    const parent = dialogOwner();
+    const response = parent === null
+      ? await dialog.showMessageBox(options)
+      : await dialog.showMessageBox(parent, options);
+    return response.response === 0;
+  },
   service: workdeskService,
   projects: projectService,
   isPermittedWorkdeskFolder: isPermittedExplorerFolder
