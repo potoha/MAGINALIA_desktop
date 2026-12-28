@@ -350,12 +350,14 @@ describe("Document workspace service", () => {
     });
   });
 
-  it("refuses a case-only rename when a distinct entry already uses the target casing", async () => {
+  it("refuses a case-only rename when a distinct entry already uses the target casing", async (context) => {
     await withTempDirectory(async (root) => {
       const lowerPath = path.join(root, "note.md");
       const upperPath = path.join(root, "Note.md");
       await writeFile(lowerPath, "OLD_NOTE", "utf8");
       await writeFile(upperPath, "IMPORTANT_NOTE", "utf8");
+      // Windows and macOS disks treat the two names as one file, so there is no second entry to protect.
+      if ((await readdir(root)).length === 1) context.skip();
       const owner = {};
       const service = new DocumentWorkspaceService();
       const documentId = opened(await service.openForOwner(owner, root)).document.documentId;

@@ -1,3 +1,5 @@
+import { matchesWhen } from "../../renderer/command-context";
+import { CHAPTER_OUTLINE_MENU } from "./manifest";
 import { EditorState } from "@codemirror/state";
 import { describe, expect, it } from "vitest";
 import { createExportPresentationSettings, type ExportPresentationSettingsInput } from "../../export-presentation-settings";
@@ -151,5 +153,14 @@ describe("moving by the outline", () => {
     const units = outlineUnits(source);
     const moved = moveUnit(source, unitAt(units, 1)!, { line: source.length, indent: 0 })!;
     expect(moved.lines).toEqual(["- 親", "- 隣", "- 子", "  ```ts", "      const x = 1;", "\tconst y = 2;", "  ```"]);
+  });
+});
+
+describe("the heading's right-click item", () => {
+  it("shows with the caret in a heading and not elsewhere", () => {
+    const item = CHAPTER_OUTLINE_MENU.find((entry) => entry.command === "maginalia.editor.toggleHeadingUnnumbered")!;
+    const when = "when" in item ? item.when : undefined;
+    expect(matchesWhen({ "editor.blockType": "heading" }, when)).toBe(true);
+    expect(matchesWhen({ "editor.blockType": "paragraph" }, when)).toBe(false);
   });
 });
