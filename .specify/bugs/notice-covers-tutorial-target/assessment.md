@@ -16,4 +16,4 @@ The notice is fixed at the bottom right. The footer moves the shelf results up u
 
 ## Proposed Remediation
 
-While a tutorial card is open, show the notice at the top.
+While a tutorial card is open, do not show the notice.
