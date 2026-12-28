@@ -74,7 +74,7 @@ try {
   const flowFrame = page.frameLocator("#export-preview iframe.export-preview-frame");
   await flowFrame.locator("h1").waitFor({ timeout: 15_000 });
   check("プレビュー: the export HTML is shown (heading, body)", (await flowFrame.locator("h1").innerText()) === "第一章　方法" && (await flowFrame.locator("body").innerText()).includes("末尾の段落"));
-  check("プレビュー: ruby and note are rendered like the export", await flowFrame.locator("ruby rt").count() === 2 && await flowFrame.locator(".footnote").count() === 1);
+  check("プレビュー: ruby and note are rendered like the export", await flowFrame.locator("ruby rt").count() === 2 && await flowFrame.locator(".flow-footnotes .note-item").count() === 1 && await flowFrame.locator(".footnote").count() === 0);
   check("プレビュー: the retreated paragraph is left out", !(await flowFrame.locator("body").innerText()).includes("退避した段落"));
   check("プレビュー: an unresolved quotation is marked, not fatal", await flowFrame.locator(".preview-unresolved").count() === 1);
   const notice = await page.locator("#export-preview .export-preview-notice").innerText();
