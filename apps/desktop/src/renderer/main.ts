@@ -2801,12 +2801,7 @@ commandRegistry.register({
   keywords: ["project", "register", "external", "workdesk", "ワークデスク", "research table", "リサーチテーブル"],
   when: "workdesk.homeActive"
 }, async () => {
-  const desk = activeWorkdesk;
-  const api = getWorkdeskApi();
-  if (!desk || !api) throw new Error("Open a Research Table before registering a Project.");
-  await openWorkdeskProjectResult(await api.registerWorkdeskProject({
-    workdeskIdentityId: desk.workdesk.workdeskIdentityId
-  }));
+  await chooseExistingProject();
 });
 commandRegistry.register({
   id: "maginalia.workdesk.removeProject",
@@ -5496,6 +5491,15 @@ async function loadAndActivateWorkdeskProject(
   return openWorkdeskProjectResult(result);
 }
 
+/** Pick a Project folder while a Research Table is open. Open tabs are saved before it replaces the current one. */
+async function chooseExistingProject(): Promise<void> {
+  const desk = activeWorkdesk;
+  const api = getWorkdeskApi();
+  if (!desk || !api) throw new Error("Open a Research Table before registering a Project.");
+  const workdeskIdentityId = desk.workdesk.workdeskIdentityId;
+  await loadAndActivateWorkdeskProject(() => api.registerWorkdeskProject({ workdeskIdentityId }));
+}
+
 async function activateWorkdesk(result: WorkdeskOpenResult): Promise<boolean> {
   if (result.kind === "cancelled") return false;
   if (result.kind === "recovery") {
@@ -6418,7 +6422,8 @@ if (writingSmokeMode) {
   };
   const openStandaloneProject = (): void => {
     if (activeWorkdesk) {
-      void commandRegistry.execute("maginalia.workdesk.registerProject", commandContext.snapshot());
+      // Not through the registration command: that one is for the Table's home, and this works inside a Project too.
+      void chooseExistingProject().catch((error: unknown) => projectView.setProjectError(error instanceof Error ? error.message : "The Project could not be opened."));
       return;
     }
     const previousProjectId = projectController.getState().project?.projectId;

@@ -1043,6 +1043,13 @@ export class WorkdeskService {
     });
   }
 
+  /** The canonical root of a Project that belongs to no Research Table (`parent = null`), else null. Writes nothing. */
+  public async unlinkedProjectRoot(root: string): Promise<string | null> {
+    const canonicalRoot = await assertSafeRoot(root);
+    const markers = await inspectFolderMarkers(canonicalRoot);
+    return markers.kind === "valid" && markers.marker.type === "project" && markers.marker.parent === null ? canonicalRoot : null;
+  }
+
   /**
    * Validate an immediate `projects/<child>` repository before exposing it as
    * a history-exclusion boundary. This is main-process-only; callers must not
