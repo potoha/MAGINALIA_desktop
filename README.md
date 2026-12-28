@@ -8,14 +8,14 @@
 
 文書や引用は原則として自分のPCに保存します。Git、ターミナル、プログラミングIDEの知識がなくても使い始められることを目指しています。
 
-> **公開状況:** Windows x64向けのα2（バージョン0.2.1）「Wild Berry」を公開しています。α版のため、不具合や仕様変更が生じる可能性があります。UIの一部には英語表記が残っています。
+> **公開状況:** Windows x64向けのα2（バージョン0.3.0）「Wild Berry」を公開しています。α版のため、不具合や仕様変更が生じる可能性があります。UIの一部には英語表記が残っています。
 
 ## ダウンロードと関連リンク
 
-- **Windows版ダウンロード:** 一般公開準備中。公開後、公式の配布リポジトリのGitHub Releasesをご案内します。
+- **Windows版ダウンロード:** [GitHub Releases](https://github.com/potoha/MAGINALIA_desktop/releases)。変わった所は[0.3.0 のリリースノート](docs/release-notes-0.3.0.md)にあります。
 - **公式サイト:** 準備中
-- **取扱説明書:** インストーラーに日本語PDFを同梱しています。原稿のコピーは[こちら](assets/マニュアル.pdf)。
-- **MAGINALIA Capture:** 近日公開。現在配布するDesktop α1とは別の製品です。
+- **取扱説明書:** インストーラーに日本語PDFを同梱しています（[同じもの](assets/マニュアル.pdf)）。0.1.0の画面の説明です。0.3.0の使い方は、アプリの「ヘルプ」のチュートリアルが案内します。
+- **MAGINALIA Capture:** スマートフォンのブラウザーで、本のページを撮って引用を集めます。[Captureを開く](https://maginalia-capture.beyond-the-word.workers.dev)。Desktopとは別の製品です。
 - **公式Discord:** [MAGINALIA Community](https://discord.gg/RbDJ8DtF7b)
 - **作者のX（旧Twitter）:** [@Shishow_of_PO](https://x.com/Shishow_of_PO)
 
@@ -24,7 +24,7 @@
 ## MAGINALIAでできること
 
 - **Research Table / Project:** 研究や作品ごとに文書と資料をまとめます。
-- **Markdownエディタ:** 複数の文書をタブで開き、編集・プレビューできます。縦書き表示にも対応しています。
+- **Markdownエディタ:** 書きながら、仕上がりに近い形で見えます。ルビ・傍点・注・表・章番号を扱え、印刷ビューとPDFは縦書きにもできます。
 - **Private Shelf:** 書籍・資料の情報と引用をPC内で整理し、検索して文書に利用できます。
 - **Reviewer:** 引用や注釈を確認し、Private Shelfに保存します。
 - **参考文献とSynced Block:** 引用元の情報を確認し、ほかの文書の内容を参照できます。
@@ -32,13 +32,13 @@
 - **任意の文字認識:** インストール時にNDLOCR-Lite 1.3.1を追加すると、画像からの文字認識をPC内で実行できます。追加しなくても基本機能は使えます。
 - **ローカル保存と履歴:** 編集内容を自動保存し、ローカルのGitベースの履歴を扱います。
 
-MAGINALIAはクラウドへの自動同期を前提としません。α1では、GitHubへの接続やリモート同期機能は一般利用者向けに提供していません。
+MAGINALIAはクラウドへの自動同期を前提としません。希望する場合だけ、自分のGitHubの非公開リポジトリへバックアップできます。自分で始めるまで、GitHubへの通信はしません。
 
 ## インストールと注意事項
 
 **対応環境:** Windows x64。ほかのOS向けのインストーラーは今回提供しません。
 
-公式の配布先（GitHub Releases）から`MAGINALIA-desktop-0.2.1-Setup.exe`を入手し、画面の案内に沿ってインストールしてください。NDLOCR-Liteの追加は任意で、初期状態では選択されていません。
+公式の配布先（GitHub Releases）から`MAGINALIA-desktop-0.3.0-Setup.exe`を入手し、画面の案内に沿ってインストールしてください。NDLOCR-Liteの追加は任意で、初期状態では選択されていません。
 
 **インストーラーはコード署名されていません。** Windows Defender SmartScreenなどが警告を表示したり、実行を制限したりする場合があります。配布元と公開されるSHA-256を確認し、信頼できる場合にのみ実行してください。SHA-256は改ざん・取り違えの確認に役立ちますが、発行元の身元を証明するものではありません。
 
@@ -86,9 +86,9 @@ npm start
 
 実装・設計変更の前に[AGENTS.md](AGENTS.md)を読み、[MAGINALIA_IDEのDecision Log](https://github.com/potoha/MAGINALIA_IDE/blob/main/plan/09_DECISION_LOG.md)と[α版の開発計画](https://github.com/potoha/MAGINALIA_IDE/blob/main/plan/27_ALPHA_CLOSE_SLICE_SEQUENCE.md)の関連事項を確認してください。これらのリンク先は開発関係者向けのPrivateリポジトリである場合があります。
 
-過去の実装は`potoha/MAGINALIA_IDE`、`potoha/MY_marginallia`、`potoha/Uttate-writer`などにあります。`potoha/toybox`はこのプロジェクトからは参照専用です。いずれも現行α1の実装先ではありません。
+過去の実装は`potoha/MAGINALIA_IDE`、`potoha/MY_marginallia`、`potoha/Uttate-writer`などにあります。`potoha/toybox`はこのプロジェクトからは参照専用です。いずれも現行版の実装先ではありません。
 
-**安全境界:** アプリのローカルGit履歴と、GitHub等へのリモート同期は別の機能です。認証、リモートfetch/push、復元などの製品機能は現行α1では凍結されています。開発作業のGit操作とは区別してください。
+**安全境界:** アプリのローカルGit履歴と、GitHubへのバックアップは別の機能です。バックアップ（認証、送受信、復元）を変えるときは人間のレビューが必要です。仕様は[specs/git-sync.md](specs/git-sync.md)にあります。開発作業のGit操作とは区別してください。
 
 ## License
 
