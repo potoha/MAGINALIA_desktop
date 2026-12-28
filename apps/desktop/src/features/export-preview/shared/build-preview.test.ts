@@ -85,6 +85,16 @@ describe("flow layout", () => {
     const built = await buildExportPreview({ documentId: "d", revision: 1, currentText: "本文\n", settings }, deps());
     expect(flowDocumentHtml(built, settings)).toContain(built.html.slice(0, 200));
   });
+
+  it("lists 脚注 after the text in the flow view instead of leaving them inside the sentence (PRV-01)", async () => {
+    const settings = createExportPresentationSettings({});
+    const built = await buildExportPreview({ documentId: "d", revision: 1, currentText: "前の文^[_**脚注**の本文]と後の文^[_二つ目]。\n", settings }, deps());
+    const html = flowDocumentHtml(built, settings);
+    expect(html).not.toContain('<span class="footnote">');
+    expect(html).toMatch(/前の文<sup class="note-call"><span class="note-number">1<\/span><\/sup>と後の文<sup/u);
+    expect(html).toMatch(/<aside class="flow-footnotes">.*<strong>脚注<\/strong>の本文.*二つ目.*<\/aside><\/body>/su);
+    expect(built.html).toContain('<span class="footnote">');
+  });
 });
 
 describe("summarizeExportSettings", () => {
