@@ -16,6 +16,8 @@ export const BACKUP_SIGN_IN_WAIT_CHANNEL = "maginalia:backup:sign-in-wait";
 export const BACKUP_SIGN_IN_CANCEL_CHANNEL = "maginalia:backup:sign-in-cancel";
 export const BACKUP_CREATE_DESTINATION_CHANNEL = "maginalia:backup:create-destination";
 export const BACKUP_SET_SEND_CHANNEL = "maginalia:backup:set-send";
+/** Whether the Workdesk's backup also holds its child Projects. */
+export const BACKUP_SET_INCLUDE_PROJECTS_CHANNEL = "maginalia:backup:set-include-projects";
 /** Main → renderer: files under an open folder changed by a receive. */
 export const BACKUP_RECEIVED_CHANNEL = "maginalia:backup:received";
 /** Main → renderer: a Sync run started or ended; read the status again. */
@@ -49,6 +51,15 @@ export interface BackupSendRequest extends BackupProjectRequest {
   readonly send: SyncSendMode;
 }
 
+export interface BackupCreateRequest extends BackupSendRequest {
+  /** Workdesk only: its one destination also holds the child Projects. */
+  readonly includeProjects?: boolean;
+}
+
+export interface BackupIncludeProjectsRequest {
+  readonly include: boolean;
+}
+
 export interface BackupSyncNowRequest extends BackupProjectRequest {
   /** The renderer flushed Autosave and still holds unsaved edits. */
   readonly unsaved: boolean;
@@ -57,6 +68,18 @@ export interface BackupSyncNowRequest extends BackupProjectRequest {
 export interface BackupNoteSavedRequest extends BackupProjectRequest {
   readonly chars: number;
   readonly fileAddedOrRemoved: boolean;
+}
+
+/** The Workdesk's child Projects, as far as its one backup is concerned. */
+export interface BackupWorkdeskProjectsView {
+  /** The person chose to hold them in the Workdesk's backup. */
+  readonly include: boolean;
+  /** How many that choice covers. */
+  readonly included: number;
+  /** Left out because they have a backup of their own. */
+  readonly independent: number;
+  /** Left out because their folder is not inside the Workdesk's folder on this PC. */
+  readonly outside: number;
 }
 
 export interface BackupStatusView {
@@ -82,6 +105,10 @@ export interface BackupStatusView {
   readonly detail: string | null;
   /** Relative paths for the review screen, from the outgoing scan. Never logged. */
   readonly findings: readonly string[];
+  /** Workdesk only; null for the other folders. */
+  readonly projects: BackupWorkdeskProjectsView | null;
+  /** Asked about a Project that its Workdesk's backup holds: everything above is about the Workdesk. */
+  readonly heldByWorkdesk: boolean;
 }
 
 export type BackupSignInBeginResult =
@@ -144,6 +171,16 @@ export function isBackupProjectRequest(value: unknown): value is BackupProjectRe
 
 export function isBackupSendRequest(value: unknown): value is BackupSendRequest {
   return isRecord(value) && keysWithOptionalTarget(value, ["projectId", "send"]) && validProjectId(value.projectId) && isSyncSendMode(value.send);
+}
+
+export function isBackupCreateRequest(value: unknown): value is BackupCreateRequest {
+  if (!isRecord(value) || !("includeProjects" in value)) return isBackupSendRequest(value);
+  const { includeProjects, ...rest } = value;
+  return typeof includeProjects === "boolean" && isBackupSendRequest(rest) && rest.target === "workdesk";
+}
+
+export function isBackupIncludeProjectsRequest(value: unknown): value is BackupIncludeProjectsRequest {
+  return isRecord(value) && exactKeys(value, ["include"]) && typeof value.include === "boolean";
 }
 
 export function isBackupSyncNowRequest(value: unknown): value is BackupSyncNowRequest {

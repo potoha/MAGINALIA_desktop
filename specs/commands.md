@@ -97,6 +97,7 @@
 | `maginalia.sync.sendMode` | バックアップの送り方を変える | SYNC-33 | 09-history-backup.md |
 | `maginalia.sync.setup` | バックアップ・共有を始める | SYNC-12 | 09-history-backup.md |
 | `maginalia.sync.showStatus` | 同期の状態を見る | SYNC-33 | — |
+| `maginalia.sync.workdeskAll` | プロジェクトをまとめてバックアップ | SYNC-34 | 09-history-backup.md |
 
 ### ファイル → 本棚
 

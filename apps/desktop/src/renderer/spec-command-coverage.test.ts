@@ -65,7 +65,7 @@ describe("requirements", () => {
       for (const id of requirementIds(read(`specs/${name}`))) {
         if (seen.has(id)) problems.push(`${id}: twice (${seen.get(id)}, ${name})`);
         seen.set(id, name);
-        // git-sync.md: 22 of its rows are still missing from the index (2026-12-28 findings, 4).
+        // git-sync.md: 25 of its requirements are still missing from the index.
         // MPJ: the design the PO did not choose; kept in multi-project.md for reference.
         if (!index.has(id) && name !== "git-sync.md" && !id.startsWith("MPJ-")) problems.push(`${id}: not in specs/index.md`);
       }

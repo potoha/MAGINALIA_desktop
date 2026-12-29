@@ -20,6 +20,7 @@ import {
 import { RepositoryFilesystemError } from "./repository-filesystem.js";
 import { git } from "./lazy-modules.js";
 import { recoverPendingReceive } from "./repository-receive.js";
+import { isExcludedPath } from "./sync/sync-data-boundary.js";
 import { containsSecretMarker, isSecretFileName } from "./secret-patterns.js";
 
 type ParseIdentity = typeof import("@maginalia/repository-core", { with: { "resolution-mode": "import" } })["parseIdentity"];
@@ -61,7 +62,8 @@ export const DEFAULT_LOCAL_HISTORY_LIMITS = Object.freeze({
   maxFiles: 10_000,
   maxFileBytes: 16 * 1024 * 1024,
   maxTotalBytes: 128 * 1024 * 1024,
-  maxPathBytes: 240,
+  // A Workdesk may carry its Projects: `projects/<folder>/` in front of their own paths.
+  maxPathBytes: 320,
   maxDepth: 64,
   maxEntries: 100_000,
   maxObjects: 100_000,
@@ -125,6 +127,8 @@ export interface LocalRepositoryOptions {
   readonly limits?: Partial<LocalHistoryLimits>;
   /** Main-process validated child repository zones excluded from parent capture. */
   readonly excludedDirectories?: ReadonlySet<string>;
+  /** Validated child Projects recorded as part of the Workdesk (their `.git` is not). */
+  readonly includedDirectories?: ReadonlySet<string>;
 }
 
 export interface LocalHistorySnapshot {
@@ -803,9 +807,25 @@ function isRootFolderMarkerPath(pathValue: string): boolean {
   return !pathValue.includes("/") && pathValue.toLocaleLowerCase("en-US").endsWith(".magi");
 }
 
-function makeIgnorePredicate(rootReal: string): (pathValue: string) => Promise<boolean> {
+/**
+ * What a snapshot treats as tracked. A child Project that became independent
+ * stays on disk but leaves the Workdesk's next snapshot.
+ */
+function capturedPaths(files: readonly { readonly path: string }[], options: LocalRepositoryOptions | undefined): Set<string> {
+  const excluded = [...options?.excludedDirectories ?? []].map((directory) => `${directory}/`);
+  return new Set(files.map((file) => file.path).filter((path) => !excluded.some((prefix) => path.startsWith(prefix))));
+}
+
+/** Files of an included child Project follow that Project's own rules, not the Workdesk's `projects/` line. */
+function makeIgnorePredicate(rootReal: string, includedDirectories?: ReadonlySet<string>): (pathValue: string) => Promise<boolean> {
   return async (pathValue: string): Promise<boolean> => {
     validateRepositoryPath(pathValue);
+    const child = pathValue.split("/").slice(0, 2).join("/");
+    if (includedDirectories?.has(child) && pathValue.length > child.length) {
+      const inner = pathValue.slice(child.length + 1);
+      if (isExcludedPath("project", inner)) return true;
+      return makeIgnorePredicate(join(rootReal, ...child.split("/")))(inner);
+    }
     if (pathValue === IDENTITY_PATH || isRootFolderMarkerPath(pathValue)) return false;
     try {
       return await git().isIgnored({ fs: GIT_FS, dir: rootReal, filepath: pathValue });
@@ -849,15 +869,16 @@ async function inspectInternal(
     path: file.path,
     mode: file.mode,
   })));
-  const trackedPaths = new Set(trackedFiles.map((file) => file.path));
+  const trackedPaths = capturedPaths(trackedFiles, options);
   const modeHints = new Map(trackedFiles.map((file) => [file.path, file.mode] as const));
-  const isIgnored = makeIgnorePredicate(rootReal);
+  const isIgnored = makeIgnorePredicate(rootReal, options?.includedDirectories);
   const captureOptions: RepositoryFilesystemCaptureOptions = {
     limits: options?.limits,
     trackedPaths,
     modeHints,
     isIgnored,
     excludedDirectories: options?.excludedDirectories,
+    includedDirectories: options?.includedDirectories,
     allowIncompleteMarker,
   };
   await captureWorkingTree(rootReal, captureOptions);
@@ -1896,7 +1917,11 @@ async function initializeInternal(
   const captured = await captureWorkingTree(rootReal, {
     limits: options?.limits,
     allowIncompleteMarker: true,
-    ...(requireMarker ? {} : { isIgnored: makeIgnorePredicate(rootReal), excludedDirectories: options?.excludedDirectories }),
+    ...(requireMarker ? {} : {
+      isIgnored: makeIgnorePredicate(rootReal, options?.includedDirectories),
+      excludedDirectories: options?.excludedDirectories,
+      includedDirectories: options?.includedDirectories,
+    }),
   });
   await identityFromTreeFiles(rootReal, captured.files);
   await git().init({ fs: GIT_FS, dir: rootReal, defaultBranch: "main" });
@@ -2791,15 +2816,16 @@ export async function createHistorySnapshot(
         }
         await assertIndexMatchesHead(rootReal, tree.files);
         const oldIndex = await readIndexBytes(rootReal);
-        const trackedPaths = new Set(tree.files.map((file) => file.path));
+        const trackedPaths = capturedPaths(tree.files, options);
         const modeHints = new Map(tree.files.map((file) => [file.path, file.mode] as const));
-        const isIgnored = makeIgnorePredicate(rootReal);
+        const isIgnored = makeIgnorePredicate(rootReal, options?.includedDirectories);
         const captureOptions: RepositoryFilesystemCaptureOptions = {
           limits: options?.limits,
           trackedPaths,
           modeHints,
           isIgnored,
           excludedDirectories: options?.excludedDirectories,
+          includedDirectories: options?.includedDirectories,
         };
         const captured = await captureWorkingTree(rootReal, captureOptions);
         const prepared = await prepareSnapshotFiles(rootReal, captured.files);
@@ -2897,10 +2923,11 @@ export async function hasUnrecordedChanges(root: string, options?: LocalReposito
   const tree = await readHeadTree(rootReal, head, options?.limits);
   const captured = await captureWorkingTree(rootReal, {
     limits: options?.limits,
-    trackedPaths: new Set(tree.files.map((file) => file.path)),
+    trackedPaths: capturedPaths(tree.files, options),
     modeHints: new Map(tree.files.map((file) => [file.path, file.mode] as const)),
-    isIgnored: makeIgnorePredicate(rootReal),
+    isIgnored: makeIgnorePredicate(rootReal, options?.includedDirectories),
     excludedDirectories: options?.excludedDirectories,
+    includedDirectories: options?.includedDirectories,
   });
   if (captured.files.length !== tree.files.length) return true;
   const recorded = new Map(tree.files.map((file) => [file.path, file.oid] as const));

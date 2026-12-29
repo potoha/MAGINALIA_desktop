@@ -207,7 +207,7 @@
 - 関連コード：`apps/desktop/src/sync/sync-data-boundary.ts:59`（`ensureBackupGitignore`）
 - テスト：`sync-orchestrator.test.ts`（「.gitignore defaults are appended once and existing lines are kept」「files excluded from backup never enter the new History」）
 - 状態：実装済み
-- 備考：除外の既定は、Shelf が `sources/`、`covers/*`（`covers/README.md` は許可）、画像・PDF・音声・動画・Office・電子書籍・圧縮ファイル。Workdesk が `projects/`。Project が `assets/`（要確認 4）。
+- 備考：除外の既定は、Shelf が `sources/`、`covers/*`（`covers/README.md` は許可）、画像・PDF・音声・動画・Office・電子書籍・圧縮ファイル。Workdesk が `projects/`（SYNC-34 で含めたときは、子ごとに Project の除外を使う）。Project が `assets/`（要確認 4）。
 - 備考（PO 2026-12-07）：Shelf は「データベースだけ」を送る。送るのは記録のテキスト（`json`・`jsonl`・`yaml`・`yml`・`md`・`txt`・`magi`・`csv`・`tsv`・`bib`・`ris`）と `.gitignore` だけで、それ以外は除外扱い（`isExcludedPath`）。`.gitignore` に無い未知のファイルが履歴に入っていたら、送らずに「同期に確認が必要」になる。画像は送らず、記録の側に取得元 URL を持たせ、別の端末ではそこから取り直す（取り直しの機能は未実装）。
 - 備考：Workdesk の子プロジェクト（自分の `.git` を持つ）は、既存の `historyExcludedChildDirectories` で検証したうえで走査から外す（`SyncDeps.historyOptions`）。
 - 備考：フォルダ作成時（Project・Shelf の新規作成）の追記は未実施。保存先作成時だけ。
@@ -271,4 +271,22 @@
   - 部品は画面の形ごとの土台に差し込む。クラシックは `footerHost`、natural は今ある下の帯の中（exo protocol 1.8 の `mountBackupStatus`。帯は増やさない、PO 2026-12-28）。シンプルの画面はまだ接続していない。
 - 関連コード：`apps/desktop/src/features/backup-sync/renderer/register.ts`
 - テスト：`register.test.ts`、実 Electron の通し確認（`backup-sync-electron-probe.mjs`）
+- 状態：実装済み（模擬サーバーと Linux で確認。実 GitHub・Windows は未確認）
+
+## Workdesk の子プロジェクト
+
+### SYNC-34 Workdesk のバックアップ 1 つに、中のプロジェクトも含められる
+- 受け入れ条件（PO 2026-12-29。作業記録は `specs/001-workdesk-single-backup/`）：
+  - Workdesk のダイアログに「中のプロジェクトも含める」を置く。既定はオフ。保存先の作成時にも、作成後にも選べる。選んだだけでは送らない。
+  - オンのとき、Workdesk と含まれる子プロジェクトを 1 つの保存先に送る。含まれるのは、Workdesk の一覧にあり、Workdesk のフォルダの中にあって、自分の保存先を持たないプロジェクト。あとから加えたものは次の送信で入る。一覧に無いフォルダと、子の `.git` は送らない。子の中の除外は、プロジェクト単独のとき（SYNC-29・30）と同じ。
+  - 送り方が「手動」でも、別のプロジェクトを開いたときと、アプリを閉じるときに送る。開く前に、書いていたプロジェクトの保存を済ませる。圏外なら次の機会に送る。
+  - 子プロジェクトが自分の保存先を持ち、最初のバックアップが届いたら、次の Workdesk の版から自動で外す。届くまでは含めたままにする。独立したことは `.maginalia/workdesk-independent-projects.json`（プロジェクトの UUID だけ）で別の端末にも伝える。過去の版は書き換えない。Workdesk に戻す操作は無い。
+  - 外す・オフにする・外れた版を受け取る・受け取りが中断する、のどれでも、端末のファイルは消さない。
+  - 含まれるプロジェクトを開いているとき、フッターとダイアログは Workdesk の状態を示し、「Workdesk のバックアップに含まれています」と表示する。「今すぐ同期」は Workdesk を同期する。
+  - Workdesk を復元すると、子プロジェクトが一覧に出て開ける。設定は、受け取った版に `projects/` があるかに合わせる。
+  - 含められないプロジェクトは、理由（自分の保存先がある・フォルダの中に見つからない）と件数を示す。
+- 子プロジェクトの表示名は原稿の見出しから作られるため、Workdesk の履歴での照合には使わない（UUID と場所で照合する）。
+- 上限：Workdesk と含まれるプロジェクトの合計が、ローカル履歴の上限（10,000 ファイル・128 MB）に収まること。
+- 関連コード：`workdesk-service.ts`（`historyChildZones`）、`repository-local-history.ts`（`includedDirectories`）、`repository-receive.ts`（`departedProjects`）、`sync/sync-orchestrator.ts`（`sendAllows`）、`features/backup-sync/main/backup-sync-main.ts`（`holdingWorkdesk`）、`renderer/register.ts`（`includePicker`）
+- テスト：`workdesk-projects.test.ts`、`register.test.ts`、`sync-remotes.test.ts`、実 Electron の通し確認（`backup-sync-electron-probe.mjs`）
 - 状態：実装済み（模擬サーバーと Linux で確認。実 GitHub・Windows は未確認）

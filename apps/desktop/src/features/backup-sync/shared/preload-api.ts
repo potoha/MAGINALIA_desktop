@@ -9,6 +9,7 @@ import {
   BACKUP_DISCONNECT_CHANNEL,
   BACKUP_PEEK_DOCUMENT_CHANNEL,
   BACKUP_RECEIVED_CHANNEL,
+  BACKUP_SET_INCLUDE_PROJECTS_CHANNEL,
   BACKUP_SET_SEND_CHANNEL,
   BACKUP_FOLDER_OPENED_CHANNEL,
   BACKUP_NOTE_SAVED_CHANNEL,
@@ -34,7 +35,10 @@ export interface BackupPreloadApi {
   beginSignIn(): Promise<BackupSignInBeginResult>;
   waitForSignIn(): Promise<BackupSignInWaitResult>;
   cancelSignIn(): Promise<void>;
-  createDestination(projectId: string | null, send: SyncSendMode, target?: BackupTarget): Promise<BackupActionResult>;
+  /** `includeProjects` applies to the Workdesk only. */
+  createDestination(projectId: string | null, send: SyncSendMode, target?: BackupTarget, includeProjects?: boolean): Promise<BackupActionResult>;
+  /** Whether the Workdesk's backup also covers its child Projects. Sends nothing by itself. */
+  setIncludeProjects(include: boolean): Promise<BackupActionResult>;
   setSend(projectId: string | null, send: SyncSendMode, target?: BackupTarget): Promise<BackupActionResult>;
   /** Session ids of opened documents whose files a receive changed. */
   onReceived(callback: (sessionIds: readonly string[]) => void): () => void;
@@ -66,7 +70,10 @@ export function createBackupPreloadApi(invoke: BackupInvoke, subscribe?: BackupS
     beginSignIn: () => invoke(BACKUP_SIGN_IN_BEGIN_CHANNEL) as Promise<BackupSignInBeginResult>,
     waitForSignIn: () => invoke(BACKUP_SIGN_IN_WAIT_CHANNEL) as Promise<BackupSignInWaitResult>,
     cancelSignIn: async () => { await invoke(BACKUP_SIGN_IN_CANCEL_CHANNEL); },
-    createDestination: (projectId, send, target) => invoke(BACKUP_CREATE_DESTINATION_CHANNEL, { projectId, send, ...targetField(target) }) as Promise<BackupActionResult>,
+    createDestination: (projectId, send, target, includeProjects) => invoke(BACKUP_CREATE_DESTINATION_CHANNEL, {
+      projectId, send, ...targetField(target), ...(target === "workdesk" && includeProjects === true ? { includeProjects: true } : {})
+    }) as Promise<BackupActionResult>,
+    setIncludeProjects: (include) => invoke(BACKUP_SET_INCLUDE_PROJECTS_CHANNEL, { include: include === true }) as Promise<BackupActionResult>,
     setSend: (projectId, send, target) => invoke(BACKUP_SET_SEND_CHANNEL, { projectId, send, ...targetField(target) }) as Promise<BackupActionResult>,
     onReceived: (callback) => subscribe?.(BACKUP_RECEIVED_CHANNEL, (value) => {
       if (Array.isArray(value) && value.every((id) => typeof id === "string")) callback(value as string[]);

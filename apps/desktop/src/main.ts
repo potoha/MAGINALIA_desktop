@@ -57,7 +57,7 @@ import { FileProjectPathStore, ProjectService } from "./project-service";
 import { FileWorkdeskPathStore, WorkdeskService } from "./workdesk-service";
 import { registerSettingsPanelMain } from "./features/settings-panel/main/register-main";
 import { registerThemeMain } from "./features/theme/main/theme-main";
-import { registerBackupSyncMain, type BackupSyncMainRegistration } from "./features/backup-sync/main/backup-sync-main";
+import { registerBackupSyncMain, type BackupSyncMainRegistration, type WorkdeskBackupPolicy, type WorkdeskZones } from "./features/backup-sync/main/backup-sync-main";
 import { registerExportPresetsMain } from "./features/export-presets/main/export-presets-main";
 import { registerExoStorageMain } from "./features/exo-storage/main/exo-storage-main";
 import { registerBibliographyMain } from "./features/bibliography/main/bibliography-main";
@@ -830,10 +830,17 @@ async function shouldOpenFirstRunSetup(): Promise<boolean> {
   }
   return true;
 }
+/** One answer for a Workdesk's local History and its backup: which child Projects it records. */
+async function workdeskHistoryZones(root: string, policy: WorkdeskBackupPolicy): Promise<WorkdeskZones> {
+  const identity = await readRepositoryIdentity(root);
+  return policy === null
+    ? { excludedDirectories: await workdeskService.historyExcludedChildDirectories(root, identity) }
+    : workdeskService.historyChildZones(root, identity, policy);
+}
 const repositoryService = new LocalRepositoryService({
   // Repository History asks only the main-process Workdesk coordinator for
   // validated direct-child boundaries; renderer paths never become ignores.
-  workdeskHistoryExclusionResolver: (root, identity) => workdeskService.historyExcludedChildDirectories(root, identity),
+  workdeskHistoryExclusionResolver: async (root) => await backupSync?.historyOptions(root) ?? workdeskHistoryZones(root, null),
 });
 const documentWorkspaceHandlers = createDocumentWorkspaceHandlers({
   pickDocumentFolder: async () => {
@@ -1989,10 +1996,8 @@ function registerMarkdownIpc(): void {
       const shelf = await getActivePrivateShelfForDesktop(owner).catch(() => undefined);
       return shelf && shelf.kind === "private-shelf" && !shelf.folderIdentityRecovery ? shelf.canonicalRoot : null;
     },
-    historyOptions: async (root) => {
-      const identity = await readRepositoryIdentity(root);
-      return identity.kind === "workbench" ? { excludedDirectories: await workdeskService.historyExcludedChildDirectories(root, identity) } : undefined;
-    },
+    workdeskZones: workdeskHistoryZones,
+    recordIndependentProjects: (root, ids) => workdeskService.recordIndependentProjects(root, ids),
     documents: {
       changedOnDisk: (owner, underRoot) => markdownFileService.changedOnDiskForOwner(owner, underRoot),
       peek: (owner, sessionId) => markdownFileService.peekForOwner(owner, sessionId),

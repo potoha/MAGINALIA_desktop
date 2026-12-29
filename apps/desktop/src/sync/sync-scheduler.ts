@@ -4,7 +4,7 @@
  *
  *   explicit      `maginalia.sync.now`                         immediately
  *   periodic      every 10/30/60 min, if something was saved since the last send
- *   project-open  when a folder opens (automatic settings only)
+ *   project-open  when a folder opens (automatic settings, or a Workdesk that holds its Projects)
  *   startup       at launch; same as project-open
  *   shutdown      at quit, after Autosave flush, within a budget (~5 s)
  *
