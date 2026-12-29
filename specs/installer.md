@@ -108,6 +108,18 @@
 - 実機：未確認
 - 状態：実装済み
 
+### INS-10 取扱説明書を GitBook で開き、つながらないときは同梱の HTML を開く
+- 受け入れ条件：
+  - 「取扱説明書を開く」で、GitBook のサイトに届くときは、既定のブラウザーでそのサイトを開く。
+  - 届かないとき（オフライン、4 秒以内に返事が無い、証明書の誤りを含むエラー）は、同梱の HTML（`resources/manual/index.html`）を開く。サイトの URL が未設定の間も同じ。HTML を開けないときは PDF を開く。
+  - 通信するのは、人が説明書を開いたときだけ。
+  - HTML は通信せずに読め、目次・検索・画像がある。GitBook、PDF と同じ `manual/` から作り、原稿が変わったのに作り直していなければテストが失敗する。
+- 関連コード：src/user-guide.ts；src/main.ts；src/packaged-runtime-paths.ts；scripts/build-manual-html.mjs；packaging/electron-builder.json
+- テスト：src/user-guide.test.ts
+- 実機：未確認
+- 状態：実装済み
+- 備考：PO 決定 2026-12-29。
+
 ## 要確認
 1. α1 → α2 でデータが残ること、初回セットアップが再表示されないことを、実機または自動テストで確認した記録がない。
 2. 未署名・SmartScreen の注意書きは README にある。導入ガイドと日本語マニュアルに、実行する手順まで書くかは未決定。

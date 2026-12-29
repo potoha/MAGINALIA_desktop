@@ -48,6 +48,7 @@
 | INS-07 | 更新のときに動いている Host を止める | specs/installer.md | 実装済み |
 | INS-08 | アプリの部品をインストール中にダウンロードする | specs/installer.md | 実装済み |
 | INS-09 | 文字認識（NDLOCR-Lite）を選んだ人だけがダウンロードする | specs/installer.md | 実装済み |
+| INS-10 | 取扱説明書を GitBook で開き、つながらないときは同梱の HTML を開く | specs/installer.md | 実装済み |
 | LIC-01 | Desktop のライセンスは AGPL-3.0-or-later | specs/license.md | 検証済み |
 | LIC-02 | 貢献者同意（CLA 相当）を置く | specs/license.md | 検証済み |
 | LIC-03 | TRADEMARKS（名称・ロゴの扱い） | specs/license.md | 検証済み |

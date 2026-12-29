@@ -1,0 +1,1682 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>MAGINALIA 取扱説明書</title>
+<meta name="maginalia-manual-source" content="e6acfe0e88469b7fc7987bc81e8ee629cf7dbc03440136094665bafb512cf827">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#16171a);--side:light-dark(#f8f8f6,#1b1c20);--ink:light-dark(#24262b,#e4e5e8);--dim:light-dark(#62656d,#a2a6af);--line:light-dark(#e4e4e0,#303238);--code:light-dark(#f1f1ec,#282a30);--link:light-dark(#1f4e79,#9cc7f0);--on:light-dark(#edfbc4,#343d18);--lime:#baff13;--top:60px}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{scroll-padding-top:calc(var(--top) + 16px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.85 "Noto Sans JP","BIZ UDPGothic","Yu Gothic",sans-serif;overflow-x:clip;line-break:strict;overflow-wrap:anywhere}
+a{color:var(--link)}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+header{position:sticky;top:0;z-index:5;height:var(--top);display:flex;align-items:center;gap:12px;padding:0 max(16px,calc((100vw - 1400px)/2 + 24px));background:var(--bg);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;color:inherit;text-decoration:none;font-weight:700;white-space:nowrap}
+.brand small{font-size:13px;font-weight:400;color:var(--dim)}
+header button{flex:none;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);cursor:pointer;font-size:14px}
+#find{margin-left:auto;width:280px;text-align:left;color:var(--dim)}
+#menu{display:none}
+.frame{display:grid;grid-template-columns:270px minmax(0,1fr) 210px;max-width:1400px;margin:0 auto}
+#side{position:sticky;top:var(--top);height:calc(100vh - var(--top));overflow-y:auto;padding:20px 14px 40px 24px;background:var(--side);border-right:1px solid var(--line)}
+#side p{margin:22px 0 4px;padding:0 10px;font-size:13px;font-weight:700;color:var(--dim)}
+#side a{display:block;padding:7px 10px;border-radius:6px;color:inherit;text-decoration:none;font-size:14.5px;line-height:1.55}
+#side a:hover{background:var(--code)}
+#side a[aria-current]{background:var(--on);font-weight:700;box-shadow:inset 3px 0 var(--lime)}
+main{padding:36px clamp(16px,4vw,56px) 80px}
+main>*{max-width:760px;margin-inline:auto}
+#toc{position:sticky;top:var(--top);max-height:calc(100vh - var(--top));overflow-y:auto;padding:40px 24px 40px 0;font-size:13.5px;line-height:1.55}
+#toc b{display:block;margin-bottom:8px;color:var(--dim)}
+#toc a{display:block;padding:4px 0;color:var(--dim);text-decoration:none}
+#toc a:hover{color:var(--ink)}
+#toc a.sub{padding-left:14px}
+h1{margin:0 0 24px;font-size:clamp(27px,4.4vw,36px);line-height:1.35}
+h2{margin:52px 0 14px;padding-top:0;font-size:23px;line-height:1.5}
+h3{margin:34px 0 10px;font-size:18px;line-height:1.55}
+p,ul,ol{margin:0 0 16px}
+ul,ol{padding-left:1.5em}
+li{margin-bottom:6px}li>p{margin-bottom:6px}
+code{padding:.12em .36em;border-radius:4px;background:var(--code);font:.88em/1.5 "BIZ UDGothic",Consolas,"Noto Sans Mono CJK JP",monospace}
+pre{overflow-x:auto;padding:14px;border-radius:8px;background:var(--code)}pre code{padding:0}
+article img{display:block;max-width:100%;max-height:640px;width:auto;height:auto;border:1px solid var(--line);border-radius:8px}
+.shot{display:block;width:fit-content;max-width:100%;margin:6px auto 10px;padding:0;border:0;background:none;cursor:zoom-in}
+figure{margin:0}figcaption{display:none}
+.scroll{overflow-x:auto;margin:0 0 20px}
+table{width:100%;border-collapse:collapse;font-size:14.5px;line-height:1.7}
+th,td{padding:9px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{background:var(--side);white-space:nowrap}
+.pager{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:64px}
+.pager a{padding:12px 16px;border:1px solid var(--line);border-radius:8px;color:inherit;text-decoration:none;font-weight:500;line-height:1.5}
+.pager a:hover{border-color:var(--link)}
+.pager small{display:block;font-size:13px;font-weight:400;color:var(--dim)}
+.pager .next{grid-column:2;text-align:right}
+dialog{color:var(--ink);background:var(--bg);border:1px solid var(--line);padding:0}
+dialog::backdrop{background:#0009}
+#search{width:min(680px,calc(100vw - 24px));max-height:min(78vh,720px);margin:8vh auto auto;border-radius:12px;overflow:hidden}
+#search[open]{display:flex;flex-direction:column}
+#search form{display:flex;gap:8px;padding:12px;border-bottom:1px solid var(--line)}
+#q{flex:1;height:44px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:16px}
+dialog button.x{min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--bg);cursor:pointer;font-size:14px;white-space:nowrap}
+#hits{overflow-y:auto;padding:8px}
+#hits a{display:block;padding:10px 12px;border-radius:8px;color:inherit;text-decoration:none;line-height:1.6;font-size:14px}
+#hits a:hover,#hits a:focus{background:var(--code)}
+#hits b{display:block;font-size:15px}#hits p{margin:12px;color:var(--dim);font-size:14px}
+mark{background:var(--lime);color:#16171a}
+#zoom{width:100vw;height:100vh;max-width:none;max-height:none;border:0}
+#zoom .x{position:fixed;top:12px;right:12px;z-index:1}
+#zoom div{width:100%;height:100%;overflow:auto;padding:68px 12px 12px}
+#zoom img{display:block;margin:auto;max-width:none}
+@media(max-width:1180px){.frame{grid-template-columns:250px minmax(0,1fr)}#toc{display:none}}
+@media(max-width:820px){
+.frame{display:block}#menu{display:block}#find{width:auto}.brand small,#find span{display:none}
+#side{display:none;position:fixed;inset:var(--top) 0 0;z-index:4;height:auto;padding:12px 16px 60px;border:0}
+.open #side{display:block}.open{overflow:hidden}#side a{padding:10px;font-size:16px}
+main{padding-top:26px}}
+@media(max-width:600px){
+.stack thead{display:none}.stack tr{display:block;padding:12px 0;border-bottom:1px solid var(--line)}
+.stack td{display:grid;grid-template-columns:6.5em minmax(0,1fr);gap:0 10px;padding:3px 0;border:0}
+.stack td::before{content:attr(data-l);color:var(--dim);font-size:13px}
+.stack td:first-child{display:block;font-weight:700;font-size:15.5px}.stack td:first-child::before{content:none}
+table:not(.stack) td:first-child{min-width:6.6em}th,td{padding:8px}}
+</style>
+</head>
+<body>
+<header>
+<button id="menu" type="button" aria-expanded="false" aria-controls="side">目次</button>
+<a class="brand" href="#README">MAGINALIA<small>取扱説明書 v0.3.0</small></a>
+<button id="find" type="button">検索<span>（/ キー）</span></button>
+</header>
+<div class="frame">
+<nav id="side" aria-label="目次"><a href="#README">はじめに</a>
+<p>準備する</p>
+<a href="#01-install">インストールする</a>
+<a href="#02-first-run">はじめて開く</a>
+<p>書く</p>
+<a href="#03-screen">画面の見方</a>
+<a href="#04-project">Project と原稿を作る</a>
+<a href="#05-write">原稿を書く</a>
+<p>引用する</p>
+<a href="#06-collect">引用を集める</a>
+<a href="#07-quote">引用を原稿に入れる</a>
+<p>仕上げる</p>
+<a href="#08-export">仕上げて書き出す</a>
+<a href="#09-history-backup">前の状態に戻す・バックアップする</a>
+<p>手もとに置く</p>
+<a href="#10-customize">使いやすく整える</a>
+<a href="#11-files">ファイルの置き場所とアンインストール</a>
+<a href="#12-trouble">困ったとき</a>
+<a href="#13-reference">早見表</a>
+<p>印刷するとき</p>
+<a href="マニュアル.pdf">PDF 版を開く</a></nav>
+<main id="main"><article id="README">
+<h1>はじめに</h1>
+<p>MAGINALIA Desktop 0.3.0 は、人文学のレポートや論文を書くための Windows 用アプリです。この説明書では、インストールから提出用の PDF や Word ファイルの書き出し、バックアップまでの使い方を説明します。</p>
+<h2 id="README-1">MAGINALIA でできること</h2>
+<ul>
+<li><strong>原稿の管理</strong>：Research Table の上に Project（レポート 1 本分の入れもの）を並べ、原稿やメモを自動保存しながら書けます。</li>
+<li><strong>執筆と日本語の記法</strong>：見出しと章番号、注・頭注・脚注、ルビ、傍点、コメント、表、画像を使いながら、仕上がりに近い表示で書けます。</li>
+<li><strong>引用の収集と管理</strong>：スマホの Capture やブラウザーの Collector で集めた引用を本棚（Private Shelf）にしまい、原稿へ出典付きで入れられます。PDF や Word などの資料も取り込んで検索できます。</li>
+<li><strong>組版と書き出し</strong>：書き出し前のチェックと印刷ビューで確かめ、横書き・縦書きの PDF、Word（DOCX）、Markdown に書き出せます。参考文献の一覧は書き出すときに自動で並びます。</li>
+<li><strong>履歴とバックアップ</strong>：書いている途中の状態をこの PC の中に自動で残します。必要な人は、GitHub の非公開リポジトリへバックアップすることもできます。</li>
+</ul>
+<h2 id="README-2">この説明書の読み方</h2>
+<p>画面の形は、はじめに開く「ナチュラル」を前提に書いています。「シンプル」「クラシック」への切り替えは <a href="#10-customize">使いやすく整える</a> で説明します。</p>
+<ul>
+<li>画面に出るボタンやメニューの名前は、かぎかっこ（例：「保存」「書き出し」）で画面のとおりに記しています。</li>
+<li>メニューを順にたどる操作は <code>→</code> でつないでいます（例：「ファイル」→「本棚」→「取り込む・確認する」）。</li>
+<li>原稿に書く記号やショートカットキーは、<code>^[注の文]</code> や <code>Ctrl+S</code> のようにコードとして示します。</li>
+</ul>
+<h2 id="README-3">急ぐ人が読む章</h2>
+<p>目的に合う章から開いて読めます。</p>
+<div class="scroll"><table>
+<thead>
+<tr class="header">
+<th>したいこと</th>
+<th>読む章</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>これからアプリを入れる</td>
+<td><a href="#01-install">インストールする</a>、<a href="#02-first-run">はじめて開く</a></td>
+</tr>
+<tr class="even">
+<td>今日のレポートをすぐ書き始める</td>
+<td><a href="#03-screen">画面の見方</a>、<a href="#04-project">Project と原稿を作る</a>、<a href="#05-write">原稿を書く</a></td>
+</tr>
+<tr class="odd">
+<td>本や Web の引用を原稿に入れる</td>
+<td><a href="#06-collect">引用を集める</a>、<a href="#07-quote">引用を原稿に入れる</a></td>
+</tr>
+<tr class="even">
+<td>提出前に確かめて PDF・Word にする</td>
+<td><a href="#08-export">仕上げて書き出す</a></td>
+</tr>
+<tr class="odd">
+<td>消した文を戻す・バックアップする</td>
+<td><a href="#09-history-backup">前の状態に戻す・バックアップする</a></td>
+</tr>
+<tr class="even">
+<td>うまく動かないとき・問い合わせ</td>
+<td><a href="#12-trouble">困ったとき</a></td>
+</tr>
+<tr class="odd">
+<td>記号やショートカットをすぐ調べる</td>
+<td><a href="#13-reference">早見表</a></td>
+</tr>
+</tbody>
+</table></div>
+<nav class="pager" aria-label="前後の章"><a class="next" href="#01-install"><small>次の章</small>インストールする</a></nav>
+</article>
+<article id="01-install" hidden>
+<h1>インストールする</h1>
+<p>この章では、MAGINALIA Desktop 0.3.0 を Windows にインストールする手順と、0.2.1 から更新するときの注意点を説明します。</p>
+<h2 id="01-install-1">入手する</h2>
+<p>対応している環境は Windows（x64）です。インストーラーは公式の配布ページから入手します。</p>
+<ol type="1">
+<li>ブラウザーで公式リリースページ（<a href="https://github.com/potoha/MAGINALIA_desktop/releases"><span>https://github.com/potoha/MAGINALIA_desktop/releases</span></a>）を開きます。</li>
+<li>0.3.0 の欄から <code>MAGINALIA-desktop-0.3.0-Setup.exe</code> をダウンロードします。</li>
+<li>同じリリースページに載っている SHA-256 の値を控えます。</li>
+</ol>
+<h2 id="01-install-2">SmartScreen の警告が出たとき</h2>
+<p>0.3.0 のインストーラーにはコード署名がないため、実行したときに Windows の警告（SmartScreen）が出ることがあります。公式ページから入手したファイルであることを確かめ、次の手順で SHA-256 を照合してから進んでください。</p>
+<ol type="1">
+<li>Windows のスタートメニューから PowerShell を開きます。</li>
+<li>次のコマンドを実行します（<code>&lt;ファイルのパス&gt;</code> は、ダウンロードした <code>MAGINALIA-desktop-0.3.0-Setup.exe</code> の場所です）。</li>
+</ol>
+<pre class="text"><code>Get-FileHash &lt;ファイルのパス&gt; -Algorithm SHA256</code></pre>
+<ol start="3" type="1">
+<li>表示された <code>Hash</code> の値が、公式リリースページの SHA-256 と完全に一致することを確かめます。</li>
+<li>一致したら、インストーラーの警告画面で「詳細情報」を押し、内容を確認したうえで実行します。一致しないときは実行せず、ファイルを消して公式ページからダウンロードし直してください。</li>
+</ol>
+<p><strong>注意：</strong> SHA-256 の照合は、ファイルの取り違えや改ざんがないかを確認するためのものです。発行元の身元を証明するものではありません。</p>
+<h2 id="01-install-3">インストールを進める</h2>
+<p>管理者権限は不要です。自分用のアプリとして固定の場所に入ります。</p>
+<p>インストーラーは小さなファイルで、必要な部品（約 200 MB）はインストール中にダウンロードします。インターネットにつないでから始めてください。</p>
+<ol type="1">
+<li><code>MAGINALIA-desktop-0.3.0-Setup.exe</code> を開きます。</li>
+<li>「ようこそ」の画面で次へ進みます。</li>
+<li>追加コンポーネントの画面で、必要に応じて「NDLOCR-Lite 1.3.1（文字認識機能）」を選びます。
+<ul>
+<li>この機能は任意です。本や資料の画像から文字を読み取るときに使い、画像は PC の中で処理されてインターネットへ送信しません。</li>
+<li>選ぶと、約 200 MB を追加でダウンロードします。一度入れると、アプリを更新してもダウンロードし直しません。</li>
+<li>いま入れない場合も、あとからインストーラーをもう一度実行して追加できます。</li>
+</ul></li>
+<li>「ショートカットを選ぶ」の画面で、必要なら「デスクトップにもショートカットを作る」に印を付けます（はじめは印が付いていません）。</li>
+<li>インストールを始めます。部品のダウンロードが終わると、続けてアプリが入ります。途中で通信が切れたときは、つなぎ直して「再試行」を押します。</li>
+<li>インストールを終えます。スタートメニューなどには「MAGINALIA」という名前で登録されます。</li>
+</ol>
+<h3 id="01-install-4">インターネットにつながらない PC に入れる</h3>
+<p>つながる PC で、公式ページから次のファイルをダウンロードし、USB メモリーなどで写します。</p>
+<ul>
+<li><code>MAGINALIA-desktop-0.3.0-Setup.exe</code></li>
+<li><code>MAGINALIA-desktop-0.3.0-app.7z</code></li>
+<li><code>MAGINALIA-NDLOCR-Lite-1.3.1.7z</code>（文字認識を使うときだけ）</li>
+</ul>
+<p>全部を同じフォルダーに置いて、<code>MAGINALIA-desktop-0.3.0-Setup.exe</code> を開きます。隣に置いたファイルが使われ、ダウンロードはしません。</p>
+<p>初回起動時の設定は <a href="#02-first-run">はじめて開く</a> に続きます。</p>
+<h2 id="01-install-5">0.2.1 から更新する</h2>
+<p>0.2.1 が入っている PC には、そのまま上書きでインストールできます。Research Table（以前の Workdesk）、Project、本棚のデータは残る設計です。</p>
+<p><strong>注意：</strong> 更新を始める前に、大事な原稿のフォルダーと本棚（Private Shelf）のフォルダーを、別の場所へコピーしておいてください。フォルダーの場所は <a href="#11-files">ファイルの置き場所とアンインストール</a> で確認できます。</p>
+<p>0.3.0 では、0.2.1 から次の点が変わります。</p>
+<ul>
+<li><strong>文字認識（NDLOCR-Lite）は、インストール中にダウンロードする形になります。</strong> 0.2.1 で使っていた場合は、追加コンポーネントの画面で印が付いたまま進むと入ります。</li>
+<li><strong>スタートメニューとショートカットの名前が「MAGINALIA」になります。</strong> 0.2.1 では「MAGINALIA Alpha2 Wild Berry」でした。タスクバーにピン留めしていた場合は、付け直してください。</li>
+<li><strong>はじめに開く画面が「ナチュラル」になります。</strong> 以前の画面を使うときは、「表示」→「画面の形」→「画面の形を切り替える…」で「クラシック」を選びます。</li>
+<li><strong>文中の注（<code>^[…]</code>・<code>[^1]</code>）は、PDF と Word で文書の最後の「注」にまとまります。</strong> ページの下に置くときは、「設定」→「注の書式設定」にある「注の置き場所」で「ページの下（脚注）」を選びます。</li>
+<li><strong><code>~~</code>・<code>&lt;u&gt;</code>・<code>==</code>・<code>- [ ]</code>・<code>---</code> が書式として表示されます。</strong> 以前の原稿で文字のまま使っていた箇所は見た目が変わります。</li>
+<li><strong>URL も ISBN もない引用を本棚に追加できるようになりました。</strong> この形式で追加した記録は、0.2.1 で開くと読み飛ばされます。</li>
+</ul>
+<nav class="pager" aria-label="前後の章"><a href="#README"><small>前の章</small>はじめに</a><a class="next" href="#02-first-run"><small>次の章</small>はじめて開く</a></nav>
+</article>
+<article id="02-first-run" hidden>
+<h1>はじめて開く</h1>
+<p>この章では、初回起動時の保存場所の設定と、チュートリアル「基礎」で最初のレポートを PDF にするまでの流れを説明します。</p>
+<h2 id="02-first-run-1">保存場所を決める</h2>
+<p>はじめて起動すると、「MAGINALIAを使う準備」の画面が開きます。選んだ場所にある既存のファイルや記録は上書きされません。</p>
+<ol type="1">
+<li>「Research Table」で、「新しく作る」か「すでにあるデータを使う」を選びます。
+<ul>
+<li>Research Table は、Project を並べておく机です。はじめて使うときは「新しく作る」を選びます。</li>
+</ul></li>
+<li>「Private Shelf」で、「新しく作る」か「すでにあるデータを使う」を選びます。
+<ul>
+<li>Private Shelf は、本の情報と引用をしまう自分だけの本棚です。はじめて使うときは「新しく作る」を選びます。</li>
+</ul></li>
+<li>Public Shelf を持っている人だけ、「すでにあるPublic Shelfも使う」に印を付けます。</li>
+<li>「保存場所を選んで設定する」を押します。</li>
+</ol>
+<p><img src="images/02-setup.png" width="1600" height="1152" loading="lazy" alt="初回起動時の「MAGINALIAを使う準備」画面。Research Table と Private Shelf の選択欄と「保存場所を選んで設定する」ボタン、既定の保存先が表示されている" /></p>
+<ol start="5" type="1">
+<li>フォルダーを選ぶ画面が出たら、保存先を確認して決定します。既定の保存先は、「ドキュメント」の中の <code>MAGINALIA\Workdesk</code> と <code>MAGINALIA\Private Shelf</code> です。</li>
+<li>完了画面が出たら、「MAGINALIAを開く」を押します。
+<ul>
+<li>完了画面には、ブラウザー拡張機能を使うための「ブラウザー拡張 Collector（任意）」と「Collector を設定する」ボタンも出ます。あとから設定する場合は <a href="#06-collect">引用を集める</a> を参照してください。</li>
+</ul></li>
+</ol>
+<p>初回セットアップが終わると、練習用の Project「MAGINALIA はじめてのプロジェクト」が Research Table の <code>projects</code> フォルダーに作られ、練習用の写真 <code>MAGINALIA_チュートリアル_宮沢賢治.jpg</code> が「ダウンロード」に入ります。</p>
+<h2 id="02-first-run-2">チュートリアルで試す</h2>
+<p>チュートリアル「基礎」を使うと、Project を作ってから引用を入れて PDF にするまでの流れを、実際の画面でたどれます（約 5 分）。</p>
+<ol type="1">
+<li>上の帯の「ヘルプ」→「チュートリアルをえらぶ…」を押します（すぐ始めるときは「ヘルプ」→「チュートリアル（基礎）を始める」）。</li>
+<li>表示されたカードから「基礎」を選びます。
+<ul>
+<li>「初級（準備中）」と「応用（準備中）」は、まだ利用できません。</li>
+</ul></li>
+</ol>
+<p><img src="images/02-tutorial-levels.png" width="768" height="686" loading="lazy" alt="チュートリアルの段階を選ぶカード。「初級（準備中）」「基礎」「応用（準備中）」の 3 つが並んでいる" /></p>
+<ol start="3" type="1">
+<li>画面の指示に合わせて、光る枠のボタンを自分で押して進みます。
+<ul>
+<li>操作に迷ったときは、カードの「代わりにやる」を押すと、MAGINALIA がその操作を行います。</li>
+<li>前の手順に戻るときは「もどる」、途中で終わるときはカード右上の「×」か「ヘルプ」→「チュートリアルを終わる」を押します。</li>
+</ul></li>
+</ol>
+<p><img src="images/02-tutorial-step.png" width="1600" height="1000" loading="lazy" alt="チュートリアル「基礎」の途中の画面。左上の新しい Project のボタンが枠で強調され、右下に「1 / 6 Project を作る」の案内カードと「もどる」「代わりにやる」のボタンが出ている" /></p>
+<p>「基礎」の 6 つの段階は次のとおりです。</p>
+<ol type="1">
+<li>「Project を作る」：Research Table で新しい Project と原稿を作ります。</li>
+<li>「引用を集める」：スマホの Capture と取り込み・確認の流れを見本で確認します。練習用の引用（宮沢賢治・三木清、3 件）を本棚に足すこともできます。</li>
+<li>「引用をさがす」：「本棚」の検索欄に言葉を入れて探します。</li>
+<li>「引用を置く」：選んだ引用を出典付きで原稿に入れます。</li>
+<li>「見出しを付ける」：原稿の行を見出しにし、見出しのレベルを変えます。</li>
+<li>「PDF にする」：印刷ビューで確かめてから PDF に書き出します。</li>
+</ol>
+<p>画面全体の見方は <a href="#03-screen">画面の見方</a> で説明します。</p>
+<nav class="pager" aria-label="前後の章"><a href="#01-install"><small>前の章</small>インストールする</a><a class="next" href="#03-screen"><small>次の章</small>画面の見方</a></nav>
+</article>
+<article id="03-screen" hidden>
+<h1>画面の見方</h1>
+<p>この章では、既定の画面「ナチュラル」の配置と、使いたい機能を探す方法を説明します。配置の保存やテーマの変更は <a href="#10-customize">使いやすく整える</a> を参照してください。</p>
+<h2 id="03-screen-1">画面全体の配置</h2>
+<p>「ナチュラル」は、中央に原稿を置き、まわりにファイルや本棚などのパネルを並べた画面です。</p>
+<p><img src="images/03-screen.png" width="1600" height="1000" loading="lazy" alt="「ナチュラル」の全体画面。上にメニューと検索欄、左にファイルと見出し、中央に原稿とツールバーと書き出し前のチェック、右に本棚と執筆の記録、下に状態と字数などの帯が並んでいる" /></p>
+<p>各部分にあるものは次のとおりです。</p>
+<div class="scroll"><table>
+<thead>
+<tr class="header">
+<th>場所</th>
+<th>並ぶもの</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>上の帯</td>
+<td>左から「ファイル」「編集」「挿入」「表示」「ヘルプ」のメニュー、取り消しとやり直し、今の Project と文書の名前、「コマンドを検索…」（<code>Ctrl+Shift+P</code>）、「書き出す」、「設定」</td>
+</tr>
+<tr class="even">
+<td>左</td>
+<td>上に「ファイル」、下に「見出し」</td>
+</tr>
+<tr class="odd">
+<td>中央</td>
+<td>原稿と、その上に浮くツールバー。原稿の右上の 3 つのボタンは、左から「ソースコード」「エディタ」「印刷ビュー」（メニューでは「表示」→「原稿の見え方」→「印刷ビュー（読み取り専用）」）</td>
+</tr>
+<tr class="even">
+<td>中央の下</td>
+<td>「書き出し前のチェック」</td>
+</tr>
+<tr class="odd">
+<td>右上</td>
+<td>「本棚」「注と引用」「文書の情報」</td>
+</tr>
+<tr class="even">
+<td>右下</td>
+<td>「執筆の記録」「書き出し」「履歴ツリー」</td>
+</tr>
+<tr class="odd">
+<td>下の帯</td>
+<td>保存の状態、字数と原稿用紙の枚数（20 字×20 行）、ページ数、Project 全体の字数、本棚の名前、確認が要る引用の件数、バックアップの状態（雲の印）、「配置を初期に戻す」</td>
+</tr>
+</tbody>
+</table></div>
+<p>窓の幅が狭いときは、右のパネルの入りきらない見出しが「∨」と数字（例：<code>∨ 1</code>）の中にまとまります。</p>
+<p>下の帯のページ数を押すと、組版してページ数を数えます。字数や原稿用紙の枚数を押すと、「文字数の内訳を見る」が開きます。</p>
+<p>「設定」「取り込む・確認する」「MOD の一覧と管理…」「書き出し設定を開く」は、本体とは別のウィンドウで開きます。</p>
+<p><strong>注意：</strong> 原稿の上のツールバーは、いま使っているパネルに合わせて中身が変わります。書くためのボタンが見えないときは、原稿の中を 1 度押してください。パネルがなくなったり配置が分からなくなったりしたときは、下の帯の右端にある「配置を初期に戻す」を押します。</p>
+<h2 id="03-screen-2">機能の探し方</h2>
+<p>メニューの場所を覚えていなくても、2 つの方法で機能に届きます。</p>
+<h3 id="03-screen-3">名前や言葉が分かるとき（コマンドを検索）</h3>
+<ol type="1">
+<li>上の帯の「コマンドを検索…」を押すか、<code>Ctrl+Shift+P</code> を押します。</li>
+<li>入力欄に機能の名前や言葉を入れます。ローマ字やかなでも探せます（例：<code>insatsu</code> と入れると「印刷ビュー（読み取り専用）」が出ます）。</li>
+<li>出てきた候補をクリックするか、矢印キーで選んで <code>Enter</code> を押します。</li>
+</ol>
+<p><img src="images/03-command.png" width="1344" height="586" loading="lazy" alt="「コマンドを検索…」に &gt;insatsu と入力した画面。先頭に「印刷ビュー（読み取り専用）」が選ばれて表示されている" /></p>
+<h3 id="03-screen-4">名前が分からないとき（機能の一覧）</h3>
+<ol type="1">
+<li>上の帯の「ヘルプ」→「機能の一覧を開く」を選びます。</li>
+<li>表示された「機能の一覧」パネルで、「ファイル・文書」「ファイル・書き出し」などの組を押して開きます。</li>
+<li>使いたい機能を押します。薄い色の項目は、文書を開くなど条件がそろうと使えるようになります。</li>
+</ol>
+<p><img src="images/03-functions.png" width="1600" height="1000" loading="lazy" alt="左下に「機能の一覧」パネルを開いた画面。ファイル・文書、ファイル・書き出し、ファイル・ファイルとフォルダーなどの組が縦に並んでいる" /></p>
+<nav class="pager" aria-label="前後の章"><a href="#02-first-run"><small>前の章</small>はじめて開く</a><a class="next" href="#04-project"><small>次の章</small>Project と原稿を作る</a></nav>
+</article>
+<article id="04-project" hidden>
+<h1>Project と原稿を作る</h1>
+<p>この章では、Research Table と Project の使い分け、原稿やメモの作り方、自動保存、別の Project の文書を横に開いて読む手順を説明します。</p>
+<h2 id="04-project-1">Research Table と Project</h2>
+<ul>
+<li><strong>Research Table</strong>：Project を並べておく机です。画面の一部やフォルダー名には、以前の呼び名である「Workdesk」が残っています。Research Table は各 Project を一覧で整理しますが、各 Project の中身や履歴は Project 自身が持ちます。</li>
+<li><strong>Project</strong>：レポート 1 本分の入れものです。原稿、メモ、画像、取り込んだ資料、参考文献の修正がこの中に入ります。</li>
+</ul>
+<h3 id="04-project-2">Research Table で Project を作る・開く</h3>
+<ol type="1">
+<li>左の「ファイル」パネルの下にある「Research Table に戻る」（または「ファイル」→「Research Table」→「Research Tableに戻る」）を押します。</li>
+<li>新しいレポートを始めるときは、「ファイル」パネル上部のアイコン（「新しい Project…」）か「ファイル」→「Research Table」→「新しい Project…」を選び、名前を入力します。
+<ul>
+<li>すでにある Project を一覧に足すときは、「ファイル」→「Research Table」→「今ある Project を加える…」を使います。</li>
+<li>一覧を通らずにフォルダーから開くときは、「Project を開く」（「ファイル」→「Project」→「Project を開く…」）を使います。</li>
+</ul></li>
+<li>「Project」の下に並んだ名前を押すと、その Project が開きます。</li>
+</ol>
+<p><img src="images/04-research-table.png" width="560" height="830" loading="lazy" alt="Research Table の「ファイル」パネル。机の名前「わたしの机」の下にアイコン列、「すべてのファイルを表示」、Project 一覧の「はじめてのレポート」、ファイル一覧が並んでいる" /></p>
+<h2 id="04-project-3">原稿・メモ・フォルダーを作る</h2>
+<p>Project の中の文書は、左の「ファイル」パネルで管理します。</p>
+<ol type="1">
+<li>「ファイル」パネル上部のアイコン（「新しい本文…」「新しいメモ…」「新しいフォルダー」）を押すか、メニューの「ファイル」→「ファイルとフォルダー」を使います。</li>
+<li>題名やフォルダー名を入力します。
+<ul>
+<li>「新しいフォルダー」と「名前を変更」（<code>F2</code> キー）は、一覧の中でそのまま入力できます。<code>Enter</code> で確定、<code>Esc</code> で中止します。</li>
+</ul></li>
+<li>一覧の文書名を押すと、中央の原稿エリアに開きます。</li>
+</ol>
+<p><img src="images/04-files.png" width="560" height="830" loading="lazy" alt="Project「近代の読書」の「ファイル」パネル。上部にアイコン列と「すべてのファイルを表示」、その下にレポート本文.md、考えたこと.md、授業メモ.md、下部に「別の Project の文書を見る…」「Project を開く」「Research Table に戻る」が並んでいる" /></p>
+<p>ファイル一覧では次の操作もできます。</p>
+<ul>
+<li>ふだんは文書・画像・フォルダーだけが出ます。「すべてのファイルを表示」に印を付けると、ほかのファイルも表示されます（隠しファイルは出ません）。</li>
+<li>行をフォルダーへドラッグすると中へ移せます。文書を原稿の上へドラッグすると、同期ブロック（元の文書を参照して埋め込む仕組み）として入ります。</li>
+<li>不要な文書は、選んで <code>Delete</code> キーを押すか右クリックの「ごみ箱へ移動」を選び、確認画面で決定すると Windows のごみ箱へ移ります。</li>
+</ul>
+<h2 id="04-project-4">自動保存と文書の開き直し</h2>
+<p>原稿は自動で保存されます。下の帯の左端に「保存しました」「まだ保存していません」「保存しています…」と状態が出ます。手動で保存するときは <code>Ctrl+S</code>（または「ファイル」→「保存」）を押します。</p>
+<p>Project の中で文書名から探して開くときは、<code>Ctrl+P</code>（「ファイル」→「名前で文書を開く…」）を使います。</p>
+<h2 id="04-project-5">別の Project の文書を横で見る</h2>
+<p>いま開いている Project を切り替えずに、別の Project の文書を原稿の横へ読むだけで開けます。</p>
+<ol type="1">
+<li>「ファイル」パネルの下にある「別の Project の文書を見る…」（または「ファイル」→「別の Project の文書」→「別の Project の文書を見る…」）を押します。</li>
+<li>Research Table に登録してある Project と、開きたい文書を選びます。</li>
+<li>原稿の右（幅が狭いときは下）に、見るだけの枠が開きます。
+<ul>
+<li>文字を選んでコピーできますが、引用の印は付かず、文字だけが写ります。</li>
+<li>編集したいときは、「ファイル」→「別の Project の文書」→「横の文書の Project に切り替える」を選びます。閉じるときは「横の文書を閉じる」を押します。</li>
+</ul></li>
+</ol>
+<p>文章の書き方とツールバーの使い方は <a href="#05-write">原稿を書く</a> に続きます。</p>
+<nav class="pager" aria-label="前後の章"><a href="#03-screen"><small>前の章</small>画面の見方</a><a class="next" href="#05-write"><small>次の章</small>原稿を書く</a></nav>
+</article>
+<article id="05-write" hidden>
+<h1>原稿を書く</h1>
+<p>この章では、原稿の上のツールバーやメニューを使って、見出し、章番号、注、ルビ、傍点、コメント、表、画像を入れる方法と、検索・置換、文章と数字の表記を整える手順を説明します。引用の入れ方は <a href="#07-quote">引用を原稿に入れる</a>、書き出しと印刷ビューの確認は <a href="#08-export">仕上げて書き出す</a> を参照してください。</p>
+<h2 id="05-write-1">原稿の上のツールバー</h2>
+<p>原稿の中央の上部には、書くためのボタンが 1 列に並んだツールバーが浮いて表示されます。ボタンは、いま使っているパネルや、カーソルを置いている場所（引用や画像の上）に合わせて中身が変わります。書くためのボタンが見えないときは、原稿の中を 1 度押します。</p>
+<p>窓の幅に入りきらないボタンは、右端の「…」の中（名前は「ほか」）に入ります。既定の並びは、左から次のとおりです。</p>
+<div class="scroll"><table>
+<thead>
+<tr class="header">
+<th>組</th>
+<th>並ぶボタン（▾ は一覧を開く印）</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>書式の解除</td>
+<td>「書式を消す」</td>
+</tr>
+<tr class="even">
+<td>見出し</td>
+<td>「見出し 2」「見出し 3」「見出し（押すたびに 1 つ下がり、6 の次は本文）」▾</td>
+</tr>
+<tr class="odd">
+<td>記法</td>
+<td>「コメント（書き出しには出ません）」「ルビ…」「注」▾</td>
+</tr>
+<tr class="even">
+<td>文字</td>
+<td>「太字」「強調（横書きは斜体、縦書きは傍点）」「傍点」「打ち消し線」「下線」「ハイライト」</td>
+</tr>
+<tr class="odd">
+<td>引用者の記号</td>
+<td>「引用者の記号」▾（「〔 〕で補う」「（ママ）を付ける」「（傍点引用者）を付ける」）</td>
+</tr>
+<tr class="even">
+<td>引用と検索</td>
+<td>「字下げ（引用の段落）」▾、「本棚と Project をまとめて探す…」</td>
+</tr>
+<tr class="odd">
+<td>挿入</td>
+<td>「表…」「画像…」「リンク…」「箇条書き」▾</td>
+</tr>
+<tr class="even">
+<td>整形</td>
+<td>「道具箱」▾</td>
+</tr>
+<tr class="odd">
+<td>ほか</td>
+<td>「文書へのリンク…」「この段落の字下げをやめる・戻す」と、幅に入らないボタン</td>
+</tr>
+</tbody>
+</table></div>
+<p>「注」▾ を押すと、「注」「脚注」「頭注」「注番号を入れて本文を書く」の 4 つの項目が縦に並びます。使えない状態のボタンは薄くなり、押しても何も起きません。</p>
+<p><img src="images/05-toolbar.png" width="1600" height="428" loading="lazy" alt="原稿の上のツールバー。「注」の一覧を開き、注、脚注、頭注、注番号を入れて本文を書くの 4 つが並んでいる" /></p>
+<p>すべてのボタンの機能は、上の帯の「編集」「挿入」「表示」メニューからも使えます。</p>
+<h2 id="05-write-2">見出しと章番号</h2>
+<p>見出しで文書の題名や章・節を分けると、章番号が自動で付き、左の「見出し」パネルから移動できます。番号は画面と書き出しに表示され、原稿のファイルそのものは書き換わりません。</p>
+<h3 id="05-write-3">見出しを付ける</h3>
+<ol type="1">
+<li>見出しにしたい行にカーソルを置きます。</li>
+<li>ツールバーの「見出し 2」（章）や「見出し 3」（節）、または「H」のボタン（「見出し（押すたびに 1 つ下がり、6 の次は本文）」）を押します。
+<ul>
+<li>「H」を押すたびにレベルが 1 つ下がり、見出し 6 の次は本文に戻ります。横の ▾ を押すと、「本文に戻す」と「見出し 1」から「見出し 6」を直接選べます。</li>
+<li>キーボードからは <code>Ctrl+1</code>〜<code>Ctrl+6</code>（本文は <code>Ctrl+0</code>）、メニューからは「編集」→「書式」→「見出し 1 にする」〜「見出し 6 にする」／「本文にする」を使います。</li>
+</ul></li>
+</ol>
+<p>見出し 1（<code>#</code>）は題名として扱われ、章番号は付きません。見出し 2（<code>##</code>）が <code>1</code>、見出し 3（<code>###</code>）が <code>1-1</code>、見出し 4（<code>####</code>）が <code>1-1-1</code> となります。途中の階層を飛ばして <code>##</code> の下に <code>####</code> を置いたときは、<code>1-1-1</code> のように間の階層を 1 と数えます。</p>
+<h3 id="05-write-4">章番号の設定と番号なしの指定</h3>
+<ul>
+<li>章番号をオン・オフにするには、上の帯の「表示」→「原稿の見え方」→「章番号を付ける・外す」を選びます。</li>
+<li>区切り文字（<code>-</code>・<code>,</code>・<code>.</code>、既定は <code>-</code>）を替えるには、「表示」→「原稿の見え方」→「章番号の区切りを替える（- , .）」を選びます。「書き出し」パネルでも変更できます。</li>
+<li>特定の見出しだけに章番号を付けないときは、その見出しにカーソルを置いて「編集」→「書式」→「この見出しに章番号を付けない（切り替え）」を選ぶか、見出しを右クリックして同じ項目を選びます。手で <code>## &gt;&gt; はじめに</code> のように <code>&gt;&gt;</code> を書いても同じです。<code>&gt;&gt;</code> を付けた見出しの下にある見出しにも番号は付きません。<code>&gt;&gt;</code> は書き出しに出ず、字数にも数えません。</li>
+</ul>
+<p><strong>注意：</strong> 「注」「参考文献」の見出しと、<code>第1章</code> や <code>1. </code> のように手で番号を書いた見出しには、番号は重ねて付きません。また、同期ブロックの中の見出しは、書く画面では章番号に数えられず、書き出しでは数えられるため、番号がずれることがあります。</p>
+<h3 id="05-write-5">見出しや段落をまとまりごと動かす</h3>
+<p>見出しの節や箇条書きの項目、段落は、下の階層を含めたままドラッグで並べ替えられます。</p>
+<ol type="1">
+<li>原稿の中で、動かしたい見出しや段落にマウスのカーソルを合わせます。</li>
+<li>左の余白に出るつまみ（<code>⠿</code>）を押すと、下の階層ごと選択されます。</li>
+<li>つまみを上下へドラッグし、行き先に線が出た所で離します。
+<ul>
+<li>途中でやめるときは <code>Esc</code> キーを押します。動かしたあとで戻すときは <code>Ctrl+Z</code> を押します。</li>
+</ul></li>
+</ol>
+<p>メニューの「編集」→「まとまりの移動」から、「このまとまりを子ごと選ぶ」「このまとまりを上へ移す」「このまとまりを下へ移す」を選ぶこともできます。</p>
+<h2 id="05-write-6">文字の装飾と段落の形</h2>
+<p>文字を選んでツールバーのボタンやメニューを押すと、装飾や箇条書きを付け外しできます。記号で直接入力する書き方も合わせて示します。</p>
+<div class="scroll"><table class="stack">
+<thead>
+<tr class="header">
+<th>種類</th>
+<th>操作（ツールバー／メニュー）</th>
+<th>記法の例</th>
+<th>備考</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td data-l="
+
+種類"><div>太字</div></td>
+<td data-l="操作（ツールバー／メニュー）"><div>「太字」（<code>Ctrl+B</code>）／「編集」→「書式」→「太字」</div></td>
+<td data-l="記法の例"><div><code>**文字**</code></div></td>
+<td data-l="備考"><div>もう一度押すと外れます</div></td>
+</tr>
+<tr class="even">
+<td data-l="
+
+種類"><div>強調</div></td>
+<td data-l="操作（ツールバー／メニュー）"><div>「強調（横書きは斜体、縦書きは傍点）」／「編集」→「書式」→「斜体」</div></td>
+<td data-l="記法の例"><div><code>*文字*</code></div></td>
+<td data-l="備考"><div>横書きでは斜体、縦書きでは傍点になります</div></td>
+</tr>
+<tr class="odd">
+<td data-l="
+
+種類"><div>傍点</div></td>
+<td data-l="操作（ツールバー／メニュー）"><div>「傍点」／「挿入」→「傍点を付ける・外す」</div></td>
+<td data-l="記法の例"><div><code>《《文字》》</code></div></td>
+<td data-l="備考"><div>1 行の中だけ付けられます。横書きでも縦書きでも傍点になります</div></td>
+</tr>
+<tr class="even">
+<td data-l="
+
+種類"><div>打ち消し線</div></td>
+<td data-l="操作（ツールバー／メニュー）"><div>「打ち消し線」／「編集」→「書式」→「打ち消し線を付ける・外す」</div></td>
+<td data-l="記法の例"><div><code>~~文字~~</code></div></td>
+<td data-l="備考"><div>表は 1 つのマスの中だけ付けられます</div></td>
+</tr>
+<tr class="odd">
+<td data-l="
+
+種類"><div>下線</div></td>
+<td data-l="操作（ツールバー／メニュー）"><div>「下線」／「編集」→「書式」→「下線を付ける・外す」</div></td>
+<td data-l="記法の例"><div><code>&lt;u&gt;文字&lt;/u&gt;</code></div></td>
+<td data-l="備考"><div>表は 1 つのマスの中だけ付けられます</div></td>
+</tr>
+<tr class="even">
+<td data-l="
+
+種類"><div>ハイライト</div></td>
+<td data-l="操作（ツールバー／メニュー）"><div>「ハイライト」／「編集」→「書式」→「ハイライトを付ける・外す」</div></td>
+<td data-l="記法の例"><div><code>==文字==</code></div></td>
+<td data-l="備考"><div>蛍光ペンのように色を付けます</div></td>
+</tr>
+<tr class="odd">
+<td data-l="
+
+種類"><div>コード</div></td>
+<td data-l="操作（ツールバー／メニュー）"><div>「編集」→「書式」→「コード」</div></td>
+<td data-l="記法の例"><div><code>`文字`</code></div></td>
+<td data-l="備考"><div>文中の短いコードや記号に使います</div></td>
+</tr>
+<tr class="even">
+<td data-l="
+
+種類"><div>書式を消す</div></td>
+<td data-l="操作（ツールバー／メニュー）"><div>「書式を消す」／「編集」→「書式」→「書式を消す」</div></td>
+<td data-l="記法の例"><div>—</div></td>
+<td data-l="備考"><div>太字・強調・打ち消し・下線・ハイライト・コードの記号だけを外します。リンク、引用、注、ルビ、傍点、コメント、見出しは変わりません</div></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="05-write-7">箇条書き・区切り線・字下げ</h3>
+<ul>
+<li>ツールバーの「箇条書き」▾（幅が狭いときは右端の「…」の中）から、「箇条書き」「番号付きの箇条書き」「チェックリスト」「区切り線」を選べます。</li>
+<li>段落全体を引用のように字下げするには、ツールバーの「字下げ（引用の段落）」、または「編集」→「書式」→「字下げ（引用の段落）」を押します。</li>
+<li>書き出し設定で「段落の字下げ」がオンのとき、特定の段落だけ 1 行目の字下げを外すには、その段落にカーソルを置いてツールバーの「…」→「この段落の字下げをやめる・戻す」を選びます。メニューからは「編集」→「書式」→「この段落は字下げしない（切り替え）」を使います。段落の先頭に <code>&lt;&lt; </code> と書いても同じです。</li>
+</ul>
+<p><strong>注意：</strong> 元の記号（<code>#</code> や <code>**</code> など）は、カーソルを置いた行や記法だけで見えます。すべての記号を常に見せたいときは、原稿の右上の「ソースコード」ボタンを押します。</p>
+<h2 id="05-write-8">注・頭注・脚注</h2>
+<p>本文の中に注や頭注、脚注を入れることができます。書く画面では、文書の先頭から数えた番号（<code>注1</code>・<code>頭注1</code>・<code>脚注1</code>）が表示されます。カーソルをその記法に置くと、元の記号に戻って編集できます。</p>
+<ol type="1">
+<li>注を入れたい場所にカーソルを置きます。文字を選んでおくと、その文字が注の文になります。</li>
+<li>ツールバーの「注」▾ を押し、入れたい種類を選びます。
+<ul>
+<li>「注」：記法は <code>^[注の文]</code> です。既定では、PDF と Word で文書の最後の「注」にまとまります。</li>
+<li>「脚注」：記法は <code>^[_脚注の文]</code> です。ページの下に入ります。</li>
+<li>「頭注」：記法は <code>^["頭注の文]</code> です。ページの上に入ります。</li>
+<li>「注番号を入れて本文を書く」：カーソル位置に <code>[^1]</code> を入れ、次の見出しの手前（見出しがなければ文書の終わり）に <code>[^1]: </code> を作ってそこへカーソルを移します。手で <code>[^1]</code> と打ったときも、<code>]</code> を入力すると本文欄が自動で作られます。</li>
+</ul></li>
+<li>注の本文を入力します。</li>
+</ol>
+<p>メニューからは「挿入」→「注を入れる」「頭注を入れる」「脚注を入れる」「注番号を入れて本文を書く」を使います。</p>
+<p><strong>注意：</strong> Word（DOCX）には頭注の機能がないため、頭注は脚注として書き出されます。また、注番号だけを入れて本文が空のままになっていると、書き出し前のチェックで警告が出ます。</p>
+<p><code>^[…]</code> と <code>[^1]</code> の置き場所（「文書の最後にまとめる」「セクションごとにまとめる」「ページの下（脚注）」）や、頭注・脚注の割合・文字サイズ・区切り線は、「設定」→「注の書式設定」で変更できます。詳しくは <a href="#08-export">仕上げて書き出す</a> を参照してください。</p>
+<h2 id="05-write-9">ルビとコメント</h2>
+<p>ルビは、小窓から入力するか記号を直接打って付けます。コメントは、書き出しに出ない自分用のメモです。</p>
+<h3 id="05-write-10">ルビを付ける</h3>
+<ol type="1">
+<li>ルビを付けたい文字を選ぶか、付けたい場所にカーソルを置きます。</li>
+<li>ツールバーの「ルビ…」、または「挿入」→「ルビを付ける…」を押します。</li>
+<li>「ルビを付ける」ダイアログで、「親文字」と「読み（一字ずつなら | で区切る。例: かん|じ）」を入力します。
+<ul>
+<li>一字ずつ読みを割り当てたいときは、読みを <code>|</code> で区切るか、「一字ずつのルビ（モノルビ）」に印を付けます。</li>
+</ul></li>
+<li>「付ける」を押すと、<code>(親文字)[よみ]</code> の形で本文に入ります。</li>
+</ol>
+<p>手で直接書くときは、まとまった読みなら <code>(漢字)[かんじ]</code>、一字ずつなら <code>(漢字)[かん|じ]</code> のように入力します。</p>
+<h3 id="05-write-11">コメントを付ける</h3>
+<ol type="1">
+<li>コメントにしたい段落にカーソルを置くか、1 行の中でコメントにしたい範囲を選びます。</li>
+<li>ツールバーの「コメント（書き出しには出ません）」を押します（ショートカットは <code>Ctrl+Shift+5</code>、メニューは「挿入」→「コメントにする・外す」）。
+<ul>
+<li>カーソルだけ、または行全体を選んでいるときは、段落の先頭に <code>%%</code> が付きます。</li>
+<li>1 行の中の範囲を選んでいるときは、<code>%%…%%</code> で囲まれます。</li>
+</ul></li>
+<li>もう一度同じ操作をすると、コメントが外れます。</li>
+</ol>
+<p>コメントは Markdown・PDF・Word のどの書き出しにも出ません。コメントの中に引用を入れても、出典や参考文献には数えられません。</p>
+<p><img src="images/05-marks.png" width="1600" height="1139" loading="lazy" alt="原稿の編集画面。見出し 1 の行にカーソルがあるため先頭に # が見え、本文にルビの汽車、注 1 と点線、傍点の声を落とす、旅行者にルビの入った表、灰色のコメント行 %%ここに、駅の売店の話を足す。が並んでいる" /></p>
+<p>各種の記法の一覧は <a href="#13-reference">早見表</a> にもまとめています。</p>
+<h2 id="05-write-12">表</h2>
+<p>表は、ツールバーの小窓から大きさを選んで挿入し、罫線の付いた表のまま各マスを編集できます。</p>
+<h3 id="05-write-13">表を入れる</h3>
+<ol type="1">
+<li>表を入れたい行にカーソルを置きます。</li>
+<li>ツールバーの「表…」を押します。
+<ul>
+<li>出た小窓の 8×8 のマスにカーソルを載せて押すか、「列」（1〜20）と「× 行」（2〜100、見出しの行を含む）に数字を入れて「挿入」を押します。</li>
+<li>メニューからは「挿入」→「画像・リンク・表」→「表を入れる」を使います。</li>
+</ul></li>
+</ol>
+<h3 id="05-write-14">表を編集する</h3>
+<ul>
+<li>次のマスへは <code>Tab</code>、前のマスへは <code>Shift+Tab</code> で移ります。最後のマスで <code>Tab</code> を押すと行が増えます。</li>
+<li>下のマスへは <code>Enter</code> で移ります。最後の行で <code>Enter</code> を押すと行が増えます。</li>
+<li>マスの中で改行するときは <code>Shift+Enter</code> を押します。</li>
+<li>表の上にマウスを載せると、行と列の端に操作用のつまみと「＋」が出ます。つまみを押すと行や列を選べ、ドラッグで位置を入れ替えられます（見出しの行は動かせません）。「＋」を押すと行や列が増えます。</li>
+<li>表計算ソフトでコピーしたマスを表の中に貼り付けると、カーソルのマスから順に入り、足りない行と列は自動で増えます。</li>
+<li>表の中で右クリックするか、「編集」→「表」を開くと、次の操作を選べます。
+<ul>
+<li>行と列の追加・削除・複製・移動</li>
+<li>列の揃え（「列を左揃え」「列を中央揃え」「列を右揃え」）</li>
+<li>並べ替え（「小さい順に並べ替え」「大きい順に並べ替え」）</li>
+<li>「表を消す」</li>
+</ul></li>
+</ul>
+<h2 id="05-write-15">画像</h2>
+<p>Project を開いているとき、原稿に入れた画像は画像そのものとして表示され、角のドラッグやダイアログで大きさを変えられます。</p>
+<h3 id="05-write-16">画像を入れる</h3>
+<ol type="1">
+<li>画像を入れたい行にカーソルを置きます。</li>
+<li>ツールバーの「画像…」、または「挿入」→「画像・リンク・表」→「画像を入れる…」を押します。</li>
+<li>画像ファイルを選ぶと、Project の中に取り込まれて原稿に入ります。</li>
+</ol>
+<h3 id="05-write-17">大きさと揃えを変える</h3>
+<ul>
+<li><strong>ドラッグで大きさを変える</strong>：画像の右下（右揃えのときは左下）の角をドラッグします。離すと、行の長さに対する割合（5〜100%）が記録されます。<code>Ctrl+Z</code> で元に戻せます。</li>
+<li><strong>ダイアログで大きさを変える</strong>：画像を右クリックするか、「編集」→「画像の大きさと揃え」→「画像の大きさを変える…」を選びます。「画像の大きさ」ダイアログで「25%」「50%」「75%」「100%（行の幅いっぱい）」「元の大きさ（指定を外す）」を押すか、「数値で指定（1〜100%）」に数字を入れて「この大きさにする」を押します。</li>
+<li><strong>1 枚の揃えを変える</strong>：画像を右クリックするか、「編集」→「画像の大きさと揃え」から、「この画像を左に揃える」「この画像を中央に揃える」「この画像を右に揃える」「この画像の揃えを文書の設定に戻す」を選びます。</li>
+<li><strong>文書全体の揃えを決める</strong>：右上の「文書の情報」パネルにある「画像の揃え（文書全体）」で選びます。</li>
+</ul>
+<p>揃えは、画像だけの段落に適用されます。縦書きでは、左揃えは上、右揃えは下になります。</p>
+<h2 id="05-write-18">本文の検索と置換</h2>
+<p>いま開いている原稿の中の言葉を探して、別の言葉に置き換えられます。</p>
+<ol type="1">
+<li><code>Ctrl+F</code>（検索だけ）または <code>Ctrl+H</code>（置換）を押します。メニューからは「編集」→「さがす」→「本文内を検索」／「本文内を置換」を使います。</li>
+<li>「本文内を検索」の欄に探したい言葉を入力します。
+<ul>
+<li>右側に一致した件数が表示されます（1,000 件まで数え、見つからないときは「見つかりません」と出ます）。</li>
+<li>条件を絞るボタンは、左から「大文字と小文字を区別する」（<code>Aa</code>）、「単語ごとに探す（英単語向け）」（<code>ab</code>）、「正規表現で探す」（<code>.*</code>）です。</li>
+</ul></li>
+<li>「次へ（Enter）」または「前へ（Shift+Enter）」を押して、見つかった箇所へ移ります。「すべて選ぶ」で一致した所をすべて選択できます。</li>
+<li>置き換えるときは、「置き換える文字」の欄に新しい言葉を入れ、「置換」または「すべて置換」を押します。</li>
+<li>終わったら「検索を閉じる（Esc）」を押すか、<code>Esc</code> キーを押します。</li>
+</ol>
+<p>開いている原稿以外も含めて探すときは、ツールバーの「本棚と Project をまとめて探す…」（「編集」→「さがす」→「ライブラリ索引で探す…」）か、「Project 内の Markdown を検索」を使います。</p>
+<h2 id="05-write-19">文章を整える・数字の表記を揃える</h2>
+<p>選んだ範囲の空白や改行を整える道具と、漢数字・算用数字・和暦・西暦を揃える道具が用意されています。</p>
+<h3 id="05-write-20">道具箱で空白や改行を整える</h3>
+<p>和暦・西暦の換算以外は、先に原稿の中で範囲を選んでから使います。</p>
+<ol type="1">
+<li>整えたい文章を選びます。</li>
+<li>ツールバーの「道具箱」▾（幅が狭いときは右端の「…」の中）を押します。メニューからは「編集」→「表記」を使います。</li>
+<li>目的に合う項目を選びます。
+<ul>
+<li>「半角にする」：全角の英数字や記号を半角にします。<code>「」</code> は <code>[]</code> になり、<code>。</code>、<code>、</code>、全角スペースは変わりません。</li>
+<li>「全角にする」：半角の英数字を全角にします。</li>
+<li>「空行を削除」：空行と空白だけの行を取り除きます（区切り線の直上の空行は残ります）。</li>
+<li>「余分な空白をまとめる」：続いた空白を 1 つにし、行末の空白を取ります。段落の頭の字下げは残ります。</li>
+<li>「行を結合」：改行を取り除きます。英単語の間には空白が 1 つ入ります。</li>
+<li>「空白をすべて削除」：段落の頭の字下げも含めて空白を取ります。英単語の間の空白は残ります。</li>
+</ul></li>
+</ol>
+<h3 id="05-write-21">和暦と西暦を換算する</h3>
+<p>一括では換算せず、カーソルのある 1 か所ずつ換算します。</p>
+<ol type="1">
+<li>換算したい年（例：<code>昭和20年</code>、<code>1945年</code>）にカーソルを置きます。</li>
+<li>ツールバーの「道具箱」▾ →「和暦・西暦の換算…」を押します。右クリックや「編集」→「表記」→「和暦・西暦を換算（この箇所）」からも開けます。</li>
+<li>変換後だけ（例：<code>1945年</code>）、変換後（元）（例：<code>1945年（昭和20年）</code>）、元（変換後）（例：<code>昭和20年（1945年）</code>）の 3 つの候補から選びます。改元の年で月日が分からないときは、両方の候補が出ます。</li>
+</ol>
+<h3 id="05-write-22">数字の表記を揃える</h3>
+<p>上の帯の「編集」→「表記」から、次の機能を使えます。範囲を選んでいるときは、その中だけを対象にします。</p>
+<ul>
+<li>「漢数字を算用数字にする（1 件ずつ確認）」：1 件ずつ前後の文を見て置き換えるか決めます。「一般」「統一」のような熟語は除外辞書で飛ばし、「一番」のようにどちらにも読める語は確認が出ます。</li>
+<li>「算用数字を漢数字にする（1 件ずつ確認）」：「位取り（一九四五・二九八〇）」か「命数（千九百四十五・二千九百八十）」を選び、1 件ずつ確認します。</li>
+<li>「漢数字の書き方を揃える（二九八〇／二千九百八十）」：位取りか命数に揃えます。</li>
+<li>「英数字の半角・全角を揃える」：「すべて半角」「n 字まで半角（それより長いものは全角）」「n 字まで全角（それより長いものは半角）」「すべて全角」の 4 段階から選びます。</li>
+<li>「数字の除外辞書を編集」：確認のときに飛ばす語や尋ねる語を、1 行 1 語で編集します。</li>
+</ul>
+<nav class="pager" aria-label="前後の章"><a href="#04-project"><small>前の章</small>Project と原稿を作る</a><a class="next" href="#06-collect"><small>次の章</small>引用を集める</a></nav>
+</article>
+<article id="06-collect" hidden>
+<h1>引用を集める</h1>
+<p>この章では、スマホの Capture で本のページから引用を集める手順、PC へ取り込んで承認する手順、ブラウザー拡張機能 Collector の設定、PDF や Word などの資料の取り込みを説明します。集めた引用を原稿に入れる手順は <a href="#07-quote">引用を原稿に入れる</a> を参照してください。</p>
+<h2 id="06-collect-1">スマホの Capture で本から集める</h2>
+<p>本のページの文章は、スマホのブラウザーで Web アプリ「Capture」（<a href="https://maginalia-capture.beyond-the-word.workers.dev"><span>https://maginalia-capture.beyond-the-word.workers.dev</span></a>）を開いて集めます。</p>
+<ol type="1">
+<li>スマホで Capture を開き、裏表紙のバーコード（ISBN）を読み取るか番号を入力して本を登録します。書誌情報は保存の前に確認・修正できます。</li>
+</ol>
+<p><img src="images/06-capture-1-book.jpg" width="780" height="582" loading="lazy" alt="Capture の「ISBNを登録」画面。10 桁または 13 桁の番号の入力欄と「ISBNを読み取る」ボタンが表示されている" /></p>
+<ol start="2" type="1">
+<li>「ページを撮影する」で引用したいページを撮ります。すでに撮った写真を使うときは「保存した写真を選ぶ」を押します。</li>
+</ol>
+<p><img src="images/06-capture-2-photo.jpg" width="780" height="616" loading="lazy" alt="Capture の「ページ画像を取り込む」画面。「ページを撮影する」「保存した写真を選ぶ」ボタンが表示されている" /></p>
+<ol start="3" type="1">
+<li>表示されたページ画像をドラッグし、引用したい部分を囲みます。</li>
+</ol>
+<p><img src="images/06-capture-3-select.jpg" width="780" height="1092" loading="lazy" alt="Capture の「引用する範囲を選ぶ」画面。縦書きのページの 1 文が赤い枠で囲まれている" /></p>
+<ol start="4" type="1">
+<li>書き出したい引用を選び、「選択した引用を書き出す（一冊ずつ）」を押して <code>.magicap</code> ファイルを作ります。できたファイルを USB ケーブルやクラウド経由などで PC へ移します。</li>
+</ol>
+<p><img src="images/06-capture-4-send.jpg" width="780" height="570" loading="lazy" alt="Capture の書き出し画面。選んだ 1 件にチェックが入り、「選択した引用を書き出す（一冊ずつ）」ボタンが表示されている" /></p>
+<h2 id="06-collect-2">PC に取り込んで確認する</h2>
+<p>スマホから移した <code>.magicap</code> ファイルは、「取り込む・確認する」の画面で読み込み、写真と見比べて承認します。<strong>承認した引用だけが本棚（Private Shelf）に並びます。</strong></p>
+<ol type="1">
+<li>上の帯の「ファイル」→「本棚」→「取り込む・確認する」を押します。本体とは別のウィンドウが開きます。</li>
+<li>「スマホから引用を取り込む」の欄で「ファイルを選択」を押し、PC に移した <code>.magicap</code> ファイルを選びます（枠へドラッグして落とすこともできます）。</li>
+<li>「取り込む」を押します。</li>
+</ol>
+<p><img src="images/06-import.png" width="1600" height="1059" loading="lazy" alt="「取り込む・確認する」の「確認待ち」画面。「スマホから引用を取り込む」欄で「汽車と読書.magicap」が選ばれ、「取り込む」ボタンが右に表示されている" /></p>
+<ol start="4" type="1">
+<li>「文字認識へ」を押します。
+<ul>
+<li>文字認識の追加コンポーネント（NDLOCR-Lite）を入れている場合は、PC の中で文字認識が行われます（段組みのページは段ごとに読みます）。</li>
+<li>NDLOCR-Lite を入れていない場合は、「OCRを使わず入力する」を選びます。</li>
+</ul></li>
+<li>ページの写真と見比べながら、必要に応じて「左へ回転」「右へ回転」で向きを直し、「引用本文」「ページ」「メモ」を確認・修正します。</li>
+<li>内容が正しければ「承認して次へ」を押します。</li>
+</ol>
+<p><img src="images/06-approve.png" width="1600" height="1624" loading="lazy" alt="「引用を確認」画面。左に縦書きのページ写真と「左へ回転」「右へ回転」ボタン、右に「引用本文」「ページ」「メモ」の入力欄と「承認して次へ」ボタンが並んでいる" /></p>
+<p>ページをまたいで続く引用は、受信箱に「結合候補」が出たときに「結合する…」から 1 件にまとめられます（一度承認した結合引用は解除できません）。不要な取り込みや引用は「ゴミ箱」へ移せます。</p>
+<p><strong>注意：</strong> ページに承認済みの引用が 1 件でもあると、そのページ画像は回転できません。向きが横や逆のときは、承認する前に回転してください。</p>
+<h2 id="06-collect-3">ブラウザーの Collector を設定する</h2>
+<p>Collector は、ブラウザーで読んでいるページの文章を本棚（Private Shelf）へ送る拡張機能です。Google Chrome、Microsoft Edge、Vivaldi で使えます。Windows 版のインストーラーが連携プログラムを自動で登録します。</p>
+<ol type="1">
+<li>「ファイル」→「Collector」→「Collector 連携を設定」を押します（初回セットアップ完了時の「Collector を設定する」ボタンからも開けます）。</li>
+<li>「手順 1 / 3」「保存先を確かめる」で「保存先を確認する」を押します。保存先の本棚の名前を確認したら「次へ」を押します。</li>
+<li>「手順 2 / 3」「拡張機能を読み込む」で、お使いのブラウザー（Google Chrome・Microsoft Edge・Vivaldi）を選び、画面の 5 つの手順に沿って読み込みます。
+<ul>
+<li>「{ブラウザー名} で拡張機能の画面を開く」を押し、表示された場所にある開発者モードをオンにします。</li>
+<li>パッケージ化されていない拡張機能を読み込む操作を選び、「フォルダーの場所をコピー」を押してアドレス欄に貼り付けて <code>Enter</code> を押し、フォルダーを選択します。</li>
+<li>一覧に「MAGINALIA Collector」が出たら「次へ」を押します。前の版を読み込んでいる場合も、先に削除せずそのまま新しいフォルダーを読み込みます（削除すると送信待ちの引用が消えます）。</li>
+</ul></li>
+<li>「手順 3 / 3」「つながったか確かめる」で、ブラウザーのツールバーにある MAGINALIA Collector のアイコンを押してから、「つながったか確かめる」を押します。「つながりました」と表示されたら「閉じる」を押します。</li>
+</ol>
+<h2 id="06-collect-4">原稿から直接本棚へ追加する</h2>
+<p>原稿の中で選んだ文章を、そのまま本棚（Private Shelf）に足すこともできます。</p>
+<ol type="1">
+<li>原稿の中で追加したい文章を選びます。</li>
+<li>右クリック、または「ファイル」→「本棚」→「選んだ文を Shelf に追加…」を押します。</li>
+<li>出典の URL、題、著者、メモを入力して追加します。URL がない本や資料でも、題を入力すれば登録できます。</li>
+</ol>
+<h2 id="06-collect-5">資料を取り込んで文字認識する</h2>
+<p>引用の承認とは別に、手元の資料を Project の中に取り込んで全文検索できます。対応形式は Markdown、Word（DOCX）、PDF、画像（PNG・JPEG）で、1 ファイル 100MB まで、1 回 50 ファイルまで取り込めます。</p>
+<ol type="1">
+<li>「ファイル」→「資料」→「資料を取り込む…」を押します。</li>
+<li>取り込みたいファイルを選びます。元のファイルは変更されず、Project の中に写しが保存されます。
+<ul>
+<li>文字の層がある PDF は、その文字を読み取ります。</li>
+<li>スキャン PDF や画像は、NDLOCR-Lite が入っていれば PC の中で文字認識を行います（段組みのページは段ごとに読みます）。</li>
+<li>NDLOCR-Lite をまだ入れていないときは、画像として保存されます。あとからインストーラーで追加したあと、「ファイル」→「資料」→「資料の文字認識をやり直す（OCR）」を実行すると文字にできます。</li>
+</ul></li>
+<li>取り込んだ資料を見るときは「ファイル」→「資料」→「取り込んだ資料を開く」、検索するときは「取り込んだ資料を検索」を使います。</li>
+</ol>
+<p><strong>注意：</strong> この版では、取り込んだ資料をアプリの画面から削除する操作や、資料から直接引用として原稿に挿入する操作はありません。</p>
+<nav class="pager" aria-label="前後の章"><a href="#05-write"><small>前の章</small>原稿を書く</a><a class="next" href="#07-quote"><small>次の章</small>引用を原稿に入れる</a></nav>
+</article>
+<article id="07-quote" hidden>
+<h1>引用を原稿に入れる</h1>
+<p>この章では、本棚（Private Shelf）で引用を探して原稿に入れる手順、一部だけを使う方法、誤りの直し方、出典の表記と参考文献の整え方を説明します。引用を集める手順は <a href="#06-collect">引用を集める</a> を参照してください。</p>
+<h2 id="07-quote-1">本棚で探して入れる</h2>
+<p>本棚に入っている承認済みの引用を、出典付きで原稿に入れられます。参考文献の一覧は書き出すときに自動で並びます。</p>
+<ol type="1">
+<li>右上の「本棚」パネルの検索欄（「本棚を検索（Enter）」）に、引用の文、書名、または著者名の一部を入れて <code>Enter</code> を押します。</li>
+<li>見つかった一覧から、入れたい引用を押して選びます。</li>
+</ol>
+<p><img src="images/07-shelf.png" width="640" height="830" loading="lazy" alt="右の「本棚」パネルで「読」を検索し、汽車と読書・48ページの引用が選ばれている画面。下に「選んだ引用を挿入」と「本棚を更新」が並んでいる" /></p>
+<ol start="3" type="1">
+<li>原稿の中で、引用を入れたい行にカーソルを置きます。</li>
+<li>「本棚」パネルの下の「選んだ引用を挿入」（または「挿入」→「引用と同期ブロック」→「選択した引用を挿入」）を押します。</li>
+</ol>
+<p><img src="images/07-inserted.png" width="1600" height="1139" loading="lazy" alt="原稿の「2 声を落とす」の下に、「窓の外が流れはじめると、人は声を落として読んだ。」と出典の水野あおい、『汽車と読書』、p.48 が表示されている" /></p>
+<p>新しい引用が一覧に出てこないときは、「本棚」パネルの「本棚を更新」（「ファイル」→「本棚」→「本棚を更新」）を押します。本棚と複数の Project をまとめて探すときは、ツールバーの「本棚と Project をまとめて探す…」（「編集」→「さがす」→「ライブラリ索引で探す…」）を使います。</p>
+<h2 id="07-quote-2">文中に入れる・一部だけ使う</h2>
+<p>引用は段落として入れるのが既定ですが、短い引用を文の中に入れたり、長い引用の一部だけを切り出したりすることもできます。</p>
+<h3 id="07-quote-3">文中に入れる</h3>
+<ol type="1">
+<li>本棚で引用を選び、原稿の入れたい位置にカーソルを置きます。</li>
+<li>ツールバーの「字下げ（引用の段落）」▾ →「本棚の引用を文中に入れる」（または「挿入」→「引用と同期ブロック」→「選んだ引用を文中に挿入」）を押します。
+<ul>
+<li>100 字を超える引用を文中に入れようとしたときは、自動で段落の引用として入り、通知が出ます。</li>
+<li>すでに原稿に入っている引用を文中にしたり段落に戻したりするときは、ツールバーの「字下げ（引用の段落）」▾ →「引用を文中と段落で切り替える」（「挿入」→「引用と同期ブロック」→「引用を文中／段落で切り替え」）を使います。</li>
+</ul></li>
+</ol>
+<h3 id="07-quote-4">一部だけを使う</h3>
+<p>原稿に引用文を書き写さず、使う範囲だけを記録して「（前略）」「（中略）」「（後略）」を付けます。</p>
+<ol type="1">
+<li>新しく入れるときは、本棚で引用を選んでツールバーの「字下げ（引用の段落）」▾ →「本棚の引用の一部を入れる…」（「挿入」→「引用と同期ブロック」→「選んだ引用の一部を挿入…」）を押します。すでに入っている引用なら、右クリックして「この引用から一部を切り出す…」を選びます。</li>
+<li>ダイアログの読み取り専用の欄から使いたい範囲を選び、「選んだ範囲を加える」を押します。複数の範囲を加えると、間が「（中略）」でつながります。</li>
+<li>必要に応じて「（前略）」「（後略）」の印や、段落／文中の切り替えを選び、挿入します。</li>
+</ol>
+<p>引用の中に引用者の注記を入れるときは、ツールバーの「引用者の記号」▾ から「〔 〕で補う」「（ママ）を付ける」「（傍点引用者）を付ける」を使います。</p>
+<p><strong>注意：</strong> 一部だけ使った引用は、元の本棚の引用文が後から変わると未解決になり、書き出しが止まります。その場合は「この引用から一部を切り出す…」でもう一度範囲を選び直してください。</p>
+<h2 id="07-quote-5">誤りを直す・使っている文書を探す</h2>
+<p>引用の誤りを直したり、その引用を Project のどこで使っているかを確認したりできます。</p>
+<ul>
+<li><strong>引用の誤りを直す</strong>：原稿の引用を右クリックして「この引用の誤りを直す…」（「挿入」→「引用と同期ブロック」→「この引用の誤りを直す…」）を選ぶか、本棚で選んで「ファイル」→「本棚」→「本棚で選んだ引用の誤りを直す…」を選びます。
+<ul>
+<li>Capture から取り込んだ引用は「取り込む・確認する」が開くので、そこで直して承認し直します。変更は本棚へ反映され、原稿にも届きます（本棚から「取り込む・確認する」へは書き戻りません）。</li>
+<li>Collector や原稿から追加した引用は、引用文・ページ・メモを直すダイアログが開きます。</li>
+</ul></li>
+<li><strong>使っている文書を探す</strong>：原稿の引用を右クリックして「この引用を使っている文書を探す」（「挿入」→「出典と参考文献」→「この引用を使っている文書を探す」）を選ぶと、この Project のどの文書の何行目で使っているかが一覧で出ます。</li>
+<li><strong>引用の一覧を見る</strong>：「挿入」→「出典と参考文献」→「Project の引用一覧（出典ごと）」で、Project 内の引用を出典ごとにまとめられます。</li>
+</ul>
+<h2 id="07-quote-6">出典の書き方と参考文献</h2>
+<p>書き出すときの出典の表記は、設定で 3 種類から選べます。原稿を並べ替えたときも、書き出すたびに初出や短い形を付け直します。</p>
+<p>「書き出し」パネル、または「設定」→「書き出し」→「引用の出典の表記」で次を選びます。</p>
+<div class="scroll"><table class="stack">
+<thead>
+<tr class="header">
+<th>方式</th>
+<th>1 回目（初出）</th>
+<th>2 回目以降</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td data-l="
+
+方式"><div>著者年方式（既定）</div></td>
+<td data-l="1 回目（初出）"><div>完全な形（著者『題』出版社、年、p.N）</div></td>
+<td data-l="2 回目以降"><div>「（著者 年、p.N）」（同じ著者・同じ年は <code>2020a</code>・<code>2020b</code>。「同上」は使いません）</div></td>
+</tr>
+<tr class="even">
+<td data-l="
+
+方式"><div>前掲方式</div></td>
+<td data-l="1 回目（初出）"><div>完全な形</div></td>
+<td data-l="2 回目以降"><div>「（著者、前掲書、p.N）」。同じ見出し内で直前と同じ出典なら「（同上、p.N）」または「（同上）」</div></td>
+</tr>
+<tr class="odd">
+<td data-l="
+
+方式"><div>毎回完全な形</div></td>
+<td data-l="1 回目（初出）"><div>完全な形</div></td>
+<td data-l="2 回目以降"><div>完全な形</div></td>
+</tr>
+</tbody>
+</table></div>
+<p>参考文献の書式は 1 種類です。書き出すときに文書の最後に自動で並びます。書誌の確認や、この Project だけの修正・手入力をしたいときは、「挿入」→「出典と参考文献」から次の項目を使います。</p>
+<ul>
+<li>「参考文献を見る・直す…」：出典ごとに書誌を上書きできます（空の欄は本棚の値が残り、本棚そのものは変わりません）。</li>
+<li>「参考文献を手で追加…」：引用を入れていない資料を参考文献に足せます。</li>
+<li>「参考文献の不足を確かめる」：題名・著者・出版者・発行年・URL の欠けている項目を一覧にし、その場で直せます。</li>
+</ul>
+<p>提出前のチェックと書き出しは <a href="#08-export">仕上げて書き出す</a> に続きます。</p>
+<nav class="pager" aria-label="前後の章"><a href="#06-collect"><small>前の章</small>引用を集める</a><a class="next" href="#08-export"><small>次の章</small>仕上げて書き出す</a></nav>
+</article>
+<article id="08-export" hidden>
+<h1>仕上げて書き出す</h1>
+<p>この章では、提出前に引用や注の抜けを調べる方法、組版の設定、印刷ビューでの確認、PDF・Word・Markdown への書き出しを説明します。</p>
+<h2 id="08-export-1">書き出し前のチェック</h2>
+<p>書き出す前に、未解決の引用や注の書き忘れ、リンクや画像の抜けを調べられます。このチェックは書き出しそのものを止めません。</p>
+<ol type="1">
+<li>原稿の下にある「書き出し前のチェック」パネルの「チェックする」を押します（メニューからは「ファイル」→「書き出し」→「書き出し前のチェック」、または上の「書き出す」メニュー）。</li>
+<li>結果の小窓が開き、「書き出しを止める問題」や「確かめてほしい点」が行番号付きで並びます。問題がないときは「問題は見つかりませんでした。」と出ます。</li>
+<li>項目をクリックすると、原稿のその場所へ移ります。確認したら「閉じる」を押します。</li>
+</ol>
+<p><img src="images/08-check.png" width="1476" height="376" loading="lazy" alt="書き出し前のチェックの結果画面。「確かめてほしい点 1 件があります。」と「確認 23 行」、注番号 1 に対応する注の本文がないというメッセージ、「閉じる」ボタンが表示されている" /></p>
+<p>コメント（<code>%%</code>）の中やコードの中は、チェックの対象外です。</p>
+<h2 id="08-export-2">書き出しの設定とプリセット</h2>
+<p>PDF や印刷ビューに使う体裁は、右下の「書き出し」パネル（または「書き出す」→「書き出し設定を開く」、「ファイル」→「書き出し」→「書き出し設定を開く」）で決めます。</p>
+<ul>
+<li><strong>組み方と用紙</strong>：「組み方向」（横書き・縦書き）、「段組」（1〜3）、「用紙サイズ」、「ページの向き」、「余白（上）」「余白（下）」「余白（左）」「余白（右）」（5〜60mm）。</li>
+<li><strong>文字</strong>：「本文の書体」「見出しの書体」（明朝体・ゴシック体・BIZ UD明朝・BIZ UDゴシック・システムの標準）、「文字サイズ」（7〜20pt）、「行間」（1〜3）、「段落の字下げ」。</li>
+<li><strong>ページと番号</strong>：「ヘッダー 左」「ヘッダー 中央」「ヘッダー 右」、「ページ番号」、「引用の出典の表記」、「章番号を付ける」、「章番号の区切り」。</li>
+</ul>
+<p><img src="images/08-export.png" width="640" height="1130" loading="lazy" alt="右下の「書き出し」パネル。組み方向、段組、用紙サイズ、ページの向き、上下左右の余白、本文と見出しの書体、文字サイズ、行間、段落の字下げが縦に並んでいる" /></p>
+<p>注の置き場所や頭注・脚注の大きさは、「設定」→「注の書式設定」で決めます（「注の置き場所」は「文書の最後にまとめる」「セクションごとにまとめる」「ページの下（脚注）」、ほかに「まとめる見出しレベル」「頭注・脚注の書式を自分で決める」「注と本文の間に線を引く」）。</p>
+<p>よく使う設定の組み合わせは、Project ごとにプリセットとして残せます。「ファイル」→「書き出し」→「現在の書き出し設定をプリセットとして保存」で名前を付け、「書き出しプリセットを開く」で切り替えや既定の設定ができます。</p>
+<h2 id="08-export-3">印刷ビューと縦書きで確かめる</h2>
+<p>書き出す前に、PDF と同じ組版をページごとに確かめられます。印刷ビューは読み取り専用です。</p>
+<ol type="1">
+<li>原稿の右上の 3 つのボタンのうち、いちばん右の「印刷ビュー」を押します（メニューからは「表示」→「原稿の見え方」→「印刷ビュー（読み取り専用）」）。</li>
+<li>用紙・余白・ヘッダー・ページ番号・出典・参考文献が付いたページが縦に並びます。下の帯にもページ数が出ます。</li>
+</ol>
+<p><img src="images/08-print.png" width="1600" height="1000" loading="lazy" alt="印刷ビュー（横書き）の画面。中央に A4 縦・横書き・明朝 10.5pt の組版ページが表示され、上部に「PDF に書き出す」「Word (DOCX) に書き出す」「書き出しプリセットを開く」「書き出し設定を開く」のボタンが並んでいる" /></p>
+<p>縦書きに切り替えるには、「書き出し」パネルの「組み方向」で「縦書き」を選びます（または「ファイル」→「書き出し」→「書き出しを縦書きに」）。縦書きでは本文とページが右から左へ進み、表は行が列へ自動で組み替わります。ヘッダー・ページ番号・コードブロックは横書きのままです。半角の数字は横倒しになります。</p>
+<p><img src="images/08-vertical.png" width="1600" height="1000" loading="lazy" alt="印刷ビュー（縦書き）の画面。題名、章番号付きの見出し、引用、最後にまとまった「注」が右から左へ縦に組まれて表示されている" /></p>
+<h2 id="08-export-4">PDF・Word・Markdown に書き出す</h2>
+<p>上の帯の右にある「書き出す」（または「ファイル」→「書き出し」）から形式を選び、保存先を指定して書き出します。</p>
+<div class="scroll"><table class="stack">
+<thead>
+<tr class="header">
+<th>形式</th>
+<th>メニューの項目</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td data-l="
+
+形式"><div>PDF</div></td>
+<td data-l="メニューの項目"><div>「PDF に書き出す」</div></td>
+<td data-l="特徴"><div>縦書き、段組、余白、書体、文字サイズ、行間、頭注・脚注を含め、印刷ビューと同じ組版で出ます</div></td>
+</tr>
+<tr class="even">
+<td data-l="
+
+形式"><div>Word（DOCX）</div></td>
+<td data-l="メニューの項目"><div>「Word（DOCX）に書き出す」</div></td>
+<td data-l="特徴"><div>用紙サイズと向きは反映されます。ルビは <code>親（るび）</code> の形になります</div></td>
+</tr>
+<tr class="odd">
+<td data-l="
+
+形式"><div>Markdown</div></td>
+<td data-l="メニューの項目"><div>「Markdown に書き出す」</div></td>
+<td data-l="特徴"><div>引用を解決して参考文献を付け、コメント（<code>%%</code>）を除いた Markdown を出します</div></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>注意：</strong> Word（DOCX）には頭注がないため、頭注は脚注として出ます。また、余白・書体・文字サイズ・行間・縦書き・段組は Word の書き出しには反映されません。文末やセクションごとにまとめた「注」は文字として書かれるため、Word 上で注を足しても番号は振り直されません。</p>
+<p>提出前の原稿の控えや復元は <a href="#09-history-backup">前の状態に戻す・バックアップする</a> で説明します。</p>
+<nav class="pager" aria-label="前後の章"><a href="#07-quote"><small>前の章</small>引用を原稿に入れる</a><a class="next" href="#09-history-backup"><small>次の章</small>前の状態に戻す・バックアップする</a></nav>
+</article>
+<article id="09-history-backup" hidden>
+<h1>前の状態に戻す・バックアップする</h1>
+<p>この章では、原稿を前の状態に戻す履歴機能と、GitHub の非公開リポジトリへバックアップする手順、バックアップに送られないファイルを説明します。</p>
+<h2 id="09-history-backup-1">この文書の前の状態に戻す</h2>
+<p>MAGINALIA は原稿を保存するたびに、約 3 分ごと、一度に 200 字以上を消す前、元へ戻す前、アプリを閉じるときに、この PC の中へ前の状態を自動で残します。1 日より前は 1 時間ごと、30 日より前は 1 日ごとにまとめられ、全体で 200 MB を超えると古いものから消えます。取り消し（<code>Ctrl+Z</code>）とやり直し（<code>Ctrl+Y</code>）も、タブの切り替えや再起動をまたいで文書ごとに続けられます。</p>
+<ol type="1">
+<li>上の帯の「ファイル」→「この文書の前の状態を見る…」を押します。</li>
+<li>左の一覧から戻したい時刻を選びます。
+<ul>
+<li>右側の本文で、色の付いた行はいまの文書にない行です。必要な箇所だけ選んでコピーすることもできます。</li>
+</ul></li>
+<li>全体を戻すときは「この状態に戻す」を押します。戻す直前の状態も自動で残るため、<code>Ctrl+Z</code> や同じ画面から元に戻せます。</li>
+</ol>
+<p><img src="images/09-history.png" width="1600" height="1000" loading="lazy" alt="「「レポート本文.md」の前の状態」の窓。左に日時の一覧、右に当時の本文（今の文書にない行が薄い色で強調）、右下に「閉じる」「この状態に戻す」ボタンが表示されている" /></p>
+<p>右下の「履歴ツリー」パネルからは、取り消しの 1 手ごとの記録をたどり、分岐を開閉しながら以前の状態へ移ることもできます。</p>
+<p><strong>注意：</strong> ここで説明した履歴は、<strong>この PC の中だけ</strong>に保存されます。PC の故障や紛失では一緒に失われるため、バックアップの代わりにはなりません。</p>
+<h2 id="09-history-backup-2">GitHub にバックアップする</h2>
+<p>無料の GitHub アカウントを用意すると、研究のフォルダーを非公開のリポジトリへバックアップできます。自分で設定を始めるまで、MAGINALIA は通信しません。</p>
+<h3 id="09-history-backup-3">送られないもの</h3>
+<p><strong>注意：</strong> 次のファイルとフォルダーは GitHub へのバックアップに送られません。外付けドライブや別のクラウドへ、手でコピーして残してください。置き場所は <a href="#11-files">ファイルの置き場所とアンインストール</a> を参照してください。</p>
+<div class="scroll"><table>
+<thead>
+<tr class="header">
+<th>対象</th>
+<th>送られないもの</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Project</td>
+<td><code>assets</code> フォルダー（原稿に入れた画像など）、取り込んだ資料（<code>.maginalia/knowledge/</code>）</td>
+</tr>
+<tr class="even">
+<td>Research Table（Workdesk）</td>
+<td>中にある子 Project（<code>projects/</code>）。Project はそれぞれ別にバックアップを設定します</td>
+</tr>
+<tr class="odd">
+<td>本棚（書架）</td>
+<td>画像や PDF などの原本（<code>sources/</code>、<code>covers/</code> など）。書誌や引用のテキスト記録だけが送られます</td>
+</tr>
+</tbody>
+</table></div>
+<p>また、<code>project.magi</code> のないフォルダーはバックアップできません。</p>
+<h3 id="09-history-backup-4">はじめてバックアップを設定する</h3>
+<p>Project、Research Table（画面の表示は「Workdesk」）、本棚（画面の表示は「書架」）は、それぞれ別に設定します。</p>
+<ol type="1">
+<li>上の帯の「ファイル」→「バックアップ」→「バックアップ・共有を始める」を押します（下の帯の雲の印 →「バックアップを設定」からも開けます）。</li>
+<li>「バックアップと同期」の上部で、「プロジェクト」「Workdesk」「書架」のうち設定したいものを選びます。</li>
+</ol>
+<p><img src="images/09-backup.png" width="1124" height="794" loading="lazy" alt="「バックアップと同期」の窓。上部に「プロジェクト」「Workdesk」「書架」の切り替えがあり、GitHub アカウントと権限の説明、「GitHub と接続する」「閉じる」ボタンが表示されている" /></p>
+<ol start="3" type="1">
+<li>「GitHub と接続する」を押します。ブラウザーで GitHub の確認ページが開くので、画面に出たコードを 15 分以内に入力して承認します。
+<ul>
+<li>接続するとき、GitHub の画面ではリポジトリ全体への許可（「repo」権限）を求められます。MAGINALIA が読み書きするのはバックアップ用に作った非公開リポジトリだけで、接続中のアカウント名が画面に表示され、いつでも解除できます。</li>
+</ul></li>
+<li>非公開のバックアップ先を作り、「バックアップの送り方」を選びます。</li>
+</ol>
+<h3 id="09-history-backup-5">送り方を選ぶ・同期する</h3>
+<p>はじめの設定は手動で、バックアップ先を作ったときと「今すぐ同期」を押したときだけ送ります。送り方は、下の帯の一覧か「ファイル」→「バックアップ」→「バックアップの送り方を変える」でいつでも変更できます。</p>
+<div class="scroll"><table class="stack">
+<thead>
+<tr class="header">
+<th>ダイアログの表記</th>
+<th>下の帯の表記</th>
+<th>送る時期</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td data-l="
+
+ダイアログの表記"><div>「手動（「今すぐ同期」を押したときだけ）」</div></td>
+<td data-l="下の帯の表記"><div>「手動同期」</div></td>
+<td data-l="送る時期"><div>自分で「今すぐ同期」を押したときだけ</div></td>
+</tr>
+<tr class="even">
+<td data-l="
+
+ダイアログの表記"><div>「自動（10 分ごとと、アプリを閉じるとき）」</div></td>
+<td data-l="下の帯の表記"><div>「自動同期（10分）」</div></td>
+<td data-l="送る時期"><div>10 分ごととアプリ終了時</div></td>
+</tr>
+<tr class="odd">
+<td data-l="
+
+ダイアログの表記"><div>「自動（30 分ごとと、アプリを閉じるとき）」</div></td>
+<td data-l="下の帯の表記"><div>「自動同期（30分）」</div></td>
+<td data-l="送る時期"><div>30 分ごととアプリ終了時</div></td>
+</tr>
+<tr class="even">
+<td data-l="
+
+ダイアログの表記"><div>「自動（60 分ごとと、アプリを閉じるとき）」</div></td>
+<td data-l="下の帯の表記"><div>「自動同期（60分）」</div></td>
+<td data-l="送る時期"><div>60 分ごととアプリ終了時</div></td>
+</tr>
+<tr class="odd">
+<td data-l="
+
+ダイアログの表記"><div>「自動（アプリを閉じるときだけ）」</div></td>
+<td data-l="下の帯の表記"><div>「終了するときに同期」</div></td>
+<td data-l="送る時期"><div>アプリ終了時だけ</div></td>
+</tr>
+</tbody>
+</table></div>
+<p>今すぐ送るときは、「ファイル」→「バックアップ」→「今すぐ同期」か、下の帯の雲の印 →「今すぐ同期」を押します。別の端末で復元するときは「ファイル」→「バックアップ」→「別の端末・以前のバックアップから復元」から空のフォルダーを選びます。接続をやめるときは「バックアップの接続を解除」を押します（GitHub 側のデータは消えません）。</p>
+<p><strong>注意：</strong> 2 台の PC で別々に書き進めて食い違いが起きたときは、両方の内容を残したまま止まります。どちらを採るかをアプリの中で選ぶ操作はまだありません。複数の PC で使うときは、1 台で書いて「今すぐ同期」を済ませてから、次の PC で開いてください。</p>
+<nav class="pager" aria-label="前後の章"><a href="#08-export"><small>前の章</small>仕上げて書き出す</a><a class="next" href="#10-customize"><small>次の章</small>使いやすく整える</a></nav>
+</article>
+<article id="10-customize" hidden>
+<h1>使いやすく整える</h1>
+<p>この章では、パネルの配置と別ウィンドウ、テーマ、画面の形、設定とショートカット、執筆の記録、MOD の使い方を説明します。</p>
+<h2 id="10-customize-1">パネルの配置と別ウィンドウ</h2>
+<p>用途に合わせてパネルの並びを切り替えたり、自分の配置を保存したりできます。</p>
+<ul>
+<li><strong>用意されている配置に切り替える</strong>：「表示」→「配置」→「配置を切り替える…」から、「執筆」「引用集め」「校正」「原稿だけ」を選べます。</li>
+<li><strong>自分の配置を保存・管理する</strong>：「表示」→「配置」の「今の配置を保存…」「配置を管理…」「今の配置を既定にする」「配置を JSON で書き出す…」「配置を JSON から読み込む…」を使います。</li>
+<li><strong>配置を元に戻す</strong>：パネルが消えたり並びが分からなくなったりしたときは、下の帯の右端の「配置を初期に戻す」（または「表示」→「配置」→「配置を初期に戻す」）を押します。</li>
+<li><strong>パネルを別のウィンドウで開く</strong>：パネルの「操作 ▾」→「パネルを別のウィンドウで開く」（または「表示」→「パネルとウィンドウ」→「パネルを別のウィンドウで開く」）を押します。元の位置へ戻すときは、その窓を閉じる（<code>Ctrl+W</code> でも閉じられます。原稿は閉じません）か、「別ウィンドウをメインに戻す…」「別ウィンドウを全部メインに戻す」を選びます。</li>
+<li><strong>原稿を並べて開く</strong>：「表示」→「パネルとウィンドウ」→「原稿を右に並べて開く」または「原稿を下に並べて開く」を使います。</li>
+</ul>
+<h2 id="10-customize-2">テーマと文字の大きさ</h2>
+<p>画面の配色を「紙（既定）」「古書」「夜」「墨（高コントラスト）」から選べます。</p>
+<ol type="1">
+<li>「表示」→「テーマと大きさ」→「テーマを開く」（または「設定」→「テーマ」）を開きます。</li>
+<li>使いたいテーマを選びます。「表示」→「テーマと大きさ」→「次のテーマに切り替える」で順に替えることもできます。</li>
+</ol>
+<p><img src="images/10-night.png" width="1600" height="1000" loading="lazy" alt="テーマ「夜」を適用した画面。背景が暗い色になり、左下に「テーマ「夜」を適用しました。」と表示されている" /></p>
+<p>「設定」→「テーマ」では、17 個の色や追加 CSS を調整して自作のテーマとして保存したり、「テーマを書き出す」「テーマを読み込む」で <code>.maginalia-theme.json</code> ファイルとしてやり取りしたりできます。文字とボタン全体の大きさは、「表示」→「テーマと大きさ」→「文字とボタンの大きさを切り替える」で変えられます。</p>
+<h2 id="10-customize-3">画面の形を切り替える</h2>
+<p>画面の形を切り替えても、文書の中身や PDF・Word の仕上がりは変わりません。切り替えると画面を読み直します。</p>
+<ol type="1">
+<li>「表示」→「画面の形」→「画面の形を切り替える…」を押します。</li>
+<li>次の 3 つから選び、「切り替える」を押します（やめる場合は「やめる」）。
+<ul>
+<li>「ナチュラル」：原稿を中心に置き、必要な道具だけを近くに出す標準の画面です。この説明書は「ナチュラル」で書いています。</li>
+<li>「シンプル」：文書を選ぶ、書く、仕上がりを見る、提出する、の順に進む、道具の少ない画面です。</li>
+<li>「クラシック」：左右にサイドバーとメニューが並ぶ、これまでの画面です。</li>
+</ul></li>
+</ol>
+<p><img src="images/10-switch.png" width="1028" height="944" loading="lazy" alt="「画面の形を切り替える」ダイアログ。「ナチュラル（いま使っている画面）」「シンプル」「クラシック」の選択肢と「切り替える」「やめる」ボタンが並んでいる" /></p>
+<h2 id="10-customize-4">設定とショートカット</h2>
+<p>上の帯の右にある「設定」（または「ファイル」→「設定」→「設定」）を押すと、本体とは別のウィンドウで「設定」が開きます。</p>
+<p>左の一覧には「エディタ」「書き出し」「注の書式設定」「画面」「テーマ」「配置」「書き出しプリセット」「ショートカット」「ショートカット一覧」が並びます。上の「設定を検索」から項目を絞ることもできます。</p>
+<p><img src="images/10-settings.png" width="1600" height="1200" loading="lazy" alt="別のウィンドウで開いた「設定」。左にエディタや書き出し、注の書式設定などの区分が並び、右に「設定を検索」「ライブプレビュー」「見出しに合わせた字下げ」が表示されている" /></p>
+<p>ショートカットキーの変更は「ショートカット」（または「ファイル」→「設定」→「ショートカット設定」）、一覧の確認は「ショートカット一覧」（または「ヘルプ」→「ショートカット一覧」）を使います。変更したショートカットは「ファイル」→「設定」→「ショートカットをファイルに書き出し」「ショートカットをファイルから読み込み」で保存・復元できます。</p>
+<h2 id="10-customize-5">執筆の記録</h2>
+<p>右下の「執筆の記録」パネルでは、今日書いた字数や続けて書いた日数、得た称号を確認できます。「くわしく見る」（「表示」→「執筆の記録」→「執筆の記録を見る」）でグラフやカレンダーの画面が開き、「称号を見る」（「表示」→「執筆の記録」→「称号を見る」）で 30 種の称号を確認できます。</p>
+<p>記録はこの PC の中だけに残り、バックアップには送られません。止める・消す・表示を変えるときは、「表示」→「執筆の記録」から「執筆の記録をオン・オフ」「執筆の記録を消す…」「執筆の記録の称号を表示・非表示」「称号を得たときの知らせをオン・オフ」を使います。</p>
+<h2 id="10-customize-6">MOD（拡張機能）</h2>
+<p>MOD を入れると、新しいコマンドや書き出し時の整形などを足せます。管理は「ファイル」→「MOD」から行います。</p>
+<ul>
+<li>「MOD の一覧と管理…」：導入済みの MOD の状態や権限の確認、有効・無効の切り替え、削除を行います。</li>
+<li>「MOD を導入する（フォルダから）…」「MOD を導入する（ZIP から）…」：MOD を入れます。</li>
+<li>「MOD を有効・無効にする…」「MOD を削除する…」「MOD のフォルダーを開く」：個別の操作を行います。</li>
+</ul>
+<p><strong>注意：</strong> MOD はこの PC 上のファイルやネットワークに触れられる権限を持つことがあります。内容を確認した、信頼できる MOD だけを導入し、導入画面に出る権限を確かめてから進んでください。</p>
+<nav class="pager" aria-label="前後の章"><a href="#09-history-backup"><small>前の章</small>前の状態に戻す・バックアップする</a><a class="next" href="#11-files"><small>次の章</small>ファイルの置き場所とアンインストール</a></nav>
+</article>
+<article id="11-files" hidden>
+<h1>ファイルの置き場所とアンインストール</h1>
+<p>この章では、MAGINALIA がデータを置く場所の一覧、自分でコピーして残しておくもの、アンインストールの手順を説明します。</p>
+<h2 id="11-files-1">保存場所の表</h2>
+<p>既定の設定で使ったときの保存場所は次のとおりです。初回セットアップで別のフォルダーを選んだ場合は、選んだ場所が正になります。</p>
+<div class="scroll"><table class="stack">
+<thead>
+<tr class="header">
+<th>データ</th>
+<th>既定の場所</th>
+<th>中身</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td data-l="
+
+データ"><div>Research Table</div></td>
+<td data-l="既定の場所"><div><code>ドキュメント\MAGINALIA\Workdesk</code></div></td>
+<td data-l="中身"><div>机自体のファイル、既定の <code>projects\</code> フォルダー</div></td>
+</tr>
+<tr class="even">
+<td data-l="
+
+データ"><div>Project</div></td>
+<td data-l="既定の場所"><div><code>ドキュメント\MAGINALIA\Workdesk\projects\&lt;Project 名&gt;</code></div></td>
+<td data-l="中身"><div>原稿（<code>.md</code>）、画像など（<code>assets\</code>）、プリセット・参考文献・取り込んだ資料（<code>.maginalia\</code>）</div></td>
+</tr>
+<tr class="odd">
+<td data-l="
+
+データ"><div>本棚（Private Shelf）</div></td>
+<td data-l="既定の場所"><div><code>ドキュメント\MAGINALIA\Private Shelf</code></div></td>
+<td data-l="中身"><div>書誌（<code>books\</code>）、引用（<code>annotations\</code>）、原本や表紙（<code>sources\</code>、<code>covers\</code> など）</div></td>
+</tr>
+<tr class="even">
+<td data-l="
+
+データ"><div>練習用の写真</div></td>
+<td data-l="既定の場所"><div><code>ダウンロード\MAGINALIA_チュートリアル_宮沢賢治.jpg</code></div></td>
+<td data-l="中身"><div>初回セットアップ時に置かれる練習用の画像</div></td>
+</tr>
+<tr class="odd">
+<td data-l="
+
+データ"><div>アプリの設定・履歴・取り込み確認データ</div></td>
+<td data-l="既定の場所"><div><code>%APPDATA%</code> 配下の MAGINALIA のデータフォルダー</div></td>
+<td data-l="中身"><div>設定（<code>settings\</code>）、テーマ（<code>themes\</code>）、前の状態（<code>document-history\</code>）、取り込み・確認データ（<code>reviewer\</code>）、MOD（<code>mods\</code>）、索引の控え（<code>library-index\</code>）など</div></td>
+</tr>
+<tr class="even">
+<td data-l="
+
+データ"><div>文字認識（NDLOCR-Lite）</div></td>
+<td data-l="既定の場所"><div><code>%LOCALAPPDATA%\MAGINALIA-components</code></div></td>
+<td data-l="中身"><div>インストーラーで選んだときに入る部品。アンインストールすると消えます</div></td>
+</tr>
+<tr class="odd">
+<td data-l="
+
+データ"><div>Collector 連携の記録</div></td>
+<td data-l="既定の場所"><div><code>%LOCALAPPDATA%\MAGINALIA</code></div></td>
+<td data-l="中身"><div>連携の状態や調整用の記録</div></td>
+</tr>
+</tbody>
+</table></div>
+<p>アプリの設定や履歴が入るフォルダーの場所は、「ファイル」→「MOD」→「MOD のフォルダーを開く」で開いた <code>mods</code> フォルダーの 1 つ上の階層で確認できます。</p>
+<h2 id="11-files-2">手で写しておくもの</h2>
+<p>アプリの更新、アンインストール、PC の買い替えの前には、次のフォルダーを外付けドライブや別のクラウドなどへ手でコピーしておいてください。</p>
+<ul>
+<li><strong>Research Table フォルダー</strong>（別の場所に置いている Project がある場合は、その Project フォルダーもすべて）</li>
+<li><strong>各 Project フォルダー</strong>（特に、GitHub バックアップに送られない <code>assets\</code> と <code>.maginalia\knowledge\</code>）</li>
+<li><strong>Private Shelf フォルダー</strong>（特に、GitHub バックアップに送られない <code>sources\</code> や <code>covers\</code> などの画像・PDF の原本）</li>
+</ul>
+<p>「前の状態」（<code>document-history\</code>）と「執筆の記録」は、この PC の中だけに置かれる控えです。別の PC へ移しても自動では引き継がれません。</p>
+<h2 id="11-files-3">アンインストールする</h2>
+<ol type="1">
+<li>念のため、上の「手で写しておくもの」を別の場所へコピーします。</li>
+<li>Windows の「設定」→「アプリ」→「インストールされているアプリ」を開きます。</li>
+<li>「MAGINALIA」（後ろに版の番号が付きます）を選び、アンインストールを実行します。</li>
+<li>デスクトップにショートカットを作っていた場合は、アンインストール後も残ります。不要なら自分でごみ箱へ移します。</li>
+</ol>
+<p>Research Table、Project、本棚（Private Shelf）、アプリの設定は、アンインストールしても消えない設計です。</p>
+<nav class="pager" aria-label="前後の章"><a href="#10-customize"><small>前の章</small>使いやすく整える</a><a class="next" href="#12-trouble"><small>次の章</small>困ったとき</a></nav>
+</article>
+<article id="12-trouble" hidden>
+<h1>困ったとき</h1>
+<p>この章では、よくある症状ごとの確かめ方と直し方、解決しないときの問い合わせ先を説明します。</p>
+<h2 id="12-trouble-1">症状ごとの直し方</h2>
+<h3 id="12-trouble-2">インストール時に Windows の青い警告（SmartScreen）が出る</h3>
+<p>0.3.0 のインストーラーにはコード署名がないため、警告が出ることがあります。公式リリースページ（<a href="https://github.com/potoha/MAGINALIA_desktop/releases"><span>https://github.com/potoha/MAGINALIA_desktop/releases</span></a>）から入手したファイルか確かめ、PowerShell で SHA-256 を照合してから進んでください。手順は <a href="#01-install">インストールする</a> にあります。</p>
+<h3 id="12-trouble-3">0.2.1 から更新したら、画面や注の出方が変わった</h3>
+<ul>
+<li><strong>画面を戻す</strong>：「表示」→「画面の形」→「画面の形を切り替える…」で「クラシック」を選びます。</li>
+<li><strong>注をページの下に戻す</strong>：「設定」→「注の書式設定」→「注の置き場所」で「ページの下（脚注）」を選びます。</li>
+</ul>
+<h3 id="12-trouble-4">パネルが消えた・配置が分からなくなった</h3>
+<p>下の帯の右端にある「配置を初期に戻す」（または「表示」→「配置」→「配置を初期に戻す」）を押します。別ウィンドウに出したパネルをまとめて戻すときは、「表示」→「パネルとウィンドウ」→「別ウィンドウを全部メインに戻す」を選びます。</p>
+<h3 id="12-trouble-5">原稿の上のツールバーに、書くためのボタンが見えない</h3>
+<p>ツールバーは、いま使っているパネルに合わせて中身が変わります。原稿の中を 1 度押すと、書くためのボタンに戻ります。見当たらないボタンがあるときは、窓の幅に入りきらずに右端の「…」（ほか）へ入っている場合があります。</p>
+<h3 id="12-trouble-6">取り込んだ引用が本棚に出てこない</h3>
+<ol type="1">
+<li>「ファイル」→「本棚」→「取り込む・確認する」を開き、対象の引用が「承認して次へ」まで済んでいるか確かめます。承認した引用だけが本棚に並びます。</li>
+<li>メイン画面に戻り、「本棚」パネルの「本棚を更新」を押します。</li>
+</ol>
+<h3 id="12-trouble-7">書き出しが止まる・引用が「未解決」になる</h3>
+<ol type="1">
+<li>下の「書き出し前のチェック」の「チェックする」を押し、行番号と理由を確かめます。</li>
+<li>本棚の場所が変わっているときは、「ファイル」→「本棚」→「Shelf の登録先を変更…」で本棚を選び直します。</li>
+<li>一部だけ使った引用で元の文が変わったと出たときは、その引用を右クリックし、「この引用から一部を切り出す…」で範囲を選び直します。</li>
+</ol>
+<h3 id="12-trouble-8">印刷ビューや PDF・Word の見た目が合わない</h3>
+<ul>
+<li>頭注・脚注の大きさや注の置き場所は、「設定」→「注の書式設定」で確かめます。</li>
+<li>Word（DOCX）には頭注がないため脚注になり、縦書き・段組・余白・書体・文字サイズ・行間は反映されません。これらの体裁が必要なときは PDF で書き出します。</li>
+</ul>
+<h3 id="12-trouble-9">Collector がつながらない</h3>
+<ol type="1">
+<li>「ファイル」→「Collector」→「Collector 連携を設定」を開き、手順 1〜3 を順に確かめます。</li>
+<li>「手順 3 / 3」の前には、ブラウザーのツールバーの MAGINALIA Collector アイコンを 1 度押してから「つながったか確かめる」を押します。</li>
+<li>連携プログラムが登録されていないという案内が出たときは、インストーラーをもう一度実行してください（本棚・原稿・設定は消えません）。</li>
+</ol>
+<h3 id="12-trouble-10">文字認識（OCR）が使えない</h3>
+<p>追加コンポーネント「NDLOCR-Lite 1.3.1（文字認識機能）」が入っていないときは、インストーラーをもう一度実行して追加します（約 200 MB をダウンロードします）。すでに画像として取り込んだ資料は、追加後に「ファイル」→「資料」→「資料の文字認識をやり直す（OCR）」で文字にできます。</p>
+<h3 id="12-trouble-11">バックアップで「同期に確認が必要」と止まった</h3>
+<p>画面に表示された理由を確かめてください。</p>
+<ul>
+<li><strong>2 台の PC で別々に書き進めた</strong>：両方の内容を残したまま止まります。どちらを採るかをアプリの中で選ぶ操作はまだないため、今後は 1 台で書いて「今すぐ同期」を済ませてから次の PC で開いてください。</li>
+<li><strong>対象外のファイル・大きすぎるファイル・秘密情報</strong>：表示されたファイルが送れない対象に含まれているため、送らずに止めています。</li>
+<li><strong>非公開ではない・別のアカウント</strong>：GitHub 側の公開設定や接続アカウントを確認します。</li>
+<li><strong>バックアップを始められない</strong>：<code>project.magi</code> のないフォルダーは対象外です。</li>
+</ul>
+<h3 id="12-trouble-12">消した文章を前の状態に戻したい</h3>
+<p>直前の操作なら <code>Ctrl+Z</code> を押します。保存済みの前の状態へ戻すときは、「ファイル」→「この文書の前の状態を見る…」で時刻を選んで「この状態に戻す」を押します。詳しくは <a href="#09-history-backup">前の状態に戻す・バックアップする</a> を参照してください。</p>
+<h2 id="12-trouble-13">問い合わせ先</h2>
+<p>解決しないときは、次の窓口から連絡できます。</p>
+<ul>
+<li>beyond the Word.／十六月書房の公式 Discord：<a href="https://discord.gg/RbDJ8DtF7b"><span>https://discord.gg/RbDJ8DtF7b</span></a></li>
+<li>作者・未田5音の X：<a href="https://x.com/Shishow_of_PO"><span>https://x.com/Shishow_of_PO</span></a>（作者はコーディングをしないため、技術的な内容には答えられないことがあります）</li>
+</ul>
+<p>不具合を知らせるときは、次の 3 点を書き添えてください。</p>
+<ul>
+<li>MAGINALIA Desktop の版の番号（例：<code>0.3.0</code>）</li>
+<li>どの画面で、何を押したか</li>
+<li>画面に出た文</li>
+</ul>
+<nav class="pager" aria-label="前後の章"><a href="#11-files"><small>前の章</small>ファイルの置き場所とアンインストール</a><a class="next" href="#13-reference"><small>次の章</small>早見表</a></nav>
+</article>
+<article id="13-reference" hidden>
+<h1>早見表</h1>
+<p>この章では、Windows の既定のショートカットキー、原稿に書ける主な記号、説明書で使っている用語を一覧にしています。</p>
+<h2 id="13-reference-1">主なショートカット（Windows 既定）</h2>
+<p>ショートカットは「設定」→「ショートカット」で変更できます。最新の一覧は「ヘルプ」→「ショートカット一覧」でも確認できます。</p>
+<div class="scroll"><table>
+<thead>
+<tr class="header">
+<th>キー</th>
+<th>働き</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>Ctrl+S</code></td>
+<td>保存</td>
+</tr>
+<tr class="even">
+<td><code>Ctrl+W</code></td>
+<td>アクティブなタブを閉じる（別ウィンドウでは、そのウィンドウを閉じる）</td>
+</tr>
+<tr class="odd">
+<td><code>Ctrl+Shift+P</code></td>
+<td>コマンドを検索…</td>
+</tr>
+<tr class="even">
+<td><code>Ctrl+P</code></td>
+<td>名前で文書を開く…</td>
+</tr>
+<tr class="odd">
+<td><code>Ctrl+F</code></td>
+<td>本文内を検索</td>
+</tr>
+<tr class="even">
+<td><code>Ctrl+H</code></td>
+<td>本文内を置換</td>
+</tr>
+<tr class="odd">
+<td><code>Ctrl+Z</code></td>
+<td>取り消し</td>
+</tr>
+<tr class="even">
+<td><code>Ctrl+Y</code></td>
+<td>やり直し</td>
+</tr>
+<tr class="odd">
+<td><code>Ctrl+B</code></td>
+<td>太字</td>
+</tr>
+<tr class="even">
+<td><code>Ctrl+0</code></td>
+<td>本文にする</td>
+</tr>
+<tr class="odd">
+<td><code>Ctrl+1</code>〜<code>Ctrl+6</code></td>
+<td>見出し 1〜6 にする</td>
+</tr>
+<tr class="even">
+<td><code>Ctrl+Shift+5</code></td>
+<td>コメントにする・外す</td>
+</tr>
+<tr class="odd">
+<td><code>Ctrl+Tab</code> / <code>Ctrl+Shift+Tab</code></td>
+<td>次のタブ／前のタブへ切り替え</td>
+</tr>
+</tbody>
+</table></div>
+<p>表の中と「ファイル」パネルでは、次のキーも使えます。</p>
+<div class="scroll"><table class="stack">
+<thead>
+<tr class="header">
+<th>場所</th>
+<th>キー</th>
+<th>働き</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td data-l="
+
+場所"><div>表の中</div></td>
+<td data-l="キー"><div><code>Tab</code> / <code>Shift+Tab</code></div></td>
+<td data-l="働き"><div>次／前のマスへ移る（最後のマスの <code>Tab</code> で行が増える）</div></td>
+</tr>
+<tr class="even">
+<td data-l="
+
+場所"><div>表の中</div></td>
+<td data-l="キー"><div><code>Enter</code></div></td>
+<td data-l="働き"><div>下のマスへ移る（最後の行では行が増える）</div></td>
+</tr>
+<tr class="odd">
+<td data-l="
+
+場所"><div>表の中</div></td>
+<td data-l="キー"><div><code>Shift+Enter</code></div></td>
+<td data-l="働き"><div>マスの中で改行する</div></td>
+</tr>
+<tr class="even">
+<td data-l="
+
+場所"><div>ファイル</div></td>
+<td data-l="キー"><div><code>F2</code></div></td>
+<td data-l="働き"><div>名前を変更</div></td>
+</tr>
+<tr class="odd">
+<td data-l="
+
+場所"><div>ファイル</div></td>
+<td data-l="キー"><div><code>Delete</code></div></td>
+<td data-l="働き"><div>ごみ箱へ移動（確認画面が出る）</div></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="13-reference-2">原稿に書ける主な記号</h2>
+<div class="scroll"><table class="stack">
+<thead>
+<tr class="header">
+<th>役割</th>
+<th>記法</th>
+<th>備考</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td data-l="
+
+役割"><div>見出し</div></td>
+<td data-l="記法"><div><code># 題</code>〜<code>###### 小見出し</code></div></td>
+<td data-l="備考"><div><code>#</code> は題名で章番号なし。<code>##</code> が <code>1</code>、<code>###</code> が <code>1-1</code></div></td>
+</tr>
+<tr class="even">
+<td data-l="
+
+役割"><div>章番号なしの見出し</div></td>
+<td data-l="記法"><div><code>## &gt;&gt; はじめに</code></div></td>
+<td data-l="備考"><div>その下の見出しにも番号は付きません</div></td>
+</tr>
+<tr class="odd">
+<td data-l="
+
+役割"><div>太字</div></td>
+<td data-l="記法"><div><code>**文字**</code></div></td>
+<td data-l="備考"><div>もう一度押す・外すと戻ります</div></td>
+</tr>
+<tr class="even">
+<td data-l="
+
+役割"><div>強調</div></td>
+<td data-l="記法"><div><code>*文字*</code></div></td>
+<td data-l="備考"><div>横書きは斜体、縦書きは傍点</div></td>
+</tr>
+<tr class="odd">
+<td data-l="
+
+役割"><div>傍点</div></td>
+<td data-l="記法"><div><code>《《文字》》</code></div></td>
+<td data-l="備考"><div>横書きでも縦書きでも傍点</div></td>
+</tr>
+<tr class="even">
+<td data-l="
+
+役割"><div>打ち消し線</div></td>
+<td data-l="記法"><div><code>~~文字~~</code></div></td>
+<td data-l="備考"><div>表は 1 つのマスの中だけ</div></td>
+</tr>
+<tr class="odd">
+<td data-l="
+
+役割"><div>下線</div></td>
+<td data-l="記法"><div><code>&lt;u&gt;文字&lt;/u&gt;</code></div></td>
+<td data-l="備考"><div>表は 1 つのマスの中だけ</div></td>
+</tr>
+<tr class="even">
+<td data-l="
+
+役割"><div>ハイライト</div></td>
+<td data-l="記法"><div><code>==文字==</code></div></td>
+<td data-l="備考"><div>蛍光ペンのように色を付ける</div></td>
+</tr>
+<tr class="odd">
+<td data-l="
+
+役割"><div>コード</div></td>
+<td data-l="記法"><div><code>`文字`</code></div></td>
+<td data-l="備考"><div>文中の短いコードや記号</div></td>
+</tr>
+<tr class="even">
+<td data-l="
+
+役割"><div>注</div></td>
+<td data-l="記法"><div><code>^[注の文]</code></div></td>
+<td data-l="備考"><div>既定では文書の最後の「注」にまとまる</div></td>
+</tr>
+<tr class="odd">
+<td data-l="
+
+役割"><div>頭注</div></td>
+<td data-l="記法"><div><code>^["頭注の文]</code></div></td>
+<td data-l="備考"><div>ページの上（Word では脚注）</div></td>
+</tr>
+<tr class="even">
+<td data-l="
+
+役割"><div>脚注</div></td>
+<td data-l="記法"><div><code>^[_脚注の文]</code></div></td>
+<td data-l="備考"><div>ページの下</div></td>
+</tr>
+<tr class="odd">
+<td data-l="
+
+役割"><div>番号付きの注</div></td>
+<td data-l="記法"><div><code>[^1]</code> と <code>[^1]: 注の文</code></div></td>
+<td data-l="備考"><div><code>]</code> を打つと本文欄が作られる</div></td>
+</tr>
+<tr class="even">
+<td data-l="
+
+役割"><div>ルビ（グループ）</div></td>
+<td data-l="記法"><div><code>(漢字)[かんじ]</code></div></td>
+<td data-l="備考"><div>語全体に読みを振る</div></td>
+</tr>
+<tr class="odd">
+<td data-l="
+
+役割"><div>ルビ（モノルビ）</div></td>
+<td data-l="記法"><div><code>(漢字)[かん|じ]</code></div></td>
+<td data-l="備考"><div>一字ずつ読みを振る</div></td>
+</tr>
+<tr class="even">
+<td data-l="
+
+役割"><div>コメント（段落）</div></td>
+<td data-l="記法"><div>段落の先頭に <code>%%</code></div></td>
+<td data-l="備考"><div>書き出しに出ない</div></td>
+</tr>
+<tr class="odd">
+<td data-l="
+
+役割"><div>コメント（文中）</div></td>
+<td data-l="記法"><div><code>%%メモ%%</code></div></td>
+<td data-l="備考"><div>書き出しに出ない</div></td>
+</tr>
+<tr class="even">
+<td data-l="
+
+役割"><div>この段落だけ字下げしない</div></td>
+<td data-l="記法"><div>段落の先頭に <code>&lt;&lt; </code></div></td>
+<td data-l="備考"><div>段落の 1 行目の字下げを外す</div></td>
+</tr>
+<tr class="odd">
+<td data-l="
+
+役割"><div>引用の段落</div></td>
+<td data-l="記法"><div><code>&gt; 文章</code></div></td>
+<td data-l="備考"><div>段落全体を字下げする</div></td>
+</tr>
+<tr class="even">
+<td data-l="
+
+役割"><div>箇条書き</div></td>
+<td data-l="記法"><div><code>- 項目</code> / <code>1. 項目</code></div></td>
+<td data-l="備考"><div>番号なし／番号付き</div></td>
+</tr>
+<tr class="odd">
+<td data-l="
+
+役割"><div>チェックリスト</div></td>
+<td data-l="記法"><div><code>- [ ] 項目</code></div></td>
+<td data-l="備考"><div>チェック付きの箇条書き</div></td>
+</tr>
+<tr class="even">
+<td data-l="
+
+役割"><div>区切り線</div></td>
+<td data-l="記法"><div><code>---</code></div></td>
+<td data-l="備考"><div>前後に空行を入れて書く</div></td>
+</tr>
+<tr class="odd">
+<td data-l="
+
+役割"><div>画像の大きさ</div></td>
+<td data-l="記法"><div><code>![[画像|50%]]</code></div></td>
+<td data-l="備考"><div>行の長さに対する割合（1〜100%）</div></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="13-reference-3">用語</h2>
+<div class="scroll"><table>
+<thead>
+<tr class="header">
+<th>用語</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Research Table</td>
+<td>Project を並べておく机。画面の一部やフォルダー名では以前の呼び名「Workdesk」が残っています</td>
+</tr>
+<tr class="even">
+<td>Project</td>
+<td>レポート 1 本分の入れもの。原稿、メモ、画像、取り込んだ資料が入ります</td>
+</tr>
+<tr class="odd">
+<td>本棚（Private Shelf）</td>
+<td>本の情報と承認済みの引用をしまう、自分だけの棚。バックアップ画面では「書架」と表示されます</td>
+</tr>
+<tr class="even">
+<td>Public Shelf</td>
+<td>すでにある共有の本棚。持っている人だけが初回設定で指定します</td>
+</tr>
+<tr class="odd">
+<td>Capture</td>
+<td>スマホで本のページを撮影し、<code>.magicap</code> ファイルを作る Web アプリ</td>
+</tr>
+<tr class="even">
+<td>Collector</td>
+<td>ブラウザーで読んでいるページの文章を本棚に送る拡張機能</td>
+</tr>
+<tr class="odd">
+<td>NDLOCR-Lite</td>
+<td>インストーラーで追加できる任意の文字認識機能。画像は PC の外へ送りません</td>
+</tr>
+<tr class="even">
+<td>ライブプレビュー</td>
+<td>編集しながら記号を隠し、仕上がりに近い形で表示する状態</td>
+</tr>
+<tr class="odd">
+<td>印刷ビュー</td>
+<td>PDF と同じ組版をページごとに確認する読み取り専用の表示</td>
+</tr>
+<tr class="even">
+<td>ソースコードモード</td>
+<td>すべての記号や引用の印をそのまま表示して編集する表示</td>
+</tr>
+<tr class="odd">
+<td>書き出しプリセット</td>
+<td>用紙・書体・余白・縦書きなどの書き出し設定に名前を付けて Project に残したもの</td>
+</tr>
+<tr class="even">
+<td>同期ブロック</td>
+<td>同じ Project の別文書を参照して原稿の中に埋め込む仕組み</td>
+</tr>
+<tr class="odd">
+<td>MOD</td>
+<td>機能や書き出し時の整形を追加する拡張機能</td>
+</tr>
+</tbody>
+</table></div>
+<nav class="pager" aria-label="前後の章"><a href="#12-trouble"><small>前の章</small>困ったとき</a></nav>
+</article></main>
+<aside id="toc" aria-label="このページの見出し"></aside>
+</div>
+<dialog id="search" aria-label="説明書を検索"><form><input id="q" type="search" placeholder="説明書を検索" autocomplete="off" aria-label="検索する言葉"><button class="x" type="button">閉じる</button></form><div id="hits" aria-live="polite"></div></dialog>
+<dialog id="zoom" aria-label="画像を大きく見る"><button class="x" type="button">閉じる</button><div><img alt=""></div></dialog>
+<script>
+{
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const chapters = $$('article'), search = $('#search'), zoom = $('#zoom'), q = $('#q'), hits = $('#hits'), root = document.documentElement;
+
+const menu = (open) => { root.classList.toggle('open', open); $('#menu').setAttribute('aria-expanded', open); };
+const link = (href, text, cls = '') => Object.assign(document.createElement('a'), { href, textContent: text, className: cls });
+
+// Shows the chapter that holds the hash's target, then scrolls to the target.
+function route() {
+  const target = document.getElementById(location.hash.slice(1));
+  const chapter = target?.closest('article') ?? chapters[0];
+  for (const c of chapters) c.hidden = c !== chapter;
+  for (const a of $$('#side a')) a.hash === '#' + chapter.id ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
+  const heads = $$('h2,h3', chapter), toc = $('#toc');
+  toc.replaceChildren();
+  if (heads.length) toc.append(Object.assign(document.createElement('b'), { textContent: 'このページの内容' }), ...heads.map((h) => link('#' + h.id, h.textContent, h.tagName === 'H3' ? 'sub' : '')));
+  menu(false);
+  if (target && target !== chapter) target.scrollIntoView(); else scrollTo(0, 0);
+}
+addEventListener('hashchange', route);
+// A link to the place already in the address gives no hashchange.
+document.addEventListener('click', (e) => { const a = e.target.closest('a[href^="#"]'); if (!a) return; if (search.open) search.close(); if (a.hash === location.hash) { e.preventDefault(); route(); } });
+
+// Search: every block of text, with the heading above it.
+const flat = (s) => s.toLowerCase().replace(/[！-～]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0).toLowerCase());
+const index = [];
+for (const c of chapters) {
+  let head = c.id, name = '';
+  const title = $('h1', c).textContent;
+  for (const el of $$('h1,h2,h3,p,li,tr,pre', c)) {
+    if (/^H/.test(el.tagName)) { head = el.id || c.id; name = el.tagName === 'H1' ? '' : el.textContent; }
+    else if (el.tagName !== 'PRE' && (el.closest('li') !== el && el.closest('li') || el.closest('.pager'))) continue;
+    const text = (el.tagName === 'TR' ? [...el.cells].map((x) => x.textContent).join('　') : el.textContent).replace(/\s+/g, ' ').trim();
+    if (text) index.push({ head, title, name, text, key: flat(text), weight: /^H/.test(el.tagName) ? 0 : 1 });
+  }
+}
+function find() {
+  const words = flat(q.value).split(/\s+/).filter(Boolean);
+  hits.replaceChildren();
+  if (!words.length) return;
+  const seen = new Set();
+  const found = index.filter((r) => words.every((w) => r.key.includes(w))).sort((a, b) => a.weight - b.weight).filter((r) => !seen.has(r.head) && seen.add(r.head));
+  if (!found.length) hits.append(Object.assign(document.createElement('p'), { textContent: '見つかりませんでした。別の言葉で試してください。' }));
+  for (const r of found.slice(0, 40)) {
+    const at = r.key.indexOf(words[0]), from = Math.max(0, at - 24), end = at + words[0].length;
+    const a = link('#' + r.head, ''), b = document.createElement('b');
+    b.textContent = r.name ? r.title + ' › ' + r.name : r.title;
+    a.append(b, (from ? '…' : '') + r.text.slice(from, at), Object.assign(document.createElement('mark'), { textContent: r.text.slice(at, end) }), r.text.slice(end, end + 60) + (r.text.length > end + 60 ? '…' : ''));
+    hits.append(a);
+  }
+}
+const openSearch = () => { if (!search.open) search.showModal(); q.focus(); q.select(); };
+$('#find').onclick = openSearch;
+q.oninput = find;
+$('form', search).onsubmit = (e) => { e.preventDefault(); $('a', hits)?.focus(); };
+addEventListener('keydown', (e) => { if (e.key === '/' && !search.open && !zoom.open) { e.preventDefault(); openSearch(); } });
+$('#menu').onclick = () => menu(!root.classList.contains('open'));
+
+for (const img of $$('article img')) {
+  const b = Object.assign(document.createElement('button'), { type: 'button', className: 'shot', ariaLabel: '大きく見る：' + img.alt });
+  img.replaceWith(b); b.append(img);
+  b.onclick = () => { const big = $('img', zoom); big.src = img.src; big.alt = img.alt; big.width = Math.min(img.getAttribute('width'), Math.max(innerWidth - 24, 1100)); zoom.showModal(); $('div', zoom).scrollTo(0, 0); };
+}
+for (const d of [search, zoom]) { $('.x', d).onclick = () => d.close(); d.addEventListener('click', (e) => { if (e.target === d) d.close(); }); }
+route();
+}
+</script>
+</body>
+</html>

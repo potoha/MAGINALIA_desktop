@@ -6,6 +6,7 @@ import {
   clipboard,
   dialog,
   ipcMain,
+  net,
   screen,
   safeStorage,
   shell,
@@ -277,6 +278,7 @@ import {
   UPDATE_APPLICATION_MENU_CHANNEL
 } from "./application-menu";
 import { resolveComponentsDirectory, resolvePackagedRuntimePaths } from "./packaged-runtime-paths";
+import { openUserGuide, USER_GUIDE_URL } from "./user-guide";
 import { ensureNdlocrConfiguration } from "./ndlocr-runtime-configuration";
 import { OPEN_BUNDLED_MANUAL_CHANNEL } from "./manual-ipc";
 import {
@@ -1849,16 +1851,19 @@ function registerMarkdownIpc(): void {
   mainWindowIpc.handle(COLLECTOR_LINK_CHANNEL, handleCollectorLinkRequest);
   mainWindowIpc.handle(OPEN_BUNDLED_MANUAL_CHANNEL, async (event) => {
     if (event.sender !== mainWindow?.webContents) return { kind: "error" as const };
-    const manualPath = app.isPackaged
-      ? resolvePackagedRuntimePaths(process.resourcesPath).manualPdfPath
-      : path.resolve(__dirname, "..", "..", "packaging", "manual", "マニュアル.pdf");
-    if (!existsSync(manualPath)) return { kind: "missing" as const };
-    try {
-      const error = await shell.openPath(manualPath);
-      return error.length === 0 ? { kind: "opened" as const } : { kind: "error" as const };
-    } catch {
-      return { kind: "error" as const };
-    }
+    const folder = path.resolve(__dirname, "..", "..", "packaging", "manual");
+    const { manualHtmlPath, manualPdfPath } = app.isPackaged
+      ? resolvePackagedRuntimePaths(process.resourcesPath)
+      : { manualHtmlPath: path.join(folder, "index.html"), manualPdfPath: path.join(folder, "マニュアル.pdf") };
+    return openUserGuide({
+      url: USER_GUIDE_URL,
+      isOnline: () => net.isOnline(),
+      fetch: (url, init) => net.fetch(url, init),
+      openExternal: (url) => shell.openExternal(url),
+      openPath: (file) => shell.openPath(file),
+      exists: existsSync,
+      files: [manualHtmlPath, manualPdfPath],
+    });
   });
   mainWindowIpc.handle(GET_FIRST_RUN_STATUS_CHANNEL, async (event) => {
     if (event.sender !== mainWindow?.webContents) return { kind: "error" as const, message: "設定画面を確認できませんでした。" };

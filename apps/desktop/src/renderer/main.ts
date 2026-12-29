@@ -2690,7 +2690,7 @@ commandRegistry.register({
 commandRegistry.register({
   id: "maginalia.help.openManual",
   title: "取扱説明書を開く",
-  description: "Open the bundled offline user guide.",
+  description: "Open the user guide on the Web, or the bundled copy when it cannot be reached.",
   category: "Help",
   keywords: ["manual", "guide", "help", "tutorial"]
 }, async () => {

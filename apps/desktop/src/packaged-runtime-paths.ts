@@ -7,6 +7,7 @@ export interface PackagedRuntimePaths {
   readonly pandocExecutable: string;
   readonly tutorialRoot: string;
   readonly noticesDirectory: string;
+  readonly manualHtmlPath: string;
   readonly manualPdfPath: string;
   readonly ndlocrRuntimeContract: string;
 }
@@ -27,6 +28,7 @@ export function resolvePackagedRuntimePaths(resourcesPath: string): PackagedRunt
     pandocExecutable: path.join(resourcesPath, "pandoc", "pandoc.exe"),
     tutorialRoot: path.join(resourcesPath, "tutorial-sample"),
     noticesDirectory: path.join(resourcesPath, "THIRD-PARTY-NOTICES"),
+    manualHtmlPath: path.join(resourcesPath, "manual", "index.html"),
     manualPdfPath: path.join(resourcesPath, "manual", "マニュアル.pdf"),
     ndlocrRuntimeContract: path.join(resourcesPath, "ndlocr-runtime-contract.json"),
   });
