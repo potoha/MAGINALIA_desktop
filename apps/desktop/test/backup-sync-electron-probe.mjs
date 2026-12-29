@@ -80,7 +80,7 @@ try {
 
   const status = page.locator("#backup-status");
   await status.waitFor({ timeout: 30000 });
-  const inFooter = await status.evaluate((el) => Boolean(el.closest("#workbench > footer.backup-bar")));
+  const inFooter = await status.evaluate((el) => Boolean(el.closest("#workbench > .backup-bar")));
   check("status in the footer, readable without hovering", (await status.isVisible()) && inFooter && (await status.textContent()).includes("バックアップは未設定です"), await status.textContent());
   await shot(page, "backup-01-footer.png");
   const synced = async () => /\d\d:\d\d 同期しました$/.test((await status.textContent()) ?? "");
@@ -224,6 +224,27 @@ try {
     }
   }
   check("footer still shows the project", await synced(), await status.textContent());
+  // The Workdesk's option: every child Project too, including one never backed up.
+  const added = await page.evaluate(async () => {
+    const opened = await window.maginalia.restoreWorkdesk();
+    return window.maginalia.createWorkdeskProject({ workdeskIdentityId: opened.workdesk.workdeskIdentityId, title: "まとめて送る子" });
+  });
+  await page.waitForTimeout(1500);
+  if (!(await dlg.isVisible())) await openDialog();
+  await dlg.locator('.backup-targets button[data-target="shelf"]').click();
+  await dlg.locator('.backup-targets button[data-target="workdesk"]').click();
+  const include = dlg.locator("input[data-backup-include]");
+  await include.waitFor({ timeout: 15000 });
+  const projectRepos = () => reposNow().filter((n) => n.startsWith("maginalia-project-")).length;
+  check("child Projects: the option is there, off, and nothing of the new one was sent", !(await include.isChecked()) && projectRepos() === 1, `${added?.kind} | ${await text()}`);
+  await include.click();
+  await dlg.getByText("中のプロジェクトもすべてバックアップします").waitFor({ timeout: 10000 }).catch(() => undefined);
+  check("child Projects: turning it on sends nothing by itself", await include.isChecked() && projectRepos() === 1, await text());
+  await shot(page, "backup-08-workdesk-include.png");
+  await dlg.getByRole("button", { name: "今すぐ同期" }).click();
+  await dlg.getByText("件をバックアップしました").waitFor({ timeout: 60000 }).catch(() => undefined);
+  check("child Projects: one sync sends them all, each to its own private destination", (await text()).includes("中のプロジェクト 2 件をバックアップしました") && projectRepos() === 2, `${projectRepos()} | ${await text()}`);
+  await shot(page, "backup-09-workdesk-all.png");
   await dlg.locator('.backup-targets button[data-target="project"]').click();
 
   const gitConfig = fs.readFileSync(path.join(projectDir, ".git", "config"), "utf8");

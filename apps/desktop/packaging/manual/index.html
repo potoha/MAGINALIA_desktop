@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>MAGINALIA 取扱説明書</title>
-<meta name="maginalia-manual-source" content="e6acfe0e88469b7fc7987bc81e8ee629cf7dbc03440136094665bafb512cf827">
+<meta name="maginalia-manual-source" content="90e0aa342daa1a26059fca5d3bf54639dc84c71e9a7344c9c885cf75ea8cf8dd">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#16171a);--side:light-dark(#f8f8f6,#1b1c20);--ink:light-dark(#24262b,#e4e5e8);--dim:light-dark(#62656d,#a2a6af);--line:light-dark(#e4e4e0,#303238);--code:light-dark(#f1f1ec,#282a30);--link:light-dark(#1f4e79,#9cc7f0);--on:light-dark(#edfbc4,#343d18);--lime:#baff13;--top:60px}
@@ -982,7 +982,7 @@ table:not(.stack) td:first-child{min-width:6.6em}th,td{padding:8px}}
 </tr>
 <tr class="even">
 <td>Research Table（Workdesk）</td>
-<td>中にある子 Project（<code>projects/</code>）。Project はそれぞれ別にバックアップを設定します</td>
+<td>中にある子 Project（<code>projects/</code>）。下の「子 Project をまとめてバックアップする」の設定を選ぶと、Project ごとに別の保存先へ送ります</td>
 </tr>
 <tr class="odd">
 <td>本棚（書架）</td>
@@ -1053,6 +1053,20 @@ table:not(.stack) td:first-child{min-width:6.6em}th,td{padding:8px}}
 </tr>
 </tbody>
 </table></div>
+<h3 id="09-history-backup-6">子 Project をまとめてバックアップする</h3>
+<p>Research Table に入っている Project は、1 つずつ設定しなくても、まとめてバックアップできます。はじめは選ばれていません。</p>
+<ol type="1">
+<li>「ファイル」→「バックアップ」→「プロジェクトをまとめてバックアップ」を押します。「バックアップと同期」が「Workdesk」を選んだ状態で開きます。</li>
+<li>「中のプロジェクトもすべてバックアップする」にチェックを入れます。</li>
+<li>はじめてなら「Workdesk のバックアップ先を作成」を、設定済みなら「今すぐ同期」を押します。</li>
+</ol>
+<p>Project ごとに別の非公開リポジトリが作られ、すでに設定してある Project はそのまま同期されます。送れなかった Project があるときは、名前と理由が表示され、ほかの Project は続けて送られます。通信や接続の問題のときは、そこで止まります。</p>
+<ul>
+<li>新しく加えた Project は、次に「Workdesk」で「今すぐ同期」を押したときに含まれます。</li>
+<li>新しく設定される Project の送り方は、Workdesk と同じになります。あとから Project ごとに変えられます。</li>
+<li>チェックを外しても、作成済みのバックアップは消えません。</li>
+</ul>
+<h3 id="09-history-backup-7">今すぐ送る・復元する・接続をやめる</h3>
 <p>今すぐ送るときは、「ファイル」→「バックアップ」→「今すぐ同期」か、下の帯の雲の印 →「今すぐ同期」を押します。別の端末で復元するときは「ファイル」→「バックアップ」→「別の端末・以前のバックアップから復元」から空のフォルダーを選びます。接続をやめるときは「バックアップの接続を解除」を押します（GitHub 側のデータは消えません）。</p>
 <p><strong>注意：</strong> 2 台の PC で別々に書き進めて食い違いが起きたときは、両方の内容を残したまま止まります。どちらを採るかをアプリの中で選ぶ操作はまだありません。複数の PC で使うときは、1 台で書いて「今すぐ同期」を済ませてから、次の PC で開いてください。</p>
 <nav class="pager" aria-label="前後の章"><a href="#08-export"><small>前の章</small>仕上げて書き出す</a><a class="next" href="#10-customize"><small>次の章</small>使いやすく整える</a></nav>

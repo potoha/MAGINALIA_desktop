@@ -1989,6 +1989,16 @@ function registerMarkdownIpc(): void {
       const shelf = await getActivePrivateShelfForDesktop(owner).catch(() => undefined);
       return shelf && shelf.kind === "private-shelf" && !shelf.folderIdentityRecovery ? shelf.canonicalRoot : null;
     },
+    listWorkdeskProjects: async () => {
+      const workdesk = await workdeskService.restorePrimary();
+      if (!workdesk || !("identity" in workdesk)) return [];
+      return Promise.all((await workdeskService.listRegisteredProjects(workdesk)).map(async (project) => ({
+        title: project.title,
+        root: project.available
+          ? await workdeskService.resolveRegisteredProject(workdesk, project.projectIdentityId).then((child) => child.canonicalRoot, () => null)
+          : null
+      })));
+    },
     historyOptions: async (root) => {
       const identity = await readRepositoryIdentity(root);
       return identity.kind === "workbench" ? { excludedDirectories: await workdeskService.historyExcludedChildDirectories(root, identity) } : undefined;

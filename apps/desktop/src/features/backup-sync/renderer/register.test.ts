@@ -12,6 +12,8 @@ class FakeElement {
   public hidden = false;
   public disabled = false;
   public open = false;
+  public checked = false;
+  public value = "";
   public dataset: Record<string, string> = {};
   public title = "";
   public attrs: Record<string, string> = {};
@@ -49,6 +51,14 @@ class FakeElement {
     const list = this.listeners.get(type) ?? [];
     list.push(handler);
     this.listeners.set(type, list);
+  }
+
+  public querySelector(): FakeElement | null {
+    return null;
+  }
+
+  public change(): void {
+    for (const handler of this.listeners.get("change") ?? []) handler();
   }
 
   public click(): void {
@@ -108,6 +118,7 @@ const CONNECTED_STATUS: BackupStatusView = {
   note: null,
   detail: null,
   findings: [],
+  projects: null,
   send: "manual",
   lastSyncAt: null,
 };
@@ -126,6 +137,7 @@ describe("backup-sync disconnect confirmation", () => {
       cancelSignIn: vi.fn(),
       createDestination: vi.fn(),
       setSend: vi.fn(),
+      setIncludeProjects: vi.fn(),
       peekDocument: vi.fn(async () => null),
       acceptDocument: vi.fn(async () => true),
       syncNow: vi.fn(),
@@ -180,5 +192,68 @@ describe("backup-sync disconnect confirmation", () => {
     } finally {
       registration.dispose();
     }
+  });
+});
+
+describe("backing up the Workdesk's child Projects", () => {
+  function setup(workdesk: BackupStatusView) {
+    const { doc, body } = makeFakeDocument();
+    const commands = new CommandRegistry();
+    const api = {
+      status: vi.fn(async (_id: string | null, target?: string) => (target === "workdesk" ? workdesk : CONNECTED_STATUS)),
+      createDestination: vi.fn(async () => ({
+        kind: "error" as const, message: "中のプロジェクト 2 件のうち 1 件をバックアップできませんでした。", status: workdesk,
+        projectFailures: [{ title: "卒論", message: "この端末でフォルダが見つかりません。" }]
+      })),
+      setIncludeProjects: vi.fn(async () => ({ kind: "done" as const, message: "設定しました。", status: workdesk })),
+      syncNow: vi.fn(async () => ({ kind: "done" as const, message: "済み", status: workdesk })),
+      onReceived: () => () => undefined,
+      onChanged: () => () => undefined,
+    };
+    const registration = registerBackupSync({
+      document: doc, commandRegistry: commands, executeCommand: (id) => commands.execute(id, {}), getProjectId: () => "proj-1",
+      reportStatus: () => undefined, footerHost: null, flushAll: async () => false, api: api as unknown as BackupPreloadApi, refreshMs: 60_000,
+    });
+    const dialog = body.findAll((node) => node.tagName === "DIALOG")[0]!;
+    const checkbox = () => dialog.findAll((node) => "data-backup-include" in node.attrs)[0]!;
+    const button = (text: string) => dialog.findAll((node) => node.tagName === "BUTTON" && node.textContent === text)[0]!;
+    return { api, commands, registration, dialog, checkbox, button };
+  }
+  const projects = { include: false, total: 2, configured: 0, progress: null };
+
+  it("is off unless ticked, and lists the Projects that failed", async () => {
+    const t = setup({ ...CONNECTED_STATUS, state: "NOT_CONFIGURED", send: null, projects });
+    await t.commands.execute(SYNC_COMMAND_IDS.workdeskAll, {});
+    await flush();
+    expect(t.checkbox().checked).toBe(false);
+    t.checkbox().checked = true;
+    t.checkbox().change();
+    t.button("Workdesk のバックアップ先を作成").click();
+    await flush();
+    expect(t.api.createDestination).toHaveBeenCalledWith("proj-1", "manual", "workdesk", true);
+    expect(t.dialog.findAll((node) => node.textContent === "卒論：この端末でフォルダが見つかりません。")).toHaveLength(1);
+    t.registration.dispose();
+  });
+
+  it("can be turned on later, and tells the main process about unsaved edits", async () => {
+    const t = setup({ ...CONNECTED_STATUS, projects });
+    await t.commands.execute(SYNC_COMMAND_IDS.workdeskAll, {});
+    await flush();
+    t.checkbox().checked = true;
+    t.checkbox().change();
+    await flush();
+    expect(t.api.setIncludeProjects).toHaveBeenCalledWith(true);
+    t.button("今すぐ同期").click();
+    await flush();
+    expect(t.api.syncNow).toHaveBeenCalledWith("proj-1", true, "workdesk");
+    t.registration.dispose();
+  });
+
+  it("does not offer the choice for a single Project", async () => {
+    const t = setup({ ...CONNECTED_STATUS, projects });
+    await t.commands.execute(SYNC_COMMAND_IDS.showStatus, {});
+    await flush();
+    expect(t.checkbox()).toBeUndefined();
+    t.registration.dispose();
   });
 });

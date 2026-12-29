@@ -272,3 +272,18 @@
 - 関連コード：`apps/desktop/src/features/backup-sync/renderer/register.ts`
 - テスト：`register.test.ts`、実 Electron の通し確認（`backup-sync-electron-probe.mjs`）
 - 状態：実装済み（模擬サーバーと Linux で確認。実 GitHub・Windows は未確認）
+
+## Workdesk の子プロジェクト
+
+### SYNC-34 Workdesk のバックアップで、中のプロジェクトもまとめて送れる
+- 受け入れ条件（PO 2026-12-29「任意に子 project を全部バックアップ」）：
+  - Workdesk のダイアログに「中のプロジェクトもすべてバックアップする」を置く。既定はオフ。保存先の作成時にも、作成後にも選べる。
+  - オンで Workdesk の保存先を作成するか「今すぐ同期」を押すと、Workdesk に登録されたプロジェクトを順に送る。保存先の無いプロジェクトは、非公開の保存先をプロジェクトごとに作る。Workdesk の履歴に子プロジェクトの中身は入れない。
+  - 設定を変えただけでは送らない。保存先の作成は、この 2 つの明示操作のときだけで、自動の送信では作らない（SYNC-25、SEC-10）。あとから加えたプロジェクトは次の明示の同期で含まれる。
+  - 新しく作るプロジェクトの送り方は Workdesk と同じ。設定済みのプロジェクトの送り方は変えない。
+  - 1 件が失敗しても残りを続け、名前と固定文言の理由を一覧で示す。通信・接続・混雑・終了による失敗のときは、そこで止めて残りを同じ理由で示す。この端末にフォルダが無いものも失敗として示す。
+  - オフにしても、プロジェクトの保存先と送り方は残る。
+  - 設定は `sync-remotes.json` の Workdesk の項目の `includeProjects`（`true` だけ。項目が無ければオフ）。オンのとき、起動時に、自動の設定のプロジェクトに未送信の変更があるかを調べ、次の自動の送信に含める。
+- 関連コード：`apps/desktop/src/features/backup-sync/main/backup-sync-main.ts`（`backUpProjects`）、`renderer/register.ts`（`includePicker`）
+- テスト：`backup-sync-main.test.ts`（「backs up every child Project with the Workdesk when asked…」）、`register.test.ts`、`sync-remotes.test.ts`、実 Electron の通し確認（`backup-sync-electron-probe.mjs`）
+- 状態：実装済み（模擬サーバーと Linux で確認。実 GitHub・Windows は未確認）

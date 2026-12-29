@@ -5,7 +5,7 @@ import { footerIcon, footerText } from "./register";
 const base: BackupStatusView = {
   available: true, unavailableReason: null, connected: true, accountLogin: "a", hasFolder: true,
   state: "SYNCED", unsent: false, send: "manual", reviewCause: null, label: "同期済み", note: null,
-  lastSyncAt: new Date(2026, 11, 28, 9, 5).toISOString(), detail: null, findings: []
+  lastSyncAt: new Date(2026, 11, 28, 9, 5).toISOString(), detail: null, findings: [], projects: null
 };
 const now = new Date(2026, 11, 28, 10, 0);
 

@@ -16,6 +16,8 @@ export const BACKUP_SIGN_IN_WAIT_CHANNEL = "maginalia:backup:sign-in-wait";
 export const BACKUP_SIGN_IN_CANCEL_CHANNEL = "maginalia:backup:sign-in-cancel";
 export const BACKUP_CREATE_DESTINATION_CHANNEL = "maginalia:backup:create-destination";
 export const BACKUP_SET_SEND_CHANNEL = "maginalia:backup:set-send";
+/** Whether the Workdesk's backup also covers its child Projects. */
+export const BACKUP_SET_INCLUDE_PROJECTS_CHANNEL = "maginalia:backup:set-include-projects";
 /** Main → renderer: files under an open folder changed by a receive. */
 export const BACKUP_RECEIVED_CHANNEL = "maginalia:backup:received";
 /** Main → renderer: a Sync run started or ended; read the status again. */
@@ -49,6 +51,15 @@ export interface BackupSendRequest extends BackupProjectRequest {
   readonly send: SyncSendMode;
 }
 
+export interface BackupCreateRequest extends BackupSendRequest {
+  /** Workdesk only: also create destinations for its child Projects. */
+  readonly includeProjects?: boolean;
+}
+
+export interface BackupIncludeProjectsRequest {
+  readonly include: boolean;
+}
+
 export interface BackupSyncNowRequest extends BackupProjectRequest {
   /** The renderer flushed Autosave and still holds unsaved edits. */
   readonly unsaved: boolean;
@@ -57,6 +68,24 @@ export interface BackupSyncNowRequest extends BackupProjectRequest {
 export interface BackupNoteSavedRequest extends BackupProjectRequest {
   readonly chars: number;
   readonly fileAddedOrRemoved: boolean;
+}
+
+/** The Workdesk's child Projects, as far as its backup is concerned. */
+export interface BackupWorkdeskProjectsView {
+  /** The person chose to back them all up together with the Workdesk. */
+  readonly include: boolean;
+  /** Projects listed in the Workdesk. */
+  readonly total: number;
+  /** Of those, how many already have a backup destination on this PC. */
+  readonly configured: number;
+  /** Set while they are being backed up one after another. */
+  readonly progress: { readonly done: number; readonly total: number } | null;
+}
+
+/** A child Project that could not be backed up, and the fixed sentence why. */
+export interface BackupProjectFailure {
+  readonly title: string;
+  readonly message: string;
 }
 
 export interface BackupStatusView {
@@ -82,6 +111,8 @@ export interface BackupStatusView {
   readonly detail: string | null;
   /** Relative paths for the review screen, from the outgoing scan. Never logged. */
   readonly findings: readonly string[];
+  /** Workdesk only; null for the other folders. */
+  readonly projects: BackupWorkdeskProjectsView | null;
 }
 
 export type BackupSignInBeginResult =
@@ -94,7 +125,12 @@ export type BackupSignInWaitResult =
 
 export type BackupActionResult =
   | { readonly kind: "done"; readonly message: string; readonly status: BackupStatusView }
-  | { readonly kind: "error"; readonly message: string; readonly status: BackupStatusView | null };
+  | {
+    readonly kind: "error";
+    readonly message: string;
+    readonly status: BackupStatusView | null;
+    readonly projectFailures?: readonly BackupProjectFailure[];
+  };
 
 export interface BackupRestoreCandidate {
   /** Opaque index into the main process's last listing. */
@@ -144,6 +180,16 @@ export function isBackupProjectRequest(value: unknown): value is BackupProjectRe
 
 export function isBackupSendRequest(value: unknown): value is BackupSendRequest {
   return isRecord(value) && keysWithOptionalTarget(value, ["projectId", "send"]) && validProjectId(value.projectId) && isSyncSendMode(value.send);
+}
+
+export function isBackupCreateRequest(value: unknown): value is BackupCreateRequest {
+  if (!isRecord(value) || !("includeProjects" in value)) return isBackupSendRequest(value);
+  const { includeProjects, ...rest } = value;
+  return typeof includeProjects === "boolean" && isBackupSendRequest(rest) && rest.target === "workdesk";
+}
+
+export function isBackupIncludeProjectsRequest(value: unknown): value is BackupIncludeProjectsRequest {
+  return isRecord(value) && exactKeys(value, ["include"]) && typeof value.include === "boolean";
 }
 
 export function isBackupSyncNowRequest(value: unknown): value is BackupSyncNowRequest {
