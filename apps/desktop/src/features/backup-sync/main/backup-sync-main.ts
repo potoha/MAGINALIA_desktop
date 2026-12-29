@@ -394,6 +394,9 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
         if (request.projectId === null) return null;
         const resolved = await options.resolveProjectRoot(sender, request.projectId);
         if (resolved.kind !== "resolved" || typeof resolved.canonicalRoot !== "string") return null;
+        // On the Workdesk's own screen, what is open is the Workdesk itself.
+        const workdesk = await options.resolveFolderRoot?.(sender, "workdesk").catch(() => null);
+        if (workdesk === resolved.canonicalRoot) return await rootFor(sender, { projectId: null, target: "workdesk" });
         folderOwners.set(resolved.canonicalRoot, { owner: sender, target });
         return resolved.canonicalRoot;
       }
@@ -665,12 +668,13 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
 
   ipcMain.handle(BACKUP_FOLDER_OPENED_CHANNEL, guarded<void>(undefined, async (event, request) => {
     if (!isBackupProjectRequest(request)) return;
-    const { root } = await syncedRootFor(event.sender, request);
+    const { root, held } = await syncedRootFor(event.sender, request);
     if (!root) return;
     scheduler().start();
     const entry = await entryFor(root).catch(() => null);
     if (entry) await syncUnsentFlag(root, entry);
-    scheduler().folderOpened(root, "project-open");
+    // Going back to the Workdesk's screen is not a switch: the next Project opened sends.
+    if (held || !entry?.includeProjects) scheduler().folderOpened(root, "project-open");
     // The Project left behind may belong to the Workdesk even when this one does not (SYNC-34).
     const workdesk = await rootFor(event.sender, { projectId: null, target: "workdesk" });
     if (workdesk && workdesk !== root && (await entryFor(workdesk).catch(() => null))?.includeProjects) {

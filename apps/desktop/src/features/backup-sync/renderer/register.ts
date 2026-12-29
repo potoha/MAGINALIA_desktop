@@ -265,7 +265,7 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
     button.dataset.unsent = String(next?.unsent ?? false);
     button.title = next?.note ?? text;
     footerSend.hidden = !next?.send;
-    fillSendChoices(doc, footerSend, FOOTER_SEND_CHOICES, next?.send ?? "manual", next?.heldByWorkdesk ? INCLUDED_MANUAL.short : null);
+    fillSendChoices(doc, footerSend, FOOTER_SEND_CHOICES, next?.send ?? "manual", next?.heldByWorkdesk || next?.projects?.include ? INCLUDED_MANUAL.short : null);
     renderPanel();
   }
 
@@ -351,7 +351,7 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
 
   function createControls(into: HTMLElement, createText: string): void {
     into.append(sendPicker(newSend, target === "workdesk" && newInclude, (next) => { newSend = next; }));
-    if (status?.projects) into.append(includePicker(status.projects, newInclude, (next) => {
+    if (target === "workdesk" && status?.projects) into.append(includePicker(status.projects, newInclude, (next) => {
       newInclude = next;
       render();
       dialog.querySelector<HTMLElement>("[data-backup-include]")?.focus();
@@ -437,7 +437,7 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
       else if (s.state === "NOT_CONFIGURED") body.append(el(doc, "p", { className: "backup-muted", text: words.scope }));
       if (s.heldByWorkdesk) heldControls(body);
       else if (s.send) body.append(sendPicker(s.send, s.projects?.include === true, (next) => void setSend(next)));
-      if (s.send && s.projects) body.append(includePicker(s.projects, s.projects.include, (next) => void setInclude(next)));
+      if (s.send && target === "workdesk" && s.projects) body.append(includePicker(s.projects, s.projects.include, (next) => void setInclude(next)));
       const actions = el(doc, "div", { className: "backup-actions" });
       if (s.hasFolder && s.state === "NOT_CONFIGURED") createControls(actions, words.create);
       if (s.state === "RECONNECT") actions.append(actionButton("再接続", SYNC_COMMAND_IDS.reconnect, undefined, true));

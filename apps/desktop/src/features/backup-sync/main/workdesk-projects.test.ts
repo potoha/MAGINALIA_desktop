@@ -41,7 +41,7 @@ afterAll(async () => {
   await temp.cleanup();
 });
 
-/** One PC: its own settings, Workdesk service and signed-in backup. Project "thesis" is 卒論, any other id 演習. */
+/** One PC: its own settings, Workdesk service and signed-in backup. Project "thesis" is 卒論, "home" the Workdesk's own screen, any other id 演習. */
 async function makePc(folder: () => string) {
   const handlers = new Map<string, (event: { sender: object }, ...args: unknown[]) => unknown>();
   const sender = {};
@@ -58,7 +58,7 @@ async function makePc(folder: () => string) {
     },
     openExternal: async () => undefined,
     chooseEmptyFolder: async () => folder(),
-    resolveProjectRoot: async (_owner, id) => ({ kind: "resolved", canonicalRoot: join(folder(), "projects", id === "thesis" ? "卒論" : "演習") }),
+    resolveProjectRoot: async (_owner, id) => ({ kind: "resolved", canonicalRoot: id === "home" ? folder() : join(folder(), "projects", id === "thesis" ? "卒論" : "演習") }),
     resolveFolderRoot: async (_owner, target) => (target === "workdesk" ? folder() : null),
     workdeskZones: async (root, policy) => {
       const identity = await readIdentity(root);
@@ -205,6 +205,10 @@ describe("one Workdesk backup that holds its child Projects (SYNC-34)", () => {
 
     await pc.include(true);
     await writeFile(desk, "projects/卒論/manuscript.md", "# 卒論\n\n切り替えの前\n");
+    const beforeHome = bareHead(bare);
+    await open("home");
+    expect(bareHead(bare)).toBe(beforeHome);
+    expect(await pc.status("home")).toMatchObject({ heldByWorkdesk: false, unsent: true, projects: { include: true } });
     await open("seminar");
     expect(await isSent()).toBe(true);
     const sent = bareHead(bare);
@@ -238,6 +242,14 @@ describe("one Workdesk backup that holds its child Projects (SYNC-34)", () => {
     await pc.invoke(BACKUP_CREATE_DESTINATION_CHANNEL, { projectId: "thesis", send: "manual" });
     host.controls.gitFault(null);
     expect(await pc.status()).toMatchObject({ projects: { included: 1, independent: 0 } });
+    // A Project without local versions of its own gets them when it becomes independent.
+    await addChild(pc.service, desk, "演習", "cbcdef62-2222-4333-8444-555555555555", true);
+    expect((await pc.sync()).kind).toBe("done");
+    expect((await pc.invoke<BackupActionResult>(BACKUP_CREATE_DESTINATION_CHANNEL, { projectId: "seminar", send: "manual" })).message).toContain("外れます");
+    // Its title follows the manuscript's heading; changing that must not stop the Workdesk.
+    await writeFile(desk, "projects/演習/manuscript.md", "# 別の題\n");
+    expect((await pc.sync()).kind).toBe("done");
+    expect(await pc.status()).toMatchObject({ unsent: false, projects: { included: 1, independent: 1 } });
     pc.registration.dispose();
   });
 });

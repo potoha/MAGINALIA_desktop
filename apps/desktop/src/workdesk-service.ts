@@ -1051,7 +1051,8 @@ export class WorkdeskService {
       }
       const portable = index.projects.find((candidate) => candidate.projectIdentityId.toLowerCase() === boundary.projectIdentity.id.toLowerCase());
       const mapping = mappings[boundary.projectIdentity.id];
-      if (!portable || portable.title !== boundary.projectIdentity.title || !mapping || !samePath(mapping.rootPath, boundary.canonicalRoot)) {
+      // The title follows the manuscript's first heading, so it is not part of the identity.
+      if (!portable || !mapping || !samePath(mapping.rootPath, boundary.canonicalRoot)) {
         throw new WorkdeskBoundaryError("mapping-conflict", "A nested Project is not registered consistently with this Research Table.");
       }
       excluded.add(`projects/${entry.name}`);

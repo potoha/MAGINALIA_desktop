@@ -201,7 +201,7 @@ try {
   const filesOf = async (name) => {
     const dir = path.join(work, "host", "repos", host.login, name);
     if (!fs.existsSync(dir)) return null;
-    return (await execFileAsync("git", ["--git-dir", dir, "ls-tree", "-r", "--name-only", "main"])).stdout.split("\n").filter(Boolean);
+    return (await execFileAsync("git", ["-c", "core.quotepath=off", "--git-dir", dir, "ls-tree", "-r", "--name-only", "main"])).stdout.split("\n").filter(Boolean);
   };
   const reposNow = () => fs.readdirSync(path.join(work, "host", "repos", host.login)).filter((n) => n.endsWith(".git"));
   fs.writeFileSync(path.join(docs, "pick2", "covers-test.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
@@ -224,7 +224,7 @@ try {
     }
   }
   check("footer still shows the project", await synced(), await status.textContent());
-  // The Workdesk's option: every child Project too, including one never backed up.
+  // SYNC-34: the Workdesk's one destination also holds its Projects, except the one with its own.
   const added = await page.evaluate(async () => {
     const opened = await window.maginalia.restoreWorkdesk();
     return window.maginalia.createWorkdeskProject({ workdeskIdentityId: opened.workdesk.workdeskIdentityId, title: "まとめて送る子" });
@@ -236,16 +236,49 @@ try {
   const include = dlg.locator("input[data-backup-include]");
   await include.waitFor({ timeout: 15000 });
   const projectRepos = () => reposNow().filter((n) => n.startsWith("maginalia-project-")).length;
-  check("child Projects: the option is there, off, and nothing of the new one was sent", !(await include.isChecked()) && projectRepos() === 1, `${added?.kind} | ${await text()}`);
+  const deskFiles = () => filesOf(reposNow().find((n) => n.startsWith("maginalia-workdesk-")));
+  const sentChildren = async () => (await deskFiles()).filter((f) => f.startsWith("projects/"));
+  const deskText = async (file) => (await execFileAsync("git", ["-c", "core.quotepath=off", "--git-dir", path.join(work, "host", "repos", host.login, reposNow().find((n) => n.startsWith("maginalia-workdesk-"))), "show", `main:${file}`])).stdout;
+  const until = async (test) => { for (let i = 0; i < 80; i++) { if (await test().catch(() => false)) return true; await new Promise((r) => setTimeout(r, 250)); } return false; };
+  check("child Projects: the option is there, off, and says which one has its own destination", !(await include.isChecked()) && (await text()).includes("中のプロジェクトも含める（1 件）") && (await text()).includes("1 件は自分の保存先がある"), `${added?.kind} | ${await text()}`);
   await include.click();
-  await dlg.getByText("中のプロジェクトもすべてバックアップします").waitFor({ timeout: 10000 }).catch(() => undefined);
-  check("child Projects: turning it on sends nothing by itself", await include.isChecked() && projectRepos() === 1, await text());
-  await shot(page, "backup-08-workdesk-include.png");
+  await dlg.getByText("次の同期から、中のプロジェクトも").waitFor({ timeout: 10000 }).catch(() => undefined);
+  check("child Projects: turning it on sends nothing by itself", await include.isChecked() && (await sentChildren()).length === 0, await text());
   await dlg.getByRole("button", { name: "今すぐ同期" }).click();
-  await dlg.getByText("件をバックアップしました").waitFor({ timeout: 60000 }).catch(() => undefined);
-  check("child Projects: one sync sends them all, each to its own private destination", (await text()).includes("中のプロジェクト 2 件をバックアップしました") && projectRepos() === 2, `${projectRepos()} | ${await text()}`);
-  await shot(page, "backup-09-workdesk-all.png");
+  const arrived = await until(async () => (await sentChildren()).length > 0);
+  await page.waitForTimeout(1500);
+  await shot(page, "backup-08-workdesk-include.png");
+  const children = await sentChildren();
+  const childDirs = new Set(children.map((f) => f.split("/")[1]));
+  check("child Projects: in the Workdesk's one destination, without the independent one or any .git", arrived && childDirs.size === 1 && !childDirs.has(path.basename(projectDir)) && !children.some((f) => f.includes(".git/")) && projectRepos() === 1, `${children.length} files | ${await text()}`);
+  const childDir = [...childDirs][0];
+  const workdeskDir = path.dirname(path.dirname(projectDir));
+  const childFile = path.join(workdeskDir, "projects", childDir, "manuscript.md");
+  fs.writeFileSync(childFile, "# 子\n\n切り替えの前に書いた文\n");
+  await dlg.getByRole("button", { name: "閉じる" }).click();
+  // Opening another Project sends the change by itself; the independent Project is what is open now.
+  await page.keyboard.press("Control+Shift+P");
+  await page.locator(".command-palette input").first().fill(">りさーちてーぶるにもどる");
+  await page.waitForTimeout(500);
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(2000);
+  await shot(page, "backup-08b-home.png");
+  await page.getByText("まとめて送る子", { exact: true }).first().click({ timeout: 15000 });
+  const switched = await until(async () => (await deskText(`projects/${childDir}/manuscript.md`)).includes("切り替えの前に書いた文"));
+  await page.waitForTimeout(1500);
+  check("child Projects: opening another Project sends without pressing anything", switched, await status.textContent());
+  await status.click();
+  const panelText = await page.locator("#backup-panel").innerText();
+  check("child Projects: the footer says the Workdesk holds it", panelText.includes("Workdesk のバックアップに含まれています"), panelText);
+  await page.locator("#backup-panel button").last().click();
   await dlg.locator('.backup-targets button[data-target="project"]').click();
+  await page.waitForTimeout(1500);
+  await shot(page, "backup-09-held-project.png");
+  await dlg.locator("summary").click();
+  await dlg.getByRole("button", { name: "このプロジェクトのバックアップ先を作成" }).click();
+  await dlg.getByText("次に Workdesk を同期したときに外れます").waitFor({ timeout: 60000 }).catch(() => undefined);
+  check("child Projects: giving it its own destination says it will leave", projectRepos() === 2 && (await sentChildren()).length > 0 && (await text()).includes("次に Workdesk を同期したときに外れます"), await text());
+  await shot(page, "backup-10-independent.png");
 
   const gitConfig = fs.readFileSync(path.join(projectDir, ".git", "config"), "utf8");
   check("no remote URL or token in the project's .git/config", !/url\s*=|127\.0\.0\.1|token/i.test(gitConfig), gitConfig.replace(/\s+/g, " ").slice(0, 200));
@@ -257,6 +290,11 @@ try {
   const credFile = path.join(userData, "sync-credentials.bin");
   const credText = fs.existsSync(credFile) ? fs.readFileSync(credFile, "latin1") : "";
   check("token is stored encrypted only (no plain token in the folders or the credential file)", fs.existsSync(credFile) && !credText.includes("gho_") && leaked.length === 0, `credentials=${fs.existsSync(credFile)} leaked=${leaked}`);
+  // Quitting sends too: the Workdesk's next version no longer holds the Project that became independent.
+  await app.close();
+  app = undefined;
+  const left = await sentChildren();
+  check("child Projects: quitting sends, and the independent one is gone from the Workdesk only", left.length === 0 && fs.readFileSync(childFile, "utf8").includes("切り替えの前に書いた文"), `${left.length} files left`);
 } catch (error) {
   check("probe finished without an exception", false, error?.stack ?? String(error));
 } finally {

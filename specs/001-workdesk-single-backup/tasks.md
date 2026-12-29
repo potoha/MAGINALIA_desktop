@@ -17,32 +17,32 @@ Tests are included because the constitution requires a test per requirement. US 
 - [x] T005 [US1] Setup, boundary scan and choice (SyncRemoteEntry.includeProjects) in apps/desktop/src/sync/
 - [x] T006 [US1] Status and choice over IPC (BackupStatusView) in apps/desktop/src/features/backup-sync/main/backup-sync-main.ts
 - [x] T007 [US1] Checkbox and wording in apps/desktop/src/features/backup-sync/renderer/register.ts
-- [ ] T008 [US1] End-to-end test in apps/desktop/src/features/backup-sync/main/workdesk-projects.test.ts
+- [x] T008 [US1] End-to-end test in apps/desktop/src/features/backup-sync/main/workdesk-projects.test.ts
 
 ## Phase 4: US2 send on switch and quit (P1)
 
-- [ ] T009 [US2] Allow `project-open` and `shutdown` while the choice is on in apps/desktop/src/sync/sync-orchestrator.ts
-- [ ] T010 [US2] Flush, then send the Workdesk when any Project opens in apps/desktop/src/features/backup-sync/
-- [ ] T011 [US2] Send-mode wording while the choice is on in apps/desktop/src/features/backup-sync/renderer/register.ts
-- [ ] T012 [US2] Tests in apps/desktop/src/features/backup-sync/main/workdesk-projects.test.ts
+- [x] T009 [US2] Allow `project-open` and `shutdown` while the choice is on in apps/desktop/src/sync/sync-orchestrator.ts
+- [x] T010 [US2] Flush, then send the Workdesk when any Project opens in apps/desktop/src/features/backup-sync/
+- [x] T011 [US2] Send-mode wording while the choice is on in apps/desktop/src/features/backup-sync/renderer/register.ts
+- [x] T012 [US2] Tests in apps/desktop/src/features/backup-sync/main/workdesk-projects.test.ts
 
 ## Phase 5: US3 leave when independent (P1)
 
 - [x] T013 [US3] Keep a departed Project's files in apps/desktop/src/repository-receive.ts
 - [x] T014 [US3] Leave out after the first own backup in apps/desktop/src/features/backup-sync/main/backup-sync-main.ts
-- [ ] T015 [US3] Second-device, interrupted-receive and not-yet-arrived tests in apps/desktop/src/features/backup-sync/main/workdesk-projects.test.ts
+- [x] T015 [US3] Second-device, interrupted-receive and not-yet-arrived tests in apps/desktop/src/features/backup-sync/main/workdesk-projects.test.ts
 
 ## Phase 6: US4 restore (P2)
 
 - [x] T016 [US4] Learn restored children in apps/desktop/src/workdesk-service.ts and set the choice in apps/desktop/src/sync/sync-restore.ts
-- [ ] T017 [US4] Restore test in apps/desktop/src/features/backup-sync/main/workdesk-projects.test.ts
+- [x] T017 [US4] Restore test in apps/desktop/src/features/backup-sync/main/workdesk-projects.test.ts
 
 ## Phase 7: Polish
 
-- [ ] T018 Real-Electron steps in apps/desktop/test/backup-sync-electron-probe.mjs
-- [ ] T019 Carry requirements back into specs/git-sync.md and specs/index.md
-- [ ] T020 Manual, bundled HTML and PDF, release notes, access maps
-- [ ] T021 Converge: compare the code with the spec
+- [x] T018 Real-Electron steps in apps/desktop/test/backup-sync-electron-probe.mjs
+- [x] T019 Carry requirements back into specs/git-sync.md and specs/index.md
+- [x] T020 Manual, bundled HTML and PDF, release notes, access maps
+- [x] T021 Converge: compare the code with the spec
 
 ## Dependencies
 
