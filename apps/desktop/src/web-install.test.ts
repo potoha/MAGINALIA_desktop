@@ -58,4 +58,13 @@ describe("the downloading installer", () => {
     // Only folders of its own are deleted.
     for (const line of web.match(/^\s*RMDir .*$/gmu) ?? []) expect(line).toMatch(/RMDir \/r "\$\{MAGINALIA_COMPONENTS_DIR\}(?:\\ndlocr)?"$/u);
   });
+
+  it("pins one NDLOCR-Lite pack by URL and hash", () => {
+    const pin = JSON.parse(read("packaging/ndlocr-pack.json")) as { file: string; url: string; sha512: string; contract: { version: string; manifestSha256: string } };
+    expect(pin.file).toBe(`MAGINALIA-NDLOCR-Lite-${pin.contract.version}.7z`);
+    expect(pin.url).toMatch(/^https:\/\/github\.com\/potoha\/MAGINALIA_desktop\/releases\/download\/v[\d.]+\/[^/]+$/u);
+    expect(pin.url.endsWith(`/${pin.file}`)).toBe(true);
+    expect(pin.sha512).toMatch(/^[0-9a-f]{128}$/u);
+    expect(pin.contract.manifestSha256).toMatch(/^[0-9a-f]{64}$/u);
+  });
 });
