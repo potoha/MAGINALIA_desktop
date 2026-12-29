@@ -14,7 +14,7 @@
 
 - **Windows版ダウンロード:** [GitHub Releases](https://github.com/potoha/MAGINALIA_desktop/releases)。変わった所は[0.3.0 のリリースノート](docs/release-notes-0.3.0.md)にあります。
 - **公式サイト:** 準備中
-- **取扱説明書:** アプリの「ヘルプ」の「取扱説明書を開く」で、Web の説明書が開きます。インターネットにつながらないときは、アプリと一緒に入っている同じ内容のものが開きます。[PDF](assets/マニュアル.pdf)もあります。原稿は[manual/](manual/README.md)にあります。はじめて使うときは、「ヘルプ」のチュートリアルも案内します。
+- **取扱説明書:** [Web で読めます](https://maginalia.gitbook.io/maginalia/)。アプリの「ヘルプ」の「取扱説明書を開く」でも開きます。インターネットにつながらないときは、アプリと一緒に入っている同じ内容のものが開きます。[PDF](assets/マニュアル.pdf)もあります。原稿は[manual/](manual/README.md)にあります。はじめて使うときは、「ヘルプ」のチュートリアルも案内します。
 - **MAGINALIA Capture:** スマートフォンのブラウザーで、本のページを撮って引用を集めます。[Captureを開く](https://maginalia-capture.beyond-the-word.workers.dev)。Desktopとは別の製品です。
 - **公式Discord:** [MAGINALIA Community](https://discord.gg/RbDJ8DtF7b)
 - **作者のX（旧Twitter）:** [@Shishow_of_PO](https://x.com/Shishow_of_PO)

@@ -1,10 +1,10 @@
 import type { OpenBundledManualResult } from "./manual-ipc";
 
 /**
- * The user guide's GitBook site. null until the site is public: the app then opens the bundled HTML.
+ * The user guide's GitBook site (Git Sync of manual/, see gitbook-docs.yaml). null opens the bundled HTML only.
  * The address is contacted only when the person opens the guide.
  */
-export const USER_GUIDE_URL: string | null = null;
+export const USER_GUIDE_URL: string | null = "https://maginalia.gitbook.io/maginalia/";
 
 const REACH_TIMEOUT_MS = 4_000;
 
