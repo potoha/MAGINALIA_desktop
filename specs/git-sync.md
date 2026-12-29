@@ -6,7 +6,7 @@
 - 状態の基準（本ファイル）：その要件の受け入れ条件が、この PR のコードとテストだけで完結していれば「実装済み」。後続スライスの結果が要るものは「未着手」。
 - 要件の正本：#65 のコメント（2026-11-27）。SYNC-01〜03・24〜28 は第1ブロック（#153、S1+S2）、SYNC-04〜23・29〜32 と F/SEC の状態は第2ブロック（S3〜S10、#138〜#145）で追記した。
 - 対象：プロジェクト・Workdesk・書架の3種（2026-12-07 に Workdesk・書架を追加）。
-- 実機の状態：Windows 実機・実 GitHub は未確認（OAuth App の登録が必要で `OAUTH_CLIENT_ID` が空）。コンテナ内の実 Electron で、模擬サーバー（`apps/desktop/test/fake-git-host.mjs`）に向けた通し確認（接続 → 保存先作成 → 編集 → 今すぐ同期）は 2026-12-07 に通った（`apps/desktop/test/backup-sync-electron-probe.mjs`）。
+- 実機の状態：Windows 実機・実 GitHub は未確認（OAuth App は 2026-12-28 に登録済み。`OAUTH_CLIENT_ID` も設定済みで、本物の GitHub での通し確認が残る）。コンテナ内の実 Electron で、模擬サーバー（`apps/desktop/test/fake-git-host.mjs`）に向けた通し確認（接続 → 保存先作成 → 編集 → 今すぐ同期）は 2026-12-07 に通った（`apps/desktop/test/backup-sync-electron-probe.mjs`）。
 
 ## 実装方針
 - 第2ブロック（S3〜S10）：ネットワーク（device flow、GitHub API）、isomorphic-git、Electron の配線を加えた。置き場所は `apps/desktop/src/sync/`（ロジック）と `apps/desktop/src/features/backup-sync/`（IPC、scheduler、状態ボタン、ダイアログ、Command 登録、preload の `window.maginalia.backup`）。テストは `fake-git-host.mjs`（ループバックで `git http-backend` を包んだ smart HTTP と GitHub API の模擬。offline・401・503・push 拒否・public 化・失効・device の各状態を切り替える）に対して行う。

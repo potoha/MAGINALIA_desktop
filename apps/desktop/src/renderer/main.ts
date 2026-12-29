@@ -74,6 +74,7 @@ import {
   ACTIVE_EXO_SETTING_CATEGORY,
   ACTIVE_EXO_SETTING_ID,
   ACTIVE_EXO_SETTING_OWNER,
+  DEFAULT_ACTIVE_EXO,
   EXO_SWITCH_COMMAND_ID,
   readActiveExo,
   requestExoSwitch,
@@ -2011,7 +2012,10 @@ for (const element of [documentStatus, workspaceError, exportStatus]) {
 function safeLocalStorage(): Storage | null {
   try { return window.localStorage; } catch { return null; }
 }
-const startupExo: SelectableExoId = readActiveExo(safeLocalStorage());
+/** Test starts may ask for another screen than natural while none has been chosen (`MAGINALIA_SMOKE_DEFAULT_EXO`, see main). */
+const requestedDefaultExo = new URLSearchParams(window.location.search).get("defaultExo");
+const defaultExo: SelectableExoId = isSelectableExoId(requestedDefaultExo) ? requestedDefaultExo : DEFAULT_ACTIVE_EXO;
+const startupExo: SelectableExoId = readActiveExo(safeLocalStorage(), defaultExo);
 // Size setting for natural: hand it over on <html> as early as possible (classic has no rule for it, so it looks the same).
 applyExoScale(document, readExoScale(safeLocalStorage()));
 /** The exo actually showing. The stored choice until `startExo` (end of this module) says what really started; used by `exo.switch`. */
@@ -2148,13 +2152,13 @@ settingsRegistry.register({
   category: ACTIVE_EXO_SETTING_CATEGORY,
   type: "enum",
   options: SELECTABLE_EXO_IDS,
-  defaultValue: "classic",
+  defaultValue: defaultExo,
   scope: "user",
   owner: ACTIVE_EXO_SETTING_OWNER
 }, {
-  getValue: () => readActiveExo(safeLocalStorage()),
+  getValue: () => readActiveExo(safeLocalStorage(), defaultExo),
   setValue: (value: string) => {
-    if (!writeActiveExo(safeLocalStorage(), isSelectableExoId(value) ? value : "classic")) {
+    if (!writeActiveExo(safeLocalStorage(), isSelectableExoId(value) ? value : defaultExo)) {
       throw new Error("画面の形を保存できませんでした。保存先の空き容量とアクセス権を確認してください。");
     }
   }
@@ -3242,7 +3246,7 @@ const keybindingService = settingsPanel.keybindingService;
 // A change of 「画面の形」 made in the settings panel: the value is stored already; ask whether to reload now.
 // Armed only after the startup hydrate, so values read from the settings file never trigger the question.
 void settingsPanel.ready.then(() => {
-  const read = (): SelectableExoId => readActiveExo(safeLocalStorage());
+  const read = (): SelectableExoId => readActiveExo(safeLocalStorage(), defaultExo);
   let lastSeen = read();
   settingsRegistry.onDidChange(() => {
     const current = read();

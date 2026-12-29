@@ -1,4 +1,4 @@
-# MAGINALIA desktop α2 "Wild Berry"
+# MAGINALIA desktop α3 "dancing goat"
 
 [日本語 README](README.md)
 
@@ -8,14 +8,14 @@ It helps students, researchers, and writers organize quotations from books and o
 
 Research data is generally stored on the user's own computer. The goal is to make these workflows accessible without requiring knowledge of Git, terminals, or general-purpose programming IDEs.
 
-> **Release status:** The α2 "Wild Berry" (version 0.2.1) for Windows x64 is available. This is alpha software: bugs and changes to behavior or interfaces are possible. Some interface labels remain in English.
+> **Release status:** The α3 "dancing goat" (version 0.3.0) for Windows x64 is available. This is alpha software: bugs and changes to behavior or interfaces are possible. Some interface labels remain in English.
 
 ## Download and links
 
-- **Windows download:** Public release pending. A link to GitHub Releases in the official distribution repository will be added when it is available.
+- **Windows download:** [GitHub Releases](https://github.com/potoha/MAGINALIA_desktop/releases). See the [0.3.0 release notes](docs/release-notes-0.3.0.md) (Japanese) for what changed.
 - **Official website:** Under construction
-- **User manual:** A Japanese PDF manual is bundled with the installer. A repository copy is available [here](assets/マニュアル.pdf).
-- **MAGINALIA Capture:** Coming soon. It is a separate product and is not part of the currently distributed Desktop α1.
+- **User manual:** A Japanese PDF manual is bundled with the installer ([the same file](assets/マニュアル.pdf)). It also opens from the app's ヘルプ (Help) menu, next to the tutorial. The source is in [manual/](manual/README.md).
+- **MAGINALIA Capture:** Photograph book pages and collect quotations in a phone browser. [Open Capture](https://maginalia-capture.beyond-the-word.workers.dev). It is a separate product from Desktop.
 - **Official Discord:** [MAGINALIA Community](https://discord.gg/RbDJ8DtF7b)
 - **Creator's X (formerly Twitter):** [@Shishow_of_PO](https://x.com/Shishow_of_PO)
 
@@ -24,7 +24,7 @@ End users do not need to download this source repository or set up a development
 ## Features
 
 - **Research Table / Project:** Organize documents and source materials by research project or creative work.
-- **Markdown editor:** Open multiple documents in tabs, edit them, and switch to Preview. Vertical Japanese text display is supported.
+- **Markdown editor:** See the text close to its final form while you write. Ruby, emphasis dots, notes, tables and chapter numbers are supported, and the print view and PDF can be set vertically.
 - **Private Shelf:** Keep bibliographic information and quotations on your computer, search them, and use them in documents.
 - **Reviewer:** Review quotations and annotations before storing them in the Private Shelf.
 - **References and Synced Blocks:** Check quotation sources and reference content from other documents.
@@ -32,13 +32,13 @@ End users do not need to download this source repository or set up a development
 - **Optional OCR:** NDLOCR-Lite 1.3.1 can be selected during installation for local image-to-text recognition. The core application works without this component.
 - **Local saving and history:** Changes are saved automatically, and the application provides local Git-backed history.
 
-MAGINALIA does not require cloud synchronization for local writing. GitHub account connection and remote synchronization are not provided as normal-user features in α1.
+MAGINALIA does not require cloud synchronization for local writing. If you choose to, you can back up to a private repository in your own GitHub account; nothing is sent to GitHub until you set it up.
 
 ## Installation and precautions
 
 **Supported platform:** Windows x64. Installers for other operating systems are not provided with this release.
 
-Download `MAGINALIA-desktop-0.2.1-Setup.exe` from GitHub Releases and follow the installation prompts. NDLOCR-Lite is optional and is unchecked by default.
+Download `MAGINALIA-desktop-0.3.0-Setup.exe` from GitHub Releases and follow the installation prompts. NDLOCR-Lite is optional and is unchecked by default.
 
 **The installer is not digitally code-signed.** Windows Defender SmartScreen or other Windows security controls may display warnings or restrict execution. Check the distribution source and published SHA-256 checksum, and run the installer only if you trust its origin. A SHA-256 checksum helps detect mismatched or modified files but does not authenticate the publisher.
 
@@ -86,9 +86,9 @@ Additional verification includes `npm run smoke`, `npm run smoke:writing`, `npm 
 
 Before making architectural or implementation changes, read [AGENTS.md](AGENTS.md) and consult the relevant parts of the [MAGINALIA_IDE Decision Log](https://github.com/potoha/MAGINALIA_IDE/blob/main/plan/09_DECISION_LOG.md) and [alpha development plan](https://github.com/potoha/MAGINALIA_IDE/blob/main/plan/27_ALPHA_CLOSE_SLICE_SEQUENCE.md). These links may point to private repositories intended for project contributors.
 
-Historical implementation and design sources include `potoha/MAGINALIA_IDE`, `potoha/MY_marginallia`, and `potoha/Uttate-writer`. `potoha/toybox` is read-only from this project. None of these is the current α1 implementation target.
+Historical implementation and design sources include `potoha/MAGINALIA_IDE`, `potoha/MY_marginallia`, and `potoha/Uttate-writer`. `potoha/toybox` is read-only from this project. None of these is the current implementation target.
 
-**Safety boundary:** Local Git-backed history is distinct from synchronization with GitHub or another remote service. Product features for authentication, remote fetch/push, and remote restoration remain frozen in α1. Development-time Git operations are separate.
+**Safety boundary:** Local Git-backed history is distinct from the GitHub backup. Changes to the backup (authentication, transfer, restoration) need human review; its specification is [specs/git-sync.md](specs/git-sync.md). Development-time Git operations are separate.
 
 ## License
 

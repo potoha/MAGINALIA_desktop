@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
   createRateLimiter,
@@ -150,6 +152,15 @@ describe("Desktop renderer Private Shelf change IPC", () => {
       kind: "result", changed: true, outcome: "changed", status: STATUS,
     });
     expect(change).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("registration in main.ts", () => {
+  it("does not put the Reviewer channels behind the main-window sender check, which would refuse the Reviewer", () => {
+    const main = readFileSync(join(import.meta.dirname, "main.ts"), "utf8");
+    for (const channel of ["REVIEWER_SHELF_STATUS_CHANNEL", "REVIEWER_SHELF_CHANGE_CHANNEL"]) {
+      expect(main).toContain(`\n  ipcMain.handle(${channel}, reviewerShelfSettingsHandlers.`);
+    }
   });
 });
 

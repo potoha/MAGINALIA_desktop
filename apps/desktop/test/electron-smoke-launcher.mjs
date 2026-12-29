@@ -17,6 +17,10 @@ export const electronExecutable = path.join(
 );
 export const mainPath = path.join(desktopRoot, "dist", "main", "main.js");
 
+// The app starts with natural when no screen has been chosen. Most smokes drive the classic screen, so a start without a
+// choice shows that one here; a stored choice still wins. Smokes about the real default delete this variable.
+process.env.MAGINALIA_SMOKE_DEFAULT_EXO ??= "classic";
+
 /**
  * The first window that is the app itself. When the start is slow the progress window (a `data:` page) opens before
  * it and closes again, so Playwright's own `firstWindow()` may return that one.

@@ -1928,8 +1928,8 @@ function registerMarkdownIpc(): void {
   mainWindowIpc.handle(SEARCH_SHELF_CHANNEL, shelfHandlers.searchShelf);
   mainWindowIpc.handle(REFRESH_SHELF_CHANNEL, shelfHandlers.refreshShelf);
   mainWindowIpc.handle(CHANGE_PRIVATE_SHELF_CHANNEL, rendererPrivateShelfHandlers.changePrivateShelf);
-  mainWindowIpc.handle(REVIEWER_SHELF_STATUS_CHANNEL, reviewerShelfSettingsHandlers.getShelfStatus);
-  mainWindowIpc.handle(REVIEWER_SHELF_CHANGE_CHANNEL, reviewerShelfSettingsHandlers.requestShelfChange);
+  ipcMain.handle(REVIEWER_SHELF_STATUS_CHANNEL, reviewerShelfSettingsHandlers.getShelfStatus);
+  ipcMain.handle(REVIEWER_SHELF_CHANGE_CHANNEL, reviewerShelfSettingsHandlers.requestShelfChange);
   mainWindowIpc.handle(OPEN_REVIEWER_VIEW_CHANNEL, (_event, windowId: unknown, annotationId: unknown) => {
     // Never a URL: only the id of an exo window that is open (an unknown id fails in the host factory) and a quotation's id.
     if (windowId !== undefined && typeof windowId !== "string") throw new Error("MAGINALIA_REVIEWER_INVALID_WINDOW");
@@ -3006,7 +3006,12 @@ function createMainWindow(replacement?: MainWindowReplacement): BrowserWindow {
                   : firstRunOnLaunch && replacement === undefined
                     ? { query: { setup: "first-run" } }
                     : undefined;
-  void window.loadFile(rendererPath, loadOptions).then(
+  // Smokes written for the classic screen start there while no screen is chosen; a normal start never sets this.
+  const testDefaultExo = process.env.MAGINALIA_SMOKE_DEFAULT_EXO;
+  const pageOptions = testDefaultExo === undefined
+    ? loadOptions
+    : { query: { ...loadOptions?.query, defaultExo: testDefaultExo } };
+  void window.loadFile(rendererPath, pageOptions).then(
     () => rendererStartupGate.markRendererLoaded(),
     (error: unknown) => rendererStartupGate.failRendererLoad(error),
   );

@@ -12,11 +12,12 @@ import { SyncFailure } from "./sync-redaction.js";
 
 /**
  * The OAuth App client id. It is a public value (SYNC-10); there is no client
- * secret anywhere. Empty until the Product Owner registers the OAuth App with
- * Device Flow enabled (a manual step, SEC-12). While empty, setup reports
- * that backup is not available in this build.
+ * secret anywhere. The Product Owner registered the OAuth App "MAGINALIA" on
+ * 2026-12-28 with Device Flow enabled and token expiry off (tokens are not
+ * refreshed here). While empty, setup reports that backup is not available in
+ * this build.
  */
-export const OAUTH_CLIENT_ID = "";
+export const OAUTH_CLIENT_ID = "Ov23li53hxUfdz7eKVVB";
 
 /** The only scope ever requested (SYNC-13, SEC-06). */
 export const OAUTH_SCOPE = "repo" as const;

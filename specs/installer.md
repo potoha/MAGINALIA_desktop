@@ -15,7 +15,7 @@
 ### INS-01 インストーラの形式と識別
 - 受け入れ条件：
   - ビルドの成果物の名前は `MAGINALIA-desktop-<version>-Setup.exe`、対象は Windows x64 の NSIS、言語は日本語（1041）。
-  - 製品名は「MAGINALIA Alpha2 Wild Berry」、バージョンは `apps/desktop/package.json` の値。
+  - 製品名（スタートメニュー、実行ファイル）は「MAGINALIA」で、コードネームを入れない。アプリの中に出る名前（窓の題、起動画面）は「MAGINALIA Alpha 3 dancing goat」で、別に持つ（`src/branding.ts`）。バージョンは `apps/desktop/package.json` の値。
   - `appId`（`org.maginalia.desktop.alpha1`）、staged manifest の名前、userData の場所は α1 から変えない。α1 の上にインストールしたとき、userData、Research Table、Shelf、初回セットアップの記録が残る。
   - インストール先の変更は許可しない（`allowToChangeInstallationDirectory`=false）。
   - 「自分のみ」のインストールに固定し、方式の選択ページ（自分のみ／全員）は出さない。管理者の権限は求めない（`allowElevation`=false）。
@@ -38,10 +38,10 @@
 ### INS-03 Desktop ショートカット（任意）
 - 受け入れ条件：
   - インストール中のページ「ショートカットを選ぶ」に、チェックボックス「デスクトップにもショートカットを作る」が出て、初期状態はオフ。
-  - オンのとき、`%DESKTOP%\MAGINALIA Alpha2 Wild Berry.lnk` を作り、インストール先の実行ファイルを指す。
+  - オンのとき、`%DESKTOP%\MAGINALIA.lnk` を作り、インストール先の実行ファイルを指す。
   - 同じ名前のショートカットがすでにあるとき（更新・再インストールを含む）は、上書きも作成もせず、「同じ名前のショートカットがあるため、デスクトップには追加しませんでした。」と表示する。
   - アンインストール時にデスクトップのショートカットは削除しない。スタートメニューのショートカットはインストーラが管理する。
-  - α1 の上にインストールするとき、`MAGINALIA desktop α1.lnk` は、リンク先がインストール先の α1 の実行ファイルと一致するときだけ削除し、新しい名前のショートカットを作る。リンク先が違う、または確認に失敗したときは削除しない。事前リリース版の `MAGINALIA α2 wild berry.lnk` も同じ規則。
+  - 以前の版の上にインストールするとき、`MAGINALIA desktop α1.lnk`（0.1.0）と `MAGINALIA Alpha2 Wild Berry.lnk`（0.2.x）は、リンク先がインストール先のその版の実行ファイルと一致するときだけ削除し、新しい名前のショートカットを作る。リンク先が違う、または確認に失敗したときは削除しない。事前リリース版の `MAGINALIA α2 wild berry.lnk` も同じ規則。
   - 実機: 未確認
 - 関連コード：packaging/installer-shortcut.nsh（`MAGINALIA_DesktopShortcutPageCreate`、`customInstall`）；packaging/electron-builder.json；packaging/README.md
 - テスト：src/installer-shortcut.test.ts

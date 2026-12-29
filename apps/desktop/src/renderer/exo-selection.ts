@@ -4,7 +4,7 @@
  * - The effective value is read synchronously at startup from localStorage (`ACTIVE_EXO_STORAGE_KEY`), because the
  *   screen must be chosen before the user settings file can be read. The Settings Registry entry
  *   `maginalia.exo.active` is backed by the same two functions; the user settings file mirrors it.
- * - Anything missing, unknown or unreadable means "classic": the existing screen is the safe default.
+ * - Anything missing, unknown or unreadable means "natural", the standard screen. If natural cannot start, the loader falls back by itself.
  * - Everything here is pure and storage-injected. The DOM chooser lives in `exo-switch-dialog.ts`.
  *
  * Design: docs/design/exo-natural.md §3 and §10; docs/design/ui-exo-layers.md §8.
@@ -17,7 +17,7 @@ export const ACTIVE_EXO_SETTING_ID = "maginalia.exo.active";
 export const ACTIVE_EXO_SETTING_OWNER = "maginalia.exo";
 export const ACTIVE_EXO_SETTING_CATEGORY = "画面";
 export const EXO_SWITCH_COMMAND_ID = "exo.switch";
-export const DEFAULT_ACTIVE_EXO: SelectableExoId = "classic";
+export const DEFAULT_ACTIVE_EXO: SelectableExoId = "natural";
 
 /** The few Storage members used here; localStorage satisfies it. */
 export interface ActiveExoStorage {
@@ -47,14 +47,14 @@ export function exoLabel(id: SelectableExoId): string {
   return EXO_CHOICES.find((choice) => choice.id === id)?.label ?? id;
 }
 
-/** Missing, unknown or throwing storage all read as "classic". */
-export function readActiveExo(storage: ActiveExoStorage | null | undefined): SelectableExoId {
-  if (storage === null || storage === undefined) return DEFAULT_ACTIVE_EXO;
+/** Missing, unknown or throwing storage all read as the default. */
+export function readActiveExo(storage: ActiveExoStorage | null | undefined, fallback: SelectableExoId = DEFAULT_ACTIVE_EXO): SelectableExoId {
+  if (storage === null || storage === undefined) return fallback;
   try {
     const raw = storage.getItem(ACTIVE_EXO_STORAGE_KEY);
-    return isSelectableExoId(raw) ? raw : DEFAULT_ACTIVE_EXO;
+    return isSelectableExoId(raw) ? raw : fallback;
   } catch {
-    return DEFAULT_ACTIVE_EXO;
+    return fallback;
   }
 }
 

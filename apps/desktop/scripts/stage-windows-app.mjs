@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { stageShelfMutexAddon } from "./shelf-mutex-addon.mjs";
 import { parseCollectorZipFlag } from "./collector-payload.mjs";
 import { stageCollectorPayload } from "./stage-collector-payload.mjs";
+import { writeRendererNotices } from "./renderer-notices.mjs";
 
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 const desktopRoot = path.resolve(scriptDirectory, "..");
@@ -44,7 +45,8 @@ for (const entry of localPackages) {
   const record = JSON.parse(packed.stdout)[0];
   dependencies[entry.name] = `file:./vendor/${record.filename}`;
 }
-for (const name of ["fflate", "isomorphic-git", "sharp", "unpdf", "yaml"]) {
+const runtimeDependencies = ["fflate", "isomorphic-git", "sharp", "unpdf", "yaml"];
+for (const name of runtimeDependencies) {
   const version = lock.packages[`apps/desktop/node_modules/${name}`]?.version
     ?? lock.packages[`node_modules/${name}`]?.version;
   if (typeof version !== "string") throw new Error(`The workspace lockfile has no exact runtime version for ${name}.`);
@@ -79,6 +81,9 @@ async function writeThirdPartyNotices() {
   try { await cp(path.join(runtimeRoot, "collector-host", "NODE-LICENSE.txt"), path.join(noticesRoot, "Collector-Host-NODE-LICENSE.txt")); } catch { throw new Error("The staged Collector Host payload has no NODE-LICENSE.txt."); }
   try { await cp(path.join(runtimeRoot, "collector-host", "NOTICE.txt"), path.join(noticesRoot, "Collector-Host-NOTICE.txt")); } catch { throw new Error("The staged Collector Host payload has no NOTICE.txt."); }
   await collectNpmNotices(path.join(stageRoot, "node_modules"), path.join(noticesRoot, "node"));
+  await writeRendererNotices({ repositoryRoot, lock, runtimeNames: runtimeDependencies, outputRoot: path.join(noticesRoot, "renderer") });
+  // Some bundled Apache-2.0 packages (Spectrum Web Components) ship no license file of their own.
+  await cp(path.join(desktopRoot, "src", "features", "backup-sync", "renderer", "material-symbols-LICENSE.txt"), path.join(noticesRoot, "renderer", "Apache-2.0.txt"));
   await collectPythonNotices(path.join(repositoryRoot, "sidecars", "reviewer", ".venv", "Lib", "site-packages"), path.join(noticesRoot, "python"));
   await collectPythonNotices(path.join(repositoryRoot, "sidecars", "reviewer", "ndlocr-runtime", ".venv", "Lib", "site-packages"), path.join(noticesRoot, "python-ndlocr"));
   await cp(path.join(runtimeRoot, "ndlocr", "licenses"), path.join(noticesRoot, "NDLOCR-Lite-1.3.1"), { recursive: true });

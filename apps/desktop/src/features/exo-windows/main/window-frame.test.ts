@@ -7,10 +7,10 @@ import {
 const settings = (value: unknown) => JSON.stringify({ version: 1, values: { "maginalia.exo.active": value }, keybindings: { overrides: {} } });
 
 describe("main window frame", () => {
-  it("hides the title bar only for a stored natural", () => {
-    expect(mainFrameKind(settings("natural"))).toBe("title-bar-overlay");
-    for (const text of [settings("classic"), settings("other"), "{", "[]", "{\"version\":9,\"values\":{}}", "{\"version\":1,\"values\":{}}"]) {
-      expect(mainFrameKind(text)).toBe("ordinary");
+  it("hides the title bar unless a screen without its own band is stored", () => {
+    for (const id of ["classic", "simple"]) expect(mainFrameKind(settings(id))).toBe("ordinary");
+    for (const text of [settings("natural"), settings("other"), "{", "[]", "{\"version\":9,\"values\":{}}", "{\"version\":1,\"values\":{}}"]) {
+      expect(mainFrameKind(text)).toBe("title-bar-overlay");
     }
   });
 
@@ -18,7 +18,7 @@ describe("main window frame", () => {
     const read = vi.fn(() => settings("natural"));
     expect(readMainFrameKind("data", read)).toBe("title-bar-overlay");
     expect(read.mock.calls[0]![0 as never]).toMatch(/data.settings.user-settings\.json$/u);
-    expect(readMainFrameKind("data", () => { throw new Error("ENOENT"); })).toBe("ordinary");
+    expect(readMainFrameKind("data", () => { throw new Error("ENOENT"); })).toBe("title-bar-overlay");
   });
 
   it("adds no option to an ordinary frame", () => {

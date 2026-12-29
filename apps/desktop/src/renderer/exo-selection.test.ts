@@ -21,19 +21,19 @@ describe("active exo storage", () => {
     expect(ACTIVE_EXO_STORAGE_KEY).toBe("maginalia.exo.active.v1");
   });
 
-  it("reads natural and classic; anything else reads classic", () => {
+  it("reads natural and classic; anything else reads natural", () => {
     expect(readActiveExo(memory("natural"))).toBe("natural");
     expect(readActiveExo(memory("classic"))).toBe("classic");
     for (const bad of [undefined, "", "rescue", "Natural", "{\"exo\":\"natural\"}", "null"]) {
-      expect(readActiveExo(memory(bad))).toBe("classic");
+      expect(readActiveExo(memory(bad))).toBe("natural");
     }
-    expect(readActiveExo(null)).toBe("classic");
-    expect(readActiveExo(undefined)).toBe("classic");
+    expect(readActiveExo(null)).toBe("natural");
+    expect(readActiveExo(undefined)).toBe("natural");
   });
 
-  it("reads classic when storage throws", () => {
+  it("reads natural when storage throws", () => {
     const throwing: ActiveExoStorage = { getItem: () => { throw new Error("denied"); }, setItem: () => { throw new Error("denied"); } };
-    expect(readActiveExo(throwing)).toBe("classic");
+    expect(readActiveExo(throwing)).toBe("natural");
   });
 
   it("writes and reads back; reports false when it cannot store", () => {
