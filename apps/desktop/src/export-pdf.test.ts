@@ -1,3 +1,4 @@
+// 仕様: OUT-02, OUT-03, OUT-04
 import { copyFile, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";

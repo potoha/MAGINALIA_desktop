@@ -1,3 +1,4 @@
+// 仕様: WBN-07
 import { describe, expect, it } from "vitest";
 import { CommandRegistry } from "./command-registry";
 import { DEFAULT_LAYOUT, WorkbenchCore, type LayoutStore } from "./workbench-core";

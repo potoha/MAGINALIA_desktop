@@ -1,3 +1,4 @@
+// 仕様: WBN-11
 // Real Electron smoke for natural's named layouts (N4): the 配置 menu, saving, the default, the settings section,
 // exporting and importing with undo, and the dialogs. Persistence itself is in exo-natural-layout-smoke.mjs.
 // Usage: npm run build && node test/exo-natural-workspaces-smoke.mjs

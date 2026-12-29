@@ -1,3 +1,4 @@
+// 仕様: VER-01
 import { describe, expect, it } from "vitest";
 import {
   CREATE_REPOSITORY_CHANNEL,

@@ -1,3 +1,4 @@
+// 仕様: VER-03
 import { mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";

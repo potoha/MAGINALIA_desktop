@@ -1,3 +1,4 @@
+// 仕様: SLF-04
 import { describe, expect, it, vi } from "vitest";
 import { createProjectSearchHandlers } from "./project-search-ipc";
 

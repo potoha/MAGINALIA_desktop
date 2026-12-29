@@ -1,3 +1,4 @@
+// 仕様: WBN-08, WBN-11
 import { describe, expect, it } from "vitest";
 import { TAB_COMPONENT } from "../tab";
 import { clampLayout, dropMissingPanels, fillDocuments, paneRegions } from "./adjust";

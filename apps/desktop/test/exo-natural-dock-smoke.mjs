@@ -1,3 +1,4 @@
+// 仕様: WBN-08, WBN-09, WBN-10, WBN-13
 // Real Electron smoke for natural's dock (N3), mouse only after opening the Project: panels, split, float, dock,
 // combine, reset, drop rules (a panel cannot enter the documents), bottom pane height, undo button, context bar.
 // Usage: npm run build && node test/exo-natural-dock-smoke.mjs [--shots <dir>]

@@ -1,3 +1,4 @@
+// 仕様: SLF-01
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";

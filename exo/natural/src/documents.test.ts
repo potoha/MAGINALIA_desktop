@@ -1,3 +1,4 @@
+// 仕様: WBN-10
 import { describe, expect, it } from "vitest";
 import { EMPTY_DOCUMENT_ID, documentIdOf, resolveDocumentPanel } from "./documents";
 

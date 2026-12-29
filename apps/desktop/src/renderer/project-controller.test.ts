@@ -1,3 +1,4 @@
+// 仕様: PRJ-10
 import { describe, expect, it, vi } from "vitest";
 import type { OpenMarkdownResult, SaveMarkdownRequest } from "../markdown-ipc";
 import type { ProjectFileOpenResult, ProjectOpenResult } from "../project-ipc";

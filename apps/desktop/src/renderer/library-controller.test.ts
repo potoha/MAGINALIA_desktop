@@ -1,3 +1,4 @@
+// 仕様: SLF-02, SLF-05
 import { describe, expect, it, vi } from "vitest";
 import { openDocument, type QuotationInsertionInput } from "@maginalia/writing-core";
 import type {

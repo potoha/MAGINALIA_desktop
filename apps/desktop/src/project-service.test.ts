@@ -1,3 +1,4 @@
+// 仕様: PRJ-05, PRJ-06, SLF-04
 import { lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";

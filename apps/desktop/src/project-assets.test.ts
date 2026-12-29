@@ -1,3 +1,4 @@
+// 仕様: BED-06
 import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";

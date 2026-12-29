@@ -1,3 +1,4 @@
+// 仕様: WBN-04
 import { describe, expect, it } from "vitest";
 import { buildFunctionIndex, type FunctionIndexSource, type IndexCommand } from "./function-index";
 

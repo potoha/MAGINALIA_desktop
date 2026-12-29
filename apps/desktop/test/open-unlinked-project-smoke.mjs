@@ -1,3 +1,4 @@
+// 仕様: PRJ-03
 // Real Electron smoke: with a Research Table open, "Project を開く" opens a Project that belongs to no Research Table,
 // both from inside one of the Table's Projects and from the Table's home, without touching the Project's marker.
 // Usage: npm run build && node test/open-unlinked-project-smoke.mjs

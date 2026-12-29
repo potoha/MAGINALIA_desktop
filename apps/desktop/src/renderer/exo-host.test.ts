@@ -1,3 +1,4 @@
+// 仕様: WBN-01
 import { describe, expect, it, vi } from "vitest";
 import { EXO_PROTOCOL_VERSION, ExoUnsupportedError, type ExoThemeInfo } from "@maginalia/exo-protocol";
 import { buildFunctionIndex, type FunctionIndexSource } from "../../../../exo/classic/src/function-index";

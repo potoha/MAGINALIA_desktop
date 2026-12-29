@@ -1,3 +1,4 @@
+// 仕様: BED-01, BED-04, SLF-05
 import { describe, expect, it, vi } from "vitest";
 import { ContextKeyService } from "./command-context";
 import { CommandRegistry } from "./command-registry";

@@ -1,3 +1,4 @@
+// 仕様: LNK-01
 import { describe, expect, it, vi } from "vitest";
 import { createProjectLinkHandlers, validateOpenExternalUrl } from "./project-link-ipc";
 

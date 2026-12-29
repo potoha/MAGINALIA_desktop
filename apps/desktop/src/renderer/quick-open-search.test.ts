@@ -1,3 +1,4 @@
+// 仕様: WBN-03
 import { describe, expect, it } from "vitest";
 import { searchCurrentProjectDocuments, searchRegisteredWorkdeskProjects } from "./quick-open-search";
 

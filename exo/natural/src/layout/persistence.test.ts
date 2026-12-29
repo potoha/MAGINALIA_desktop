@@ -1,3 +1,4 @@
+// 仕様: WBN-12
 import { describe, expect, it } from "vitest";
 import type { ExoFileReadResult, ExoStorageLocation } from "@maginalia/exo-protocol";
 import { dropMissingPanels, type MissingPanel } from "./adjust";

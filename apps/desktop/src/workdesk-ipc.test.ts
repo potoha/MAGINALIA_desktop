@@ -1,3 +1,4 @@
+// 仕様: PRJ-01, PRJ-03, PRJ-04, PRJ-05, PRJ-06
 import { describe, expect, it, vi } from "vitest";
 import {
   createWorkdeskHandlers,

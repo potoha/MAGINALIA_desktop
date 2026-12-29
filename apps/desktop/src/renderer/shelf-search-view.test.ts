@@ -1,3 +1,4 @@
+// 仕様: SLF-01
 import { describe, expect, it, vi } from "vitest";
 import type { CanonicalShelfSearchReference } from "../shelf-ipc";
 import {

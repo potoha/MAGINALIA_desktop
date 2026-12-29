@@ -1,3 +1,4 @@
+// 仕様: PRJ-02
 import { describe, expect, it } from "vitest";
 import { restoreRememberedWorkdeskContext, shouldPromptForPrimaryWorkdesk } from "./workdesk-startup";
 import type { WorkdeskOpened } from "../workdesk-ipc";

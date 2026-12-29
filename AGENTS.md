@@ -415,3 +415,4 @@ Spec Kit 1.5.1 is installed for Claude Code (`.specify/`, `.claude/skills/specki
 - Bug fixes, including those found with a human-check notebook: run `/speckit-bug-assess`, `/speckit-bug-fix`, `/speckit-bug-test` in order, one slug per bug. Reports go to `.specify/bugs/<slug>/`.
 - New features: `/speckit-specify`, `/speckit-plan`, `/speckit-tasks`, `/speckit-implement`, `/speckit-converge`.
 - `specs/<feature>.md` and `specs/index.md` remain the maintained requirements. `specs/NNN-name/` directories written by Spec Kit are work records; carry accepted requirements back before finishing.
+- `specs/commands.md` maps every command to its requirement. Look the command up there before refactoring; update its row in the same change that adds, renames, or removes a command.

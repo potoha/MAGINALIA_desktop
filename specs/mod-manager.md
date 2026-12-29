@@ -38,6 +38,10 @@
 - 受け入れ条件：パレット「MOD の一覧と管理…」で、名前・版・状態（有効・無効・エラー）・id・権限（日本語）・説明・エラーの理由を出し、有効・無効と削除ができる。「MOD を有効・無効にする…」は MOD を選ぶだけで切り替える。パレットは「もっど」「導入」「有効」などの日本語でも見つかる。
 - テスト：`src/features/mod-manager/boundary.test.ts`、`test/mod-manager-smoke.mjs`
 
+### MOD-09 フォルダーを開く・読み込み直す（2026-12-29 にコードから書き起こした）
+- 受け入れ条件：「MOD のフォルダーを開く」は、MOD を置く場所を OS のファイルの画面で開く。「MOD を読み込み直す」は、フォルダーの今の中身で読み直し、無くなった MOD のコマンドを外す。原稿と書きかけは変わらない。
+- テスト：`renderer/mod-controller.test.ts`
+
 ### MOD-06 権限
 - 受け入れ条件：マニフェストの `permissions` は `editor.read`（本文と選択範囲を読む）・`editor.write`（選択範囲を置き換える、1 回の取り消しで戻る）・`export.transform`（整形フック）だけ。宣言の無い本文の読み書きは本体が断り、宣言の無いフックを登録した MOD は起動に失敗する。
 - テスト：`src/mod-host.management.test.ts`、`src/renderer/mod-controller.capabilities.test.ts`
