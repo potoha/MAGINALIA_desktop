@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as path from "node:path";
-import { resolvePackagedRuntimePaths } from "./packaged-runtime-paths";
+import { resolveComponentsDirectory, resolvePackagedRuntimePaths } from "./packaged-runtime-paths";
 
 describe("packaged runtime resource paths", () => {
   it("resolves only fixed resources below Electron's packaged resources root", () => {
@@ -19,5 +19,12 @@ describe("packaged runtime resource paths", () => {
 
   it("rejects relative resources roots instead of falling back to the source checkout", () => {
     expect(() => resolvePackagedRuntimePaths("resources")).toThrow("must be absolute");
+  });
+
+  it("keeps downloaded components outside the installation folder", () => {
+    const local = path.resolve("C:/Users/利用者/AppData/Local");
+    expect(resolveComponentsDirectory(local)).toBe(path.join(local, "MAGINALIA-components"));
+    expect(resolveComponentsDirectory(undefined)).toBeNull();
+    expect(resolveComponentsDirectory("relative")).toBeNull();
   });
 });

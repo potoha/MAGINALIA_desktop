@@ -85,7 +85,7 @@ async function writeThirdPartyNotices() {
   // Some bundled Apache-2.0 packages (Spectrum Web Components) ship no license file of their own.
   await cp(path.join(desktopRoot, "src", "features", "backup-sync", "renderer", "material-symbols-LICENSE.txt"), path.join(noticesRoot, "renderer", "Apache-2.0.txt"));
   await collectPythonNotices(path.join(repositoryRoot, "sidecars", "reviewer", ".venv", "Lib", "site-packages"), path.join(noticesRoot, "python"));
-  await collectPythonNotices(path.join(repositoryRoot, "sidecars", "reviewer", "ndlocr-runtime", ".venv", "Lib", "site-packages"), path.join(noticesRoot, "python-ndlocr"));
+  // Includes the licenses of its Python packages (licenses/dependencies).
   await cp(path.join(runtimeRoot, "ndlocr", "licenses"), path.join(noticesRoot, "NDLOCR-Lite-1.3.1"), { recursive: true });
   const runtimeVersions = JSON.parse(await readFile(path.join(packagingRoot, "runtime-versions.json"), "utf8"));
   const pyinstallerNoticeDirectory = path.join(noticesRoot, "python", `PyInstaller-${runtimeVersions.pyinstaller}`);

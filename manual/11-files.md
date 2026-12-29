@@ -13,6 +13,7 @@
 | 本棚（Private Shelf） | `ドキュメント\MAGINALIA\Private Shelf` | 書誌（`books\`）、引用（`annotations\`）、原本や表紙（`sources\`、`covers\` など） |
 | 練習用の写真 | `ダウンロード\MAGINALIA_チュートリアル_宮沢賢治.jpg` | 初回セットアップ時に置かれる練習用の画像 |
 | アプリの設定・履歴・取り込み確認データ | `%APPDATA%` 配下の MAGINALIA のデータフォルダー | 設定（`settings\`）、テーマ（`themes\`）、前の状態（`document-history\`）、取り込み・確認データ（`reviewer\`）、MOD（`mods\`）、索引の控え（`library-index\`）など |
+| 文字認識（NDLOCR-Lite） | `%LOCALAPPDATA%\MAGINALIA-components` | インストーラーで選んだときに入る部品。アンインストールすると消えます |
 | Collector 連携の記録 | `%LOCALAPPDATA%\MAGINALIA` | 連携の状態や調整用の記録 |
 
 アプリの設定や履歴が入るフォルダーの場所は、「ファイル」→「MOD」→「MOD のフォルダーを開く」で開いた `mods` フォルダーの 1 つ上の階層で確認できます。

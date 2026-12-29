@@ -8,6 +8,7 @@ apps/desktop/native/shelf-mutex/build/
 apps/desktop/native/windows-integration/build/
 apps/desktop/packaging/runtime/
 apps/desktop/packaging/.stage/
+apps/desktop/packaging/ndlocr-pack/
 packages/*/dist/
 *.log
 .venv/

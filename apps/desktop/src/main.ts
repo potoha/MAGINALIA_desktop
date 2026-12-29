@@ -276,7 +276,7 @@ import {
   dispatchApplicationMenuCommand,
   UPDATE_APPLICATION_MENU_CHANNEL
 } from "./application-menu";
-import { resolvePackagedRuntimePaths } from "./packaged-runtime-paths";
+import { resolveComponentsDirectory, resolvePackagedRuntimePaths } from "./packaged-runtime-paths";
 import { ensureNdlocrConfiguration } from "./ndlocr-runtime-configuration";
 import { OPEN_BUNDLED_MANUAL_CHANNEL } from "./manual-ipc";
 import {
@@ -3170,6 +3170,7 @@ void app.whenReady().then(async () => {
     const configuration = await ensureNdlocrConfiguration(
       getDesktopConfigurationPaths().ndlocrConfigPath,
       process.resourcesPath,
+      resolveComponentsDirectory(process.env.LOCALAPPDATA) ?? process.resourcesPath,
     );
     if (configuration.status === "conflict" || configuration.status === "invalid") {
       console.warn("MAGINALIA_NDLOCR_CONFIGURATION_REQUIRES_ATTENTION", configuration.message);

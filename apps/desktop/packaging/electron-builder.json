@@ -2,6 +2,9 @@
   "appId": "org.maginalia.desktop.alpha1",
   "productName": "MAGINALIA",
   "asar": true,
+  "publish": null,
+  "compression": "maximum",
+  "electronLanguages": ["ja", "en-US"],
   "directories": {
     "app": "packaging/.stage/app",
     "output": "release"
@@ -25,7 +28,7 @@
     { "from": "packaging/runtime/collector-extension", "to": "collector-extension" }
   ],
   "win": {
-    "target": [{ "target": "nsis", "arch": ["x64"] }],
+    "target": [{ "target": "nsis-web", "arch": ["x64"] }],
     "icon": "packaging/.stage/app/dist/branding/maginalia.ico",
     "artifactName": "MAGINALIA-desktop-${version}-Setup.exe"
   },
@@ -44,6 +47,10 @@
     "language": 1041,
     "installerLanguages": ["ja_JP"],
     "displayLanguageSelector": false,
-    "include": "packaging/installer-shortcut.nsh"
+    "include": "packaging/installer-shortcut.nsh",
+    "differentialPackage": false
+  },
+  "nsisWeb": {
+    "appPackageUrl": "unused: packaging/web-install.nsh downloads and checks the package"
   }
 }
