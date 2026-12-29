@@ -12,7 +12,7 @@
 import type { CommandRegistry } from "../../../renderer/command-registry";
 import { SYNC_COMMAND_IDS } from "../../../sync/sync-commands";
 import type { BackupPreloadApi } from "../shared/preload-api";
-import type { BackupStatusView, BackupTarget } from "../shared/ipc-contract";
+import type { BackupActionResult, BackupStatusView, BackupTarget, BackupWorkdeskProjectsView } from "../shared/ipc-contract";
 import type { SyncSendMode } from "../../../sync/sync-remotes-schema";
 import "./backup-sync.css";
 import { BACKUP_ICONS, type BackupIcon } from "./icons";
@@ -26,6 +26,7 @@ export const BACKUP_COMMANDS = Object.freeze([
   { id: SYNC_COMMAND_IDS.disconnect, title: "バックアップの接続を解除", description: "この端末の接続情報を削除します。バックアップ先のデータは削除しません。", keywords: ["disconnect", "接続解除", "バックアップ"] },
   { id: SYNC_COMMAND_IDS.showStatus, title: "同期の状態を見る", description: "バックアップと同期の状態を表示します。", keywords: ["status", "sync", "状態", "同期", "バックアップ"] },
   { id: SYNC_COMMAND_IDS.sendMode, title: "バックアップの送り方を変える", description: "手動で送るか、自動で送る頻度を選びます。", keywords: ["backup", "sync", "バックアップ", "自動", "手動", "頻度"] },
+  { id: SYNC_COMMAND_IDS.workdeskAll, title: "プロジェクトをまとめてバックアップ", description: "Workdesk の画面を開きます。中のプロジェクトも Workdesk のバックアップに含めるかを選べます。", keywords: ["backup", "all", "workdesk", "projects", "バックアップ", "まとめて", "すべて", "子プロジェクト"] },
   { id: SYNC_COMMAND_IDS.restore, title: "別の端末・以前のバックアップから復元", description: "バックアップを空のフォルダに復元します。", keywords: ["restore", "復元", "バックアップ"] }
 ] as const);
 
@@ -72,7 +73,7 @@ const TARGET_TEXT: Readonly<Record<BackupTarget, { tab: string; create: string; 
   workdesk: {
     tab: "Workdesk",
     create: "Workdesk のバックアップ先を作成",
-    scope: "Workdesk のメモとプロジェクトの一覧を送ります。中の各プロジェクト（projects フォルダ）は送りません。プロジェクトはそれぞれ別にバックアップします。",
+    scope: "Workdesk のメモとプロジェクトの一覧を送ります。中のプロジェクトは、下の設定を選んだときだけ含めます。",
     noFolder: "Workdesk を開いてから、もう一度実行してください。"
   },
   shelf: {
@@ -97,6 +98,18 @@ const FOOTER_SEND_CHOICES: ReadonlyArray<{ value: SyncSendMode; text: string }> 
   { value: "every-60", text: "自動同期（60分）" },
   { value: "on-close", text: "終了するときに同期" }
 ]);
+
+/** While the Workdesk holds its Projects, a switch and quitting always send: "manual" and "on-close" mean the same. */
+const INCLUDED_MANUAL = { long: "自動（別のプロジェクトを開いたときと、アプリを閉じるとき）", short: "切り替え・終了時に同期" };
+function fillSendChoices(doc: Document, select: HTMLSelectElement, choices: typeof SEND_CHOICES, value: SyncSendMode, includedManual: string | null): void {
+  select.replaceChildren();
+  for (const choice of choices) {
+    if (includedManual && choice.value === "on-close") continue;
+    const text = includedManual && choice.value === "manual" ? includedManual : choice.text;
+    select.append(el(doc, "option", { text, attrs: { value: choice.value } }));
+  }
+  select.value = includedManual && value === "on-close" ? "manual" : value;
+}
 
 /** "HH:MM", with the date in front when it was not today. */
 function clockTime(iso: string, now: Date): string | null {
@@ -167,6 +180,8 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
   let confirmingDisconnect = false;
   /** Choice on the creation screen; every new destination starts as manual. */
   let newSend: SyncSendMode = "manual";
+  /** The same for "hold the child Projects too"; off unless chosen. */
+  let newInclude = false;
 
   // Footer: ☁ button with the status in words, the send setting, and a small panel.
   // Not a <footer>: an exo may stand it inside its own status line (natural).
@@ -182,7 +197,6 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
   const statusText = el(doc, "span", { attrs: { role: "status" } });
   button.append(cloud.svg, statusText);
   const footerSend = el(doc, "select", { className: "backup-bar-send", attrs: { "aria-label": "自動同期の設定" } });
-  for (const choice of FOOTER_SEND_CHOICES) footerSend.append(el(doc, "option", { text: choice.text, attrs: { value: choice.value } }));
   footerSend.hidden = true;
   footerSend.addEventListener("change", () => void setFooterSend(footerSend.value as SyncSendMode));
   footer.append(button, footerSend, panel);
@@ -196,6 +210,7 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
       el(doc, "p", { text: `最後に同期した時刻：${time ?? "まだありません"}` }),
       el(doc, "p", { text: footerText(projectStatus) })
     );
+    if (projectStatus?.heldByWorkdesk) panel.append(el(doc, "p", { text: "Workdesk のバックアップに含まれています。" }));
     if (projectStatus?.send) panel.append(actionButton("今すぐ同期", SYNC_COMMAND_IDS.syncNow, undefined, true));
     panel.append(actionButton(projectStatus?.send ? "くわしく見る" : "バックアップを設定", SYNC_COMMAND_IDS.showStatus, undefined));
   }
@@ -250,7 +265,7 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
     button.dataset.unsent = String(next?.unsent ?? false);
     button.title = next?.note ?? text;
     footerSend.hidden = !next?.send;
-    footerSend.value = next?.send ?? "manual";
+    fillSendChoices(doc, footerSend, FOOTER_SEND_CHOICES, next?.send ?? "manual", next?.heldByWorkdesk || next?.projects?.include ? INCLUDED_MANUAL.short : null);
     renderPanel();
   }
 
@@ -277,6 +292,7 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
     if (busy || next === target) return;
     target = next;
     newSend = "manual";
+    newInclude = false;
     status = null;
     message = null;
     confirmingDisconnect = false;
@@ -296,19 +312,50 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
     return node;
   }
 
-  function sendPicker(value: SyncSendMode, onChange: (next: SyncSendMode) => void): HTMLElement {
+  function sendPicker(value: SyncSendMode, included: boolean, onChange: (next: SyncSendMode) => void): HTMLElement {
     const label = el(doc, "label", { className: "backup-send", text: "バックアップの送り方：" });
     const select = el(doc, "select", { attrs: { "data-backup-send": "" } });
-    for (const choice of SEND_CHOICES) select.append(el(doc, "option", { text: choice.text, attrs: { value: choice.value } }));
-    select.value = value;
+    fillSendChoices(doc, select, SEND_CHOICES, value, included ? INCLUDED_MANUAL.long : null);
     select.disabled = busy;
     select.addEventListener("change", () => onChange(select.value as SyncSendMode));
     label.append(select);
     return label;
   }
 
+  function includePicker(projects: BackupWorkdeskProjectsView, value: boolean, onChange: (next: boolean) => void): HTMLElement {
+    const box = el(doc, "div", { className: "backup-include" });
+    const label = el(doc, "label");
+    const input = el(doc, "input", { attrs: { type: "checkbox", "data-backup-include": "", "aria-describedby": "backup-include-note" } });
+    input.checked = value;
+    input.disabled = busy;
+    input.addEventListener("change", () => onChange(input.checked));
+    label.append(input, `中のプロジェクトも含める（${projects.included} 件）`);
+    const notes = ["Workdesk とプロジェクトをまとめて、1 つの保存先に送ります。別のプロジェクトを開いたときと、アプリを閉じるときに自動で送ります。新しいプロジェクトも自動で入ります。あとからプロジェクトだけの保存先を作ると、そのプロジェクトは自動で外れます。"];
+    if (projects.independent > 0) notes.push(`${projects.independent} 件は自分の保存先があるため、含めません。`);
+    if (projects.outside > 0) notes.push(`${projects.outside} 件は Workdesk のフォルダの中に見つからないため、含められません。`);
+    box.append(label, el(doc, "p", { className: "backup-muted", text: notes.join(""), attrs: { id: "backup-include-note" } }));
+    return box;
+  }
+
+  /** A Project its Workdesk already backs up can still be given a destination of its own. */
+  function heldControls(into: HTMLElement): void {
+    into.append(el(doc, "p", { text: "このプロジェクトは Workdesk のバックアップに含まれています。" }));
+    const own = el(doc, "details", { className: "backup-own" });
+    own.append(
+      el(doc, "summary", { text: "このプロジェクトだけの保存先を作る" }),
+      el(doc, "p", { className: "backup-muted", text: "独立した保存先を作ると、Workdesk のバックアップからは自動で外れます。" })
+    );
+    createControls(own, TARGET_TEXT.project.create);
+    into.append(own);
+  }
+
   function createControls(into: HTMLElement, createText: string): void {
-    into.append(sendPicker(newSend, (next) => { newSend = next; }));
+    into.append(sendPicker(newSend, target === "workdesk" && newInclude, (next) => { newSend = next; }));
+    if (target === "workdesk" && status?.projects) into.append(includePicker(status.projects, newInclude, (next) => {
+      newInclude = next;
+      render();
+      dialog.querySelector<HTMLElement>("[data-backup-include]")?.focus();
+    }));
     into.append(actionButton(createText, null, () => void createDestination(), true));
   }
 
@@ -367,6 +414,8 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
       if (s.connected) body.append(el(doc, "p", { className: "backup-muted", text: words.scope }));
       if (s.connected && s.hasFolder && s.state === "NOT_CONFIGURED") {
         createControls(body, words.create);
+      } else if (s.connected && s.heldByWorkdesk) {
+        heldControls(body);
       } else if (s.connected && !s.hasFolder) {
         body.append(el(doc, "p", { text: words.noFolder }));
       }
@@ -386,7 +435,9 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
       }
       if (!s.hasFolder) body.append(el(doc, "p", { text: words.noFolder }));
       else if (s.state === "NOT_CONFIGURED") body.append(el(doc, "p", { className: "backup-muted", text: words.scope }));
-      if (s.send) body.append(sendPicker(s.send, (next) => void setSend(next)));
+      if (s.heldByWorkdesk) heldControls(body);
+      else if (s.send) body.append(sendPicker(s.send, s.projects?.include === true, (next) => void setSend(next)));
+      if (s.send && target === "workdesk" && s.projects) body.append(includePicker(s.projects, s.projects.include, (next) => void setInclude(next)));
       const actions = el(doc, "div", { className: "backup-actions" });
       if (s.hasFolder && s.state === "NOT_CONFIGURED") createControls(actions, words.create);
       if (s.state === "RECONNECT") actions.append(actionButton("再接続", SYNC_COMMAND_IDS.reconnect, undefined, true));
@@ -455,12 +506,21 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
     render();
     await deps.flushAll();
     const about = target;
-    const result = await api.createDestination(deps.getProjectId(), newSend, about);
+    const result = await api.createDestination(deps.getProjectId(), newSend, about, about === "workdesk" && newInclude);
     busy = false;
     message = result.message;
     if (result.status) setStatus(result.status, about);
     mode = "status";
     render();
+  }
+
+  async function setInclude(next: boolean): Promise<void> {
+    if (!api || busy) return;
+    const result = await api.setIncludeProjects(next);
+    message = result.message;
+    if (result.status) setStatus(result.status, "workdesk");
+    render();
+    dialog.querySelector<HTMLElement>("[data-backup-include]")?.focus();
   }
 
   async function setSend(next: SyncSendMode): Promise<void> {
@@ -498,7 +558,7 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
     const about: BackupTarget = dialog.open ? target : "project";
     if (about === target) setStatus(status ? { ...status, state: "SYNCING", label: "同期中", note: null } : status, about);
     const allSaved = await deps.flushAll();
-    const result = await api.syncNow(deps.getProjectId(), about === "project" && !allSaved, about);
+    const result = await api.syncNow(deps.getProjectId(), about !== "shelf" && !allSaved, about);
     busy = false;
     if (result.status) setStatus(result.status, about);
     deps.reportStatus(result.message);
@@ -558,6 +618,7 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
     [SYNC_COMMAND_IDS.disconnect]: () => disconnect(),
     [SYNC_COMMAND_IDS.showStatus]: () => open("status"),
     [SYNC_COMMAND_IDS.sendMode]: () => open("status"),
+    [SYNC_COMMAND_IDS.workdeskAll]: () => { selectTarget("workdesk"); open("status"); },
     [SYNC_COMMAND_IDS.restore]: () => loadRestore()
   };
   if (api) {
@@ -589,7 +650,8 @@ export function registerBackupSync(deps: RegisterBackupSyncDeps): BackupSyncRegi
       const current = deps.getProjectId();
       if (current === lastProjectId) return;
       lastProjectId = current;
-      if (current !== null) void api?.folderOpened(current).catch(() => undefined);
+      // What was written in the Project left behind is on disk before it is sent.
+      if (current !== null) void deps.flushAll().catch(() => false).then(() => api?.folderOpened(current)).catch(() => undefined);
       void refresh();
     },
     dispose() {

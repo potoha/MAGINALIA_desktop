@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>MAGINALIA 取扱説明書</title>
-<meta name="maginalia-manual-source" content="e6acfe0e88469b7fc7987bc81e8ee629cf7dbc03440136094665bafb512cf827">
+<meta name="maginalia-manual-source" content="820784774820129993139a47e9ee25367a8c396f1da1988160fa99cd4aa9da97">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#16171a);--side:light-dark(#f8f8f6,#1b1c20);--ink:light-dark(#24262b,#e4e5e8);--dim:light-dark(#62656d,#a2a6af);--line:light-dark(#e4e4e0,#303238);--code:light-dark(#f1f1ec,#282a30);--link:light-dark(#1f4e79,#9cc7f0);--on:light-dark(#edfbc4,#343d18);--lime:#baff13;--top:60px}
@@ -982,7 +982,7 @@ table:not(.stack) td:first-child{min-width:6.6em}th,td{padding:8px}}
 </tr>
 <tr class="even">
 <td>Research Table（Workdesk）</td>
-<td>中にある子 Project（<code>projects/</code>）。Project はそれぞれ別にバックアップを設定します</td>
+<td>中にある子 Project（<code>projects/</code>）。下の「子 Project をまとめてバックアップする」の設定を選ぶと、いっしょに送られます</td>
 </tr>
 <tr class="odd">
 <td>本棚（書架）</td>
@@ -1053,6 +1053,22 @@ table:not(.stack) td:first-child{min-width:6.6em}th,td{padding:8px}}
 </tr>
 </tbody>
 </table></div>
+<h3 id="09-history-backup-6">子 Project をまとめてバックアップする</h3>
+<p>Research Table のバックアップに、入っている Project を含められます。保存先は 1 つで、Project ごとの設定は要りません。はじめは選ばれていません。</p>
+<ol type="1">
+<li>「ファイル」→「バックアップ」→「プロジェクトをまとめてバックアップ」を押します。「バックアップと同期」が「Workdesk」を選んだ状態で開きます。</li>
+<li>「中のプロジェクトも含める」にチェックを入れます。</li>
+<li>はじめてなら「Workdesk のバックアップ先を作成」を、設定済みなら「今すぐ同期」を押します。</li>
+</ol>
+<p>このあとは、別の Project を開いたときと、アプリを閉じるときに、それまでの変更が自動で送られます。「今すぐ同期」でいつでも送れます。</p>
+<ul>
+<li>新しく作った Project は、次に送るときに自動で入ります。</li>
+<li>含まれている Project に、その Project だけの保存先を作ると、次に送るときに Research Table のバックアップから自動で外れます。いまは、外れた Project を元に戻す操作はありません。</li>
+<li>チェックを外すと、次に送るときに Project が外れます。この PC のファイルは消えません。</li>
+<li>別の PC で Research Table を復元すると、含まれている Project もいっしょに戻ります。</li>
+<li>Research Table のフォルダーの外に置いた Project は含められません。件数が画面に出ます。</li>
+</ul>
+<h3 id="09-history-backup-7">今すぐ送る・復元する・接続をやめる</h3>
 <p>今すぐ送るときは、「ファイル」→「バックアップ」→「今すぐ同期」か、下の帯の雲の印 →「今すぐ同期」を押します。別の端末で復元するときは「ファイル」→「バックアップ」→「別の端末・以前のバックアップから復元」から空のフォルダーを選びます。接続をやめるときは「バックアップの接続を解除」を押します（GitHub 側のデータは消えません）。</p>
 <p><strong>注意：</strong> 2 台の PC で別々に書き進めて食い違いが起きたときは、両方の内容を残したまま止まります。どちらを採るかをアプリの中で選ぶ操作はまだありません。複数の PC で使うときは、1 台で書いて「今すぐ同期」を済ませてから、次の PC で開いてください。</p>
 <nav class="pager" aria-label="前後の章"><a href="#08-export"><small>前の章</small>仕上げて書き出す</a><a class="next" href="#10-customize"><small>次の章</small>使いやすく整える</a></nav>

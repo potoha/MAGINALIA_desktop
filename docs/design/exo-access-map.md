@@ -193,6 +193,7 @@
 | `maginalia.sync.sendMode` | バックアップの送り方を変える | なし | Menu →「バックアップ」→ ボタン（3） | 届く（機能一覧のみ） |
 | `maginalia.sync.setup` | バックアップ・共有を始める | なし | Menu →「バックアップ」→ ボタン（3） | 届く（機能一覧のみ） |
 | `maginalia.sync.showStatus` | 同期の状態を見る | なし | Menu →「バックアップ」→ ボタン（3） | 届く（機能一覧のみ） |
+| `maginalia.sync.workdeskAll` | プロジェクトをまとめてバックアップ | なし | Menu →「バックアップ」→ ボタン（3） | 届く（機能一覧のみ） |
 | `maginalia.syncedBlock.insertDocument` | Insert as Synced Block | なし | Menu →「Project」→ ボタン（3） | 届く（機能一覧のみ） |
 | `maginalia.syncedBlock.openSource` | Open Synced Block Source | なし | Menu →「Project」→ ボタン（3） | 届く（機能一覧のみ） |
 | `maginalia.table.addColumnAfter` | addColumnAfter | なし | Menu →「表」→ ボタン（3） | 届く（機能一覧のみ） |
@@ -252,9 +253,9 @@
 
 | 項目 | 件数 |
 | --- | --- |
-| 総数（public コマンド、静的 id） | 228 |
+| 総数（public コマンド、静的 id） | 229 |
 | 既存のマウス入口で届く | 106 |
-| 機能一覧で初めて届く | 122 |
+| 機能一覧で初めて届く | 123 |
 | 届かない | 0 |
 | （参考）登録宣言を検出できず入口のみで拾った id | 0 |
 | （参考）internal で対象外 | 17 |

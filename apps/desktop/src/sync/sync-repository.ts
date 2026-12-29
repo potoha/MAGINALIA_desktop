@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { git } from "../lazy-modules.js";
 
 import { MAIN_REF, SYNC_TRACKING_REF } from "../repository-local-history.js";
-import { applyReceive, beginReceive, endReceive, writeDurableFile } from "../repository-receive.js";
+import { applyReceive, beginReceive, endReceive, writeDurableFile, type ReceiveOptions } from "../repository-receive.js";
 import type { FetchedRelation } from "./sync-decision.js";
 import { SyncFailure } from "./sync-redaction.js";
 
@@ -68,7 +68,7 @@ export async function workingTreeChanges(rootReal: string): Promise<{ modified: 
  *   - no untracked file would be overwritten.
  * Returns false when it refused because of local changes ("wait for save").
  */
-export async function fastForwardMain(rootReal: string, expectedLocal: string, target: string): Promise<boolean> {
+export async function fastForwardMain(rootReal: string, expectedLocal: string, target: string, options: ReceiveOptions = {}): Promise<boolean> {
   if (!SHA1.test(expectedLocal) || !SHA1.test(target)) throw new SyncFailure("local-history");
   if (await readMain(rootReal) !== expectedLocal) throw new SyncFailure("local-history");
   const isFastForward = await git().isDescendent({ fs, dir: rootReal, oid: target, ancestor: expectedLocal, depth: -1 });
@@ -99,10 +99,10 @@ export async function fastForwardMain(rootReal: string, expectedLocal: string, t
 
   // Journalled: a crash or a locked file part-way leaves the journal, and the
   // next History operation finishes the job.
-  await beginReceive(rootReal, expectedLocal, target);
+  await beginReceive(rootReal, expectedLocal, target, options);
   let blocked: readonly string[];
   try {
-    blocked = await applyReceive(rootReal, expectedLocal, target);
+    blocked = await applyReceive(rootReal, expectedLocal, target, options);
   } catch {
     throw new SyncFailure("local-history");
   }
@@ -110,6 +110,16 @@ export async function fastForwardMain(rootReal: string, expectedLocal: string, t
   if (blocked.length > 0) return false;
   if (await readMain(rootReal) !== target) throw new SyncFailure("local-history");
   return true;
+}
+
+/** The hosting service's `main` as last fetched, or null. */
+export async function readFetchedMain(root: string): Promise<string | null> {
+  return git().resolveRef({ fs, dir: root, ref: "refs/remotes/origin/main" }).catch(() => null);
+}
+
+/** Does this version of a Workdesk hold its child Projects? */
+export async function holdsProjects(rootReal: string, commit: string): Promise<boolean> {
+  return git().readTree({ fs, dir: rootReal, oid: commit, filepath: "projects" }).then(() => true, () => false);
 }
 
 /**

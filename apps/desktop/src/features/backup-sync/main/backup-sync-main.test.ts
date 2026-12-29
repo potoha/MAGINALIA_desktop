@@ -20,6 +20,7 @@ import {
   BACKUP_SIGN_IN_WAIT_CHANNEL,
   BACKUP_STATUS_CHANNEL,
   BACKUP_SYNC_NOW_CHANNEL,
+  isBackupCreateRequest,
   isBackupNoteSavedRequest,
   isBackupProjectRequest,
   isBackupSyncNowRequest,
@@ -286,6 +287,9 @@ describe("request validation", () => {
     expect(isBackupSyncNowRequest({ projectId: null, unsaved: false, target: "shelf" })).toBe(true);
     expect(isBackupSyncNowRequest({ projectId: "p1", unsaved: false })).toBe(true);
     expect(isBackupSyncNowRequest({ projectId: "p1" })).toBe(false);
+    expect(isBackupCreateRequest({ projectId: null, send: "manual", target: "workdesk", includeProjects: true })).toBe(true);
+    expect(isBackupCreateRequest({ projectId: "p1", send: "manual", includeProjects: true })).toBe(false);
+    expect(isBackupCreateRequest({ projectId: null, send: "manual", target: "workdesk", includeProjects: 1 })).toBe(false);
     expect(isBackupNoteSavedRequest({ projectId: "p1", chars: 10, fileAddedOrRemoved: false })).toBe(true);
     expect(isBackupNoteSavedRequest({ projectId: "p1", chars: -1, fileAddedOrRemoved: false })).toBe(false);
   });

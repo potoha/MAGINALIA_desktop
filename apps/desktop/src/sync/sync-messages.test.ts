@@ -71,6 +71,7 @@ describe("Command IDs", () => {
       checkpoint: "maginalia.history.checkpoint",
       restore: "maginalia.sync.restore",
       sendMode: "maginalia.sync.sendMode",
+      workdeskAll: "maginalia.sync.workdeskAll",
     });
     const ids = Object.values(SYNC_COMMAND_IDS);
     expect(new Set(ids).size).toBe(ids.length);

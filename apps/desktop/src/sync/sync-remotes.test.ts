@@ -64,6 +64,15 @@ describe("SyncRemoteRegistry: storage", () => {
     );
   });
 
+  it("keeps \"also the child Projects\" for a Workdesk only", async () => {
+    const { registry, configDirectory } = await createRegistry();
+    const root = path.join(configDirectory, "..", "研究");
+    const stored = entry({ kind: "workdesk", includeProjects: true });
+    expect(await registry.register(stored, root)).toEqual({ kind: "done" });
+    expect(await new SyncRemoteRegistry(configDirectory).resolveFolder(FOLDER_ID, root)).toEqual({ kind: "registered", entry: stored });
+    expect(await registry.register(entry({ kind: "project", includeProjects: true }), root)).toEqual({ kind: "invalid-input" });
+  });
+
   it("updates the entry for the same folder instead of duplicating it", async () => {
     const { registry } = await createRegistry();
     const root = path.join(os.tmpdir(), "folder-a");

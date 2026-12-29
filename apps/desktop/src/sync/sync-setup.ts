@@ -41,6 +41,7 @@ export async function setupBackupDestination(
   root: string,
   deps: SyncDeps & { readonly credentials: CredentialStore },
   send: SyncSendMode = "manual",
+  includeProjects = false,
 ): Promise<SetupOutcome> {
   try {
     const identity = await readIdentity(root).catch(() => {
@@ -69,14 +70,14 @@ export async function setupBackupDestination(
       await initializeExistingRepository(root, historyOptions).catch(() => {
         throw new SyncFailure("local-history");
       });
-    } else if (gitignoreChanged) {
+    } else if (gitignoreChanged || includeProjects) {
       await createHistorySnapshot(root, historyOptions).catch(() => {
         throw new SyncFailure("local-history");
       });
     }
 
     // 2. F20: the whole History is checked before anything is created.
-    const report = await scanOutgoing(root, identity.kind, await readMain(root), null);
+    const report = await scanOutgoing(root, identity.kind, await readMain(root), null, includeProjects);
     if (report.blocked) return { kind: "history-blocked", findings: report.findings };
 
     // 3. Create with suffixes on name conflicts (F14), never reuse silently.
@@ -122,6 +123,7 @@ export async function setupBackupDestination(
       lastSyncedCommit: null,
       lastSyncAt: null,
       send,
+      ...(includeProjects ? { includeProjects: true } : {}),
     }, root);
     if (registered.kind !== "done") return { kind: "failed", code: "unknown" };
     const sync = await runSync(root, deps, { trigger: "setup" });
