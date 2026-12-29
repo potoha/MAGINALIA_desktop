@@ -5,6 +5,8 @@ import git from "isomorphic-git";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { startFakeGitHost, type FakeGitHost } from "../../../../test/fake-git-host.mjs";
+import { createIdentity, templateFiles } from "@maginalia/repository-core";
+
 import { gitFs, initializeExistingRepository, readIdentity } from "../../../repository-local-history";
 import { beginReceive, recoverPendingReceive } from "../../../repository-receive";
 import { IsomorphicGitTransport } from "../../../sync/git-transport";
@@ -14,6 +16,7 @@ import { readMain } from "../../../sync/sync-repository";
 import { FileWorkdeskPathStore, WorkdeskService } from "../../../workdesk-service";
 import {
   BACKUP_CREATE_DESTINATION_CHANNEL,
+  BACKUP_FOLDER_OPENED_CHANNEL,
   BACKUP_RESTORE_CHANNEL,
   BACKUP_RESTORE_LIST_CHANNEL,
   BACKUP_SET_INCLUDE_PROJECTS_CHANNEL,
@@ -38,7 +41,7 @@ afterAll(async () => {
   await temp.cleanup();
 });
 
-/** One PC: its own settings, Workdesk service and signed-in backup. Project ids are folder names. */
+/** One PC: its own settings, Workdesk service and signed-in backup. Project "thesis" is 卒論, any other id 演習. */
 async function makePc(folder: () => string) {
   const handlers = new Map<string, (event: { sender: object }, ...args: unknown[]) => unknown>();
   const sender = {};
@@ -55,7 +58,7 @@ async function makePc(folder: () => string) {
     },
     openExternal: async () => undefined,
     chooseEmptyFolder: async () => folder(),
-    resolveProjectRoot: async (_owner, id) => ({ kind: "resolved", canonicalRoot: join(folder(), "projects", id) }),
+    resolveProjectRoot: async (_owner, id) => ({ kind: "resolved", canonicalRoot: join(folder(), "projects", id === "thesis" ? "卒論" : "演習") }),
     resolveFolderRoot: async (_owner, target) => (target === "workdesk" ? folder() : null),
     workdeskZones: async (root, policy) => {
       const identity = await readIdentity(root);
@@ -84,14 +87,17 @@ async function makePc(folder: () => string) {
 
 async function addChild(service: WorkdeskService, workdesk: string, folder: string, id: string, withoutHistory = false): Promise<void> {
   const made = await makeHistoryRoot(temp, "project", folder, id, { withoutHistory });
-  await fs.cp(made, join(workdesk, "projects", folder), { recursive: true });
   const desk = await service.open(workdesk);
+  for (const [name, text] of Object.entries(templateFiles(createIdentity("project", folder, id), { parentWorkdeskId: desk.identity.id }))) {
+    await writeFile(made, name, text);
+  }
+  await fs.cp(made, join(workdesk, "projects", folder), { recursive: true });
   const child = await service.validateDirectChildProject(desk, join(workdesk, "projects", folder));
   await service.registerPortableProject(desk, child.projectIdentity);
   await service.registerProjectPath(desk, child);
 }
 
-describe("one Workdesk backup that holds its child Projects", () => {
+describe("one Workdesk backup that holds its child Projects (SYNC-34)", () => {
   it("sends them together, restores them, and drops one that becomes independent without losing a file", async () => {
     const deskA = await makeHistoryRoot(temp, "workbench", "Workdesk", "bbcdef60-2222-4333-8444-555555555555", { withoutHistory: true });
     const deskB = await temp.make("maginalia-pc-b-");
@@ -116,8 +122,8 @@ describe("one Workdesk backup that holds its child Projects", () => {
 
     // Seen from the Project, its backup is the Workdesk's; syncing there sends the Workdesk.
     await writeFile(deskA, "projects/卒論/manuscript.md", "# 卒論\n\n第一稿\n");
-    expect(await a.status("卒論")).toMatchObject({ heldByWorkdesk: true, unsent: true });
-    expect((await a.sync("卒論")).status).toMatchObject({ heldByWorkdesk: true, state: "SYNCED", unsent: false });
+    expect(await a.status("thesis")).toMatchObject({ heldByWorkdesk: true, unsent: true });
+    expect((await a.sync("thesis")).status).toMatchObject({ heldByWorkdesk: true, state: "SYNCED", unsent: false });
 
     // A second PC gets the Projects with the Workdesk, and can open them.
     const b = await makePc(() => deskB);
@@ -139,10 +145,10 @@ describe("one Workdesk backup that holds its child Projects", () => {
     expect(a.received).toContain(deskA);
 
     // Its own destination: the Workdesk lets go of it by itself at the next sync.
-    const own = await a.invoke<BackupActionResult>(BACKUP_CREATE_DESTINATION_CHANNEL, { projectId: "卒論", send: "manual" });
+    const own = await a.invoke<BackupActionResult>(BACKUP_CREATE_DESTINATION_CHANNEL, { projectId: "thesis", send: "manual" });
     expect(own.message).toContain("次に Workdesk を同期したときに外れます");
     expect(bareHead(host.controls.repoPath(host.login, "maginalia-project-bbcdef61"))).toBe(await readMain(join(deskA, "projects", "卒論")));
-    expect(await a.status("卒論")).toMatchObject({ heldByWorkdesk: false, state: "SYNCED" });
+    expect(await a.status("thesis")).toMatchObject({ heldByWorkdesk: false, state: "SYNCED" });
     expect(await a.status()).toMatchObject({ unsent: true, projects: { included: 1, independent: 1 } });
     expect((await a.sync()).kind).toBe("done");
     expect((await sent()).filter((path) => path.startsWith("projects/")).every((path) => path.startsWith("projects/演習/"))).toBe(true);
@@ -153,7 +159,7 @@ describe("one Workdesk backup that holds its child Projects", () => {
     expect(await at(deskB, "projects/卒論/manuscript.md")).toContain("第二稿");
     await writeFile(deskB, "projects/卒論/manuscript.md", "# 卒論\n\nB の続き\n");
     expect(await b.status()).toMatchObject({ unsent: false, projects: { included: 1, independent: 1 } });
-    expect(await b.status("卒論")).toMatchObject({ heldByWorkdesk: false, state: "NOT_CONFIGURED" });
+    expect(await b.status("thesis")).toMatchObject({ heldByWorkdesk: false, state: "NOT_CONFIGURED" });
     await writeFile(deskB, "memo.md", "メモ\n");
     expect((await b.sync()).kind).toBe("done");
     expect((await sent()).some((path) => path.startsWith("projects/卒論/"))).toBe(false);
@@ -180,13 +186,56 @@ describe("one Workdesk backup that holds its child Projects", () => {
     b.registration.dispose();
   }, 60_000);
 
+  it("sends when another Project opens and at quit, even with the setting left at manual", async () => {
+    const desk = await makeHistoryRoot(temp, "workbench", "Workdesk", "dbcdef60-2222-4333-8444-555555555555", { withoutHistory: true });
+    const pc = await makePc(() => desk);
+    await addChild(pc.service, desk, "卒論", "dbcdef61-2222-4333-8444-555555555555");
+    await addChild(pc.service, desk, "演習", "dbcdef62-2222-4333-8444-555555555555");
+    await pc.invoke(BACKUP_CREATE_DESTINATION_CHANNEL, { projectId: null, target: "workdesk", send: "manual" });
+    const bare = host.controls.repoPath(host.login, "maginalia-workdesk-dbcdef60");
+    const idle = async () => { while (pc.registration.scheduler.isRunning(desk)) await new Promise((resolve) => setTimeout(resolve, 20)); };
+    const open = async (projectId: string) => { await pc.invoke(BACKUP_FOLDER_OPENED_CHANNEL, { projectId }); await idle(); };
+    const isSent = async () => bareHead(bare) === await readMain(desk) && !(await pc.status()).unsent;
+
+    // Choice off: a switch sends nothing in manual mode, as before.
+    const before = bareHead(bare);
+    await writeFile(desk, "memo.md", "メモ\n");
+    await open("seminar");
+    expect(bareHead(bare)).toBe(before);
+
+    await pc.include(true);
+    await writeFile(desk, "projects/卒論/manuscript.md", "# 卒論\n\n切り替えの前\n");
+    await open("seminar");
+    expect(await isSent()).toBe(true);
+    const sent = bareHead(bare);
+    await open("thesis");
+    expect(bareHead(bare)).toBe(sent);
+
+    // Offline: kept here, sent at the next switch.
+    await writeFile(desk, "projects/卒論/manuscript.md", "# 卒論\n\n圏外\n");
+    host.controls.apiFault("offline");
+    host.controls.gitFault("offline");
+    await open("seminar");
+    host.controls.apiFault(null);
+    host.controls.gitFault(null);
+    expect(bareHead(bare)).toBe(sent);
+    await open("thesis");
+    expect(await isSent()).toBe(true);
+
+    await writeFile(desk, "projects/卒論/manuscript.md", "# 卒論\n\n終了の前\n");
+    await pc.registration.shutdown();
+    expect(bareHead(bare)).not.toBe(sent);
+    expect(await isSent()).toBe(true);
+    pc.registration.dispose();
+  }, 60_000);
+
   it("keeps a Project in the Workdesk until its own first backup has arrived", async () => {
     const desk = await makeHistoryRoot(temp, "workbench", "Workdesk", "cbcdef60-2222-4333-8444-555555555555", { withoutHistory: true });
     const pc = await makePc(() => desk);
     await addChild(pc.service, desk, "卒論", "cbcdef61-2222-4333-8444-555555555555");
     await pc.invoke(BACKUP_CREATE_DESTINATION_CHANNEL, { projectId: null, target: "workdesk", send: "manual", includeProjects: true });
     host.controls.gitFault("offline");
-    await pc.invoke(BACKUP_CREATE_DESTINATION_CHANNEL, { projectId: "卒論", send: "manual" });
+    await pc.invoke(BACKUP_CREATE_DESTINATION_CHANNEL, { projectId: "thesis", send: "manual" });
     host.controls.gitFault(null);
     expect(await pc.status()).toMatchObject({ projects: { included: 1, independent: 0 } });
     pc.registration.dispose();

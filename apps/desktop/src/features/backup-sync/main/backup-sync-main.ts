@@ -671,6 +671,11 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
     const entry = await entryFor(root).catch(() => null);
     if (entry) await syncUnsentFlag(root, entry);
     scheduler().folderOpened(root, "project-open");
+    // The Project left behind may belong to the Workdesk even when this one does not (SYNC-34).
+    const workdesk = await rootFor(event.sender, { projectId: null, target: "workdesk" });
+    if (workdesk && workdesk !== root && (await entryFor(workdesk).catch(() => null))?.includeProjects) {
+      scheduler().folderOpened(workdesk, "project-open");
+    }
     await ensureStartupWatched(event.sender);
   }));
 

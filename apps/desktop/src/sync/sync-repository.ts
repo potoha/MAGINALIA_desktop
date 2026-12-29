@@ -112,6 +112,11 @@ export async function fastForwardMain(rootReal: string, expectedLocal: string, t
   return true;
 }
 
+/** The hosting service's `main` as last fetched, or null. */
+export async function readFetchedMain(root: string): Promise<string | null> {
+  return git().resolveRef({ fs, dir: root, ref: "refs/remotes/origin/main" }).catch(() => null);
+}
+
 /** Does this version of a Workdesk hold its child Projects? */
 export async function holdsProjects(rootReal: string, commit: string): Promise<boolean> {
   return git().readTree({ fs, dir: rootReal, oid: commit, filepath: "projects" }).then(() => true, () => false);

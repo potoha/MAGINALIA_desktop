@@ -24,7 +24,7 @@ import { reviewCauseFor, scanOutgoing, type BoundaryFinding, type RepositoryKind
 import { decideSync, type FetchedRelation } from "./sync-decision.js";
 import { SyncFailure, toSyncFailure, type SyncFailureCode, type SyncLogger } from "./sync-redaction.js";
 import type { SyncFolderKind, SyncRemoteEntry, SyncRemoteRegistry } from "./sync-remotes.js";
-import { computeRelation, fastForwardMain, holdsProjects, publishSquashed, readMain, writeSquashed } from "./sync-repository.js";
+import { computeRelation, fastForwardMain, holdsProjects, readFetchedMain, publishSquashed, readMain, writeSquashed } from "./sync-repository.js";
 import type { DerivedSyncState, NeedsReviewCause } from "./sync-state.js";
 
 export type SyncTrigger = "explicit" | "periodic" | "shutdown" | "project-open" | "startup" | "setup";
@@ -126,8 +126,10 @@ const MAX_DECISION_ROUNDS = 3;
 /** Triggers that may move the working tree (behind → fast-forward). */
 export const FAST_FORWARD_TRIGGERS: ReadonlySet<SyncTrigger> = new Set(["explicit", "project-open", "startup", "setup"]);
 
-export function sendAllows(send: SyncSendMode, trigger: SyncTrigger): boolean {
+export function sendAllows(send: SyncSendMode, trigger: SyncTrigger, includeProjects = false): boolean {
   if (trigger === "explicit" || trigger === "setup") return true;
+  // SYNC-34: a Workdesk that holds its Projects sends when the person moves on to another one, and at quit.
+  if (includeProjects && (trigger === "project-open" || trigger === "shutdown")) return true;
   if (send === "manual") return false;
   return send === "on-close" ? trigger === "shutdown" : true;
 }
@@ -165,10 +167,10 @@ export async function runSync(root: string, deps: SyncDeps, options: SyncRunOpti
     if (resolution.kind === "unregistered") return result(state("NOT_CONFIGURED"), "skipped", { recoveredReceive });
     if (resolution.kind === "needs-review") return result(state("NEEDS_REVIEW", "remote-missing"), "skipped", { recoveredReceive });
     if (resolution.kind !== "registered") return result(state("PENDING"), "skipped", { code: "unknown", recoveredReceive });
-    const entry = resolution.entry;
+    let entry = resolution.entry;
     // Manual is the default: nothing talks to the network, and no file moves,
     // unless the person asked for this run or chose an automatic setting.
-    if (!sendAllows(entry.send ?? "manual", options.trigger)) return result(state("PENDING"), "skipped", { recoveredReceive });
+    if (!sendAllows(entry.send ?? "manual", options.trigger, entry.includeProjects)) return result(state("PENDING"), "skipped", { recoveredReceive });
 
     // Credentials and account (F15, F21).
     const loaded = await deps.credentials.load();
@@ -192,6 +194,13 @@ export async function runSync(root: string, deps: SyncDeps, options: SyncRunOpti
       }
     }
     try {
+      if (entry.kind === "workdesk") {
+        // An interrupted receive ends first: it can change which Projects the next version holds.
+        if (await hasPendingReceive(root)) {
+          recoveredReceive = await withLocalHistoryOperation(root, "sync-recover", async (_rootReal, recovered) => recovered) || recoveredReceive;
+        }
+        entry = await followRecoveredReceive(deps, root, entry);
+      }
       const snapshot = await createHistorySnapshot(root, await deps.historyOptions?.(root));
       if (snapshot.recoveredReceive) recoveredReceive = true;
     } catch (error) {
@@ -346,6 +355,16 @@ async function withReceivedProjects(rootReal: string, entry: SyncRemoteEntry, be
   if (holds === await holdsProjects(rootReal, before)) return entry;
   const { includeProjects: _previous, ...rest } = entry;
   return holds ? { ...rest, includeProjects: true } : rest;
+}
+
+/** The same after a receive that was finished outside a run, which never reached `finish`. */
+async function followRecoveredReceive(deps: SyncDeps, root: string, entry: SyncRemoteEntry): Promise<SyncRemoteEntry> {
+  if (entry.lastSyncedCommit === null) return entry;
+  const head = await readMain(root);
+  if (head === entry.lastSyncedCommit || head !== await readFetchedMain(root)) return entry;
+  const followed = await withReceivedProjects(root, entry, entry.lastSyncedCommit, head);
+  if (followed !== entry) await deps.registry.register(followed, root);
+  return followed;
 }
 
 async function finish(
