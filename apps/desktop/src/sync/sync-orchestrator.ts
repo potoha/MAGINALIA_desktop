@@ -24,7 +24,7 @@ import { reviewCauseFor, scanOutgoing, type BoundaryFinding, type RepositoryKind
 import { decideSync, type FetchedRelation } from "./sync-decision.js";
 import { SyncFailure, toSyncFailure, type SyncFailureCode, type SyncLogger } from "./sync-redaction.js";
 import type { SyncFolderKind, SyncRemoteEntry, SyncRemoteRegistry } from "./sync-remotes.js";
-import { computeRelation, fastForwardMain, publishSquashed, readMain, writeSquashed } from "./sync-repository.js";
+import { computeRelation, fastForwardMain, holdsProjects, publishSquashed, readMain, writeSquashed } from "./sync-repository.js";
 import type { DerivedSyncState, NeedsReviewCause } from "./sync-state.js";
 
 export type SyncTrigger = "explicit" | "periodic" | "shutdown" | "project-open" | "startup" | "setup";
@@ -42,8 +42,8 @@ export interface SyncDeps {
   readonly hasUnsavedEdits?: (root: string) => boolean;
   readonly now?: () => Date;
   /**
-   * Extra History options for a folder, e.g. a Workdesk's validated child
-   * Project directories (`excludedDirectories`), which hold their own `.git`.
+   * Extra History options for a folder: which of a Workdesk's validated child
+   * Projects belong to it (`includedDirectories`) and which do not.
    */
   readonly historyOptions?: (root: string) => Promise<LocalRepositoryOptions | undefined>;
 }
@@ -246,16 +246,16 @@ export async function runSync(root: string, deps: SyncDeps, options: SyncRunOpti
               return result(state("PENDING"), "wait-for-save", { localHead, remoteHead, recoveredReceive });
             }
             if (options.signal?.aborted) return result(state("PENDING"), "skipped", { code: "aborted", recoveredReceive });
-            const moved = await fastForwardMain(rootReal, localHead, remoteHead);
+            const moved = await fastForwardMain(rootReal, localHead, remoteHead, { keepDepartedProjects: entry.kind === "workdesk" });
             if (!moved) return result(state("PENDING"), "wait-for-save", { localHead, remoteHead, recoveredReceive });
             if (await readMain(rootReal) !== remoteHead) throw new SyncFailure("local-history");
-            return await finish(deps, root, entry, remoteHead, remoteHead, "fast-forward", now, recoveredReceive);
+            return await finish(deps, root, await withReceivedProjects(rootReal, entry, localHead, remoteHead), remoteHead, remoteHead, "fast-forward", now, recoveredReceive);
           }
           case "push":
           case "initial-push": {
             const kind = decision.action.kind;
             // SYNC-30/31: scan everything that would leave the machine.
-            let report = await scanOutgoing(rootReal, toRepositoryKind(entry.kind), localHead, remoteHead);
+            let report = await scanOutgoing(rootReal, toRepositoryKind(entry.kind), localHead, remoteHead, entry.includeProjects);
             let pendingSquash: string | null = null;
             if (report.blocked && remoteHead) {
               // The cause may only be in unsent snapshots (the person has since
@@ -263,7 +263,7 @@ export async function runSync(root: string, deps: SyncDeps, options: SyncRunOpti
               // now; wait to update `main` until all remote pre-checks pass so
               // an offline or failed push never drops local History commits.
               const squashed = await writeSquashed(rootReal, localHead, remoteHead);
-              const again = await scanOutgoing(rootReal, toRepositoryKind(entry.kind), squashed, remoteHead);
+              const again = await scanOutgoing(rootReal, toRepositoryKind(entry.kind), squashed, remoteHead, entry.includeProjects);
               if (!again.blocked) {
                 pendingSquash = squashed;
                 localHead = squashed;
@@ -337,6 +337,15 @@ export async function runSync(root: string, deps: SyncDeps, options: SyncRunOpti
     logger.log({ event: "sync.failed", code: failure.code, fields: failure.detail === null ? {} : { status: failure.detail } });
     return result(stateForFailure(failure.code), "skipped", { code: failure.code, recoveredReceive });
   }
+}
+
+/** Another device decides whether the Workdesk carries its Projects: follow it when that changed. */
+async function withReceivedProjects(rootReal: string, entry: SyncRemoteEntry, before: string, after: string): Promise<SyncRemoteEntry> {
+  if (entry.kind !== "workdesk") return entry;
+  const holds = await holdsProjects(rootReal, after);
+  if (holds === await holdsProjects(rootReal, before)) return entry;
+  const { includeProjects: _previous, ...rest } = entry;
+  return holds ? { ...rest, includeProjects: true } : rest;
 }
 
 async function finish(

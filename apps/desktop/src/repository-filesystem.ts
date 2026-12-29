@@ -32,7 +32,8 @@ export const DEFAULT_REPOSITORY_FILESYSTEM_LIMITS = Object.freeze({
   maxFiles: 10_000,
   maxFileBytes: 16 * 1024 * 1024,
   maxTotalBytes: 128 * 1024 * 1024,
-  maxPathBytes: 240,
+  // A Workdesk may carry its Projects: `projects/<folder>/` in front of their own paths.
+  maxPathBytes: 320,
   maxDepth: 64,
   maxEntries: 100_000,
 });
@@ -98,6 +99,11 @@ export interface RepositoryFilesystemCaptureOptions {
    * never a renderer-controlled filesystem ignore mechanism.
    */
   readonly excludedDirectories?: ReadonlySet<string>;
+  /**
+   * Validated child Project directories a Workdesk records as part of itself.
+   * Only their own top-level `.git` is stepped over; it is never read.
+   */
+  readonly includedDirectories?: ReadonlySet<string>;
   /**
    * This is an internal initialization-only escape hatch. It only controls
    * whether the root publication marker is omitted from a capture; it never
@@ -650,7 +656,8 @@ async function captureWorkingTreeInternal(
       seen.set(caseKey, pathValue);
 
       const absolute = join(directory, entry.name);
-      if (nextSegments.length === 1 && entry.name.toLowerCase() === ".git") {
+      if (entry.name.toLowerCase() === ".git"
+        && (segments.length === 0 || options?.includedDirectories?.has(segments.join(UUID_PATH_SEPARATOR)))) {
         let gitStat: Stats;
         try {
           gitStat = await fs.lstat(absolute);

@@ -44,6 +44,15 @@ async function writeUtf8Exclusive(destination: string, contents: string): Promis
  * and History adapters retain their internal `kind: "workbench"` shape.
  */
 export const WORKDESK_PROJECT_INDEX_PATH = ".maginalia/workdesk-projects.json" as const;
+export interface WorkdeskChildZones {
+  readonly excludedDirectories: ReadonlySet<string>;
+  readonly includedDirectories: ReadonlySet<string>;
+  /** Projects listed in the Workdesk, and how many of them have a backup of their own. */
+  readonly projects: { readonly total: number; readonly independent: number };
+}
+
+/** Projects with a backup of their own; the Workdesk's backup leaves them out on every device. */
+export const WORKDESK_INDEPENDENT_PROJECTS_PATH = ".maginalia/workdesk-independent-projects.json" as const;
 export const WORKDESK_PROJECT_INDEX_SCHEMA_VERSION = 1 as const;
 export const WORKDESK_PATH_STORE_SCHEMA_VERSION = 1 as const;
 
@@ -902,6 +911,66 @@ export class WorkdeskService {
     });
   }
 
+  /** Portable identities of the Projects that have a backup of their own. */
+  public async independentProjects(workdesk: ValidatedWorkdesk): Promise<ReadonlySet<string>> {
+    const file = path.join(workdesk.canonicalRoot, ...WORKDESK_INDEPENDENT_PROJECTS_PATH.split("/"));
+    try {
+      const stat = await fs.lstat(file);
+      if (!stat.isFile() || stat.isSymbolicLink()) return new Set();
+      const value: unknown = JSON.parse(await fs.readFile(file, "utf8"));
+      if (!isPlainObject(value) || value.schemaVersion !== 1 || !Array.isArray(value.projects)) return new Set();
+      return new Set(value.projects.filter(isUuid).map((id) => id.toLowerCase()));
+    } catch {
+      return new Set();
+    }
+  }
+
+  /** Note Projects of this Workdesk that have a backup of their own. Unknown ids are left out. */
+  public async recordIndependentProjects(root: string, projectIdentityIds: ReadonlySet<string>): Promise<void> {
+    const workdesk = await this.open(root);
+    const recorded = await this.independentProjects(workdesk);
+    const added = (await this.loadPortableIndex(workdesk)).projects
+      .map((entry) => entry.projectIdentityId.toLowerCase())
+      .filter((id) => projectIdentityIds.has(id) && !recorded.has(id));
+    if (added.length === 0) return;
+    const file = path.join(workdesk.canonicalRoot, ...WORKDESK_INDEPENDENT_PROJECTS_PATH.split("/"));
+    await writeFileAtomic(file, `${JSON.stringify({ schemaVersion: 1, projects: [...recorded, ...added].sort() }, null, 2)}\n`);
+  }
+
+  /**
+   * Which child Projects a backed-up Workdesk records as part of itself.
+   * Nested repositories are still validated first, exactly as without a backup.
+   */
+  public async historyChildZones(
+    root: string,
+    identity: RepositoryIdentity,
+    policy: { readonly include: boolean; readonly independent: ReadonlySet<string> },
+  ): Promise<WorkdeskChildZones> {
+    const excludedDirectories = new Set(await this.historyExcludedChildDirectories(root, identity));
+    const includedDirectories = new Set<string>();
+    const workdesk = await this.open(root);
+    const listed = new Set((await this.loadPortableIndex(workdesk)).projects.map((entry) => entry.projectIdentityId.toLowerCase()));
+    const independent = new Set([...await this.independentProjects(workdesk), ...policy.independent].filter((id) => listed.has(id)));
+    const unresolved = new Set(excludedDirectories);
+    for (const child of await this.discoverDirectChildProjects(workdesk)) {
+      const id = child.projectIdentity.id.toLowerCase();
+      if (!listed.has(id)) continue;
+      const directory = `projects/${path.basename(child.canonicalRoot)}`;
+      unresolved.delete(directory);
+      if (policy.include && !independent.has(id)) {
+        excludedDirectories.delete(directory);
+        includedDirectories.add(directory);
+      } else {
+        excludedDirectories.add(directory);
+      }
+    }
+    // Never drop a Project from the Workdesk only because it could not be read just now.
+    if (policy.include && unresolved.size > 0) {
+      throw new WorkdeskBoundaryError("invalid-project", "A Project changed while preparing History.");
+    }
+    return { excludedDirectories, includedDirectories, projects: { total: listed.size, independent: independent.size } };
+  }
+
   /**
    * Return only direct, registered child Project zones which parent History
    * may exclude.  This deliberately performs a bounded readdir of
@@ -1359,7 +1428,18 @@ export class WorkdeskService {
   /** Return validated availability without exposing the local mapping path. */
   public async listRegisteredProjects(workdesk: ValidatedWorkdesk): Promise<readonly WorkdeskRegisteredProject[]> {
     const index = await this.loadPortableIndex(workdesk);
-    const local = await this.localStore.load();
+    let local = await this.localStore.load();
+    if (index.projects.some((entry) => !local.workdesks[workdesk.identity.id]?.projects[entry.projectIdentityId])) {
+      // A Workdesk restored from its backup brings its Projects along; this PC only has to learn where they are.
+      const listed = new Set(index.projects.map((entry) => entry.projectIdentityId.toLowerCase()));
+      for (const child of await this.discoverDirectChildProjects(workdesk)) {
+        const { id } = child.projectIdentity;
+        if (listed.has(id.toLowerCase()) && !local.workdesks[workdesk.identity.id]?.projects[id]) {
+          await this.registerProjectPath(workdesk, child).catch(() => undefined);
+        }
+      }
+      local = await this.localStore.load();
+    }
     const mappings = local.workdesks[workdesk.identity.id]?.projects ?? {};
     const result: WorkdeskRegisteredProject[] = [];
     for (const entry of index.projects) {

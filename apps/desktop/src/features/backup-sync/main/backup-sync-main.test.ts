@@ -18,7 +18,6 @@ import {
   BACKUP_RESTORE_LIST_CHANNEL,
   BACKUP_SIGN_IN_BEGIN_CHANNEL,
   BACKUP_SIGN_IN_WAIT_CHANNEL,
-  BACKUP_SET_INCLUDE_PROJECTS_CHANNEL,
   BACKUP_STATUS_CHANNEL,
   BACKUP_SYNC_NOW_CHANNEL,
   isBackupCreateRequest,
@@ -234,92 +233,6 @@ describe("backup IPC end to end against the local test host", () => {
     expect(readFileSync(join(shelf, "books", "b3.json"), "utf8")).toContain("isbn:3");
     expect(checkedRoots).toContain(shelf);
     expect(reloaded).toContain("shelf");
-    registration.dispose();
-  });
-
-  it("backs up every child Project with the Workdesk when asked, each to its own destination", async () => {
-    const ipc = fakeIpc();
-    const sent: string[] = [];
-    const trusted = { send: (channel: string) => { sent.push(channel); } };
-    const userData = await temp.make("maginalia-userdata-");
-    const workdesk = await makeHistoryRoot(temp, "workbench", "Workdesk", "abcdef60-2222-4333-8444-555555555555", { withoutHistory: true });
-    const first = await makeHistoryRoot(temp, "project", "卒論", "abcdef61-2222-4333-8444-555555555555");
-    const second = await makeHistoryRoot(temp, "project", "演習", "abcdef62-2222-4333-8444-555555555555", { withoutHistory: true });
-    const later = await makeHistoryRoot(temp, "project", "あとから", "abcdef63-2222-4333-8444-555555555555");
-    let projects: Array<{ title: string; root: string | null }> = [{ title: "卒論", root: first }, { title: "演習", root: second }];
-    const registration = registerBackupSyncMain({
-      ipcMain: ipc,
-      getUserDataPath: () => userData,
-      safeStorage: backend,
-      openExternal: async () => undefined,
-      chooseEmptyFolder: async () => null,
-      resolveProjectRoot: async (_owner, id) => (id === "first" ? { kind: "resolved", canonicalRoot: first } : { kind: "error" }),
-      resolveFolderRoot: async () => workdesk,
-      listWorkdeskProjects: async () => projects,
-      isTrustedSender: (sender) => sender === trusted,
-      isPackaged: false,
-      env: { MAGINALIA_TEST_SYNC_HOST: host.url, MAGINALIA_TEST_SYNC_CLIENT_ID: host.clientId },
-      log: () => undefined
-    });
-    const record = (id: string) => host.controls.repoRecord(host.login, `maginalia-project-${id}`);
-    const headOf = (id: string) => bareHead(host.controls.repoPath(host.login, `maginalia-project-${id}`));
-    const syncNow = () => ipc.invoke<BackupActionResult>(trusted, BACKUP_SYNC_NOW_CHANNEL, { projectId: null, target: "workdesk", unsaved: false });
-    const include = (value: boolean) => ipc.invoke<BackupActionResult>(trusted, BACKUP_SET_INCLUDE_PROJECTS_CHANNEL, { include: value });
-    await ipc.invoke(trusted, BACKUP_SIGN_IN_BEGIN_CHANNEL);
-    host.controls.device("approved");
-    await ipc.invoke(trusted, BACKUP_SIGN_IN_WAIT_CHANNEL);
-    expect((await include(true)).kind).toBe("error");
-
-    // Without the choice, only the Workdesk is sent.
-    const alone = await ipc.invoke<BackupActionResult>(trusted, BACKUP_CREATE_DESTINATION_CHANNEL, { projectId: null, target: "workdesk", send: "every-30" });
-    expect(alone.status?.projects).toEqual({ include: false, total: 2, configured: 0, progress: null });
-    await syncNow();
-    expect(record("abcdef61")).toBeNull();
-
-    // Choosing it sends nothing by itself; the next explicit sync does.
-    expect((await include(true)).status?.projects?.include).toBe(true);
-    expect(record("abcdef61")).toBeNull();
-    const all = await syncNow();
-    expect(all).toMatchObject({ kind: "done", message: "Workdesk と、中のプロジェクト 2 件をバックアップしました。" });
-    expect(all.status?.projects).toEqual({ include: true, total: 2, configured: 2, progress: null });
-    expect(record("abcdef61")?.private).toBe(true);
-    expect(headOf("abcdef61")).toBe(await readMain(first));
-    expect(headOf("abcdef62")).toBe(await readMain(second));
-    const firstStatus = await ipc.invoke<BackupStatusView>(trusted, BACKUP_STATUS_CHANNEL, { projectId: "first" });
-    expect(firstStatus).toMatchObject({ state: "SYNCED", send: "every-30", projects: null });
-
-    // Edits in one Project, one added later and one missing here: the rest still goes.
-    await writeFile(first, "notes/追記.md", "追記\n");
-    projects = [{ title: "行方不明", root: null }, ...projects, { title: "あとから", root: later }];
-    const partial = await syncNow();
-    expect(partial).toMatchObject({
-      kind: "error",
-      message: "中のプロジェクト 4 件のうち 1 件をバックアップできませんでした。",
-      projectFailures: [{ title: "行方不明", message: "この端末でフォルダが見つかりません。" }]
-    });
-    expect(headOf("abcdef61")).toBe(await readMain(first));
-    expect(headOf("abcdef63")).toBe(await readMain(later));
-    expect(JSON.stringify(partial)).not.toContain(first);
-
-    // The setting survives later syncs, and changing how it is sent.
-    await ipc.invoke(trusted, "maginalia:backup:set-send", { projectId: null, target: "workdesk", send: "manual" });
-    const kept = await ipc.invoke<BackupStatusView>(trusted, BACKUP_STATUS_CHANNEL, { projectId: null, target: "workdesk" });
-    expect(kept).toMatchObject({ send: "manual", projects: { include: true } });
-
-    // Offline: no Project is tried after the Workdesk failed.
-    host.controls.apiFault("offline");
-    host.controls.gitFault("offline");
-    const offline = await syncNow();
-    host.controls.apiFault(null);
-    host.controls.gitFault(null);
-    expect(offline.kind === "error" && offline.projectFailures?.length).toBe(4);
-
-    // Turning it off keeps the Projects' own destinations.
-    expect((await include(false)).status?.projects).toMatchObject({ include: false, configured: 3 });
-    await writeFile(second, "notes/追記.md", "追記\n");
-    const before = headOf("abcdef62");
-    await syncNow();
-    expect(headOf("abcdef62")).toBe(before);
     registration.dispose();
   });
 

@@ -135,7 +135,7 @@ export interface LocalRepositoryServiceOptions {
   readonly workdeskHistoryExclusionResolver?: (
     canonicalRoot: string,
     identity: RepositoryIdentity,
-  ) => Promise<ReadonlySet<string>>;
+  ) => Promise<ReadonlySet<string> | Pick<LocalRepositoryOptions, "excludedDirectories" | "includedDirectories">>;
 }
 
 interface ActiveRepository {
@@ -969,7 +969,8 @@ export class LocalRepositoryService {
     identity: RepositoryIdentity,
   ): Promise<LocalRepositoryOptions> {
     if (identity.kind !== "workbench" || !this.workdeskHistoryExclusionResolver) return {};
-    return { excludedDirectories: await this.workdeskHistoryExclusionResolver(canonicalRoot, identity) };
+    const zones = await this.workdeskHistoryExclusionResolver(canonicalRoot, identity);
+    return "excludedDirectories" in zones || "includedDirectories" in zones ? zones : { excludedDirectories: zones as ReadonlySet<string> };
   }
 
   /** Reuse the same validated exclusions for every parent inspection/open. */

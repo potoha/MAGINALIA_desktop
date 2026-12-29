@@ -119,6 +119,7 @@ const CONNECTED_STATUS: BackupStatusView = {
   detail: null,
   findings: [],
   projects: null,
+  heldByWorkdesk: false,
   send: "manual",
   lastSyncAt: null,
 };
@@ -196,15 +197,12 @@ describe("backup-sync disconnect confirmation", () => {
 });
 
 describe("backing up the Workdesk's child Projects", () => {
-  function setup(workdesk: BackupStatusView) {
+  function setup(workdesk: BackupStatusView, project: BackupStatusView = CONNECTED_STATUS) {
     const { doc, body } = makeFakeDocument();
     const commands = new CommandRegistry();
     const api = {
-      status: vi.fn(async (_id: string | null, target?: string) => (target === "workdesk" ? workdesk : CONNECTED_STATUS)),
-      createDestination: vi.fn(async () => ({
-        kind: "error" as const, message: "中のプロジェクト 2 件のうち 1 件をバックアップできませんでした。", status: workdesk,
-        projectFailures: [{ title: "卒論", message: "この端末でフォルダが見つかりません。" }]
-      })),
+      status: vi.fn(async (_id: string | null, target?: string) => (target === "workdesk" ? workdesk : project)),
+      createDestination: vi.fn(async () => ({ kind: "done" as const, message: "作成しました。", status: workdesk })),
       setIncludeProjects: vi.fn(async () => ({ kind: "done" as const, message: "設定しました。", status: workdesk })),
       syncNow: vi.fn(async () => ({ kind: "done" as const, message: "済み", status: workdesk })),
       onReceived: () => () => undefined,
@@ -219,19 +217,21 @@ describe("backing up the Workdesk's child Projects", () => {
     const button = (text: string) => dialog.findAll((node) => node.tagName === "BUTTON" && node.textContent === text)[0]!;
     return { api, commands, registration, dialog, checkbox, button };
   }
-  const projects = { include: false, total: 2, configured: 0, progress: null };
+  const projects = { include: false, included: 2, independent: 1, outside: 1 };
 
-  it("is off unless ticked, and lists the Projects that failed", async () => {
+  it("is off unless ticked, and says which Projects are left out", async () => {
     const t = setup({ ...CONNECTED_STATUS, state: "NOT_CONFIGURED", send: null, projects });
     await t.commands.execute(SYNC_COMMAND_IDS.workdeskAll, {});
     await flush();
     expect(t.checkbox().checked).toBe(false);
+    const said = (text: string) => t.dialog.findAll((node) => node.textContent.includes(text)).length > 0;
+    expect(said("1 件は自分の保存先があるため、含めません。")).toBe(true);
+    expect(said("1 件は Workdesk のフォルダの中に見つからないため、含められません。")).toBe(true);
     t.checkbox().checked = true;
     t.checkbox().change();
     t.button("Workdesk のバックアップ先を作成").click();
     await flush();
     expect(t.api.createDestination).toHaveBeenCalledWith("proj-1", "manual", "workdesk", true);
-    expect(t.dialog.findAll((node) => node.textContent === "卒論：この端末でフォルダが見つかりません。")).toHaveLength(1);
     t.registration.dispose();
   });
 
@@ -246,6 +246,17 @@ describe("backing up the Workdesk's child Projects", () => {
     t.button("今すぐ同期").click();
     await flush();
     expect(t.api.syncNow).toHaveBeenCalledWith("proj-1", true, "workdesk");
+    t.registration.dispose();
+  });
+
+  it("a Project held by the Workdesk says so, and can be given its own destination", async () => {
+    const t = setup(CONNECTED_STATUS, { ...CONNECTED_STATUS, heldByWorkdesk: true });
+    await t.commands.execute(SYNC_COMMAND_IDS.showStatus, {});
+    await flush();
+    expect(t.dialog.findAll((node) => node.textContent === "このプロジェクトは Workdesk のバックアップに含まれています。").length).toBeGreaterThan(0);
+    t.button("このプロジェクトのバックアップ先を作成").click();
+    await flush();
+    expect(t.api.createDestination).toHaveBeenCalledWith("proj-1", "manual", "project", false);
     t.registration.dispose();
   });
 

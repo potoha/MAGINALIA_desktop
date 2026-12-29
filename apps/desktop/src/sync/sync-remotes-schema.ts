@@ -24,7 +24,7 @@ export interface SyncRemoteEntry {
   /** UTC ISO 8601, e.g. 2026-11-29T10:00:00.000Z. */
   readonly lastSyncAt: string | null;
   readonly send?: SyncSendMode;
-  /** Workdesk only: an explicit backup also covers every registered child Project. Absent means no. */
+  /** Workdesk only: its one destination also holds the child Projects. Absent means no. */
   readonly includeProjects?: true;
 }
 

@@ -58,8 +58,17 @@ export async function hasPendingReceive(root: string): Promise<boolean> {
   return (await statOrNull(journalPath(root))) !== null;
 }
 
-export async function beginReceive(root: string, from: string, to: string): Promise<void> {
-  await writeDurableFile(root, RECEIVE_JOURNAL_NAME, `${JSON.stringify({ version: 1, from, to })}\n`);
+export interface ReceiveOptions {
+  /**
+   * Workdesk only: a child Project the received version no longer holds at all
+   * became independent (or left the Workdesk) elsewhere. Its files stay here.
+   */
+  readonly keepDepartedProjects?: boolean;
+}
+
+export async function beginReceive(root: string, from: string, to: string, options: ReceiveOptions = {}): Promise<void> {
+  const journal = { version: 1, from, to, ...(options.keepDepartedProjects ? { keepDepartedProjects: true } : {}) };
+  await writeDurableFile(root, RECEIVE_JOURNAL_NAME, `${JSON.stringify(journal)}\n`);
 }
 
 export async function endReceive(root: string): Promise<void> {
@@ -86,7 +95,7 @@ export async function recoverPendingReceive(root: string): Promise<ReceiveRecove
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return { blocked: [], recovered: false };
     throw error;
   }
-  const journal = JSON.parse(text) as { version?: unknown; from?: unknown; to?: unknown };
+  const journal = JSON.parse(text) as { version?: unknown; from?: unknown; to?: unknown; keepDepartedProjects?: unknown };
   const { from, to } = journal;
   if (journal.version !== 1 || typeof from !== "string" || typeof to !== "string" || !SHA1.test(from) || !SHA1.test(to)) {
     throw new Error("unreadable receive journal");
@@ -100,15 +109,16 @@ export async function recoverPendingReceive(root: string): Promise<ReceiveRecove
     await endReceive(root);
     return { blocked: [], recovered: false };
   }
-  const blocked = await applyReceive(root, from, to);
+  const blocked = await applyReceive(root, from, to, { keepDepartedProjects: journal.keepDepartedProjects === true });
   if (blocked.length === 0) await endReceive(root);
   return { blocked, recovered: blocked.length === 0 };
 }
 
 /** Apply `from` → `to`. Writes nothing and returns the paths when blocked. */
-export async function applyReceive(root: string, from: string, to: string): Promise<readonly string[]> {
+export async function applyReceive(root: string, from: string, to: string, options: ReceiveOptions = {}): Promise<readonly string[]> {
   const before = await filesOf(root, from);
   const after = await filesOf(root, to);
+  const departed = options.keepDepartedProjects ? departedProjects(before, after) : new Set<string>();
   const changed = [...new Set([...before.keys(), ...after.keys()])]
     .filter((path) => before.get(path)?.oid !== after.get(path)?.oid || before.get(path)?.mode !== after.get(path)?.mode);
   const removedPaths = changed.filter((candidate) => !after.has(candidate));
@@ -117,6 +127,7 @@ export async function applyReceive(root: string, from: string, to: string): Prom
   const blocked: string[] = [];
   for (const path of changed) {
     validateRepositoryPath(path);
+    if (departed.has(projectDirectoryOf(path) ?? "")) continue;
     const parentBlocker = await checkParents(root, path, before, after);
     if (parentBlocker !== null) {
       blocked.push(parentBlocker);
@@ -151,6 +162,10 @@ export async function applyReceive(root: string, from: string, to: string): Prom
   // Removals first, so a rename that only changes case, or a file that became
   // a folder, does not collide with what replaces it.
   for (const path of removedPaths) {
+    if (departed.has(projectDirectoryOf(path) ?? "")) {
+      await git().updateIndex({ fs: GIT_FS, dir: root, filepath: path, remove: true, force: true });
+      continue;
+    }
     const target = join(root, ...path.split("/"));
     if ((await statOrNull(target))?.isFile()) await fs.unlink(target);
     for (let parent = dirname(target); parent.length > root.length; parent = dirname(parent)) {
@@ -182,6 +197,25 @@ export async function applyReceive(root: string, from: string, to: string): Prom
   }
   await writeDurableFile(root, "refs/heads/main", `${to}\n`);
   return [];
+}
+
+function projectDirectoryOf(path: string): string | null {
+  return /^projects\/[^/]+(?=\/)/u.exec(path)?.[0] ?? null;
+}
+
+/** Project directories gone as a whole. One whose identity marker moved was only renamed. */
+function departedProjects(before: ReadonlyMap<string, Entry>, after: ReadonlyMap<string, Entry>): Set<string> {
+  const markers = (files: ReadonlyMap<string, Entry>) => [...files]
+    .filter(([path]) => /^projects\/[^/]+\/[^/]+\.magi$/iu.test(path));
+  const kept = new Set([...after.keys()].map(projectDirectoryOf));
+  const known = new Set(markers(after).map(([, entry]) => entry.oid));
+  const renamed = new Set(markers(before).filter(([, entry]) => known.has(entry.oid)).map(([path]) => projectDirectoryOf(path)));
+  const departed = new Set<string>();
+  for (const path of before.keys()) {
+    const directory = projectDirectoryOf(path);
+    if (directory !== null && !kept.has(directory) && !renamed.has(directory)) departed.add(directory);
+  }
+  return departed;
 }
 
 async function indexMatchesCommit(root: string, commit: string): Promise<boolean> {

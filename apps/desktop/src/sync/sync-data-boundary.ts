@@ -93,7 +93,7 @@ export async function ensureBackupGitignore(root: string, kind: RepositoryKind):
 }
 
 /** True when `path` (POSIX, relative) must never be sent for this kind. */
-export function isExcludedPath(kind: RepositoryKind, path: string): boolean {
+export function isExcludedPath(kind: RepositoryKind, path: string, includeProjects = false): boolean {
   const lower = path.normalize("NFC").toLowerCase();
   const segments = lower.split("/");
   if (segments[0] === ".maginalia-local") return true;
@@ -105,7 +105,9 @@ export function isExcludedPath(kind: RepositoryKind, path: string): boolean {
       if (lower === ".gitignore") return false;
       return !SHELF_DATA_EXTENSIONS.includes(extension);
     case "workbench":
-      return segments[0] === "projects";
+      if (segments[0] !== "projects") return false;
+      // A Workdesk that carries its Projects sends what each Project itself would.
+      return !includeProjects || segments.length < 3 || isExcludedPath("project", segments.slice(2).join("/"));
     case "project":
       return segments[0] === "assets" || (segments[0] === ".maginalia" && segments[1] === "knowledge");
   }
@@ -147,6 +149,7 @@ export async function scanOutgoing(
   kind: RepositoryKind,
   localHead: string,
   remoteHead: string | null,
+  includeProjects = false,
 ): Promise<BoundaryReport> {
   const known = new Set<string>();
   if (remoteHead) {
@@ -176,7 +179,7 @@ export async function scanOutgoing(
       }
       if (entry.type !== "blob") continue;
       const name = entry.path;
-      if (isExcludedPath(kind, path)) findings.set(`excluded:${path}`, { kind: "excluded", path });
+      if (isExcludedPath(kind, path, includeProjects)) findings.set(`excluded:${path}`, { kind: "excluded", path });
       if (isSecretFileName(name)) findings.set(`secret:${path}`, { kind: "secret", path });
       if (seenBlobs.has(entry.oid)) continue;
       seenBlobs.add(entry.oid);

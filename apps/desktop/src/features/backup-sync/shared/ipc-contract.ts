@@ -16,7 +16,7 @@ export const BACKUP_SIGN_IN_WAIT_CHANNEL = "maginalia:backup:sign-in-wait";
 export const BACKUP_SIGN_IN_CANCEL_CHANNEL = "maginalia:backup:sign-in-cancel";
 export const BACKUP_CREATE_DESTINATION_CHANNEL = "maginalia:backup:create-destination";
 export const BACKUP_SET_SEND_CHANNEL = "maginalia:backup:set-send";
-/** Whether the Workdesk's backup also covers its child Projects. */
+/** Whether the Workdesk's backup also holds its child Projects. */
 export const BACKUP_SET_INCLUDE_PROJECTS_CHANNEL = "maginalia:backup:set-include-projects";
 /** Main → renderer: files under an open folder changed by a receive. */
 export const BACKUP_RECEIVED_CHANNEL = "maginalia:backup:received";
@@ -52,7 +52,7 @@ export interface BackupSendRequest extends BackupProjectRequest {
 }
 
 export interface BackupCreateRequest extends BackupSendRequest {
-  /** Workdesk only: also create destinations for its child Projects. */
+  /** Workdesk only: its one destination also holds the child Projects. */
   readonly includeProjects?: boolean;
 }
 
@@ -70,22 +70,16 @@ export interface BackupNoteSavedRequest extends BackupProjectRequest {
   readonly fileAddedOrRemoved: boolean;
 }
 
-/** The Workdesk's child Projects, as far as its backup is concerned. */
+/** The Workdesk's child Projects, as far as its one backup is concerned. */
 export interface BackupWorkdeskProjectsView {
-  /** The person chose to back them all up together with the Workdesk. */
+  /** The person chose to hold them in the Workdesk's backup. */
   readonly include: boolean;
-  /** Projects listed in the Workdesk. */
-  readonly total: number;
-  /** Of those, how many already have a backup destination on this PC. */
-  readonly configured: number;
-  /** Set while they are being backed up one after another. */
-  readonly progress: { readonly done: number; readonly total: number } | null;
-}
-
-/** A child Project that could not be backed up, and the fixed sentence why. */
-export interface BackupProjectFailure {
-  readonly title: string;
-  readonly message: string;
+  /** How many that choice covers. */
+  readonly included: number;
+  /** Left out because they have a backup of their own. */
+  readonly independent: number;
+  /** Left out because their folder is not inside the Workdesk's folder on this PC. */
+  readonly outside: number;
 }
 
 export interface BackupStatusView {
@@ -113,6 +107,8 @@ export interface BackupStatusView {
   readonly findings: readonly string[];
   /** Workdesk only; null for the other folders. */
   readonly projects: BackupWorkdeskProjectsView | null;
+  /** Asked about a Project that its Workdesk's backup holds: everything above is about the Workdesk. */
+  readonly heldByWorkdesk: boolean;
 }
 
 export type BackupSignInBeginResult =
@@ -125,12 +121,7 @@ export type BackupSignInWaitResult =
 
 export type BackupActionResult =
   | { readonly kind: "done"; readonly message: string; readonly status: BackupStatusView }
-  | {
-    readonly kind: "error";
-    readonly message: string;
-    readonly status: BackupStatusView | null;
-    readonly projectFailures?: readonly BackupProjectFailure[];
-  };
+  | { readonly kind: "error"; readonly message: string; readonly status: BackupStatusView | null };
 
 export interface BackupRestoreCandidate {
   /** Opaque index into the main process's last listing. */

@@ -22,6 +22,7 @@ import type { HostingProvider, HostingRepository } from "./hosting-provider.js";
 import { toFolderKind } from "./sync-orchestrator.js";
 import { SyncFailure, toSyncFailure, type SyncFailureCode } from "./sync-redaction.js";
 import type { SyncRemoteRegistry } from "./sync-remotes.js";
+import { holdsProjects } from "./sync-repository.js";
 
 const fs = { promises: nodeFs };
 const BACKUP_NAME = /^maginalia-(project|workdesk|shelf)-[0-9a-f]{8}(?:-[0-9]{1,2})?$/;
@@ -117,6 +118,7 @@ export async function restoreBackup(
     const folderKind = toFolderKind(identity.kind);
     if (!repo.startsWith(`maginalia-${folderKind}-`)) return { kind: "invalid-backup" };
 
+    const head = await git().resolveRef({ fs, dir: emptyDir, ref: MAIN_REF });
     const registered = await deps.registry.register({
       folderId: identity.id.toLowerCase(),
       kind: folderKind,
@@ -124,8 +126,9 @@ export async function restoreBackup(
       owner,
       repo,
       accountId: loaded.credential.accountId,
-      lastSyncedCommit: await git().resolveRef({ fs, dir: emptyDir, ref: MAIN_REF }),
+      lastSyncedCommit: head,
       lastSyncAt: (deps.now ?? (() => new Date()))().toISOString(),
+      ...(folderKind === "workdesk" && await holdsProjects(emptyDir, head) ? { includeProjects: true } : {}),
     }, emptyDir);
     if (registered.kind === "needs-review") return { kind: "already-registered" };
     if (registered.kind !== "done") return { kind: "failed", code: "unknown" };

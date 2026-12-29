@@ -8,6 +8,8 @@
  * `shell.openExternal` and `dialog` in.
  */
 
+import path from "node:path";
+
 import type { FetchLike } from "../../../sync/device-flow";
 import { SafeStorageCredentialStore, type EncryptionBackend } from "../../../sync/credential-store";
 import { IsomorphicGitTransport } from "../../../sync/git-transport";
@@ -16,6 +18,7 @@ import { GitHubHostingProvider, type HostingRepository } from "../../../sync/hos
 import { beginSignIn, disconnect, type SignInSession } from "../../../sync/sync-auth";
 import type { BoundaryFinding } from "../../../sync/sync-data-boundary";
 import { describeSyncState } from "../../../sync/sync-messages";
+import type { LocalRepositoryOptions } from "../../../repository-local-history";
 import type { SyncDeps, SyncRunResult } from "../../../sync/sync-orchestrator";
 import { createSyncLogger, toSyncFailure, type SyncFailureCode } from "../../../sync/sync-redaction";
 import type { SyncRemoteEntry, SyncSendMode } from "../../../sync/sync-remotes-schema";
@@ -57,7 +60,6 @@ import {
   isBackupSyncNowRequest,
   backupTargetOf,
   type BackupActionResult,
-  type BackupProjectFailure,
   type BackupProjectRequest,
   type BackupTarget,
   type BackupRestoreListResult,
@@ -89,14 +91,11 @@ export interface RegisterBackupSyncMainOptions {
    * Resolved here in the main process; the renderer never names a path.
    */
   readonly resolveFolderRoot?: (owner: object, target: Exclude<BackupTarget, "project">) => Promise<string | null>;
-  /**
-   * Every Project listed in this window's Workdesk. `root` is its validated
-   * folder, or null when this PC does not have it.
-   */
-  readonly listWorkdeskProjects?: (owner: object) => Promise<readonly WorkdeskProjectFolder[]>;
+  /** A Workdesk's validated child Projects, split by what its History records. */
+  readonly workdeskZones?: (root: string, policy: WorkdeskBackupPolicy) => Promise<WorkdeskZones>;
+  /** Write into the Workdesk which Projects have a backup of their own, for its other devices. */
+  readonly recordIndependentProjects?: (root: string, projectIds: ReadonlySet<string>) => Promise<void>;
   /** Called after Sync moved a Workdesk or Shelf forward, so its service can re-read the files. */
-  /** History options per folder (a Workdesk's validated child Project directories). */
-  readonly historyOptions?: SyncDeps["historyOptions"];
   readonly afterFastForward?: (owner: object, target: Exclude<BackupTarget, "project">) => Promise<void>;
   readonly isTrustedSender: (sender: object) => boolean;
   /** Opened documents, so a receive can be shown without reopening them. */
@@ -111,15 +110,20 @@ export interface RegisterBackupSyncMainOptions {
   readonly log?: (line: string) => void;
 }
 
-export interface WorkdeskProjectFolder {
-  readonly title: string;
-  readonly root: string | null;
+/** Which child Projects a Workdesk's one backup holds. Null (no backup): none, as before. */
+export type WorkdeskBackupPolicy = { readonly include: boolean; readonly independent: ReadonlySet<string> } | null;
+
+/** Directories are `projects/<folder>`. */
+export interface WorkdeskZones extends Pick<LocalRepositoryOptions, "excludedDirectories" | "includedDirectories"> {
+  readonly projects?: { readonly total: number; readonly independent: number };
 }
 
 export interface BackupSyncMainRegistration {
   readonly scheduler: SyncScheduler;
   /** Await from before-quit after Autosave flushed; resolves within the budget. */
   shutdown(): Promise<void>;
+  /** History options of a folder, the same for its local versions as for its backup. */
+  historyOptions(root: string): Promise<WorkdeskZones | undefined>;
   /** A save the main process wrote into this folder. */
   noteSaved(root: string): void;
   /** Re-enable scheduling if before-quit is aborted after shutdown(). */
@@ -156,23 +160,6 @@ export const FAILURE_MESSAGES: Readonly<Record<SyncFailureCode, string>> = Objec
   aborted: "時間内に終わらなかったため、次の機会に同期します。",
   unknown: "うまくいきませんでした。もう一度お試しください。"
 });
-
-/** Failures every following Project would meet too: stop instead of repeating them. */
-const STOPS_ALL: ReadonlySet<SyncFailureCode> = new Set([
-  "offline", "auth-required", "rate-limited", "encryption-unavailable", "credentials-unreadable", "aborted"
-]);
-
-interface ProjectsOutcome {
-  readonly total: number;
-  readonly failures: readonly BackupProjectFailure[];
-}
-
-function projectsMessage({ total, failures }: ProjectsOutcome): string {
-  if (total === 0) return "Workdesk をバックアップしました。中にプロジェクトはまだありません。";
-  return failures.length === 0
-    ? `Workdesk と、中のプロジェクト ${total} 件をバックアップしました。`
-    : `中のプロジェクト ${total} 件のうち ${failures.length} 件をバックアップできませんでした。`;
-}
 
 function setupMessage(outcome: SetupOutcome): { ok: boolean; message: string } {
   switch (outcome.kind) {
@@ -214,17 +201,6 @@ function runDetail(run: SyncRunResult | null): string | null {
   }
 }
 
-/** One answer for a Workdesk run that also covered its Projects. */
-function workdeskResult(run: SyncRunResult, projects: ProjectsOutcome, status: BackupStatusView): BackupActionResult {
-  const synced = run.state.state === "SYNCED";
-  if (synced && projects.failures.length === 0) return { kind: "done", message: projectsMessage(projects), status };
-  const own = synced ? "" : `Workdesk：${runDetail(run) ?? describeSyncState(run.state).label}`;
-  const children = projects.failures.length > 0
-    ? projectsMessage(projects)
-    : projects.total > 0 ? `中のプロジェクト ${projects.total} 件はバックアップしました。` : "";
-  return { kind: "error", message: `${own}${children}`, status, projectFailures: projects.failures };
-}
-
 export function selectEndpoints(isPackaged: boolean, env: NodeJS.ProcessEnv): HostingEndpoints {
   const testHost = env.MAGINALIA_TEST_SYNC_HOST;
   if (!isPackaged && testHost) {
@@ -256,7 +232,7 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
         endpoints,
         logger,
         hasUnsavedEdits: (root) => unsavedByRoot.get(root) === true,
-        ...(options.historyOptions ? { historyOptions: options.historyOptions } : {})
+        historyOptions
       };
     }
     return deps as SyncDeps & { credentials: SafeStorageCredentialStore };
@@ -327,21 +303,49 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
     if (head && head !== entry.lastSyncedCommit) scheduler().markUnsent(root);
   }
 
-  /** Listing the Projects must never break the Workdesk's own backup. */
-  async function workdeskProjects(owner: object): Promise<readonly WorkdeskProjectFolder[]> {
-    return await options.listWorkdeskProjects?.(owner).catch(() => []) ?? [];
+  /** Set while a destination is being created, before the setting is stored. */
+  const includeAtSetup = new Set<string>();
+
+  /** Projects whose own first backup arrived. Until then the Workdesk keeps holding them. */
+  async function independentProjects(): Promise<ReadonlySet<string>> {
+    const loaded = await ensureDeps().registry.load();
+    if (loaded.kind !== "loaded") throw new Error("registry unreadable");
+    return new Set(loaded.records.filter((record) => record.kind === "project" && record.lastSyncedCommit !== null).map((record) => record.folderId.toLowerCase()));
   }
 
-  /** Let the automatic settings of Projects not opened since launch take effect. */
-  async function markUnsentProjects(owner: object): Promise<void> {
-    for (const { root } of await workdeskProjects(owner)) {
-      if (!root) continue;
-      const entry = await entryFor(root).catch(() => null);
-      if (!entry || (entry.send ?? "manual") === "manual") continue;
-      if (!folderOwners.has(root)) folderOwners.set(root, { owner, target: "project" });
-      await syncUnsentFlag(root, entry);
-      if (await hasUnrecordedChanges(root).catch(() => false)) scheduler().markUnsent(root);
+  async function workdeskPolicy(root: string): Promise<WorkdeskBackupPolicy> {
+    const include = includeAtSetup.has(root) || (await entryFor(root))?.includeProjects;
+    if (include === undefined && !await entryFor(root)) return null;
+    return { include: include === true, independent: await independentProjects() };
+  }
+
+  async function zonesOf(root: string): Promise<WorkdeskZones | undefined> {
+    if (!options.workdeskZones || (await readIdentity(root)).kind !== "workbench") return undefined;
+    return options.workdeskZones(root, await workdeskPolicy(root));
+  }
+
+  /** For a version about to be recorded: first note which Projects left. */
+  async function historyOptions(root: string): Promise<WorkdeskZones | undefined> {
+    if (options.recordIndependentProjects && (await readIdentity(root)).kind === "workbench") {
+      const policy = await workdeskPolicy(root);
+      if (policy?.include) await options.recordIndependentProjects(root, policy.independent);
     }
+    return zonesOf(root);
+  }
+
+  /** Child Project roots last seen held by a Workdesk's backup, and that Workdesk. */
+  const heldBy = new Map<string, string>();
+
+  /** The Workdesk whose backup holds this Project, or null when it stands on its own. */
+  async function holdingWorkdesk(owner: object, projectRoot: string): Promise<string | null> {
+    heldBy.delete(projectRoot);
+    if ((await entryFor(projectRoot).catch(() => null))?.lastSyncedCommit) return null;
+    const workdesk = await options.resolveFolderRoot?.(owner, "workdesk").catch(() => null);
+    if (!workdesk || path.relative(path.join(workdesk, "projects"), projectRoot) !== path.basename(projectRoot)) return null;
+    const zones = await entryFor(workdesk).then((entry) => entry?.includeProjects ? zonesOf(workdesk) : undefined).catch(() => undefined);
+    if (!zones?.includedDirectories?.has(`projects/${path.basename(projectRoot)}`)) return null;
+    heldBy.set(projectRoot, workdesk);
+    return workdesk;
   }
 
   let startupChecked = false;
@@ -357,7 +361,6 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
       scheduler().start();
       await syncUnsentFlag(folder, entry);
       scheduler().folderOpened(folder, "startup");
-      if (entry.includeProjects) await markUnsentProjects(owner);
     }
   }
 
@@ -373,12 +376,16 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
   let signIn: SignInSession | null = null;
   let restoreListing: readonly HostingRepository[] = [];
   const setupInFlight = new Set<string>();
-  /** Workdesk roots whose child Projects are being backed up right now. */
-  const projectsProgress = new Map<string, { done: number; total: number }>();
-  let quitting = false;
-
   /** Owner and kind of each folder root seen, for re-reading after a fast-forward. */
   const folderOwners = new Map<string, { owner: object; target: BackupTarget }>();
+
+  /** The folder that is synced for a request: a Project held by its Workdesk's backup goes with the Workdesk. */
+  async function syncedRootFor(sender: object, request: BackupProjectRequest): Promise<{ root: string | null; held: boolean }> {
+    const own = await rootFor(sender, request);
+    if (own === null || backupTargetOf(request) !== "project" || await holdingWorkdesk(sender, own) === null) return { root: own, held: false };
+    const root = await rootFor(sender, { projectId: null, target: "workdesk" });
+    return root === null ? { root: own, held: false } : { root, held: true };
+  }
 
   async function rootFor(sender: object, request: BackupProjectRequest): Promise<string | null> {
     const target = backupTargetOf(request);
@@ -417,11 +424,12 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
   }
 
   /** Create one folder's destination and send its first backup; null while that is already under way. */
-  async function createDestination(root: string, target: BackupTarget, send: SyncSendMode): Promise<SetupOutcome | null> {
+  async function createDestination(root: string, target: BackupTarget, send: SyncSendMode, includeProjects = false): Promise<SetupOutcome | null> {
     if (setupInFlight.has(root)) return null;
     setupInFlight.add(root);
+    if (includeProjects) includeAtSetup.add(root);
     try {
-      const outcome = await setupBackupDestination(root, ensureDeps(), send);
+      const outcome = await setupBackupDestination(root, ensureDeps(), send, includeProjects);
       if (outcome.kind === "created") {
         scheduler().recordResult(root, outcome.sync);
         scheduler().start();
@@ -430,84 +438,25 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
       return outcome;
     } finally {
       setupInFlight.delete(root);
+      includeAtSetup.delete(root);
     }
   }
 
-  /** Back up one child Project: sync it, or create its destination first. */
-  async function backUpProject(owner: object, root: string, send: SyncSendMode): Promise<{ message: string | null; code: SyncFailureCode | null }> {
-    if (!folderOwners.has(root)) folderOwners.set(root, { owner, target: "project" });
-    if (await entryFor(root)) {
-      const run = await scheduler().request(root, "explicit");
-      if (run.action === "fast-forward" || run.recoveredReceive) await notifyReceived(root, run, owner);
-      return run.state.state === "SYNCED"
-        ? { message: null, code: null }
-        : { message: runDetail(run) ?? describeSyncState(run.state).label, code: run.code };
-    }
-    const outcome = await createDestination(root, "project", send);
-    if (!outcome) return { message: FAILURE_MESSAGES["lock-held"], code: null };
-    if (outcome.kind === "created") {
-      return outcome.sync.state.state === "SYNCED"
-        ? { message: null, code: null }
-        : { message: setupMessage(outcome).message, code: outcome.sync.code };
-    }
-    return { message: setupMessage(outcome).message, code: outcome.kind === "failed" ? outcome.code : null };
-  }
-
-  /**
-   * Back up every Project of the Workdesk, one after another. Each keeps its
-   * own destination and History; the Workdesk never holds their contents.
-   */
-  async function backUpProjects(owner: object, workdesk: string, send: SyncSendMode, unsaved: boolean, workdeskCode: SyncFailureCode | null): Promise<ProjectsOutcome> {
-    const projects = await workdeskProjects(owner);
-    const failures: BackupProjectFailure[] = [];
-    let stopped = workdeskCode && STOPS_ALL.has(workdeskCode) ? workdeskCode : null;
-    const progress = { done: 0, total: projects.length };
-    projectsProgress.set(workdesk, progress);
-    const watcher = owner as { send?: (channel: string) => void; isDestroyed?: () => boolean };
+  async function projectsView(root: string): Promise<BackupStatusView["projects"]> {
+    const include = (await entryFor(root).catch(() => null))?.includeProjects === true;
     try {
-      for (const { title, root } of projects) {
-        if (quitting) stopped ??= "aborted";
-        if (stopped) {
-          failures.push({ title, message: FAILURE_MESSAGES[stopped] });
-          continue;
-        }
-        if (!watcher.isDestroyed?.()) watcher.send?.(BACKUP_CHANGED_CHANNEL);
-        if (!root) {
-          failures.push({ title, message: "この端末でフォルダが見つかりません。" });
-        } else {
-          unsavedByRoot.set(root, unsaved);
-          const result = await backUpProject(owner, root, send)
-            .catch((error: unknown) => {
-              const { code } = toSyncFailure(error);
-              return { message: FAILURE_MESSAGES[code], code };
-            });
-          if (result.message !== null) failures.push({ title, message: result.message });
-          if (result.code && STOPS_ALL.has(result.code)) stopped = result.code;
-        }
-        progress.done += 1;
-      }
-    } finally {
-      projectsProgress.delete(workdesk);
+      // What the choice covers, whether or not it is on.
+      const zones = await options.workdeskZones?.(root, { include: true, independent: await independentProjects() });
+      if (!zones?.projects) return null;
+      const { total, independent } = zones.projects;
+      const included = zones.includedDirectories?.size ?? 0;
+      return Object.freeze({ include, included, independent, outside: Math.max(0, total - included - independent) });
+    } catch {
+      return Object.freeze({ include, included: 0, independent: 0, outside: 0 });
     }
-    return { total: projects.length, failures };
   }
 
-  async function projectsView(owner: object, root: string): Promise<BackupStatusView["projects"]> {
-    const projects = await workdeskProjects(owner);
-    let configured = 0;
-    for (const project of projects) {
-      if (project.root && await entryFor(project.root).catch(() => null)) configured += 1;
-    }
-    const progress = projectsProgress.get(root);
-    return Object.freeze({
-      include: (await entryFor(root).catch(() => null))?.includeProjects === true,
-      total: projects.length,
-      configured,
-      progress: progress ? { ...progress } : null
-    });
-  }
-
-  async function statusFor(root: string | null, run: SyncRunResult | null = null, extraFindings?: readonly BoundaryFinding[]): Promise<BackupStatusView> {
+  async function statusFor(root: string | null, run: SyncRunResult | null = null, extraFindings?: readonly BoundaryFinding[], heldByWorkdesk = false): Promise<BackupStatusView> {
     const d = ensureDeps();
     const availableBuild = endpoints.clientId.length > 0;
     const encryption = d.credentials.isAvailable();
@@ -531,11 +480,11 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
           const synced = resolution.entry.lastSyncedCommit;
           try {
             unsent = synced === null || await readMain(root) !== synced
-              || await hasUnrecordedChanges(root, await options.historyOptions?.(root));
+              || await hasUnrecordedChanges(root, await zonesOf(root));
           } catch {
             // Unreadable right now (for example mid-write): leave it to the state.
           }
-          if (scheduler().isRunning(root) || projectsProgress.has(root)) derived = { state: "SYNCING", reviewCause: null };
+          if (scheduler().isRunning(root)) derived = { state: "SYNCING", reviewCause: null };
         } else if (resolution.kind === "needs-review") {
           derived = { state: "NEEDS_REVIEW", reviewCause: "remote-missing" };
         }
@@ -548,7 +497,8 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
     const view = describeSyncState(derived);
     const folder = root ? folderOwners.get(root) : undefined;
     return Object.freeze({
-      projects: root && folder?.target === "workdesk" ? await projectsView(folder.owner, root) : null,
+      projects: root && folder?.target === "workdesk" && !heldByWorkdesk ? await projectsView(root) : null,
+      heldByWorkdesk,
       available: availableBuild && encryption,
       unavailableReason: !availableBuild ? "not-configured-build" : !encryption ? "encryption-unavailable" : null,
       connected: loaded.status === "ok",
@@ -580,16 +530,16 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
 
   const unavailableStatus: BackupStatusView = Object.freeze({
     available: false, unavailableReason: null, connected: false, accountLogin: null, hasFolder: false,
-    state: "NOT_CONFIGURED", unsent: false, send: null, reviewCause: null, label: "バックアップは未設定です", note: null, lastSyncAt: null, detail: null, findings: [], projects: null
+    state: "NOT_CONFIGURED", unsent: false, send: null, reviewCause: null, label: "バックアップは未設定です", note: null, lastSyncAt: null, detail: null, findings: [], projects: null, heldByWorkdesk: false
   });
   const genericError = { kind: "error", message: FAILURE_MESSAGES.unknown, status: null } as const;
 
   const { ipcMain } = options;
   ipcMain.handle(BACKUP_STATUS_CHANNEL, guarded<BackupStatusView>(unavailableStatus, async (event, request) => {
     if (!isBackupProjectRequest(request)) return unavailableStatus;
-    const root = await rootFor(event.sender, request);
+    const { root, held } = await syncedRootFor(event.sender, request);
     void ensureStartupWatched(event.sender).catch(() => undefined);
-    return statusFor(root);
+    return statusFor(root, null, undefined, held);
   }));
 
   ipcMain.handle(BACKUP_SIGN_IN_BEGIN_CHANNEL, guarded<BackupSignInBeginResult>({ kind: "error", message: FAILURE_MESSAGES.unknown }, async () => {
@@ -629,30 +579,32 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
     if (!isBackupCreateRequest(request)) return genericError;
     const root = await rootFor(event.sender, request);
     if (!root) return { kind: "error", message: OPEN_FIRST[backupTargetOf(request)].create, status: null };
-    const outcome = await createDestination(root, backupTargetOf(request), request.send);
+    const workdesk = backupTargetOf(request) === "project" ? await holdingWorkdesk(event.sender, root) : null;
+    const outcome = await createDestination(root, backupTargetOf(request), request.send, request.includeProjects === true);
     if (!outcome) return genericError;
-    if (outcome.kind === "created" && request.includeProjects) {
-      if (!await saveEntry(root, { includeProjects: true })) return genericError;
-      const projects = await backUpProjects(event.sender, root, request.send, false, outcome.sync.code);
-      return workdeskResult(outcome.sync, projects, await statusFor(root, outcome.sync));
-    }
     const message = setupMessage(outcome);
     const status = await statusFor(
       root,
       outcome.kind === "created" ? outcome.sync : null,
       outcome.kind === "history-blocked" ? outcome.findings : undefined
     );
+    if (outcome.kind === "created" && workdesk && outcome.sync.state.state === "SYNCED") {
+      heldBy.delete(root);
+      // The Workdesk's next version leaves it out; nothing has to be pressed when it is sent automatically.
+      scheduler().markUnsent(workdesk);
+      return { kind: "done", message: `${message.message}Workdesk のバックアップからは、次に Workdesk を同期したときに外れます。`, status };
+    }
     return message.ok ? { kind: "done", message: message.message, status } : { kind: "error", message: message.message, status };
   }));
 
   ipcMain.handle(BACKUP_SET_SEND_CHANNEL, guarded<BackupActionResult>(genericError, async (event, request) => {
     if (!isBackupSendRequest(request)) return genericError;
-    const root = await rootFor(event.sender, request);
+    const { root, held } = await syncedRootFor(event.sender, request);
     const updatedEntry = root ? await saveEntry(root, { send: request.send }) : null;
     if (!root || !updatedEntry) return genericError;
     scheduler().start();
     await syncUnsentFlag(root, updatedEntry);
-    return { kind: "done", message: "送り方を変更しました。", status: await statusFor(root) };
+    return { kind: "done", message: held ? "Workdesk の送り方を変更しました。" : "送り方を変更しました。", status: await statusFor(root, null, undefined, held) };
   }));
 
   ipcMain.handle(BACKUP_SET_INCLUDE_PROJECTS_CHANNEL, guarded<BackupActionResult>(genericError, async (event, request) => {
@@ -662,8 +614,8 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
     return {
       kind: "done",
       message: request.include
-        ? "「今すぐ同期」を押すと、中のプロジェクトもすべてバックアップします。"
-        : "中のプロジェクトをまとめて送る設定をやめました。作成済みのバックアップと、プロジェクトごとの送り方はそのままです。",
+        ? "次の同期から、中のプロジェクトも Workdesk のバックアップに含めます。"
+        : "次の同期で、中のプロジェクトを Workdesk のバックアップから外します。この端末のファイルはそのままです。",
       status: await statusFor(root)
     };
   }));
@@ -680,22 +632,15 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
 
   ipcMain.handle(BACKUP_SYNC_NOW_CHANNEL, guarded<BackupActionResult>(genericError, async (event, request) => {
     if (!isBackupSyncNowRequest(request)) return genericError;
-    const root = await rootFor(event.sender, request);
+    const { root, held } = await syncedRootFor(event.sender, request);
     if (!root) return { kind: "error", message: OPEN_FIRST[backupTargetOf(request)].sync, status: null };
-    const isWorkdesk = backupTargetOf(request) === "workdesk";
-    if (projectsProgress.has(root)) return genericError;
-    // Unsaved edits are in Projects, never in the Workdesk's own files.
-    unsavedByRoot.set(root, isWorkdesk ? false : request.unsaved);
+    // Unsaved edits are in Projects: they concern a Workdesk only while it holds them.
+    unsavedByRoot.set(root, request.unsaved && (backupTargetOf(request) !== "workdesk" || (await entryFor(root).catch(() => null))?.includeProjects === true));
     const run = await scheduler().request(root, "explicit");
     if (run.action === "fast-forward" || run.recoveredReceive) {
       await notifyReceived(root, run, event.sender);
     }
-    const workdeskEntry = isWorkdesk ? await entryFor(root).catch(() => null) : null;
-    if (workdeskEntry?.includeProjects) {
-      const projects = await backUpProjects(event.sender, root, workdeskEntry.send ?? "manual", request.unsaved, run.code);
-      return workdeskResult(run, projects, await statusFor(root, run));
-    }
-    const status = await statusFor(root, run);
+    const status = await statusFor(root, run, undefined, held);
     const view = describeSyncState(run.state);
     return { kind: run.state.state === "SYNCED" ? "done" : "error", message: status.detail ?? view.label, status };
   }));
@@ -712,7 +657,7 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
 
   ipcMain.handle(BACKUP_NOTE_SAVED_CHANNEL, guarded<void>(undefined, async (event, request) => {
     if (!isBackupNoteSavedRequest(request)) return;
-    const root = await rootFor(event.sender, request);
+    const { root } = await syncedRootFor(event.sender, request);
     if (!root) return;
     unsavedByRoot.set(root, false);
     scheduler().noteSaved(root, { chars: request.chars, fileAddedOrRemoved: request.fileAddedOrRemoved });
@@ -720,7 +665,7 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
 
   ipcMain.handle(BACKUP_FOLDER_OPENED_CHANNEL, guarded<void>(undefined, async (event, request) => {
     if (!isBackupProjectRequest(request)) return;
-    const root = await rootFor(event.sender, request);
+    const { root } = await syncedRootFor(event.sender, request);
     if (!root) return;
     scheduler().start();
     const entry = await entryFor(root).catch(() => null);
@@ -778,18 +723,14 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
 
   return {
     get scheduler() { return scheduler(); },
-    noteSaved: (root) => {
+    historyOptions,
+    noteSaved: (saved) => {
+      const root = heldBy.get(saved) ?? saved;
       unsavedByRoot.set(root, false);
       scheduler().noteSaved(root, { chars: 1, fileAddedOrRemoved: false });
     },
-    shutdown: () => {
-      quitting = true;
-      return schedulerInstance ? schedulerInstance.shutdown() : Promise.resolve();
-    },
-    resume: () => {
-      quitting = false;
-      schedulerInstance?.resume();
-    },
+    shutdown: () => schedulerInstance ? schedulerInstance.shutdown() : Promise.resolve(),
+    resume: () => schedulerInstance?.resume(),
     dispose() {
       signIn?.cancel();
       for (const channel of CHANNELS) ipcMain.removeHandler(channel);
