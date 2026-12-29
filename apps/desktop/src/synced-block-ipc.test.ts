@@ -1,3 +1,4 @@
+// 仕様: LNK-02
 import { describe, expect, it, vi } from "vitest";
 
 import { createSyncedBlockHandlers } from "./synced-block-ipc";

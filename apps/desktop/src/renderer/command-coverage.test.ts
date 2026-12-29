@@ -1,3 +1,4 @@
+// 仕様: LNK-01, PRJ-10, SLF-04, WBN-01
 import { describe, expect, it, vi } from "vitest";
 import { matchesWhen } from "./command-context";
 import { CommandRegistry } from "./command-registry";

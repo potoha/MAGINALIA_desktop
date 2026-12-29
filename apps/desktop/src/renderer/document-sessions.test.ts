@@ -1,3 +1,4 @@
+// 仕様: PRJ-10
 import { describe, expect, it } from "vitest";
 import { DocumentSessionStore } from "./document-sessions";
 

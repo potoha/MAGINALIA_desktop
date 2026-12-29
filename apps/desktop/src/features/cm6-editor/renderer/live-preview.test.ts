@@ -25,7 +25,7 @@ const lineClasses = (found: Found[], from: number): string[] => found
 const QUOTE = '<!-- maginalia:quote-ref v1 {"quoteId":"q1"} -->';
 const INLINE = '<!-- maginalia:quote-ref v2 {"quoteId":"q2","display":"inline"} -->';
 
-describe("live preview: quotations (EDT-12)", () => {
+describe("live preview: quotations (EDT-19)", () => {
   it("indents `>` lines and hides their marks while the cursor is elsewhere", () => {
     const doc = "本文。\n\n> 一行目\n> 二行目\n\n末尾";
     const found = list(livePreviewDecorationsForTest(stateOf(doc)));

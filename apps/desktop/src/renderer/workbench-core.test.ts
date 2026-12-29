@@ -1,3 +1,4 @@
+// 仕様: WBN-07
 import { describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_LAYOUT,

@@ -1,3 +1,4 @@
+// 仕様: WBN-02
 import { describe, expect, it } from "vitest";
 import { COMMAND_READINGS } from "./command-readings";
 import type { CommandContext } from "./command-context";

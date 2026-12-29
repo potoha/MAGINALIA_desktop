@@ -1,3 +1,4 @@
+// 仕様: PRJ-09
 import { describe, expect, it, vi } from "vitest";
 import { AutosaveShutdownCoordinator, WindowCloseFlushGuard, type BeforeQuitEvent } from "./autosave-shutdown";
 

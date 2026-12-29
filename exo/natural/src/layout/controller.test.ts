@@ -1,3 +1,4 @@
+// 仕様: WBN-11
 import { describe, expect, it, vi } from "vitest";
 import type { ExoFileReadResult } from "@maginalia/exo-protocol";
 import { BUNDLED_LAYOUTS, bundledDock } from "./bundled";

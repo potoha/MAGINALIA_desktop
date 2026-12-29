@@ -1,3 +1,4 @@
+// 仕様: PRJ-02
 import { describe, expect, it, vi } from "vitest";
 import type { WorkdeskOpened, WorkdeskRecovered } from "../workdesk-ipc";
 import { restoreWorkdeskForReturn, WORKDESK_RETURN_RESTORE_ERROR } from "./workdesk-return";

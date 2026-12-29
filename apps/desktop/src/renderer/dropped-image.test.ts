@@ -1,3 +1,4 @@
+// 仕様: BED-06
 import { describe, expect, it, vi } from "vitest";
 import { importDroppedImageIntoDocument } from "./dropped-image";
 

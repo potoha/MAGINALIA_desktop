@@ -1,3 +1,4 @@
+// 仕様: WBN-04
 import { describe, expect, it } from "vitest";
 import type { ExoCommandDescriptor } from "@maginalia/exo-protocol";
 import { MENU_NAMES, functionGroups, isClassicOnly, placeOf } from "./functions";

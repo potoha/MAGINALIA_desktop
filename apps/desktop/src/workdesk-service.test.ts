@@ -1,3 +1,4 @@
+// 仕様: PRJ-01, PRJ-03, PRJ-04
 import { mkdtemp, mkdir, readFile, realpath, symlink, writeFile } from "node:fs/promises";
 import { promises as fs } from "node:fs";
 import { tmpdir } from "node:os";

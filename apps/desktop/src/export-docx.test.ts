@@ -1,3 +1,4 @@
+// 仕様: OUT-04
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import * as os from "node:os";

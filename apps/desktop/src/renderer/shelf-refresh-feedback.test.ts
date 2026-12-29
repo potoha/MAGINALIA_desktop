@@ -1,3 +1,4 @@
+// 仕様: SLF-03
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";

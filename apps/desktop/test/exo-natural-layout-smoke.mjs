@@ -1,3 +1,4 @@
+// 仕様: WBN-12
 // Real Electron smoke for natural's layout persistence (N4 part 1): per-Project layouts, restart, the Workdesk-less
 // app layout, the default layout file, a broken file, and what the saved JSON contains.
 // Usage: npm run build && node test/exo-natural-layout-smoke.mjs

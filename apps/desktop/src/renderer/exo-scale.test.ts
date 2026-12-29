@@ -1,3 +1,4 @@
+// 仕様: WBN-06
 import { describe, expect, it } from "vitest";
 import {
   EXO_SCALE_ATTRIBUTE,

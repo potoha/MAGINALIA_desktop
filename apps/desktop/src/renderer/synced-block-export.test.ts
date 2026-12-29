@@ -1,3 +1,4 @@
+// 仕様: LNK-03, OUT-01
 import type { Annotation, Book } from "@maginalia/format";
 import { serializeQuoteRef } from "@maginalia/writing-core";
 import { describe, expect, it } from "vitest";

@@ -1,3 +1,4 @@
+// 仕様: BED-01, BED-02, BED-03, BED-05
 import { describe, expect, it } from "vitest";
 import { insertLink, setBlockStyle, toggleInline, toggleLinePrefix } from "./markdown-commands";
 

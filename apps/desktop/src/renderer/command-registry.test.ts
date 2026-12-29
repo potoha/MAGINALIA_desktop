@@ -1,3 +1,4 @@
+// 仕様: WBN-01, WBN-02
 import { describe, expect, it, vi } from "vitest";
 import { runInNewContext } from "node:vm";
 import { CommandRegistry, searchCommandText } from "./command-registry";

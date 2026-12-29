@@ -1,3 +1,4 @@
+// 仕様: PRJ-07
 import { describe, expect, it } from "vitest";
 import {
   ancestorFolderPaths,

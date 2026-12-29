@@ -1,3 +1,4 @@
+// 仕様: WBN-03
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CommandRegistry } from "./command-registry";
 import {

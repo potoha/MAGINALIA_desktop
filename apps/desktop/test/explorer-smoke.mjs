@@ -1,3 +1,4 @@
+// 仕様: PRJ-06, PRJ-07
 // Real Electron check of the File Explorer (0.2.x explorer improvement) and the Workdesk breadcrumb.
 // Driven by Playwright's Electron support; folder pickers are answered in the main process.
 // Usage: npm run build && node test/explorer-smoke.mjs [--shots <dir>] [--json <file>] [--keep]

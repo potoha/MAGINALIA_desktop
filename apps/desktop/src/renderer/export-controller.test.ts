@@ -1,3 +1,4 @@
+// 仕様: OUT-01, OUT-02, OUT-03, OUT-04
 import { openDocument, serializeQuoteRef, type DocumentState } from "@maginalia/writing-core";
 import { describe, expect, it, vi } from "vitest";
 import type {

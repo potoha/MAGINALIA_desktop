@@ -57,7 +57,7 @@
   - 原稿のファイルは変えない。直した後に Shelf の一覧を更新する。
 - 関連コード：`features/quote-correction/`、`shelf-quote-correction.ts`、`shelf-annotation-replace.ts`
 - テスト：`shelf-quote-correction.test.ts`、`features/quote-correction/quote-correction.test.ts`、`test/quote-correction-smoke.mjs`
-- 既知の制限：直せるのは引用文・ページ・メモ。題・著者など本の情報は対象外（文献目録の「参考文献をみる・なおす」は Project ごとの上書き）。古い形式（v0.1〜）の記録と `.json` 以外のファイルは直せない。一部だけ切り出した引用は、本文が変わると範囲の選び直しが要ることがある（QIN-02）。
+- 既知の制限：直せるのは引用文・ページ・メモ。題・著者など本の情報は対象外（文献目録の「参考文献を見る・直す…」は Project ごとの上書き）。古い形式（v0.1〜）の記録と `.json` 以外のファイルは直せない。一部だけ切り出した引用は、本文が変わると範囲の選び直しが要ることがある（QIN-02）。
 
 ### PEX-01 コマンド
 - 受け入れ条件：`maginalia.project.insertExcerpt`（Project の文書の一部を挿入…）が、Project を開いて文書を編集しているときにパレット（一部・抜粋・文書・写す など）にある。

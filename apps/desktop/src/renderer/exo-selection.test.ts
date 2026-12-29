@@ -1,3 +1,4 @@
+// 仕様: WBN-05
 import { describe, expect, it, vi } from "vitest";
 import {
   ACTIVE_EXO_STORAGE_KEY,

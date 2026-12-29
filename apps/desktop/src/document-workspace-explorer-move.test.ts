@@ -1,3 +1,4 @@
+// 仕様: PRJ-07
 import { mkdtemp, mkdir, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";

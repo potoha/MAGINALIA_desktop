@@ -1,3 +1,4 @@
+// 仕様: WBN-08
 import { describe, expect, it } from "vitest";
 import { canDrop, maxBottomHeight, regionOf, splitTree, type DropPosition, type DropQuestion, type Region } from "./rules";
 
