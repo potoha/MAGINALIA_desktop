@@ -258,18 +258,21 @@ async function createLegacyConfigurationBackup(configPath: string, bytes: Buffer
 
 /**
  * Materialize only the MAGINALIA-managed NDLOCR configuration after verifying
- * the optional packaged runtime. User-owned settings are never replaced. The
+ * the optional runtime: its contract ships with the app (resourcesPath), the
+ * runtime itself is downloaded by the installer (componentsPath). User-owned settings are never replaced. The
  * exact documented 1.2.3 configuration is migrated only after a byte-verified
  * backup is created in the same application-data directory.
  */
 export async function ensureNdlocrConfiguration(
   configPath: string,
   resourcesPath: string,
+  componentsPath: string,
 ): Promise<NdlocrConfigurationResult> {
-  if (!path.isAbsolute(configPath) || !path.isAbsolute(resourcesPath)) return result("invalid");
+  if (!path.isAbsolute(configPath) || !path.isAbsolute(resourcesPath) || !path.isAbsolute(componentsPath)) return result("invalid");
 
   const absoluteConfigPath = path.resolve(configPath);
   const resourcesRoot = path.resolve(resourcesPath);
+  const componentsRoot = path.resolve(componentsPath);
   let priorConfig: ExistingConfiguration;
   try {
     priorConfig = await inspectExistingConfiguration(absoluteConfigPath);
@@ -298,15 +301,21 @@ export async function ensureNdlocrConfiguration(
   }
   if (!isContract(contractRaw)) return result("invalid");
 
-  const manifestPath = resolveContractPath(resourcesRoot, contractRaw.manifestPath);
-  const executablePath = resolveContractPath(resourcesRoot, contractRaw.executablePath);
+  let componentsRealPath: string;
+  try {
+    componentsRealPath = await fs.realpath(componentsRoot);
+  } catch (error) {
+    return result(isNodeError(error) && error.code === "ENOENT" ? "unavailable" : "invalid");
+  }
+  const manifestPath = resolveContractPath(componentsRoot, contractRaw.manifestPath);
+  const executablePath = resolveContractPath(componentsRoot, contractRaw.executablePath);
   if (!manifestPath || !executablePath) return result("invalid");
 
   let manifestRealPath: string;
   let manifestBytes: Buffer;
   try {
     manifestRealPath = await fs.realpath(manifestPath);
-    if (!isContained(resourcesRealPath, manifestRealPath)) return result("invalid");
+    if (!isContained(componentsRealPath, manifestRealPath)) return result("invalid");
     manifestBytes = await fs.readFile(manifestRealPath);
   } catch (error) {
     if (isNodeError(error) && error.code === "ENOENT") return result("unavailable");
@@ -332,7 +341,7 @@ export async function ensureNdlocrConfiguration(
   let executableBytes: Buffer;
   try {
     const executableRealPath = await fs.realpath(executablePath);
-    if (!isContained(resourcesRealPath, executableRealPath)) return result("invalid");
+    if (!isContained(componentsRealPath, executableRealPath)) return result("invalid");
     executableBytes = await fs.readFile(executableRealPath);
   } catch (error) {
     if (isNodeError(error) && error.code === "ENOENT") return result("invalid");

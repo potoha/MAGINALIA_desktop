@@ -14,7 +14,7 @@
 
 - **Windows版ダウンロード:** [GitHub Releases](https://github.com/potoha/MAGINALIA_desktop/releases)。変わった所は[0.3.0 のリリースノート](docs/release-notes-0.3.0.md)にあります。
 - **公式サイト:** 準備中
-- **取扱説明書:** インストーラーに日本語PDFを同梱しています（[同じもの](assets/マニュアル.pdf)）。アプリの「ヘルプ」の「取扱説明書を開く」でも開けます。原稿は[manual/](manual/README.md)にあります。はじめて使うときは、「ヘルプ」のチュートリアルも案内します。
+- **取扱説明書:** [Web で読めます](https://maginalia.gitbook.io/maginalia/)。アプリの「ヘルプ」の「取扱説明書を開く」でも開きます。インターネットにつながらないときは、アプリと一緒に入っている同じ内容のものが開きます。[PDF](assets/マニュアル.pdf)もあります。原稿は[manual/](manual/README.md)にあります。はじめて使うときは、「ヘルプ」のチュートリアルも案内します。
 - **MAGINALIA Capture:** スマートフォンのブラウザーで、本のページを撮って引用を集めます。[Captureを開く](https://maginalia-capture.beyond-the-word.workers.dev)。Desktopとは別の製品です。
 - **公式Discord:** [MAGINALIA Community](https://discord.gg/RbDJ8DtF7b)
 - **作者のX（旧Twitter）:** [@Shishow_of_PO](https://x.com/Shishow_of_PO)
@@ -38,7 +38,7 @@ MAGINALIAはクラウドへの自動同期を前提としません。希望す�
 
 **対応環境:** Windows x64。ほかのOS向けのインストーラーは今回提供しません。
 
-公式の配布先（GitHub Releases）から`MAGINALIA-desktop-0.3.0-Setup.exe`を入手し、画面の案内に沿ってインストールしてください。NDLOCR-Liteの追加は任意で、初期状態では選択されていません。
+公式の配布先（GitHub Releases）から`MAGINALIA-desktop-0.3.0-Setup.exe`を入手し、画面の案内に沿ってインストールしてください。必要な部品（約200 MB）は、インストール中にGitHubからダウンロードします。NDLOCR-Liteの追加は任意で、初期状態では選択されていません。
 
 **インストーラーはコード署名されていません。** Windows Defender SmartScreenなどが警告を表示したり、実行を制限したりする場合があります。配布元と公開されるSHA-256を確認し、信頼できる場合にのみ実行してください。SHA-256は改ざん・取り違えの確認に役立ちますが、発行元の身元を証明するものではありません。
 

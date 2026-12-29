@@ -19,8 +19,9 @@ async function createFixture(includeRuntime = true) {
   const base = await fs.mkdtemp(path.join(os.tmpdir(), "maginalia-ndlocr-設定 OCR "));
   temporaryRoots.push(base);
   const resourcesPath = path.join(base, "アプリ 資料", "resources");
+  const componentsPath = path.join(base, "追加 部品", "MAGINALIA-components");
   const configPath = path.join(base, "利用者 設定", "MAGINALIA desktop", "ndlocr.json");
-  const runtimeRoot = path.join(resourcesPath, "ndlocr");
+  const runtimeRoot = path.join(componentsPath, "ndlocr");
   const manifestPath = path.join(runtimeRoot, "runtime-manifest.json");
   const executablePath = path.join(runtimeRoot, "ndlocr-lite", "ndlocr-lite.exe");
   const executableBytes = Buffer.from("NDLOCR-Lite test executable bytes", "utf8");
@@ -55,7 +56,7 @@ async function createFixture(includeRuntime = true) {
     await fs.writeFile(manifestPath, manifestBytes);
     await fs.writeFile(executablePath, executableBytes);
   }
-  return { base, resourcesPath, configPath, manifestPath, executablePath, contract, manifest, executableBytes };
+  return { base, resourcesPath, componentsPath, configPath, manifestPath, executablePath, contract, manifest, executableBytes };
 }
 
 function digest(bytes: Buffer): string {
@@ -81,7 +82,7 @@ describe("managed NDLOCR runtime configuration", () => {
   it("reports the optional component unavailable without creating configuration", async () => {
     const fixture = await createFixture(false);
 
-    const result = await ensureNdlocrConfiguration(fixture.configPath, fixture.resourcesPath);
+    const result = await ensureNdlocrConfiguration(fixture.configPath, fixture.resourcesPath, fixture.componentsPath);
 
     expect(result.status).toBe("unavailable");
     expect(result.message).toContain("基本機能は利用できます");
@@ -91,7 +92,7 @@ describe("managed NDLOCR runtime configuration", () => {
   it("writes a verified configuration for an installed runtime under Unicode paths with spaces", async () => {
     const fixture = await createFixture();
 
-    const result = await ensureNdlocrConfiguration(fixture.configPath, fixture.resourcesPath);
+    const result = await ensureNdlocrConfiguration(fixture.configPath, fixture.resourcesPath, fixture.componentsPath);
 
     expect(result.status).toBe("configured");
     const config = JSON.parse(await fs.readFile(fixture.configPath, "utf8")) as Record<string, unknown>;
@@ -113,7 +114,7 @@ describe("managed NDLOCR runtime configuration", () => {
       ],
     });
     expect(path.dirname(fixture.configPath)).toContain("利用者 設定");
-    expect(fixture.executablePath).toContain("アプリ 資料");
+    expect(fixture.executablePath).toContain("追加 部品");
   });
 
   it("does not overwrite an unmanaged user configuration", async () => {
@@ -122,7 +123,7 @@ describe("managed NDLOCR runtime configuration", () => {
     await fs.mkdir(path.dirname(fixture.configPath), { recursive: true });
     await fs.writeFile(fixture.configPath, original);
 
-    const result = await ensureNdlocrConfiguration(fixture.configPath, fixture.resourcesPath);
+    const result = await ensureNdlocrConfiguration(fixture.configPath, fixture.resourcesPath, fixture.componentsPath);
 
     expect(result.status).toBe("conflict");
     expect(await fs.readFile(fixture.configPath)).toEqual(original);
@@ -134,7 +135,7 @@ describe("managed NDLOCR runtime configuration", () => {
     await fs.mkdir(path.dirname(fixture.configPath), { recursive: true });
     await fs.writeFile(fixture.configPath, original);
 
-    const result = await ensureNdlocrConfiguration(fixture.configPath, fixture.resourcesPath);
+    const result = await ensureNdlocrConfiguration(fixture.configPath, fixture.resourcesPath, fixture.componentsPath);
 
     expect(result.status).toBe("migrated");
     if (result.status !== "migrated") throw new Error("Expected the known legacy configuration to migrate.");
@@ -151,7 +152,7 @@ describe("managed NDLOCR runtime configuration", () => {
     await fs.mkdir(path.dirname(fixture.configPath), { recursive: true });
     await fs.writeFile(fixture.configPath, original);
 
-    const result = await ensureNdlocrConfiguration(fixture.configPath, fixture.resourcesPath);
+    const result = await ensureNdlocrConfiguration(fixture.configPath, fixture.resourcesPath, fixture.componentsPath);
 
     expect(result.status).toBe("unavailable");
     expect(await fs.readFile(fixture.configPath)).toEqual(original);
@@ -169,7 +170,7 @@ describe("managed NDLOCR runtime configuration", () => {
     await fs.mkdir(path.dirname(fixture.configPath), { recursive: true });
     await fs.writeFile(fixture.configPath, original);
 
-    const result = await ensureNdlocrConfiguration(fixture.configPath, fixture.resourcesPath);
+    const result = await ensureNdlocrConfiguration(fixture.configPath, fixture.resourcesPath, fixture.componentsPath);
 
     expect(result.status).toBe("conflict");
     expect(await fs.readFile(fixture.configPath)).toEqual(original);
@@ -182,7 +183,7 @@ describe("managed NDLOCR runtime configuration", () => {
     const altered = { ...fixture.contract, sourceCommit: "0".repeat(40) };
     await fs.writeFile(contractPath, JSON.stringify(altered));
 
-    const result = await ensureNdlocrConfiguration(fixture.configPath, fixture.resourcesPath);
+    const result = await ensureNdlocrConfiguration(fixture.configPath, fixture.resourcesPath, fixture.componentsPath);
 
     expect(result.status).toBe("invalid");
     await expect(fs.stat(fixture.configPath)).rejects.toMatchObject({ code: "ENOENT" });
@@ -192,7 +193,7 @@ describe("managed NDLOCR runtime configuration", () => {
     const fixture = await createFixture();
     await fs.writeFile(fixture.manifestPath, JSON.stringify(fixture.manifest));
 
-    const result = await ensureNdlocrConfiguration(fixture.configPath, fixture.resourcesPath);
+    const result = await ensureNdlocrConfiguration(fixture.configPath, fixture.resourcesPath, fixture.componentsPath);
 
     expect(result.status).toBe("invalid");
     await expect(fs.stat(fixture.configPath)).rejects.toMatchObject({ code: "ENOENT" });
@@ -203,7 +204,7 @@ describe("managed NDLOCR runtime configuration", () => {
     await fs.mkdir(path.dirname(fixture.configPath), { recursive: true });
     await fs.writeFile(fixture.configPath, JSON.stringify({ schemaVersion: 1, managedBy: "MAGINALIA Desktop", version: "1.2.3" }));
 
-    const result = await ensureNdlocrConfiguration(fixture.configPath, fixture.resourcesPath);
+    const result = await ensureNdlocrConfiguration(fixture.configPath, fixture.resourcesPath, fixture.componentsPath);
 
     expect(result.status).toBe("configured");
     const config = JSON.parse(await fs.readFile(fixture.configPath, "utf8")) as { version: string; commit: string };
@@ -216,7 +217,7 @@ describe("managed NDLOCR runtime configuration", () => {
     await fs.mkdir(path.dirname(fixture.configPath), { recursive: true });
     await fs.writeFile(fixture.configPath, original);
 
-    const result = await ensureNdlocrConfiguration(fixture.configPath, fixture.resourcesPath);
+    const result = await ensureNdlocrConfiguration(fixture.configPath, fixture.resourcesPath, fixture.componentsPath);
 
     expect(result.status).toBe("unavailable");
     expect(await fs.readFile(fixture.configPath)).toEqual(original);
@@ -227,7 +228,7 @@ describe("managed NDLOCR runtime configuration", () => {
     const contractPath = path.join(fixture.resourcesPath, "ndlocr-runtime-contract.json");
     await fs.writeFile(contractPath, JSON.stringify({ ...fixture.contract, manifestPath: "../runtime-manifest.json" }));
 
-    expect((await ensureNdlocrConfiguration(fixture.configPath, fixture.resourcesPath)).status).toBe("invalid");
-    expect((await ensureNdlocrConfiguration("relative/ndlocr.json", fixture.resourcesPath)).status).toBe("invalid");
+    expect((await ensureNdlocrConfiguration(fixture.configPath, fixture.resourcesPath, fixture.componentsPath)).status).toBe("invalid");
+    expect((await ensureNdlocrConfiguration("relative/ndlocr.json", fixture.resourcesPath, fixture.componentsPath)).status).toBe("invalid");
   });
 });

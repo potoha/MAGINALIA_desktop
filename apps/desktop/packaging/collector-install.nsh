@@ -12,7 +12,7 @@
 #  - customUnInstall (a real uninstall only, never an update) deletes each key only when its value
 #    is ours (this install's manifest, or the pre-K1 manifest path). A foreign value stays.
 #  - Install is per user only (customInstallMode), so HKCU is always the installing user's.
-#  - customCheckAppRunning first ends Collector Host processes that run from THIS install folder
+#  - customCheckAppRunning first downloads what this version needs (web-install.nsh), then ends Collector Host processes that run from THIS install folder
 #    (a browser starts them; they hold the exe open), silently, then runs electron-builder's normal
 #    "app is running" check. The extension keeps unsent quotes and sends them again.
 # Checked by src/collector-install.test.ts.
@@ -36,6 +36,7 @@
 # page and the installer seemed to start in the middle (PO, 2026-12-13). Start with the standard
 # welcome page instead.
 !macro customWelcomePage
+  !define MUI_WELCOMEPAGE_TEXT "$(^NameDA) をこの PC に入れます。$\r$\n$\r$\nインストール中に、必要な部品（約 200 MB）を GitHub からダウンロードします。インターネットにつないでおいてください。$\r$\n$\r$\n続けるには「次へ」を押してください。"
   !insertmacro MUI_PAGE_WELCOME
 !macroend
 
@@ -54,6 +55,9 @@ Var pid
 !macroend
 
 !macro customCheckAppRunning
+  !ifndef BUILD_UNINSTALLER
+    !insertmacro MAGINALIA_FetchPackages
+  !endif
   !insertmacro MAGINALIA_StopCollectorHost
   !insertmacro IS_POWERSHELL_AVAILABLE
   !insertmacro _CHECK_APP_RUNNING
@@ -90,6 +94,7 @@ Var pid
       !insertmacro MAGINALIA_UnregisterIfOurs "${MAGINALIA_COLLECTOR_HOST_KEY_CHROME}" "$LOCALAPPDATA\${MAGINALIA_COLLECTOR_LEGACY_PROGRAM_SUBPATH}\${MAGINALIA_COLLECTOR_MANIFEST_NAME}"
       !insertmacro MAGINALIA_UnregisterIfOurs "${MAGINALIA_COLLECTOR_HOST_KEY_EDGE}" "$LOCALAPPDATA\${MAGINALIA_COLLECTOR_LEGACY_PROGRAM_SUBPATH}\${MAGINALIA_COLLECTOR_MANIFEST_NAME}"
       Pop $R0
+      !insertmacro MAGINALIA_RemoveComponents
     ${endIf}
   ${endIf}
 !macroend

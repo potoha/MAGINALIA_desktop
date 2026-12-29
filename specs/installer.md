@@ -6,7 +6,7 @@
 
 ## 実装方針
 - 根拠文書：`packaging/README.md`、`docs/desktop-alpha2-packaging.md`、`docs/collector-shrink.md`。
-- 配布物は 1 本の NSIS インストーラ `MAGINALIA-desktop-<version>-Setup.exe`。Collector の Host と拡張機能は、アプリの `resources` に入る。
+- 利用者がダウンロードするのは NSIS インストーラ `MAGINALIA-desktop-<version>-Setup.exe` 1 つ。外部のソフトは中に入れず、インストール中にダウンロードする（PO 決定 2026-12-29、INS-08・INS-09）。Collector の Host と拡張機能は、アプリの `resources` に入る。
 - Collector の登録はインストールのときに書き（COL-02）、アンインストールのときに消す（INS-04）。
 - インストーラのテストは、設定とスクリプトの静的な検査。動きは実機でしか確かめられない。
 
@@ -62,7 +62,7 @@
 - 受け入れ条件：
   - アンインストールは、`%LOCALAPPDATA%\MAGINALIA`（binding、coordination、journal、recovery marker）、Shelf、Research Table、Projects、ブラウザーのプロフィールのデータ（Collector の保留中の引用を含む）、userData を削除しない。
   - `deleteAppDataOnUninstall` は false。
-- 関連コード：packaging/electron-builder.json；packaging/collector-install.nsh（ファイルを消す命令を持たない）
+- 関連コード：packaging/electron-builder.json；packaging/collector-install.nsh（消すのは INS-09 の部品のフォルダーだけ）
 - テスト：src/collector-install.test.ts（unregisters on a real uninstall only…。Collector のスクリプトにファイルの削除が無いこと）。`deleteAppDataOnUninstall` のテストは無い。
 - 状態：実装済み（2026-11-25 の実機では、本棚などが残ることを確認した。その後アンインストールの処理が変わったので、検証済みから戻した）
 
@@ -84,6 +84,41 @@
 - 実機：2026-12-13 の実機ノートで、更新の 2 項目は PASS
 - 状態：実装済み
 - 備考：2026-12-09（K1）からある動きで、2026-12-28 に要件として加えた。
+
+### INS-08 アプリの部品をインストール中にダウンロードする
+- 受け入れ条件：
+  - インストーラに、Electron、Pandoc、Reviewer、Collector の Host、アプリ本体を入れない。`MAGINALIA-desktop-<version>-app.7z` として、その版の GitHub Release からダウンロードする。
+  - ダウンロードと SHA-512 の照合が終わるまで、入っている版（ファイル、登録、動いているアプリ）に触らない。中止・失敗のときは、前の版がそのまま残る。
+  - 照合に合わないファイルは使わない。失敗したときは日本語で知らせ、再試行できる。
+  - インストーラと同じフォルダーに、同じ名前で照合に合うファイルがあれば、それを使い、通信しない（オフラインのインストール）。
+  - 最初のページで、ダウンロードする量とインターネットが要ることを知らせる。
+- 関連コード：packaging/web-install.nsh；packaging/web-install-files.nsh；packaging/collector-install.nsh（`customCheckAppRunning`、`customWelcomePage`）；scripts/finish-installer.mjs
+- テスト：src/web-install.test.ts；test/web-install-smoke.mjs（Windows）
+- 実機：未確認
+- 状態：実装済み
+
+### INS-09 文字認識（NDLOCR-Lite）を選んだ人だけがダウンロードする
+- 受け入れ条件：
+  - 「追加コンポーネント」で選んだときだけ、NDLOCR-Lite のパックをダウンロードし、SHA-512 を照合して `%LOCALAPPDATA%\MAGINALIA-components\ndlocr` に入れる。初期状態は、NDLOCR-Lite が入っていればオン、無ければオフ。
+  - パックは `packaging/ndlocr-pack.json` で固定し、アプリの版ごとに作り直さない。同じパックが入っていれば、更新のときにダウンロードしない。
+  - オフで進めると消す。ページが出ないとき（サイレント）は変えない。アンインストールで消し、更新では残す。
+  - アプリは起動時に、同梱の契約（`ndlocr-runtime-contract.json`）と照合してから使う設定を書く。
+- 関連コード：packaging/web-install.nsh；packaging/installer-shortcut.nsh；scripts/ndlocr-pack.mjs；src/ndlocr-runtime-configuration.ts；src/packaged-runtime-paths.ts（`resolveComponentsDirectory`）
+- テスト：src/web-install.test.ts；src/ndlocr-runtime-configuration.test.ts；test/web-install-smoke.mjs（Windows）
+- 実機：未確認
+- 状態：実装済み
+
+### INS-10 取扱説明書を GitBook で開き、つながらないときは同梱の HTML を開く
+- 受け入れ条件：
+  - 「取扱説明書を開く」で、GitBook のサイトに届くときは、既定のブラウザーでそのサイトを開く。
+  - 届かないとき（オフライン、4 秒以内に返事が無い、証明書の誤りを含むエラー）は、同梱の HTML（`resources/manual/index.html`）を開く。サイトの URL が未設定の間も同じ。HTML を開けないときは PDF を開く。
+  - 通信するのは、人が説明書を開いたときだけ。
+  - HTML は通信せずに読め、目次・検索・画像がある。GitBook、PDF と同じ `manual/` から作り、原稿が変わったのに作り直していなければテストが失敗する。
+- 関連コード：src/user-guide.ts；src/main.ts；src/packaged-runtime-paths.ts；scripts/build-manual-html.mjs；packaging/electron-builder.json
+- テスト：src/user-guide.test.ts
+- 実機：未確認
+- 状態：実装済み
+- 備考：PO 決定 2026-12-29。
 
 ## 要確認
 1. α1 → α2 でデータが残ること、初回セットアップが再表示されないことを、実機または自動テストで確認した記録がない。

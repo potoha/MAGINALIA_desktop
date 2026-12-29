@@ -1,6 +1,6 @@
 !include "nsDialogs.nsh"
 !include "LogicLib.nsh"
-!include "${PROJECT_DIR}\\packaging\\runtime\\ndlocr-installer-size.nsh"
+!include "${PROJECT_DIR}\packaging\web-install.nsh"
 !include "${PROJECT_DIR}\\packaging\\collector-install.nsh"
 
 # Names of earlier releases, which were also their exe names. Only used to
@@ -53,13 +53,15 @@ Function MAGINALIA_NdlocrPageCreate
   ${EndIf}
   ${NSD_CreateCheckbox} 0 0 100% 14u "NDLOCR-Lite 1.3.1（文字認識機能）"
   Pop $MAGINALIA_NDLOCR_CHECKBOX
+  IfFileExists "${MAGINALIA_COMPONENTS_DIR}\ndlocr\ndlocr-lite\ndlocr-lite.exe" MAGINALIA_NdlocrAlreadyInstalled
+  # Up to 0.2.x it was inside the installation folder.
   IfFileExists "$INSTDIR\resources\ndlocr\ndlocr-lite\ndlocr-lite.exe" MAGINALIA_NdlocrAlreadyInstalled
   ${NSD_Uncheck} $MAGINALIA_NDLOCR_CHECKBOX
   Goto MAGINALIA_NdlocrCheckboxReady
   MAGINALIA_NdlocrAlreadyInstalled:
     ${NSD_Check} $MAGINALIA_NDLOCR_CHECKBOX
   MAGINALIA_NdlocrCheckboxReady:
-  ${NSD_CreateLabel} 0 22u 100% 56u "書籍や資料の画像から文字を読み取り、引用の確認・修正を支援します。画像はこのPC内で処理され、インターネットへ送信しません。\r\n追加容量：約${MAGINALIA_NDLOCR_SIZE_MB} MB\r\n開発：国立国会図書館（MAGINALIAへの推奨を意味するものではありません）"
+  ${NSD_CreateLabel} 0 22u 100% 60u "書籍や資料の画像から文字を読み取り、引用の確認・修正を支援します。画像はこのPC内で処理され、インターネットへ送信しません。$\r$\n選ぶと、インストール中に約 ${MAGINALIA_NDLOCR_DOWNLOAD_MB} MB をダウンロードします（入れたあとの大きさは約 ${MAGINALIA_NDLOCR_SIZE_MB} MB）。一度入れると、更新のときはダウンロードしません。$\r$\n開発：国立国会図書館（MAGINALIAへの推奨を意味するものではありません）"
   Pop $0
   ${NSD_CreateButton} 0 84u 58% 16u "ライセンスと開発元を確認"
   Pop $0
@@ -98,12 +100,7 @@ FunctionEnd
 !macroend
 
 !macro customInstall
-  ${If} $MAGINALIA_NDLOCR_STATE == ${BST_CHECKED}
-    SetOutPath "$INSTDIR\resources\ndlocr"
-    File /r "${PROJECT_DIR}\packaging\runtime\ndlocr\*.*"
-  ${Else}
-    RMDir /r "$INSTDIR\resources\ndlocr"
-  ${EndIf}
+  !insertmacro MAGINALIA_InstallNdlocr
   StrCpy $MAGINALIA_OLD_LINK_REMOVED "0"
   !insertmacro MAGINALIA_RetireOldDesktopShortcut ALPHA1
   !insertmacro MAGINALIA_RetireOldDesktopShortcut PRERELEASE

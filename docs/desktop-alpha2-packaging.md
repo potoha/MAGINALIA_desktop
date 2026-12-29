@@ -12,7 +12,8 @@ Collector Native Messaging Host into the installer is described in
 
 `npm run dist:windows` (repository root) runs these steps in order:
 
-1. `package:windows:runtime`: Reviewer, NDLOCR, pandoc, contracts and tutorial.
+1. `package:windows:runtime`: Reviewer, pandoc, contracts, tutorial, and the pinned NDLOCR pack
+   (since 0.3.0; see "Downloads" in `apps/desktop/packaging/README.md`).
 2. `build:native`: `node-gyp rebuild` with N-API 8 and the static CRT (`/MT`).
 3. `package:windows:stage`: `scripts/shelf-mutex-addon.mjs` checks the addon
    and fails closed if it is missing or wrong. It then copies the addon and

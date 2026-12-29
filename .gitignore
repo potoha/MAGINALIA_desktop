@@ -8,6 +8,7 @@ apps/desktop/native/shelf-mutex/build/
 apps/desktop/native/windows-integration/build/
 apps/desktop/packaging/runtime/
 apps/desktop/packaging/.stage/
+apps/desktop/packaging/ndlocr-pack/
 packages/*/dist/
 *.log
 .venv/
@@ -31,3 +32,6 @@ docs/handoff/*-result.json
 
 # N2 natural theme check notebook result (generated when the notebook is run; never committed)
 docs/notebooks/*.result.json
+
+# Copy of manual/images for the HTML guide in development (scripts/build-manual-html.mjs)
+apps/desktop/packaging/manual/images/
