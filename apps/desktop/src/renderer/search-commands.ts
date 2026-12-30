@@ -75,7 +75,8 @@ export function registerSearchCommands(registry: CommandRegistry, dependencies: 
     description: "Insert the text selected in the Project search preview as a literal copy.",
     category: "Editor",
     keywords: ["insert", "search", "project", "copy", "挿入"],
-    when: "editor.hasDocument && projectSearch.hasSource"
+    // The source preview it copies from is in the classic sidebar; elsewhere 文書の一部を挿入 does this.
+    when: "screen.classic && editor.hasDocument && projectSearch.hasSource"
   }, () => {
     const outcome = dependencies.insertProjectSearchSelection();
     if (outcome === "empty-selection") throw new Error("Select text in the source preview before inserting it.");

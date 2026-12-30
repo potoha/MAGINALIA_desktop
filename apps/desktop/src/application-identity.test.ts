@@ -1,13 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
 import { PRODUCT_DISPLAY_NAME } from "./branding";
-import { establishApplicationIdentity, MAGINALIA_APPLICATION_NAME } from "./application-identity";
+import { establishApplicationIdentity, MAGINALIA_APPLICATION_NAME, MAGINALIA_APP_USER_MODEL_ID } from "./application-identity";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 describe("Electron application identity", () => {
-  it("uses the branded Alpha2 Wild Berry name", () => {
-    expect(MAGINALIA_APPLICATION_NAME).toBe("MAGINALIA Alpha2 Wild Berry");
+  it("uses the packaged appId as the Windows AppUserModelID", () => {
+    const builder = JSON.parse(readFileSync(resolve(__dirname, "../packaging/electron-builder.json"), "utf8"));
+    expect(MAGINALIA_APP_USER_MODEL_ID).toBe(builder.appId);
+  });
+
+  it("uses the branded release name", () => {
+    expect(MAGINALIA_APPLICATION_NAME).toBe("MAGINALIA Alpha 3 dancing goat");
     expect(MAGINALIA_APPLICATION_NAME).toBe(PRODUCT_DISPLAY_NAME);
   });
 
@@ -70,9 +75,9 @@ describe("Electron application identity", () => {
     };
     try {
       const identity = establishApplicationIdentity(application);
-      expect(identity.applicationName).toBe("MAGINALIA Alpha2 Wild Berry");
+      expect(identity.applicationName).toBe("MAGINALIA Alpha 3 dancing goat");
       expect(identity.userDataPath).toBe(alpha1UserData);
-      expect(join(roaming, "MAGINALIA Alpha2 Wild Berry")).not.toBe(alpha1UserData);
+      expect(join(roaming, "MAGINALIA Alpha 3 dancing goat")).not.toBe(alpha1UserData);
     } finally {
       rmSync(profileParent, { recursive: true, force: true });
     }

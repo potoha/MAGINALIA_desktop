@@ -230,7 +230,7 @@ async function exerciseProjectRowKeyboard(window: BrowserWindow): Promise<void> 
 
 async function exerciseExplorerActions(window: BrowserWindow): Promise<void> {
   const result = await window.webContents.executeJavaScript(`(() => {
-    const file = document.querySelector('#explorer-tree button[data-explorer-file-id]');
+    const file = [...document.querySelectorAll('#explorer-tree button[data-explorer-file-id]')].find((button) => !button.classList.contains('selected'));
     const row = file?.closest('.explorer-row');
     const actions = row?.querySelector('.explorer-row-actions');
     if (!(file instanceof HTMLButtonElement) || !(row instanceof HTMLDivElement) || !(actions instanceof HTMLElement)) return null;
@@ -255,7 +255,8 @@ async function exerciseExplorerActions(window: BrowserWindow): Promise<void> {
     compact: boolean;
   } | null;
   if (!result) throw new Error("Project smoke could not locate the real Project Explorer row actions.");
-  if (JSON.stringify(result.labels) !== JSON.stringify(["Sync", "Delete"])) {
+  // Row commands live in one "⋯" menu (same commands as the right-click menu).
+  if (JSON.stringify(result.labels) !== JSON.stringify(["⋯"])) {
     throw new Error(`Project Explorer row actions changed unexpectedly: ${JSON.stringify(result.labels)}.`);
   }
   if (!result.hiddenByDefault || !result.visibleOnFocusWithin || !result.noOverlap || !result.compact) {
@@ -322,18 +323,30 @@ export async function runProjectRestoreSmoke(window: BrowserWindow, fixtureRoot:
       && state.status === "saved",
     "remembered Project and saved file after restart"
   );
+  // Folders start collapsed: open 資料 › 執筆 › 深い like a user would, then read
+  // the hierarchy from aria-level (the tree is a flat ARIA tree).
   const readTreeResult = () => window.webContents.executeJavaScript(`(() => {
     const tree = document.querySelector("#explorer-tree");
-    const target = [...(tree?.querySelectorAll("button[data-explorer-file-name]") ?? [])]
-      .find((button) => button.dataset.explorerFileName === "資料/執筆/深い/研究ノート.md");
-    if (!(tree instanceof HTMLUListElement) || !(target instanceof HTMLButtonElement)) return null;
+    if (!(tree instanceof HTMLUListElement)) return null;
+    const rows = () => [...tree.querySelectorAll('[role="treeitem"][data-explorer-entry-id]')];
+    for (const name of ["資料", "執筆", "深い"]) {
+      const folder = rows().find((row) => row.querySelector(".explorer-entry-title")?.textContent?.trim() === name);
+      if (folder && folder.getAttribute("aria-expanded") === "false") { folder.click(); return null; }
+    }
+    const all = rows();
+    const index = all.findIndex((button) => button.dataset.explorerFileName === "資料/執筆/深い/研究ノート.md");
+    const target = all[index];
+    if (!(target instanceof HTMLButtonElement)) return null;
     const ancestors = [];
-    let parentList = target.closest(".explorer-node")?.parentElement;
-    while (parentList instanceof HTMLUListElement && parentList !== tree) {
-      const folder = parentList.parentElement;
-      if (!(folder instanceof HTMLLIElement) || !folder.dataset.explorerFolderId) return null;
-      ancestors.push(folder.querySelector(":scope > .explorer-row .explorer-entry-title")?.textContent?.trim() ?? "");
-      parentList = folder.parentElement;
+    let level = Number(target.getAttribute("aria-level"));
+    for (let cursor = index - 1; cursor >= 0 && level > 1; cursor -= 1) {
+      const candidate = all[cursor];
+      const candidateLevel = Number(candidate.getAttribute("aria-level"));
+      if (candidateLevel < level) {
+        if (candidate.getAttribute("aria-expanded") !== "true") return null;
+        ancestors.push(candidate.querySelector(".explorer-entry-title")?.textContent?.trim() ?? "");
+        level = candidateLevel;
+      }
     }
     const title = target.querySelector(".explorer-entry-title");
     return {

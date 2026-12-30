@@ -1,3 +1,4 @@
+// 仕様: VER-01, VER-02, VER-03
 import { describe, expect, it, vi } from "vitest";
 import type {
   CreateRepositoryHistoryResult,

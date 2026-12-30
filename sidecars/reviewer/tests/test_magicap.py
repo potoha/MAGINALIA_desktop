@@ -416,6 +416,31 @@ def test_capture_orientation_override_is_stored_and_replaces_auto_detection(tmp_
     assert page["page_ocr_transcription"] == "左右"
 
 
+def test_page_transcription_breaks_between_dan_but_capture_quote_stays_joined(tmp_path: Path) -> None:
+    # ORQ-07 / D-ORQ-06: the page transcription a person reads separates 段; the quote candidates do not.
+    workspace, service = importer(tmp_path)
+    bundle = tmp_path / "dan.magicap"; make_magicap(bundle)
+    service.import_magicap(bundle, bundle.name)
+    page_id = str(workspace.list_pages()[0]["id"])
+    assert workspace.transition(page_id, {"PENDING"}, "RUNNING")
+    regions = [
+        {"id": "u1", "band": 1, "left": .6, "top": .05, "right": .8, "bottom": .45, "kind": "LINE", "text": "あいう"},
+        {"id": "u2", "band": 1, "left": .2, "top": .05, "right": .4, "bottom": .45, "kind": "LINE", "text": "えお"},
+        {"id": "l1", "band": 2, "left": .6, "top": .55, "right": .8, "bottom": .95, "kind": "LINE", "text": "かき"},
+        {"id": "l2", "band": 2, "left": .2, "top": .55, "right": .4, "bottom": .95, "kind": "LINE", "text": "くけこ"},
+    ]
+    annotation_ids = [str(a["id"]) for a in workspace.get_page(page_id)["annotations"]]
+    workspace.save_ocr(page_id, regions, {"engine": "test"}, capture_ocr={i: {"regions": regions} for i in annotation_ids})
+    page = workspace.get_page(page_id)
+    assert page is not None
+    assert page["page_ocr_transcription"] == "あいうえお\n\nかきくけこ"
+    assert page["page_ocr_transcription_lines"] == "あいう\nえお\n\nかき\nくけこ"  # ORQ-09, display only
+    for annotation in page["annotations"]:
+        candidates = annotation["candidates"]
+        assert candidates["quote"] == "あいうえおかきくけこ"
+        assert all("\n" not in str(value) for value in candidates.values())
+
+
 def test_api_imports_magicap_and_approves_a_capture(tmp_path: Path) -> None:
     bundle = tmp_path / "book.magicap"; make_magicap(bundle)
     app = create_app(Settings(workspace=tmp_path / "workspace"))

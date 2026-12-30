@@ -1,7 +1,10 @@
 {
   "appId": "org.maginalia.desktop.alpha1",
-  "productName": "MAGINALIA Alpha2 Wild Berry",
+  "productName": "MAGINALIA",
   "asar": true,
+  "publish": null,
+  "compression": "maximum",
+  "electronLanguages": ["ja", "en-US"],
   "directories": {
     "app": "packaging/.stage/app",
     "output": "release"
@@ -18,34 +21,37 @@
     { "from": "packaging/runtime/pandoc", "to": "pandoc" },
     { "from": "packaging/runtime/ndlocr-runtime-contract.json", "to": "ndlocr-runtime-contract.json" },
     { "from": "packaging/runtime/tutorial-sample", "to": "tutorial-sample" },
-    { "from": "packaging/manual", "to": "manual", "filter": ["マニュアル.pdf"] },
+    { "from": "packaging/manual", "to": "manual", "filter": ["index.html", "マニュアル.pdf"] },
+    { "from": "../../manual/images", "to": "manual/images" },
     { "from": "packaging/runtime/THIRD-PARTY-NOTICES", "to": "THIRD-PARTY-NOTICES" },
     { "from": "packaging/runtime/shelf-mutex", "to": "shelf-mutex", "filter": ["shelf_mutex.node", "PROVENANCE.json"] },
-    { "from": "packaging/runtime/windows-integration", "to": "windows-integration", "filter": ["windows_integration.node", "PROVENANCE.json"] },
-    { "from": "packaging/runtime/collector-host", "to": "collector-host", "filter": ["MAGINALIA-Collector-Host.exe", "shelf_mutex.node", "LICENSE.txt", "NOTICE.txt", "NODE-LICENSE.txt", "PROVENANCE.txt"] },
-    { "from": "packaging/runtime/collector-extension", "to": "collector-extension" },
-    { "from": "packaging/runtime/collector-payload.json", "to": "collector-payload.json" }
+    { "from": "packaging/runtime/collector-host", "to": "collector-host", "filter": ["MAGINALIA-Collector-Host.exe", "org.maginalia.collector.json", "shelf_mutex.node", "LICENSE.txt", "NOTICE.txt", "NODE-LICENSE.txt", "PROVENANCE.txt"] },
+    { "from": "packaging/runtime/collector-extension", "to": "collector-extension" }
   ],
   "win": {
-    "target": [{ "target": "nsis", "arch": ["x64"] }],
+    "target": [{ "target": "nsis-web", "arch": ["x64"] }],
     "icon": "packaging/.stage/app/dist/branding/maginalia.ico",
     "artifactName": "MAGINALIA-desktop-${version}-Setup.exe"
   },
   "nsis": {
     "oneClick": false,
     "perMachine": false,
-    "allowElevation": true,
+    "allowElevation": false,
     "allowToChangeInstallationDirectory": false,
     "installerIcon": "packaging/.stage/app/dist/branding/maginalia.ico",
     "uninstallerIcon": "packaging/.stage/app/dist/branding/maginalia.ico",
     "createStartMenuShortcut": true,
     "createDesktopShortcut": false,
-    "shortcutName": "MAGINALIA Alpha2 Wild Berry",
+    "shortcutName": "MAGINALIA",
     "deleteAppDataOnUninstall": false,
     "runAfterFinish": true,
     "language": 1041,
     "installerLanguages": ["ja_JP"],
     "displayLanguageSelector": false,
-    "include": "packaging/installer-shortcut.nsh"
+    "include": "packaging/installer-shortcut.nsh",
+    "differentialPackage": false
+  },
+  "nsisWeb": {
+    "appPackageUrl": "unused: packaging/web-install.nsh downloads and checks the package"
   }
 }

@@ -9,7 +9,10 @@ import {
   LIST_EXPLORER_CHANNEL,
   CREATE_EXPLORER_FOLDER_CHANNEL,
   DELETE_EXPLORER_FILE_CHANNEL,
+  MOVE_EXPLORER_ENTRY_CHANNEL,
   type OpenDocumentResult,
+  type ExplorerMoveEntryRequest,
+  type ExplorerMoveEntryResult,
   type ExplorerDeleteFileRequest,
   type ExplorerDeleteFileResult,
   type ExplorerCreateFolderRequest,
@@ -136,18 +139,7 @@ import {
   CONFIGURE_COLLECTOR_SAVE_DESTINATION_CHANNEL,
   type CollectorSaveDestinationIpcResult
 } from "./collector-save-destination-ipc";
-import {
-  COLLECTOR_INTEGRATION_CHANNEL,
-  COLLECTOR_NOTICES_EVENT_CHANNEL,
-  DISMISS_COLLECTOR_NOTICE_CHANNEL,
-  GET_COLLECTOR_NOTICES_CHANNEL,
-  isCollectorIntegrationRequest,
-  isCollectorNoticeId,
-  isCollectorNoticeList,
-  type CollectorIntegrationRequest,
-  type CollectorIntegrationResponse
-} from "./collector-integration-ipc";
-import type { CollectorNotice } from "./collector-integration-notices";
+import { COLLECTOR_LINK_CHANNEL, isCollectorLinkRequest, type CollectorLinkRequest, type CollectorLinkResponse } from "./collector-link-ipc";
 import {
   CREATE_WORKDESK_CHANNEL,
   CREATE_WORKDESK_FILE_CHANNEL,
@@ -219,8 +211,20 @@ import {
 } from "./application-menu-contract";
 import { createSettingsPanelPreloadApi, type SettingsPanelPreloadApi } from "./features/settings-panel/shared/preload-api";
 import { createThemePreloadApi, type ThemePreloadApi } from "./features/theme/shared/preload-api";
+import { createBackupPreloadApi, type BackupPreloadApi } from "./features/backup-sync/shared/preload-api";
 import { createExportPresetsPreloadApi, type ExportPresetsPreloadApi } from "./features/export-presets/shared/preload-api";
+import { createExoStoragePreloadApi, type ExoStoragePreloadApi } from "./features/exo-storage/shared/preload-api";
+import { createExoWindowsPreloadApi, type ExoWindowsPreloadApi } from "./features/exo-windows/shared/preload-api";
+import { createManuscriptCountPreloadApi, type ManuscriptCountPreloadApi } from "./features/manuscript-count/shared/ipc-contract";
+import { createTutorialPreloadApi, type TutorialPreloadApi } from "./features/tutorial/shared/ipc-contract";
+import { createBibliographyPreloadApi, type BibliographyPreloadApi } from "./features/bibliography/shared/preload-api";
+import { createReferenceViewPreloadApi, type ReferenceViewPreloadApi } from "./features/reference-view/shared/preload-api";
+import { createLibraryIndexPreloadApi, type LibraryIndexPreloadApi } from "./features/library-index/shared/preload-api";
 import { createKnowledgePreloadApi, type KnowledgePreloadApi } from "./features/knowledge/shared/preload-api";
+import { createModManagerPreloadApi, type ModManagerPreloadApi } from "./features/mod-manager/shared/preload-api";
+import { createDocumentHistoryPreloadApi, type DocumentHistoryPreloadApi } from "./features/document-history/shared/preload-api";
+import { createQuoteCorrectionPreloadApi, type QuoteCorrectionPreloadApi } from "./features/quote-correction/shared/preload-api";
+import { createShelfCapturePreloadApi, type ShelfCapturePreloadApi } from "./features/shelf-capture/shared/preload-api";
 
 export const OPEN_MARKDOWN_CHANNEL = "maginalia:open-markdown";
 export const SAVE_MARKDOWN_CHANNEL = "maginalia:save-markdown";
@@ -229,7 +233,8 @@ export {
   OPEN_MANUSCRIPT_CHANNEL,
   LIST_EXPLORER_CHANNEL,
   CREATE_EXPLORER_FOLDER_CHANNEL,
-  DELETE_EXPLORER_FILE_CHANNEL
+  DELETE_EXPLORER_FILE_CHANNEL,
+  MOVE_EXPLORER_ENTRY_CHANNEL
 } from "./document-workspace-ipc";
 export {
   CREATE_PROJECT_CHANNEL,
@@ -396,10 +401,7 @@ export interface MarkdownPreloadApi {
   openBundledManual?(): Promise<OpenBundledManualResult>;
   configureCollectorSaveDestination?(): Promise<CollectorSaveDestinationIpcResult>;
   clearCollectorSaveDestination?(): Promise<CollectorSaveDestinationIpcResult>;
-  runCollectorIntegration?(request: CollectorIntegrationRequest): Promise<CollectorIntegrationResponse>;
-  getCollectorNotices?(): Promise<readonly CollectorNotice[]>;
-  dismissCollectorNotice?(noticeId: string): Promise<readonly CollectorNotice[]>;
-  onCollectorNotices?(callback: (notices: readonly CollectorNotice[]) => void): EventUnsubscribe;
+  runCollectorLink?(request: CollectorLinkRequest): Promise<CollectorLinkResponse>;
   openMarkdown(): Promise<OpenMarkdownResult>;
   saveMarkdown(request: SaveMarkdownRequest): Promise<SaveMarkdownResult>;
   openDocument?(): Promise<OpenDocumentResult>;
@@ -407,6 +409,7 @@ export interface MarkdownPreloadApi {
   listExplorer?(request: ExplorerListRequest): Promise<ExplorerListResult>;
   createExplorerFolder?(request: ExplorerCreateFolderRequest): Promise<CreateFolderResult>;
   deleteExplorerFile?(request: ExplorerDeleteFileRequest): Promise<ExplorerDeleteFileResult>;
+  moveExplorerEntry?(request: ExplorerMoveEntryRequest): Promise<ExplorerMoveEntryResult>;
   openProject?(): Promise<ProjectOpenResult>;
   createProject?(request: CreateProjectRequest): Promise<ProjectCreateResultWithCancel>;
   restoreProject?(): Promise<ProjectRestoreResult>;
@@ -432,8 +435,11 @@ export interface MarkdownPreloadApi {
   changePrivateShelf?(): Promise<PrivateShelfChangeIpcResult>;
   /** Fires (without arguments) after the Private Shelf registry was changed from any surface. */
   onPrivateShelfChanged?(callback: () => void): EventUnsubscribe;
-  /** Opens the one managed Reviewer View; it accepts no renderer-controlled URL. */
-  openReviewerView?(): Promise<ReviewerViewOpenResult>;
+  /**
+   * Opens the one managed Reviewer View, optionally in an exo child window and at one quotation; it accepts no
+   * renderer-controlled URL.
+   */
+  openReviewerView?(windowId?: string, annotationId?: string): Promise<ReviewerViewOpenResult>;
   closeReviewerView?(): Promise<ReviewerViewCloseResult>;
   /** Layout-only bounds for the fixed Reviewer central service view. */
   setReviewerViewBounds?(bounds: ReviewerViewBounds): Promise<void>;
@@ -474,15 +480,13 @@ export type CompleteMarkdownPreloadApi = MarkdownPreloadApi & {
   openBundledManual(): Promise<OpenBundledManualResult>;
   configureCollectorSaveDestination(): Promise<CollectorSaveDestinationIpcResult>;
   clearCollectorSaveDestination(): Promise<CollectorSaveDestinationIpcResult>;
-  runCollectorIntegration(request: CollectorIntegrationRequest): Promise<CollectorIntegrationResponse>;
-  getCollectorNotices(): Promise<readonly CollectorNotice[]>;
-  dismissCollectorNotice(noticeId: string): Promise<readonly CollectorNotice[]>;
-  onCollectorNotices(callback: (notices: readonly CollectorNotice[]) => void): EventUnsubscribe;
+  runCollectorLink(request: CollectorLinkRequest): Promise<CollectorLinkResponse>;
   openDocument(): Promise<OpenDocumentResult>;
   openManuscript(request: OpenManuscriptRequest): Promise<OpenManuscriptResult>;
   listExplorer(request: ExplorerListRequest): Promise<ExplorerListResult>;
   createExplorerFolder(request: ExplorerCreateFolderRequest): Promise<CreateFolderResult>;
   deleteExplorerFile(request: ExplorerDeleteFileRequest): Promise<ExplorerDeleteFileResult>;
+  moveExplorerEntry(request: ExplorerMoveEntryRequest): Promise<ExplorerMoveEntryResult>;
   openProject(): Promise<ProjectOpenResult>;
   createProject(request: CreateProjectRequest): Promise<ProjectCreateResultWithCancel>;
   restoreProject(): Promise<ProjectRestoreResult>;
@@ -506,7 +510,8 @@ export type CompleteMarkdownPreloadApi = MarkdownPreloadApi & {
   refreshShelf(): Promise<RefreshShelfResult>;
   changePrivateShelf(): Promise<PrivateShelfChangeIpcResult>;
   onPrivateShelfChanged(callback: () => void): EventUnsubscribe;
-  openReviewerView(): Promise<ReviewerViewOpenResult>;
+  /** `windowId` names an exo child window to show the view in; the main window without it. */
+  openReviewerView(windowId?: string, annotationId?: string): Promise<ReviewerViewOpenResult>;
   closeReviewerView(): Promise<ReviewerViewCloseResult>;
   setReviewerViewBounds(bounds: ReviewerViewBounds): Promise<void>;
   resolveReferences(request: ResolveReferencesRequest): Promise<ResolveReferencesResult>;
@@ -535,8 +540,21 @@ export type CompleteMarkdownPreloadApi = MarkdownPreloadApi & {
   onAutosaveFlushRequest(callback: AutosaveFlushCallback): EventUnsubscribe;
   settingsPanel: SettingsPanelPreloadApi;
   theme: ThemePreloadApi;
+  backup: BackupPreloadApi;
   exportPresets: ExportPresetsPreloadApi;
+  exoStorage: ExoStoragePreloadApi;
+  exoWindows: ExoWindowsPreloadApi;
   knowledge: KnowledgePreloadApi;
+  modManager: ModManagerPreloadApi;
+  shelfCapture: ShelfCapturePreloadApi;
+  quoteCorrection: QuoteCorrectionPreloadApi;
+  documentHistory: DocumentHistoryPreloadApi;
+  bibliography: BibliographyPreloadApi;
+  manuscriptCount: ManuscriptCountPreloadApi;
+  /** The practice quotations of チュートリアル. */
+  tutorial: TutorialPreloadApi;
+  libraryIndex: LibraryIndexPreloadApi;
+  referenceView: ReferenceViewPreloadApi;
 };
 
 export type MarkdownInvoke = (channel: string, ...args: readonly unknown[]) => Promise<unknown>;
@@ -576,31 +594,11 @@ export function createMarkdownPreloadApi(
     openBundledManual: () => invoke(OPEN_BUNDLED_MANUAL_CHANNEL) as Promise<OpenBundledManualResult>,
     configureCollectorSaveDestination: () => invoke(CONFIGURE_COLLECTOR_SAVE_DESTINATION_CHANNEL) as Promise<CollectorSaveDestinationIpcResult>,
     clearCollectorSaveDestination: () => invoke(CLEAR_COLLECTOR_SAVE_DESTINATION_CHANNEL) as Promise<CollectorSaveDestinationIpcResult>,
-    runCollectorIntegration: (request) => {
-      if (!isCollectorIntegrationRequest(request)) throw new TypeError("The Collector integration request is invalid.");
+    runCollectorLink: (request) => {
+      if (!isCollectorLinkRequest(request)) throw new TypeError("The Collector request is invalid.");
       // Copy the validated fields only: nothing else the caller attached can reach the main process.
-      const { intent, confirmReplaceForeign, proceedWithoutSupportedBrowser, browser } = request;
-      return invoke(COLLECTOR_INTEGRATION_CHANNEL, {
-        intent,
-        ...(confirmReplaceForeign === undefined ? {} : { confirmReplaceForeign }),
-        ...(proceedWithoutSupportedBrowser === undefined ? {} : { proceedWithoutSupportedBrowser }),
-        ...(browser === undefined ? {} : { browser })
-      }) as Promise<CollectorIntegrationResponse>;
-    },
-    getCollectorNotices: async () => {
-      const notices = await invoke(GET_COLLECTOR_NOTICES_CHANNEL);
-      return isCollectorNoticeList(notices) ? notices : [];
-    },
-    dismissCollectorNotice: async (noticeId) => {
-      if (!isCollectorNoticeId(noticeId)) throw new TypeError("The Collector notice id is invalid.");
-      const notices = await invoke(DISMISS_COLLECTOR_NOTICE_CHANNEL, noticeId);
-      return isCollectorNoticeList(notices) ? notices : [];
-    },
-    onCollectorNotices: (callback) => {
-      if (typeof callback !== "function") throw new TypeError("The Collector notices callback is invalid.");
-      return subscribe(COLLECTOR_NOTICES_EVENT_CHANNEL, (value) => {
-        if (isCollectorNoticeList(value)) callback(value);
-      });
+      const { intent, browser } = request;
+      return invoke(COLLECTOR_LINK_CHANNEL, { intent, ...(browser === undefined ? {} : { browser }) }) as Promise<CollectorLinkResponse>;
     },
     openMarkdown: () => invoke(OPEN_MARKDOWN_CHANNEL) as Promise<OpenMarkdownResult>,
     saveMarkdown: (request) => invoke(SAVE_MARKDOWN_CHANNEL, request) as Promise<SaveMarkdownResult>,
@@ -609,6 +607,7 @@ export function createMarkdownPreloadApi(
     listExplorer: (request) => invoke(LIST_EXPLORER_CHANNEL, request) as Promise<ExplorerListResult>,
     createExplorerFolder: (request) => invoke(CREATE_EXPLORER_FOLDER_CHANNEL, request) as Promise<CreateFolderResult>,
     deleteExplorerFile: (request) => invoke(DELETE_EXPLORER_FILE_CHANNEL, request) as Promise<ExplorerDeleteFileResult>,
+    moveExplorerEntry: (request) => invoke(MOVE_EXPLORER_ENTRY_CHANNEL, request) as Promise<ExplorerMoveEntryResult>,
     openProject: () => invoke(OPEN_PROJECT_CHANNEL) as Promise<ProjectOpenResult>,
     createProject: (request) => invoke(CREATE_PROJECT_CHANNEL, request) as Promise<ProjectCreateResultWithCancel>,
     restoreProject: () => invoke(RESTORE_PROJECT_CHANNEL) as Promise<ProjectRestoreResult>,
@@ -638,7 +637,9 @@ export function createMarkdownPreloadApi(
         if (value === PRIVATE_SHELF_CHANGED_EVENT_VALUE) callback();
       });
     },
-    openReviewerView: () => invoke(OPEN_REVIEWER_VIEW_CHANNEL) as Promise<ReviewerViewOpenResult>,
+    openReviewerView: (windowId, annotationId) => (annotationId !== undefined
+      ? invoke(OPEN_REVIEWER_VIEW_CHANNEL, windowId, annotationId)
+      : windowId === undefined ? invoke(OPEN_REVIEWER_VIEW_CHANNEL) : invoke(OPEN_REVIEWER_VIEW_CHANNEL, windowId)) as Promise<ReviewerViewOpenResult>,
     closeReviewerView: () => invoke(CLOSE_REVIEWER_VIEW_CHANNEL) as Promise<ReviewerViewCloseResult>,
     setReviewerViewBounds: (bounds) => invoke(SET_REVIEWER_VIEW_BOUNDS_CHANNEL, bounds) as Promise<void>,
     resolveReferences: (request) =>
@@ -738,7 +739,19 @@ export function createMarkdownPreloadApi(
     },
     settingsPanel: createSettingsPanelPreloadApi(invoke),
     theme: createThemePreloadApi(invoke),
+    backup: createBackupPreloadApi(invoke, subscribe),
     exportPresets: createExportPresetsPreloadApi(invoke),
+    exoStorage: createExoStoragePreloadApi(invoke),
+    exoWindows: createExoWindowsPreloadApi(invoke, subscribe),
     knowledge: createKnowledgePreloadApi(invoke),
+    modManager: createModManagerPreloadApi(invoke),
+    shelfCapture: createShelfCapturePreloadApi(invoke),
+    quoteCorrection: createQuoteCorrectionPreloadApi(invoke),
+    documentHistory: createDocumentHistoryPreloadApi(invoke),
+    bibliography: createBibliographyPreloadApi(invoke),
+    manuscriptCount: createManuscriptCountPreloadApi(invoke),
+    tutorial: createTutorialPreloadApi(invoke),
+    libraryIndex: createLibraryIndexPreloadApi(invoke),
+    referenceView: createReferenceViewPreloadApi(invoke),
   };
 }

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Dirent } from "node:fs";
-import { lstat, mkdir, readdir, realpath, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readdir, realpath, rename, writeFile } from "node:fs/promises";
 import * as path from "node:path";
 
 export interface DocumentSummary {
@@ -30,6 +30,9 @@ export interface ExplorerListed {
 
 export type ExplorerListResult = ExplorerListed | DocumentWorkspaceFailure;
 export type CreateFolderResult = { readonly kind: "created"; readonly entry: ExplorerEntry } | DocumentWorkspaceFailure;
+export type MoveExplorerEntryResult =
+  | { readonly kind: "moved"; readonly entry: ExplorerEntry; readonly previousRelativeName: string }
+  | DocumentWorkspaceFailure;
 export type ResolveExplorerFileResult =
   | { readonly kind: "resolved"; readonly entry: ExplorerEntry; readonly canonicalPath: string }
   | DocumentWorkspaceFailure;
@@ -57,7 +60,10 @@ export type DocumentWorkspaceFailureCode =
   | "invalid-folder-name"
   | "folder-exists"
   | "folder-create-failed"
-  | "explorer-entry-unavailable";
+  | "explorer-entry-unavailable"
+  | "invalid-entry-name"
+  | "entry-exists"
+  | "entry-move-failed";
 
 export interface DocumentWorkspaceFailure {
   readonly kind: "error";
@@ -236,6 +242,31 @@ function errorCode(error: unknown): string | undefined {
   return typeof code === "string" ? code : undefined;
 }
 
+type BigIntLstat = (
+  targetPath: string,
+  options: { readonly bigint: true }
+) => Promise<{ readonly dev: bigint; readonly ino: bigint }>;
+
+/**
+ * Return true when `candidatePath` already exists as a distinct filesystem entry from `sourcePath`.
+ * Uses `{ bigint: true }` so 64-bit NTFS file IDs on Windows compare accurately without precision loss.
+ */
+export async function isDistinctExistingEntry(
+  sourcePath: string,
+  candidatePath: string,
+  readLstat: BigIntLstat = (targetPath, options) => lstat(targetPath, options)
+): Promise<boolean> {
+  let candidateStat;
+  try {
+    candidateStat = await readLstat(candidatePath, { bigint: true });
+  } catch (error: unknown) {
+    if (errorCode(error) === "ENOENT") return false;
+    throw error;
+  }
+  const sourceStat = await readLstat(sourcePath, { bigint: true });
+  return candidateStat.dev !== sourceStat.dev || candidateStat.ino !== sourceStat.ino;
+}
+
 function rootFailure(error: unknown): DocumentWorkspaceFailure {
   switch (errorCode(error)) {
     case "ENOENT":
@@ -348,6 +379,22 @@ interface ExplorerRecord extends ExplorerEntry {
   readonly canonicalPath: string;
 }
 
+/**
+ * Reserved folders (the Workdesk's `projects/`) are matched without regard to
+ * letter case or Unicode form: on Windows and macOS `Projects` is the same
+ * folder as `projects`.
+ */
+export function isExcludedRelativeName(relativeName: string, excludedRelativeRoots: readonly string[]): boolean {
+  if (excludedRelativeRoots.length === 0) return false;
+  const caseInsensitive = process.platform === "win32" || process.platform === "darwin";
+  const fold = (value: string) => caseInsensitive ? value.normalize("NFC").toLowerCase() : value.normalize("NFC");
+  const name = fold(relativeName);
+  return excludedRelativeRoots.some((excluded) => {
+    const reserved = fold(excluded);
+    return name === reserved || name.startsWith(`${reserved}/`);
+  });
+}
+
 async function listExplorerEntries(canonicalRoot: string, excludedRelativeRoots: readonly string[] = []): Promise<ExplorerRecord[]> {
   const found: ExplorerRecord[] = [];
   const visit = async (directory: string, parentId: string | null): Promise<void> => {
@@ -367,7 +414,7 @@ async function listExplorerEntries(canonicalRoot: string, excludedRelativeRoots:
       const canonicalPath = await realpath(candidate);
       const relativeName = projectRelativeName(canonicalRoot, canonicalPath);
       if (canonicalPath !== candidate || relativeName === null) continue;
-      if (excludedRelativeRoots.some((excluded) => relativeName === excluded || relativeName.startsWith(`${excluded}/`))) continue;
+      if (isExcludedRelativeName(relativeName, excludedRelativeRoots)) continue;
       const kind = stats.isDirectory() ? "folder" : isMarkdownName(entry.name) ? "markdown" : "file";
       const record: ExplorerRecord = {
         entryId: explorerIdForPath(canonicalRoot, relativeName, kind), parentId,
@@ -386,8 +433,11 @@ function explorerSummary({ canonicalPath: _canonicalPath, ...entry }: ExplorerRe
 }
 
 export class DocumentWorkspaceService {
-  private readonly documents = new Map<string, DocumentRecord>();
-  private readonly owners = new Map<object, DocumentRecord>();
+  /**
+   * One open root per owner. Owners never share records: the same folder may be open for the window, for a
+   * validation and for a read-only view at once, and closing or replacing one leaves the others usable.
+   */
+  private owners = new WeakMap<object, DocumentRecord>();
 
   /** Explorer-only visibility rules never change the physical tree or Project search. */
   public async listExplorerForOwner(
@@ -404,7 +454,8 @@ export class DocumentWorkspaceService {
   }
 
   public async createFolderForOwner(
-    owner: unknown, documentId: unknown, parentEntryId: unknown, name: unknown
+    owner: unknown, documentId: unknown, parentEntryId: unknown, name: unknown,
+    excludedRelativeRoots: readonly string[] = []
   ): Promise<CreateFolderResult> {
     if (!isSafeExplorerName(name)) {
       return { kind: "error", code: "invalid-folder-name", message: "Use a folder name without a leading dot, path separators, or reserved characters." };
@@ -414,6 +465,10 @@ export class DocumentWorkspaceService {
     const normalizedName = name.trim();
     const candidate = path.join(parent.canonicalPath, normalizedName);
     if (!isDirectChild(parent.canonicalPath, candidate)) return EXPLORER_ENTRY_UNAVAILABLE;
+    const plannedRelativeName = projectRelativeName(parent.canonicalRoot, candidate);
+    if (plannedRelativeName !== null && isExcludedRelativeName(plannedRelativeName, excludedRelativeRoots)) {
+      return { kind: "error", code: "invalid-folder-name", message: "That name is reserved here. Choose another name." };
+    }
     try {
       if (await this.hasNameCollision(parent.canonicalPath, normalizedName)) {
         return { kind: "error", code: "folder-exists", message: "An entry with that name already exists. Choose another name." };
@@ -425,6 +480,82 @@ export class DocumentWorkspaceService {
     const relativeName = projectRelativeName(parent.canonicalRoot, candidate);
     if (relativeName === null) return EXPLORER_ENTRY_UNAVAILABLE;
     return { kind: "created", entry: { entryId: explorerIdForPath(parent.canonicalRoot, relativeName, "folder"), parentId: parentEntryId as string | null, displayName: normalizedName, relativeName, kind: "folder" } };
+  }
+
+  /**
+   * Rename and/or move one Explorer entry (file or folder) inside the same root.
+   * The parent is an Explorer folder ID or null for the root. Markdown files keep
+   * a Markdown extension; a name typed without one gets the old extension back.
+   */
+  public async moveExplorerEntryForOwner(
+    owner: unknown, documentId: unknown, entryId: unknown, parentEntryId: unknown, name: unknown,
+    excludedRelativeRoots: readonly string[] = []
+  ): Promise<MoveExplorerEntryResult> {
+    const root = await this.resolveDocumentRoot(owner, documentId);
+    if (root.kind !== "resolved") return root;
+    if (!isOpaqueId(entryId) || (parentEntryId !== null && !isOpaqueId(parentEntryId))) return EXPLORER_ENTRY_UNAVAILABLE;
+    if (!isSafeExplorerName(name)) {
+      return { kind: "error", code: "invalid-entry-name", message: "Use a name without a leading dot, path separators, or reserved characters." };
+    }
+    try {
+      const entries = await listExplorerEntries(root.canonicalRoot, excludedRelativeRoots);
+      const record = entries.find((entry) => entry.entryId === entryId);
+      if (!record || !await this.revalidateExplorerPath(root.canonicalRoot, record.canonicalPath, record.kind === "folder")) return EXPLORER_ENTRY_UNAVAILABLE;
+      let parentPath = root.canonicalRoot;
+      if (parentEntryId !== null) {
+        const parent = entries.find((entry) => entry.entryId === parentEntryId && entry.kind === "folder");
+        if (!parent || !await this.revalidateExplorerPath(root.canonicalRoot, parent.canonicalPath, true)) return EXPLORER_ENTRY_UNAVAILABLE;
+        parentPath = parent.canonicalPath;
+      }
+      if (record.kind === "folder" && (parentPath === record.canonicalPath || parentPath.startsWith(`${record.canonicalPath}${path.sep}`))) {
+        return { kind: "error", code: "entry-move-failed", message: "A folder cannot be moved into itself." };
+      }
+      let normalizedName = name.trim();
+      if (record.kind === "markdown" && !isMarkdownName(normalizedName)) normalizedName += path.extname(record.displayName);
+      if (!isSafeExplorerName(normalizedName) || path.extname(normalizedName).toLowerCase() === ".magi") {
+        return { kind: "error", code: "invalid-entry-name", message: "Use a name without a leading dot, path separators, or reserved characters." };
+      }
+      const candidate = path.join(parentPath, normalizedName);
+      if (!isDirectChild(parentPath, candidate)) return EXPLORER_ENTRY_UNAVAILABLE;
+      const relativeName = projectRelativeName(root.canonicalRoot, candidate);
+      if (relativeName === null) return EXPLORER_ENTRY_UNAVAILABLE;
+      if (isExcludedRelativeName(relativeName, excludedRelativeRoots)) {
+        return { kind: "error", code: "invalid-entry-name", message: "That name is reserved here. Choose another name." };
+      }
+      if (candidate === record.canonicalPath) return { kind: "moved", entry: explorerSummary(record), previousRelativeName: record.relativeName };
+      // A case-only rename of the same entry is allowed; any other existing entry is not.
+      const sameEntryCaseChange = path.dirname(candidate) === path.dirname(record.canonicalPath)
+        && normalizedName.toLowerCase() === record.displayName.toLowerCase();
+      const collision = sameEntryCaseChange
+        ? await isDistinctExistingEntry(record.canonicalPath, candidate)
+        : await this.hasNameCollision(parentPath, normalizedName);
+      if (collision) {
+        return { kind: "error", code: "entry-exists", message: "An entry with that name already exists. Choose another name." };
+      }
+      await rename(record.canonicalPath, candidate);
+      const kind = record.kind === "folder" ? "folder" : isMarkdownName(normalizedName) ? "markdown" : "file";
+      return {
+        kind: "moved",
+        previousRelativeName: record.relativeName,
+        entry: { entryId: explorerIdForPath(root.canonicalRoot, relativeName, kind), parentId: parentEntryId as string | null, displayName: normalizedName, relativeName, kind }
+      };
+    } catch (_error: unknown) {
+      return { kind: "error", code: "entry-move-failed", message: "The entry could not be renamed or moved. Check that no other app is using it." };
+    }
+  }
+
+  /** Main-process-only resolution for the host Trash coordinator, folders included. */
+  public async resolveExplorerEntryPath(
+    owner: unknown, documentId: unknown, entryId: unknown, excludedRelativeRoots: readonly string[] = []
+  ): Promise<ResolveExplorerFileResult> {
+    const root = await this.resolveDocumentRoot(owner, documentId);
+    if (root.kind !== "resolved") return root;
+    if (!isOpaqueId(entryId)) return EXPLORER_ENTRY_UNAVAILABLE;
+    try {
+      const record = (await listExplorerEntries(root.canonicalRoot, excludedRelativeRoots)).find((entry) => entry.entryId === entryId);
+      if (!record || !await this.revalidateExplorerPath(root.canonicalRoot, record.canonicalPath, record.kind === "folder")) return EXPLORER_ENTRY_UNAVAILABLE;
+      return { kind: "resolved", entry: explorerSummary(record), canonicalPath: record.canonicalPath };
+    } catch (_error: unknown) { return EXPLORER_ENTRY_UNAVAILABLE; }
   }
 
   /** Main-process-only resolution for the host Trash coordinator. Directories are never accepted. */
@@ -490,10 +621,7 @@ export class DocumentWorkspaceService {
       manuscripts
     };
 
-    const previous = this.owners.get(owner);
-    if (previous) this.documents.delete(previous.documentId);
     this.owners.set(owner, document);
-    this.documents.set(document.documentId, document);
 
     return {
       kind: "opened",
@@ -639,8 +767,8 @@ export class DocumentWorkspaceService {
       ...document,
       manuscripts: new Map(manuscriptRecords.map((manuscript) => [manuscript.manuscriptId, manuscript] as const))
     };
-    this.documents.set(updated.documentId, updated);
-    this.owners.set(updated.owner, updated);
+    // The owner may have opened another root while the folder was being read; that newer choice stays.
+    if (this.owners.get(updated.owner) === document) this.owners.set(updated.owner, updated);
     return {
       kind: "opened",
       document: { documentId: updated.documentId, displayName: updated.displayName },
@@ -724,8 +852,7 @@ export class DocumentWorkspaceService {
   }
 
   public dispose(): void {
-    this.documents.clear();
-    this.owners.clear();
+    this.owners = new WeakMap();
   }
 
   private async hasNameCollision(directory: string, name: string): Promise<boolean> {
@@ -760,6 +887,15 @@ export class DocumentWorkspaceService {
     } catch (_error: unknown) { return EXPLORER_ENTRY_UNAVAILABLE; }
   }
 
+  /** Main-process only: the root this window has open, if it holds `filePath`. */
+  public rootContaining(owner: object, filePath: string): string | null {
+    const document = this.owners.get(owner);
+    if (!document) return null;
+    const inside = path.relative(document.canonicalRoot, filePath);
+    const outside = inside === "" || inside === ".." || inside.startsWith(`..${path.sep}`) || path.isAbsolute(inside);
+    return outside ? null : document.canonicalRoot;
+  }
+
   private findDocument(owner: unknown, documentId: unknown): DocumentRecord | DocumentWorkspaceFailure {
     if (!isOwner(owner)) return INVALID_OWNER;
     if (!isOpaqueId(documentId)) return {
@@ -768,8 +904,8 @@ export class DocumentWorkspaceService {
       message: "The Document ID is invalid."
     };
 
-    const document = this.documents.get(documentId);
-    if (!document || document.owner !== owner) return DOCUMENT_NOT_OWNED;
+    const document = this.owners.get(owner);
+    if (!document || document.documentId !== documentId) return DOCUMENT_NOT_OWNED;
     return document;
   }
 }

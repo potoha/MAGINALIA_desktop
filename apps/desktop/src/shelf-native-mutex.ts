@@ -445,20 +445,21 @@ export async function acquireShelfMutex(options: AcquireShelfMutexOptions): Prom
   const acquireTimeoutMs = options.acquireTimeoutMs ?? SHELF_MUTEX_ACQUIRE_TIMEOUT_MS;
   const pollIntervalMs = options.pollIntervalMs ?? SHELF_MUTEX_POLL_INTERVAL_MS;
 
-  if (heldNames.has(name)) {
-    // The kernel mutex is recursive for the owning thread, so two async tasks in one
-    // process would both "acquire" it. In-process exclusion stays in JavaScript.
-    fail("shelf-write-busy", "This process already holds the Shelf write lock.", name);
-  }
-
   const handle = handleFor(name);
   const deadline = now() + acquireTimeoutMs;
   for (;;) {
-    // Another waiter in this process may have acquired the recursive OS mutex
-    // while this task was in `delay()`. Recheck immediately before every native
-    // wait so a second waiter cannot acquire recursively and replace its token.
+    // The kernel mutex is recursive for the owning thread, so two async tasks in one
+    // process would both "acquire" it. In-process exclusion stays in JavaScript: a
+    // second writer in this process (Reviewer approval sync, Shelf refresh, Shelf
+    // capture) waits for the first one, with the same deadline as a writer in
+    // another process, instead of failing at once. The check runs immediately
+    // before every native wait so a waiter can never acquire recursively.
     if (heldNames.has(name)) {
-      fail("shelf-write-busy", "This process already holds the Shelf write lock.", name);
+      if (now() >= deadline) {
+        fail("shelf-write-busy", "This process already holds the Shelf write lock.", name);
+      }
+      await delay(pollIntervalMs);
+      continue;
     }
     const result = native.acquire(handle, 0);
     if (result.acquired) {

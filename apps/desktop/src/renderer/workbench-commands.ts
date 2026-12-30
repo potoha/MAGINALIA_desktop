@@ -35,7 +35,7 @@ export function registerWorkbenchCommands(
   views: readonly WorkbenchView[]
 ): void {
   for (const [id, metadata] of Object.entries(LAYOUT_COMMANDS) as Array<[WorkbenchCommand, typeof LAYOUT_COMMANDS[WorkbenchCommand]]>) {
-    registry.register({ id, category: "View", ...metadata }, () => workbench.execute(id));
+    registry.register({ id, category: "View", when: "screen.classic", ...metadata }, () => workbench.execute(id));
   }
   for (const view of views) {
     registry.register({
@@ -43,7 +43,8 @@ export function registerWorkbenchCommands(
       title: `Show ${view.title}`,
       description: `Show the ${view.title} view in its registered sidebar.`,
       category: "View",
-      keywords: [view.id, view.defaultRegion, "view"]
+      keywords: [view.id, view.defaultRegion, "view"],
+      when: "screen.classic"
     }, () => workbench.showView(view.id));
   }
 }

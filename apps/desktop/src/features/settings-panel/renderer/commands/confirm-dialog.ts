@@ -46,7 +46,8 @@ export interface ConfirmDialog {
 }
 
 export interface ConfirmDialogOptions {
-  readonly document: Document;
+  /** A function is asked for each dialog: the window the person is acting in. */
+  readonly document: Document | (() => Document);
   /** Where the dialog is appended. Defaults to `document.body`. */
   readonly mount?: HTMLElement;
 }
@@ -62,12 +63,13 @@ interface KeyLike {
 
 let dialogSequence = 0;
 
-export function createConfirmDialog(options: ConfirmDialogOptions): ConfirmDialog {
-  const doc = options.document;
-  let active: { readonly close: (result: ConfirmDialogResult) => void } | null = null;
+/** `dismissIn`: the window of `doc` is going away, so a dialog open in it has to settle. */
+export function createConfirmDialog(options: ConfirmDialogOptions): ConfirmDialog & { dismissIn(doc: Document): void } {
+  let active: { readonly doc: Document; readonly close: (result: ConfirmDialogResult) => void } | null = null;
 
   function confirm(request: ConfirmDialogRequest): Promise<ConfirmDialogResult> {
     if (active !== null) return Promise.resolve("dismissed");
+    const doc = typeof options.document === "function" ? options.document() : options.document;
     const mount = options.mount ?? doc.body;
     const previousFocus = request.returnFocusTo !== undefined ? request.returnFocusTo : (doc.activeElement as HTMLElement | null);
     dialogSequence += 1;
@@ -121,7 +123,7 @@ export function createConfirmDialog(options: ConfirmDialogOptions): ConfirmDialo
         if (previousFocus !== null && previousFocus !== undefined && previousFocus.isConnected !== false) previousFocus.focus();
         resolve(result);
       }
-      active = { close };
+      active = { doc, close };
 
       cancel.addEventListener("click", () => close("cancelled"));
       accept.addEventListener("click", () => close("confirmed"));
@@ -160,6 +162,9 @@ export function createConfirmDialog(options: ConfirmDialogOptions): ConfirmDialo
   return {
     confirm,
     isOpen: () => active !== null,
+    dismissIn(doc): void {
+      if (active?.doc === doc) active.close("dismissed");
+    },
     dispose(): void {
       active?.close("dismissed");
     }

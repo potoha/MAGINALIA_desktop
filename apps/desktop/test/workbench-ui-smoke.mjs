@@ -330,7 +330,7 @@ async function readState(window) {
       homeAction: (() => {
         const button = document.querySelector('#workdesk-home');
         return button instanceof HTMLButtonElement
-          ? { inToolbar: toolbar.contains(button), disabled: button.disabled, label: button.textContent?.trim() ?? '' }
+          ? { inToolbar: toolbar.contains(button), inBreadcrumb: Boolean(button.closest('#workspace-navigation .explorer-breadcrumb')), disabled: button.disabled, hidden: button.hidden, label: button.textContent?.trim() ?? '' }
           : null;
       })(),
       repositoryActivityButton: Boolean(document.querySelector('[data-workbench-view="repository"]')),
@@ -658,7 +658,7 @@ async function runChild(userDataPath) {
 
   try {
     await window.loadFile(path.join(desktopRoot, "dist", "renderer", "index.html"), {
-      query: { smoke: "workbench" }
+      query: { smoke: "workbench", defaultExo: "classic" }
     });
     await waitFor(window, "Boolean(document.querySelector('#workbench'))", "the workbench");
     await waitFor(window, "Boolean(document.querySelector('.command-palette'))", "Workbench command registration");
@@ -679,9 +679,12 @@ async function runChild(userDataPath) {
     assertEqual(state.selectedSecondaryTab, "library", "Initial Shelf tab selection");
     assertEqual(state.menuContainsDocumentActions, true, "Document operations must be mounted in Menu");
     assertEqual(state.toolbarContainsDocumentActions, false, "The top toolbar must not duplicate document operations");
-    assertEqual(state.homeAction?.inToolbar, true, "The Workdesk Home action must live in the global toolbar");
-    assertEqual(state.homeAction?.disabled, true, "Workdesk Home stays disabled without a remembered primary Workdesk");
-    assertEqual(state.homeAction?.label, "← Workdesk", "The global Home action must be explicitly labeled");
+    // 2026-12-08 PO: the way back to the Workdesk is a breadcrumb at the top of the Explorer, not a global toolbar button.
+    assertEqual(state.homeAction?.inToolbar, false, "The Research Table Home action must not live in the global toolbar");
+    assertEqual(state.homeAction?.inBreadcrumb, true, "The Research Table Home action must be the Explorer breadcrumb");
+    assertEqual(state.homeAction?.disabled, true, "Research Table Home stays disabled without a remembered primary Research Table");
+    assertEqual(state.homeAction?.hidden, true, "Research Table Home is hidden while there is nowhere to go back to");
+    assertEqual(state.homeAction?.label, "‹ Research Table", "The breadcrumb names the Research Table it returns to");
     assertEqual(state.repositoryActivityButton, false, "Repository must not have a normal Activity Bar button");
     assertEqual(state.repositoryPanelVisible, false, "Repository panel must be hidden from normal UI");
 
@@ -795,7 +798,7 @@ async function runChild(userDataPath) {
     const previousWindow = window;
     window = createWindow();
     await window.loadFile(path.join(desktopRoot, "dist", "renderer", "index.html"), {
-      query: { smoke: "workbench" }
+      query: { smoke: "workbench", defaultExo: "classic" }
     });
     await waitFor(window, "Boolean(document.querySelector('#workbench'))", "the recreated workbench");
     previousWindow.destroy();

@@ -82,7 +82,7 @@ export function buildCentralTabCss(id: string): string {
     `#${id}-panel-host { flex: 1 1 auto; min-width: 0; min-height: 0; overflow: auto; background: var(--color-surface, #fffdf8); }`,
     `#${id}-panel-host[hidden] { display: none; }`,
     // Reviewer's #central-service-view is intentionally absent: hiding its DOM would leave its native view on screen.
-    `${open} > #editor, ${open} > #markdown-preview, ${open} > #editor-utility-bar, ${open} > #document-presentation-controls { display: none !important; }`,
+    `${open} > #editor, ${open} > #export-preview, ${open} > #editor-utility-bar, ${open} > #document-presentation-controls { display: none !important; }`,
     // While the panel is selected the active document tab must not look selected (same colours as .document-tab).
     `${open} .document-tab.active:not([data-${id}-panel-tab]):not(.drag-over) { background: #e5dfd5; box-shadow: none; }`
   ].join("\n");

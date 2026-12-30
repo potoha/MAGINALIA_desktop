@@ -1,3 +1,4 @@
+// 仕様: OUT-01
 import { describe, expect, it } from "vitest";
 
 import {

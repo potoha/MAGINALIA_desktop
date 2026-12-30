@@ -1,6 +1,6 @@
 /**
  * Small, serialisable Workbench context vocabulary.  It deliberately exposes
- * only values a contribution can safely reason about, never Monaco or DOM
+ * only values a contribution can safely reason about, never editor or DOM
  * objects.
  */
 export type CommandContextValue = boolean | string;
@@ -43,11 +43,18 @@ export const COMMAND_CONTEXT_KEYS = [
   "workdesk.active",
   "workdesk.homeActive",
   "workdesk.homeAvailable",
+  "tutorial.active",
   // True only while the current Explorer displays a child Project of that
   // active Workdesk.
   "workdesk.childProject",
   // True while the inline Explorer "New Markdown" form is open.
   "explorer.creationActive",
+  // A document of another Project is shown read-only beside the manuscript.
+  "referenceView.open",
+  // Which one, as "Project/name"; empty when none is.
+  "referenceView.document",
+  // Kind of the single Explorer selection: folder, markdown, file or none.
+  "explorer.selectionKind",
   // More than one central document tab is open, so tab cycling can act.
   "document.multipleTabs",
   // A Document/Project open implementation is wired for this runtime.
@@ -61,7 +68,9 @@ export const COMMAND_CONTEXT_KEYS = [
   "shelf.resultSelected",
   // Current-Project Markdown search is available, and a result source is shown.
   "projectSearch.available",
-  "projectSearch.hasSource"
+  "projectSearch.hasSource",
+  // The classic screen is showing: commands that only move its sidebars or submit its inline forms.
+  "screen.classic"
 ] as const;
 
 export type CommandContextKey = typeof COMMAND_CONTEXT_KEYS[number];

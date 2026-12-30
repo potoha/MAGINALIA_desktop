@@ -3,10 +3,9 @@ import { spawn } from "node:child_process";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { stageShelfMutexAddon } from "./shelf-mutex-addon.mjs";
-import { stageWindowsIntegrationAddon } from "./windows-integration-addon.mjs";
 import { parseCollectorZipFlag } from "./collector-payload.mjs";
 import { stageCollectorPayload } from "./stage-collector-payload.mjs";
-import { embedCollectorPayload } from "./embed-collector-payload.mjs";
+import { writeRendererNotices } from "./renderer-notices.mjs";
 
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 const desktopRoot = path.resolve(scriptDirectory, "..");
@@ -25,13 +24,10 @@ await access(path.join(runtimeRoot, "reviewer", "marginalia-reviewer.exe"));
 // before staging anything if it is missing or not the expected /MT N-API build.
 const shelfMutex = await stageShelfMutexAddon({ desktopRoot, repositoryRoot, runtimeRoot });
 process.stdout.write(`Shelf mutex addon staged: sha256=${shelfMutex.sha256} bytes=${shelfMutex.bytes}\n`);
-// Collector wizard integration (WP-3): same fail-closed rule for the Windows integration addon.
-const windowsIntegration = await stageWindowsIntegrationAddon({ desktopRoot, repositoryRoot, runtimeRoot });
-process.stdout.write(`Windows integration addon staged: sha256=${windowsIntegration.sha256} bytes=${windowsIntegration.bytes}\n`);
-// Collector wizard integration (WP-4): Host payload + pinned Collector extension + descriptor, verified before staging.
+// Collector (WP-4, shrink K1): Host payload + static manifest + pinned Collector extension, verified before staging.
 // `--collector-zip <absolute path>` is a build-time flag for a release that is not published yet; it is still checked against the pinned SHA-256.
 const collector = await stageCollectorPayload({ desktopRoot, runtimeRoot, localZip: parseCollectorZipFlag(process.argv.slice(2)), shelfMutexSha256: shelfMutex.sha256 });
-process.stdout.write(`Collector payload staged: ${collector.descriptor.payloadId} extension ${collector.descriptor.extension.version} (${collector.descriptor.extension.id}) zip=${collector.source} sha256=${collector.descriptor.extension.zipSha256}\n`);
+process.stdout.write(`Collector payload staged: extension ${collector.extension.version} (${collector.extension.id}) zip=${collector.source} sha256=${collector.extension.zipSha256}\n`);
 await rm(stageRoot, { recursive: true, force: true });
 await mkdir(vendorRoot, { recursive: true });
 
@@ -49,7 +45,8 @@ for (const entry of localPackages) {
   const record = JSON.parse(packed.stdout)[0];
   dependencies[entry.name] = `file:./vendor/${record.filename}`;
 }
-for (const name of ["fflate", "isomorphic-git", "monaco-editor", "sharp", "unpdf", "yaml"]) {
+const runtimeDependencies = ["fflate", "isomorphic-git", "sharp", "unpdf", "yaml"];
+for (const name of runtimeDependencies) {
   const version = lock.packages[`apps/desktop/node_modules/${name}`]?.version
     ?? lock.packages[`node_modules/${name}`]?.version;
   if (typeof version !== "string") throw new Error(`The workspace lockfile has no exact runtime version for ${name}.`);
@@ -65,8 +62,6 @@ const stagedManifest = {
 };
 await writeFile(path.join(stageRoot, "package.json"), `${JSON.stringify(stagedManifest, null, 2)}\n`, "utf8");
 await cp(path.join(desktopRoot, "dist"), path.join(stageRoot, "dist"), { recursive: true });
-// WP-5c: the descriptor is a compiled constant of the STAGED main bundle (design 2.1); fails the stage when it cannot be embedded.
-await embedCollectorPayload({ distMainDirectory: path.join(stageRoot, "dist", "main"), descriptor: collector.descriptor });
 await runCaptured(process.execPath, [process.env.npm_execpath, "install", "--omit=dev", "--no-audit", "--no-fund", "--ignore-scripts"], stageRoot);
 await writeThirdPartyNotices();
 process.stdout.write(`Allowlisted app staged in ${stageRoot}\n`);
@@ -82,11 +77,15 @@ async function writeThirdPartyNotices() {
   // NOTICE points readers at the 0.1.x MIT text by this file name.
   await cp(path.join(repositoryRoot, "LICENSE-MIT-0.1.txt"), path.join(noticesRoot, "LICENSE-MIT-0.1.txt"));
   await cp(path.join(desktopRoot, "assets", "fonts", "jost", "OFL.txt"), path.join(noticesRoot, "Jost-OFL.txt"));
+  await cp(path.join(desktopRoot, "src", "features", "backup-sync", "renderer", "material-symbols-LICENSE.txt"), path.join(noticesRoot, "Material-Symbols-LICENSE.txt"));
   try { await cp(path.join(runtimeRoot, "collector-host", "NODE-LICENSE.txt"), path.join(noticesRoot, "Collector-Host-NODE-LICENSE.txt")); } catch { throw new Error("The staged Collector Host payload has no NODE-LICENSE.txt."); }
   try { await cp(path.join(runtimeRoot, "collector-host", "NOTICE.txt"), path.join(noticesRoot, "Collector-Host-NOTICE.txt")); } catch { throw new Error("The staged Collector Host payload has no NOTICE.txt."); }
   await collectNpmNotices(path.join(stageRoot, "node_modules"), path.join(noticesRoot, "node"));
+  await writeRendererNotices({ repositoryRoot, lock, runtimeNames: runtimeDependencies, outputRoot: path.join(noticesRoot, "renderer") });
+  // Some bundled Apache-2.0 packages (Spectrum Web Components) ship no license file of their own.
+  await cp(path.join(desktopRoot, "src", "features", "backup-sync", "renderer", "material-symbols-LICENSE.txt"), path.join(noticesRoot, "renderer", "Apache-2.0.txt"));
   await collectPythonNotices(path.join(repositoryRoot, "sidecars", "reviewer", ".venv", "Lib", "site-packages"), path.join(noticesRoot, "python"));
-  await collectPythonNotices(path.join(repositoryRoot, "sidecars", "reviewer", "ndlocr-runtime", ".venv", "Lib", "site-packages"), path.join(noticesRoot, "python-ndlocr"));
+  // Includes the licenses of its Python packages (licenses/dependencies).
   await cp(path.join(runtimeRoot, "ndlocr", "licenses"), path.join(noticesRoot, "NDLOCR-Lite-1.3.1"), { recursive: true });
   const runtimeVersions = JSON.parse(await readFile(path.join(packagingRoot, "runtime-versions.json"), "utf8"));
   const pyinstallerNoticeDirectory = path.join(noticesRoot, "python", `PyInstaller-${runtimeVersions.pyinstaller}`);

@@ -43,6 +43,9 @@ export interface SettingsPanelViewOptions {
   readonly categoryProviders?: readonly PanelCategoryProvider[];
   /** Actions and notices area (actions-bar.ts, U9), shown between the title and the body. Owned by the caller. */
   readonly toolbar?: HTMLElement;
+  /** Heading of the panel; 「設定」 by default. */
+  readonly title?: string;
+  readonly themePlaceholder?: boolean;
 }
 
 export interface SettingsPanelView {
@@ -83,7 +86,7 @@ export function createSettingsPanelView(options: SettingsPanelViewOptions): Sett
 
   const root = make("section", "settings-panel");
   root.setAttribute("aria-labelledby", "settings-panel-title");
-  const heading = make("h2", "settings-panel-title", "設定");
+  const heading = make("h2", "settings-panel-title", options.title ?? "設定");
   heading.id = "settings-panel-title";
   const body = make("div", "settings-panel-body");
   const nav = make("nav", "settings-panel-nav");
@@ -343,7 +346,8 @@ export function createSettingsPanelView(options: SettingsPanelViewOptions): Sett
       drafts,
       ...(options.numberConstraints === undefined ? {} : { numberConstraints: options.numberConstraints }),
       ...(options.valueLabel === undefined ? {} : { valueLabel: options.valueLabel }),
-      providers: providers.map((provider) => ({ id: provider.id, label: provider.label }))
+      providers: providers.map((provider) => ({ id: provider.id, label: provider.label })),
+      ...(options.themePlaceholder === undefined ? {} : { themePlaceholder: options.themePlaceholder })
     });
     selectedCategory = view.selectedCategory;
     for (const [id, section] of providerSections) {

@@ -1,3 +1,4 @@
+// 仕様: PRJ-02
 import { describe, expect, it } from "vitest";
 import { restoreRememberedWorkdeskContext, shouldPromptForPrimaryWorkdesk } from "./workdesk-startup";
 import type { WorkdeskOpened } from "../workdesk-ipc";
@@ -67,6 +68,6 @@ describe("remembered Workdesk context startup", () => {
     });
 
     expect(result.kind).toBe("home-fallback");
-    expect(order).toEqual(["home", "error:The last Project could not be restored. The Workdesk is open. Project A is unavailable."]);
+    expect(order).toEqual(["home", "error:The last Project could not be restored. The Research Table is open. Project A is unavailable."]);
   });
 });

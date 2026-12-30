@@ -8,6 +8,8 @@ export const KNOWLEDGE_IMPORT_CHANNEL = "maginalia:knowledge:import";
 export const KNOWLEDGE_LIST_CHANNEL = "maginalia:knowledge:list";
 export const KNOWLEDGE_SEARCH_CHANNEL = "maginalia:knowledge:search";
 export const KNOWLEDGE_GET_CHANNEL = "maginalia:knowledge:get";
+/** 0.2.11 (#49): run OCR again for documents whose image pages wait for it. */
+export const KNOWLEDGE_OCR_CHANNEL = "maginalia:knowledge:ocr";
 
 export interface KnowledgeDocumentSummary {
   readonly id: string;
@@ -56,5 +58,14 @@ export type KnowledgeSearchResult =
 export type KnowledgeGetResult =
   | { readonly kind: "ok"; readonly document: NormalizedDocument }
   | { readonly kind: "missing" }
+  | { readonly kind: "no-project" }
+  | { readonly kind: "error"; readonly message: string };
+
+export type KnowledgeOcrRunOutcome =
+  | { readonly id: string; readonly fileName: string; readonly kind: "recognised"; readonly status: "complete" | "partial"; readonly remaining: number }
+  | { readonly id: string; readonly fileName: string; readonly kind: "unchanged" | "failed"; readonly message: string };
+
+export type KnowledgeOcrResult =
+  | { readonly kind: "done"; readonly outcomes: readonly KnowledgeOcrRunOutcome[] }
   | { readonly kind: "no-project" }
   | { readonly kind: "error"; readonly message: string };

@@ -201,13 +201,11 @@ Do not make Figma, Google Fonts, icon CDNs, or other design services runtime dep
 
 For icon-only controls, provide accessible names and visible focus behavior. Prefer understandable text labels for unfamiliar, destructive, or high-impact actions rather than forcing normal users to infer meaning from symbols.
 
-## Git/GitHub freeze
+## Git/GitHub remote sync
 
-Decision D032 remains authoritative.
+The Product Owner lifted the D032 freeze on 2026-12-27 (D080 in `MAGINALIA_IDE/plan/09_DECISION_LOG.md`). Production Git/GitHub fetch/push/auth/conflict work requires human review. Lifting the freeze does not approve a merge.
 
-Do not implement or reopen production Git/GitHub fetch/pull/push/auth/conflict orchestration unless the Product Owner explicitly changes that decision.
-
-D059 removes the frozen remote Git/GitHub product path during pre-installer maintenance. Local Git-backed History remains supported and must be kept separate from remote synchronization.
+Local Git-backed History must be kept separate from remote synchronization.
 
 Local development Git operations required to implement and commit work are allowed.
 
@@ -409,3 +407,12 @@ Keep the requested slice bounded.
 ## Current Reviewer boundary
 
 The Python/FastAPI Reviewer sidecar, `sidecars/contracts/`, and the current Reviewer/Shelf approval flow are supported product paths. Preserve the opaque Reviewer `annotationId` QuoteRef identity and prove lifecycle changes through the real sidecar/Electron smoke where applicable. Historical H.5 recovery notes are not current implementation instructions; use the live source, tests, and accepted MAGINALIA_IDE decisions.
+
+## Spec Kit
+
+Spec Kit 1.5.1 is installed for Claude Code (`.specify/`, `.claude/skills/speckit-*`). Its principles are in `.specify/memory/constitution.md`, derived from this file.
+
+- Bug fixes, including those found with a human-check notebook: run `/speckit-bug-assess`, `/speckit-bug-fix`, `/speckit-bug-test` in order, one slug per bug. Reports go to `.specify/bugs/<slug>/`.
+- New features: `/speckit-specify`, `/speckit-plan`, `/speckit-tasks`, `/speckit-implement`, `/speckit-converge`.
+- `specs/<feature>.md` and `specs/index.md` remain the maintained requirements. `specs/NNN-name/` directories written by Spec Kit are work records; carry accepted requirements back before finishing.
+- `specs/commands.md` maps every command to its requirement. Look the command up there before refactoring; update its row in the same change that adds, renames, or removes a command.

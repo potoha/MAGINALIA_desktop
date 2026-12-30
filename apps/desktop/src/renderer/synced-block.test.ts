@@ -1,3 +1,4 @@
+// 仕様: LNK-02, LNK-03, OUT-02
 import { describe, expect, it } from "vitest";
 
 import {

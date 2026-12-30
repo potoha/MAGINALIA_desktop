@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import * as path from "node:path";
 import type { FolderMarker, RepositoryIdentity } from "@maginalia/repository-core" with { "resolution-mode": "import" };
 import { assertSafeRoot, readIdentity } from "./repository-filesystem.js";
+import { writeFileAtomic } from "./atomic-file.js";
 import { createFolderMarker, FolderMarkerError, inspectFolderMarkers, repositoryIdentityFromMarker, resolveFolderMarker } from "./folder-identity.js";
 
 type RepositoryCore = typeof import("@maginalia/repository-core", { with: { "resolution-mode": "import" } });
@@ -43,6 +44,15 @@ async function writeUtf8Exclusive(destination: string, contents: string): Promis
  * and History adapters retain their internal `kind: "workbench"` shape.
  */
 export const WORKDESK_PROJECT_INDEX_PATH = ".maginalia/workdesk-projects.json" as const;
+export interface WorkdeskChildZones {
+  readonly excludedDirectories: ReadonlySet<string>;
+  readonly includedDirectories: ReadonlySet<string>;
+  /** Projects listed in the Workdesk, and how many of them have a backup of their own. */
+  readonly projects: { readonly total: number; readonly independent: number };
+}
+
+/** Projects with a backup of their own; the Workdesk's backup leaves them out on every device. */
+export const WORKDESK_INDEPENDENT_PROJECTS_PATH = ".maginalia/workdesk-independent-projects.json" as const;
 export const WORKDESK_PROJECT_INDEX_SCHEMA_VERSION = 1 as const;
 export const WORKDESK_PATH_STORE_SCHEMA_VERSION = 1 as const;
 
@@ -211,7 +221,7 @@ async function fingerprintAdoptionContents(root: string): Promise<string> {
     try {
       entries = await fs.readdir(directory, { withFileTypes: true });
     } catch {
-      throw new WorkdeskBoundaryError("adoption-not-allowed", "This folder cannot be inspected safely for Workdesk adoption.");
+      throw new WorkdeskBoundaryError("adoption-not-allowed", "This folder cannot be inspected safely for Research Table adoption.");
     }
     entries.sort((left, right) => left.name.localeCompare(right.name, "en", { sensitivity: "variant" }));
     for (const entry of entries) {
@@ -249,7 +259,7 @@ async function fingerprintAdoptionContents(root: string): Promise<string> {
       fileCount += 1;
       totalBytes += stat.size;
       if (fileCount > 10_000 || totalBytes > 128 * 1024 * 1024) {
-        throw new WorkdeskBoundaryError("unsafe-path", "This folder exceeds the supported Workdesk adoption limits.");
+        throw new WorkdeskBoundaryError("unsafe-path", "This folder exceeds the supported Research Table adoption limits.");
       }
       let bytes: Buffer;
       try {
@@ -389,7 +399,7 @@ export class FileWorkdeskPathStore {
       if (!entry.isFile() || entry.isSymbolicLink()) {
         throw new WorkdeskBoundaryError(
           "local-state-unreadable",
-          "Saved Workdesk information could not be read. Use Open Workdesk to choose another folder."
+          "Saved Research Table information could not be read. Use Open Research Table to choose another folder."
         );
       }
     } catch (error) {
@@ -398,7 +408,7 @@ export class FileWorkdeskPathStore {
       if (code === "ENOENT") return undefined;
       throw new WorkdeskBoundaryError(
         "local-state-unreadable",
-        "Saved Workdesk information could not be read. Use Open Workdesk to choose another folder."
+        "Saved Research Table information could not be read. Use Open Research Table to choose another folder."
       );
     }
 
@@ -408,7 +418,7 @@ export class FileWorkdeskPathStore {
     } catch (error) {
       throw new WorkdeskBoundaryError(
         "local-state-unreadable",
-        "Saved Workdesk information could not be read. Use Open Workdesk to choose another folder."
+        "Saved Research Table information could not be read. Use Open Research Table to choose another folder."
       );
     }
 
@@ -418,14 +428,14 @@ export class FileWorkdeskPathStore {
     } catch {
       throw new WorkdeskBoundaryError(
         "local-state-corrupt",
-        "Saved Workdesk information is damaged. Use Open Workdesk to choose another folder."
+        "Saved Research Table information is damaged. Use Open Research Table to choose another folder."
       );
     }
     const state = parseValidLocalState(value);
     if (!state) {
       throw new WorkdeskBoundaryError(
         "local-state-corrupt",
-        "Saved Workdesk information is invalid. Use Open Workdesk to choose another folder."
+        "Saved Research Table information is invalid. Use Open Research Table to choose another folder."
       );
     }
     return state;
@@ -434,7 +444,7 @@ export class FileWorkdeskPathStore {
   public async save(state: WorkdeskLocalState): Promise<void> {
     const checked = parseValidLocalState(state);
     if (!checked) {
-      throw new WorkdeskBoundaryError("invalid-workdesk", "Workdesk local state is invalid.");
+      throw new WorkdeskBoundaryError("invalid-workdesk", "Research Table local state is invalid.");
     }
     await this.enqueue(() => this.write(checked));
   }
@@ -453,7 +463,7 @@ export class FileWorkdeskPathStore {
         current = EMPTY_WORKDESK_LOCAL_STATE;
       }
       const next = parseValidLocalState(transform(current));
-      if (!next) throw new WorkdeskBoundaryError("invalid-workdesk", "Workdesk local state is invalid.");
+      if (!next) throw new WorkdeskBoundaryError("invalid-workdesk", "Research Table local state is invalid.");
       await this.write(next);
       return next;
     });
@@ -470,7 +480,7 @@ export class FileWorkdeskPathStore {
     try {
       const current = await fs.lstat(this.filePath);
       if (!current.isFile() || current.isSymbolicLink()) {
-        throw new WorkdeskBoundaryError("local-state-unreadable", "Saved Workdesk information could not be read safely.");
+        throw new WorkdeskBoundaryError("local-state-unreadable", "Saved Research Table information could not be read safely.");
       }
     } catch (error) {
       if (error instanceof WorkdeskBoundaryError) throw error;
@@ -505,7 +515,7 @@ export class WorkdeskService {
       throw error;
     }
     const identity = await repositoryIdentityFromMarker(canonicalRoot, resolved.marker, resolved.legacyIdentity);
-    if (identity.kind !== "workbench") throw new WorkdeskBoundaryError("wrong-kind", "Choose a Workdesk folder.");
+    if (identity.kind !== "workbench") throw new WorkdeskBoundaryError("wrong-kind", "Choose a Research Table folder.");
     return Object.freeze({ canonicalRoot, identity, folderMarker: resolved.marker });
   }
 
@@ -539,14 +549,14 @@ export class WorkdeskService {
     if (cause.code === "marker-conflict" && markers.kind !== "conflict") return undefined;
     if (cause.code !== "marker-conflict" && markers.kind !== "missing") return undefined;
     const message = cause.code === "marker-conflict"
-      ? "This folder contains conflicting valid .magi markers. The readable Workdesk documents are open in recovery mode; resolve the marker conflict before using Projects."
+      ? "This folder contains conflicting valid .magi markers. The readable Research Table documents are open in recovery mode; resolve the marker conflict before using Projects."
       : cause.code === "legacy-kind-conflict"
-        ? "The legacy identity describes a different folder role. Readable documents are open in recovery mode; resolve the legacy identity conflict before adopting this folder as a Workdesk."
-        : "This folder has no valid Workdesk identity. Readable documents are open in recovery mode; reopen this folder and choose Adopt to add a Workdesk marker.";
+        ? "The legacy identity describes a different folder role. Readable documents are open in recovery mode; resolve the legacy identity conflict before adopting this folder as a Research Table."
+        : "This folder has no valid Research Table identity. Readable documents are open in recovery mode; reopen this folder and choose Adopt to add a Research Table marker.";
     return Object.freeze({
       kind: "identity-recovery",
       canonicalRoot,
-      title: path.basename(canonicalRoot) || "Workdesk",
+      title: path.basename(canonicalRoot) || "Research Table",
       code: cause.code,
       message,
     });
@@ -558,7 +568,7 @@ export class WorkdeskService {
    */
   public async prepareAdoption(root: string): Promise<WorkdeskAdoptionCandidate> {
     if (!path.isAbsolute(root)) {
-      throw new WorkdeskBoundaryError("adoption-not-allowed", "Choose an absolute folder to adopt as a Workdesk.");
+      throw new WorkdeskBoundaryError("adoption-not-allowed", "Choose an absolute folder to adopt as a Research Table.");
     }
     const canonicalRoot = await assertSafeRoot(root);
     const markers = await inspectFolderMarkers(canonicalRoot);
@@ -567,7 +577,7 @@ export class WorkdeskService {
     }
     if (markers.kind === "valid") {
       throw new WorkdeskBoundaryError("wrong-kind", markers.marker.type === "workdesk"
-        ? "This folder already has a Workdesk identity. Open it again to continue."
+        ? "This folder already has a Research Table identity. Open it again to continue."
         : `This folder is already marked as ${markers.marker.type}.`);
     }
     try {
@@ -596,10 +606,10 @@ export class WorkdeskService {
     identityId?: string,
   ): Promise<AdoptedWorkdesk> {
     if (identityId !== undefined && !isUuid(identityId)) {
-      throw new WorkdeskBoundaryError("adoption-not-allowed", "The reserved Workdesk identity is invalid.");
+      throw new WorkdeskBoundaryError("adoption-not-allowed", "The reserved Research Table identity is invalid.");
     }
     const prepared = this.adoptionCandidates.get(candidate);
-    if (!prepared) throw new WorkdeskBoundaryError("adoption-not-allowed", "The Workdesk adoption choice is no longer valid.");
+    if (!prepared) throw new WorkdeskBoundaryError("adoption-not-allowed", "The Research Table adoption choice is no longer valid.");
     const key = process.platform === "win32" ? prepared.canonicalRoot.toLocaleLowerCase("en-US") : prepared.canonicalRoot;
     const previous = this.adoptionLocks.get(key);
     let release!: () => void;
@@ -608,7 +618,7 @@ export class WorkdeskService {
     if (previous) await previous;
     try {
       const current = this.adoptionCandidates.get(candidate);
-      if (!current) throw new WorkdeskBoundaryError("adoption-not-allowed", "This Workdesk folder is already being adopted.");
+      if (!current) throw new WorkdeskBoundaryError("adoption-not-allowed", "This Research Table folder is already being adopted.");
       this.adoptionCandidates.delete(candidate);
       return await this.publishAdoption(current, identityId);
     } finally {
@@ -624,26 +634,26 @@ export class WorkdeskService {
     try {
       const currentRoot = await assertSafeRoot(prepared.canonicalRoot);
       if (!samePath(currentRoot, prepared.canonicalRoot)) {
-        throw new WorkdeskBoundaryError("adoption-changed", "The selected Workdesk folder changed after confirmation.");
+        throw new WorkdeskBoundaryError("adoption-changed", "The selected Research Table folder changed after confirmation.");
       }
       const currentMarkers = await inspectFolderMarkers(currentRoot);
       if (currentMarkers.kind !== "missing") {
         throw new WorkdeskBoundaryError(currentMarkers.kind === "conflict" ? "marker-conflict" : "adoption-changed",
-          "Folder identity metadata changed after the Workdesk folder was confirmed.");
+          "Folder identity metadata changed after the Research Table folder was confirmed.");
       }
       if (await fingerprintAdoptionContents(currentRoot) !== prepared.contentFingerprint) {
-        throw new WorkdeskBoundaryError("adoption-changed", "Folder contents changed after the Workdesk adoption was confirmed.");
+        throw new WorkdeskBoundaryError("adoption-changed", "Folder contents changed after the Research Table adoption was confirmed.");
       }
       const created = await createFolderMarker(currentRoot, "workdesk", identityId === undefined
         ? {}
         : { uuidFactory: () => identityId });
       if (created.source === "marker") {
-        throw new WorkdeskBoundaryError("adoption-changed", "A Workdesk marker appeared after the folder was confirmed.");
+        throw new WorkdeskBoundaryError("adoption-changed", "A Research Table marker appeared after the folder was confirmed.");
       }
       const workdesk = await this.open(currentRoot);
       const expectedIdentity = await repositoryIdentityFromMarker(currentRoot, created.marker, created.legacyIdentity);
       if (!sameIdentity(workdesk.identity, expectedIdentity)) {
-        throw new WorkdeskBoundaryError("adoption-failed", "The adopted Workdesk identity changed before it could be opened.");
+        throw new WorkdeskBoundaryError("adoption-failed", "The adopted Research Table identity changed before it could be opened.");
       }
       return Object.freeze({ workdesk });
     } catch (error) {
@@ -655,7 +665,7 @@ export class WorkdeskService {
               : "adoption-failed";
         throw new WorkdeskBoundaryError(code, error.message);
       }
-      throw new WorkdeskBoundaryError("adoption-failed", error instanceof Error ? error.message : "The Workdesk folder could not be adopted safely.");
+      throw new WorkdeskBoundaryError("adoption-failed", error instanceof Error ? error.message : "The Research Table folder could not be adopted safely.");
     }
   }
 
@@ -669,18 +679,18 @@ export class WorkdeskService {
       repositoryCore = await loadRepositoryCore();
       identity = repositoryCore.createIdentity("workbench", title, randomUUID());
     } catch (error: unknown) {
-      throw new WorkdeskBoundaryError("invalid-workdesk", error instanceof Error ? error.message : "The Workdesk name or parent folder is invalid.");
+      throw new WorkdeskBoundaryError("invalid-workdesk", error instanceof Error ? error.message : "The Research Table name or parent folder is invalid.");
     }
 
     const folderName = repositoryCore.storageName(identity);
     if (path.basename(folderName) !== folderName || folderName.includes("/") || folderName.includes("\\")) {
-      throw new WorkdeskBoundaryError("invalid-workdesk", "The Workdesk folder name is invalid.");
+      throw new WorkdeskBoundaryError("invalid-workdesk", "The Research Table folder name is invalid.");
     }
     const destination = path.join(canonicalParent, folderName);
     try {
       await fs.mkdir(destination);
     } catch (error: unknown) {
-      throw new WorkdeskBoundaryError("create-failed", error instanceof Error ? error.message : "The Workdesk folder could not be created.");
+      throw new WorkdeskBoundaryError("create-failed", error instanceof Error ? error.message : "The Research Table folder could not be created.");
     }
 
     try {
@@ -690,7 +700,7 @@ export class WorkdeskService {
         if (relativePath === markerFilename) continue;
         const segments = relativePath.split("/");
         if (segments.some((segment) => segment === "" || segment === "." || segment === ".." || segment.includes("\\"))) {
-          throw new Error("The Workdesk template contains an unsafe path.");
+          throw new Error("The Research Table template contains an unsafe path.");
         }
         let current = destination;
         for (const segment of segments.slice(0, -1)) {
@@ -703,21 +713,21 @@ export class WorkdeskService {
               : undefined;
             if (code !== "EEXIST") throw error;
             const stats = await fs.lstat(current);
-            if (!stats.isDirectory() || stats.isSymbolicLink()) throw new Error("The Workdesk template path is unsafe.");
+            if (!stats.isDirectory() || stats.isSymbolicLink()) throw new Error("The Research Table template path is unsafe.");
           }
         }
         await fs.writeFile(path.join(current, segments.at(-1)!), contents, { encoding: "utf8", flag: "wx", mode: 0o644 });
       }
       const created = await createFolderMarker(destination, "workdesk", { uuidFactory: () => identity.id });
       if (created.marker.id.toLowerCase() !== identity.id.toLowerCase()) {
-        throw new WorkdeskBoundaryError("create-failed", "The new Workdesk marker did not retain its generated identity.");
+        throw new WorkdeskBoundaryError("create-failed", "The new Research Table marker did not retain its generated identity.");
       }
       const workdesk = await this.open(destination);
       await this.setPrimary(workdesk);
       return workdesk;
     } catch (error: unknown) {
       if (error instanceof WorkdeskBoundaryError) throw error;
-      throw new WorkdeskBoundaryError("create-failed", error instanceof Error ? error.message : "The Workdesk files could not be created safely.");
+      throw new WorkdeskBoundaryError("create-failed", error instanceof Error ? error.message : "The Research Table files could not be created safely.");
     }
   }
 
@@ -728,7 +738,7 @@ export class WorkdeskService {
    * are never replaced.
    */
   public async createAtRootForSetup(root: string, title: string, identityId: string): Promise<ValidatedWorkdesk> {
-    if (!path.isAbsolute(root)) throw new WorkdeskBoundaryError("invalid-workdesk", "Choose a valid Workdesk location.");
+    if (!path.isAbsolute(root)) throw new WorkdeskBoundaryError("invalid-workdesk", "Choose a valid Research Table location.");
     let repositoryCore: RepositoryCore;
     let identity: RepositoryIdentity;
     try {
@@ -736,7 +746,7 @@ export class WorkdeskService {
       identity = repositoryCore.createIdentity("workbench", title, identityId);
       await fs.mkdir(root, { recursive: true });
     } catch (error: unknown) {
-      throw new WorkdeskBoundaryError("create-failed", error instanceof Error ? error.message : "The Workdesk folder could not be prepared safely.");
+      throw new WorkdeskBoundaryError("create-failed", error instanceof Error ? error.message : "The Research Table folder could not be prepared safely.");
     }
 
     const canonicalRoot = await assertSafeRoot(root);
@@ -755,7 +765,7 @@ export class WorkdeskService {
       }
       const marker = await createFolderMarker(canonicalRoot, "workdesk", { uuidFactory: () => identityId });
       if (marker.marker.id.toLowerCase() !== identityId.toLowerCase()) {
-        throw new WorkdeskBoundaryError("create-failed", "The saved Workdesk identity no longer matches this setup.");
+        throw new WorkdeskBoundaryError("create-failed", "The saved Research Table identity no longer matches this setup.");
       }
     }
 
@@ -766,7 +776,7 @@ export class WorkdeskService {
         if (relativePath === markerFilename) continue;
         const segments = relativePath.split("/");
         if (segments.some((segment) => segment.length === 0 || segment === "." || segment === ".." || segment.includes("\\"))) {
-          throw new Error("The Workdesk template contains an unsafe path.");
+          throw new Error("The Research Table template contains an unsafe path.");
         }
         let current = canonicalRoot;
         for (const segment of segments.slice(0, -1)) {
@@ -779,26 +789,26 @@ export class WorkdeskService {
               : undefined;
             if (code !== "EEXIST") throw error;
             const stats = await fs.lstat(current);
-            if (!stats.isDirectory() || stats.isSymbolicLink()) throw new Error("The Workdesk template path is unsafe.");
+            if (!stats.isDirectory() || stats.isSymbolicLink()) throw new Error("The Research Table template path is unsafe.");
           }
         }
         const destination = path.join(current, segments.at(-1)!);
         const created = await writeUtf8Exclusive(destination, contents);
         if (!created) {
           const existing = await fs.lstat(destination);
-          if (!existing.isFile() || existing.isSymbolicLink()) throw new Error("The Workdesk template path is unsafe.");
+          if (!existing.isFile() || existing.isSymbolicLink()) throw new Error("The Research Table template path is unsafe.");
           // A resumed setup preserves any file already present at this path.
         }
       }
       const workdesk = await this.open(canonicalRoot);
       if (workdesk.identity.id.toLowerCase() !== identityId.toLowerCase()) {
-        throw new WorkdeskBoundaryError("create-failed", "The Workdesk marker identity changed during setup.");
+        throw new WorkdeskBoundaryError("create-failed", "The Research Table marker identity changed during setup.");
       }
       await this.setPrimary(workdesk);
       return workdesk;
     } catch (error: unknown) {
       if (error instanceof WorkdeskBoundaryError) throw error;
-      throw new WorkdeskBoundaryError("create-failed", error instanceof Error ? error.message : "The Workdesk files could not be prepared safely.");
+      throw new WorkdeskBoundaryError("create-failed", error instanceof Error ? error.message : "The Research Table files could not be prepared safely.");
     }
   }
 
@@ -816,19 +826,12 @@ export class WorkdeskService {
   public async savePortableIndex(workdesk: ValidatedWorkdesk, index: WorkdeskProjectIndex): Promise<void> {
     const checked = parseWorkdeskProjectIndex(index);
     if (checked !== index && JSON.stringify(checked) !== JSON.stringify(index)) {
-      throw new WorkdeskBoundaryError("invalid-workdesk", "Workdesk Project index is invalid.");
+      throw new WorkdeskBoundaryError("invalid-workdesk", "Research Table Project index is invalid.");
     }
     const directory = path.join(workdesk.canonicalRoot, ".maginalia");
     const indexPath = path.join(directory, "workdesk-projects.json");
-    await fs.mkdir(directory, { recursive: true });
-    const temporary = `${indexPath}.${process.pid}.tmp`;
-    await fs.writeFile(temporary, `${JSON.stringify(checked, null, 2)}\n`, { encoding: "utf8", flag: "wx" });
-    try {
-      await fs.rename(temporary, indexPath);
-    } catch (error) {
-      await fs.unlink(temporary).catch(() => undefined);
-      throw error;
-    }
+    // Unique temporary name per write (review M-5): a leftover `<pid>.tmp` can no longer block saving.
+    await writeFileAtomic(indexPath, `${JSON.stringify(checked, null, 2)}\n`);
   }
 
   /**
@@ -849,14 +852,7 @@ export class WorkdeskService {
     }
     if (contents.split(/\r?\n/u).some((line) => line.trim() === "projects/")) return;
     const separator = contents.endsWith("\n") ? "" : "\n";
-    const temporary = `${ignorePath}.${process.pid}.tmp`;
-    await fs.writeFile(temporary, `${contents}${separator}projects/\n`, { encoding: "utf8", flag: "wx" });
-    try {
-      await fs.rename(temporary, ignorePath);
-    } catch (error) {
-      await fs.unlink(temporary).catch(() => undefined);
-      throw error;
-    }
+    await writeFileAtomic(ignorePath, `${contents}${separator}projects/\n`);
   }
 
   public async restorePrimary(): Promise<WorkdeskOpenBoundary | undefined> {
@@ -869,7 +865,7 @@ export class WorkdeskService {
       if (recovery) return recovery;
       throw new WorkdeskBoundaryError(
         "remembered-workdesk-unavailable",
-        "The remembered Workdesk is no longer available or valid. Use Open Workdesk to choose another folder."
+        "The remembered Research Table is no longer available or valid. Use Open Research Table to choose another folder."
       );
     }
   }
@@ -896,11 +892,11 @@ export class WorkdeskService {
     context: WorkdeskLastActiveContext,
   ): Promise<void> {
     const checked = parseLastActiveContext(context);
-    if (!checked) throw new WorkdeskBoundaryError("invalid-workdesk", "The saved Workdesk context is invalid.");
+    if (!checked) throw new WorkdeskBoundaryError("invalid-workdesk", "The saved Research Table context is invalid.");
     if (checked.kind === "project") {
       const registrations = await this.loadPortableIndex(workdesk);
       if (!registrations.projects.some((entry) => entry.projectIdentityId.toLowerCase() === checked.projectIdentityId.toLowerCase())) {
-        throw new WorkdeskBoundaryError("invalid-project", "Only a registered Workdesk Project can be saved as the active context.");
+        throw new WorkdeskBoundaryError("invalid-project", "Only a registered Research Table Project can be saved as the active context.");
       }
     }
     await this.localStore.update((current) => {
@@ -913,6 +909,66 @@ export class WorkdeskService {
         }),
       });
     });
+  }
+
+  /** Portable identities of the Projects that have a backup of their own. */
+  public async independentProjects(workdesk: ValidatedWorkdesk): Promise<ReadonlySet<string>> {
+    const file = path.join(workdesk.canonicalRoot, ...WORKDESK_INDEPENDENT_PROJECTS_PATH.split("/"));
+    try {
+      const stat = await fs.lstat(file);
+      if (!stat.isFile() || stat.isSymbolicLink()) return new Set();
+      const value: unknown = JSON.parse(await fs.readFile(file, "utf8"));
+      if (!isPlainObject(value) || value.schemaVersion !== 1 || !Array.isArray(value.projects)) return new Set();
+      return new Set(value.projects.filter(isUuid).map((id) => id.toLowerCase()));
+    } catch {
+      return new Set();
+    }
+  }
+
+  /** Note Projects of this Workdesk that have a backup of their own. Unknown ids are left out. */
+  public async recordIndependentProjects(root: string, projectIdentityIds: ReadonlySet<string>): Promise<void> {
+    const workdesk = await this.open(root);
+    const recorded = await this.independentProjects(workdesk);
+    const added = (await this.loadPortableIndex(workdesk)).projects
+      .map((entry) => entry.projectIdentityId.toLowerCase())
+      .filter((id) => projectIdentityIds.has(id) && !recorded.has(id));
+    if (added.length === 0) return;
+    const file = path.join(workdesk.canonicalRoot, ...WORKDESK_INDEPENDENT_PROJECTS_PATH.split("/"));
+    await writeFileAtomic(file, `${JSON.stringify({ schemaVersion: 1, projects: [...recorded, ...added].sort() }, null, 2)}\n`);
+  }
+
+  /**
+   * Which child Projects a backed-up Workdesk records as part of itself.
+   * Nested repositories are still validated first, exactly as without a backup.
+   */
+  public async historyChildZones(
+    root: string,
+    identity: RepositoryIdentity,
+    policy: { readonly include: boolean; readonly independent: ReadonlySet<string> },
+  ): Promise<WorkdeskChildZones> {
+    const excludedDirectories = new Set(await this.historyExcludedChildDirectories(root, identity));
+    const includedDirectories = new Set<string>();
+    const workdesk = await this.open(root);
+    const listed = new Set((await this.loadPortableIndex(workdesk)).projects.map((entry) => entry.projectIdentityId.toLowerCase()));
+    const independent = new Set([...await this.independentProjects(workdesk), ...policy.independent].filter((id) => listed.has(id)));
+    const unresolved = new Set(excludedDirectories);
+    for (const child of await this.discoverDirectChildProjects(workdesk)) {
+      const id = child.projectIdentity.id.toLowerCase();
+      if (!listed.has(id)) continue;
+      const directory = `projects/${path.basename(child.canonicalRoot)}`;
+      unresolved.delete(directory);
+      if (policy.include && !independent.has(id)) {
+        excludedDirectories.delete(directory);
+        includedDirectories.add(directory);
+      } else {
+        excludedDirectories.add(directory);
+      }
+    }
+    // Never drop a Project from the Workdesk only because it could not be read just now.
+    if (policy.include && unresolved.size > 0) {
+      throw new WorkdeskBoundaryError("invalid-project", "A Project changed while preparing History.");
+    }
+    return { excludedDirectories, includedDirectories, projects: { total: listed.size, independent: independent.size } };
   }
 
   /**
@@ -936,7 +992,7 @@ export class WorkdeskService {
       || workdesk.identity.kind !== identity.kind
       || workdesk.identity.schemaVersion !== identity.schemaVersion
       || workdesk.identity.templateVersion !== identity.templateVersion) {
-      throw new WorkdeskBoundaryError("invalid-workdesk", "The Workdesk identity changed while preparing History.");
+      throw new WorkdeskBoundaryError("invalid-workdesk", "The Research Table identity changed while preparing History.");
     }
 
     const projectsRoot = path.join(workdesk.canonicalRoot, "projects");
@@ -944,18 +1000,18 @@ export class WorkdeskService {
     try {
       const projectsStat = await fs.lstat(projectsRoot);
       if (!projectsStat.isDirectory() || projectsStat.isSymbolicLink()) {
-        throw new WorkdeskBoundaryError("unsafe-path", "The Workdesk projects folder is unsafe.");
+        throw new WorkdeskBoundaryError("unsafe-path", "The Research Table projects folder is unsafe.");
       }
       const canonicalProjectsRoot = await fs.realpath(projectsRoot);
       if (!samePath(canonicalProjectsRoot, projectsRoot) || !isWithin(workdesk.canonicalRoot, canonicalProjectsRoot)) {
-        throw new WorkdeskBoundaryError("unsafe-path", "The Workdesk projects folder is unsafe.");
+        throw new WorkdeskBoundaryError("unsafe-path", "The Research Table projects folder is unsafe.");
       }
       entries = await fs.readdir(projectsRoot, { withFileTypes: true });
     } catch (error) {
       if (error instanceof WorkdeskBoundaryError) throw error;
       const code = error instanceof Error && "code" in error ? (error as { code?: unknown }).code : undefined;
       if (code === "ENOENT") return new Set<string>();
-      throw new WorkdeskBoundaryError("unsafe-path", "The Workdesk projects folder could not be inspected safely.");
+      throw new WorkdeskBoundaryError("unsafe-path", "The Research Table projects folder could not be inspected safely.");
     }
 
     const index = await this.loadPortableIndex(workdesk);
@@ -968,10 +1024,10 @@ export class WorkdeskService {
       try {
         childStat = await fs.lstat(childRoot);
       } catch {
-        throw new WorkdeskBoundaryError("unsafe-path", "A Workdesk child changed while History was being prepared.");
+        throw new WorkdeskBoundaryError("unsafe-path", "A Research Table child changed while History was being prepared.");
       }
       if (childStat.isSymbolicLink()) {
-        throw new WorkdeskBoundaryError("unsafe-path", "A symlink cannot be a Workdesk child Project.");
+        throw new WorkdeskBoundaryError("unsafe-path", "A symlink cannot be a Research Table child Project.");
       }
       if (!childStat.isDirectory()) continue;
 
@@ -981,22 +1037,23 @@ export class WorkdeskService {
       catch (error) {
         const code = error instanceof Error && "code" in error ? (error as { code?: unknown }).code : undefined;
         if (code === "ENOENT") continue;
-        throw new WorkdeskBoundaryError("unsafe-path", "A Workdesk child could not be inspected safely.");
+        throw new WorkdeskBoundaryError("unsafe-path", "A Research Table child could not be inspected safely.");
       }
       if (!gitStat.isDirectory() || gitStat.isSymbolicLink()) {
-        throw new WorkdeskBoundaryError("unsafe-path", "A nested repository must be a validated Workdesk Project.");
+        throw new WorkdeskBoundaryError("unsafe-path", "A nested repository must be a validated Research Table Project.");
       }
 
       let boundary: ValidatedChildProjectBoundary;
       try {
         boundary = await this.validateDirectChildProject(workdesk, childRoot);
       } catch {
-        throw new WorkdeskBoundaryError("invalid-project", "A nested repository is not a valid registered Workdesk Project.");
+        throw new WorkdeskBoundaryError("invalid-project", "A nested repository is not a valid registered Research Table Project.");
       }
       const portable = index.projects.find((candidate) => candidate.projectIdentityId.toLowerCase() === boundary.projectIdentity.id.toLowerCase());
       const mapping = mappings[boundary.projectIdentity.id];
-      if (!portable || portable.title !== boundary.projectIdentity.title || !mapping || !samePath(mapping.rootPath, boundary.canonicalRoot)) {
-        throw new WorkdeskBoundaryError("mapping-conflict", "A nested Project is not registered consistently with this Workdesk.");
+      // The title follows the manuscript's first heading, so it is not part of the identity.
+      if (!portable || !mapping || !samePath(mapping.rootPath, boundary.canonicalRoot)) {
+        throw new WorkdeskBoundaryError("mapping-conflict", "A nested Project is not registered consistently with this Research Table.");
       }
       excluded.add(`projects/${entry.name}`);
     }
@@ -1012,10 +1069,10 @@ export class WorkdeskService {
     if (options.requireExistingMarker) {
       const markers = await inspectFolderMarkers(canonicalRoot);
       if (markers.kind === "conflict") {
-        throw new WorkdeskBoundaryError("marker-conflict", "This Project contains conflicting valid identity markers. Resolve the marker conflict before adding it to Workdesk.");
+        throw new WorkdeskBoundaryError("marker-conflict", "This Project contains conflicting valid identity markers. Resolve the marker conflict before adding it to Research Table.");
       }
       if (markers.kind !== "valid") {
-        throw new WorkdeskBoundaryError("missing-marker", "This folder has no valid Project identity marker. Open or repair the Project before adding it to Workdesk.");
+        throw new WorkdeskBoundaryError("missing-marker", "This folder has no valid Project identity marker. Open or repair the Project before adding it to Research Table.");
       }
       if (markers.marker.type !== "project") {
         throw new WorkdeskBoundaryError("wrong-kind", "The selected folder is not marked as a MAGINALIA Project.");
@@ -1024,8 +1081,8 @@ export class WorkdeskService {
       if (options.expectedWorkdeskIdentityId
         && parent?.toLowerCase() !== options.expectedWorkdeskIdentityId.toLowerCase()) {
         const message = parent === null
-          ? "This Project is not linked to the current Workdesk. Its identity marker was left unchanged."
-          : "This Project is linked to a different Workdesk. Add it from that Workdesk; its identity marker was left unchanged.";
+          ? "This Project is not linked to the current Research Table. Its identity marker was left unchanged."
+          : "This Project is linked to a different Research Table. Add it from that Research Table; its identity marker was left unchanged.";
         throw new WorkdeskBoundaryError("mapping-conflict", message);
       }
     }
@@ -1045,8 +1102,8 @@ export class WorkdeskService {
     if (options.expectedWorkdeskIdentityId && resolved.marker.type === "project"
       && resolved.marker.parent?.toLowerCase() !== options.expectedWorkdeskIdentityId.toLowerCase()) {
       const message = resolved.marker.parent === null
-        ? "This Project is not linked to the current Workdesk. Its identity marker was left unchanged."
-        : "This Project is linked to a different Workdesk. Add it from that Workdesk; its identity marker was left unchanged.";
+        ? "This Project is not linked to the current Research Table. Its identity marker was left unchanged."
+        : "This Project is linked to a different Research Table. Add it from that Research Table; its identity marker was left unchanged.";
       throw new WorkdeskBoundaryError("mapping-conflict", message);
     }
     return Object.freeze({
@@ -1054,6 +1111,13 @@ export class WorkdeskService {
       projectIdentity: identity,
       canonicalRoot,
     });
+  }
+
+  /** The canonical root of a Project that belongs to no Research Table (`parent = null`), else null. Writes nothing. */
+  public async unlinkedProjectRoot(root: string): Promise<string | null> {
+    const canonicalRoot = await assertSafeRoot(root);
+    const markers = await inspectFolderMarkers(canonicalRoot);
+    return markers.kind === "valid" && markers.marker.type === "project" && markers.marker.parent === null ? canonicalRoot : null;
   }
 
   /**
@@ -1082,7 +1146,7 @@ export class WorkdeskService {
     const canonicalRoot = await fs.realpath(childRoot);
     if (!samePath(canonicalProjectsRoot, projectsRoot) || !isWithin(workdesk.canonicalRoot, canonicalProjectsRoot)
       || path.dirname(canonicalRoot) !== canonicalProjectsRoot || !isWithin(canonicalProjectsRoot, canonicalRoot)) {
-      throw new WorkdeskBoundaryError("not-child-project", "A Workdesk child Project must be directly inside projects.");
+      throw new WorkdeskBoundaryError("not-child-project", "A Research Table child Project must be directly inside projects.");
     }
     let resolved: Awaited<ReturnType<typeof resolveFolderMarker>>;
     try {
@@ -1095,14 +1159,14 @@ export class WorkdeskService {
     }
     const identity = await repositoryIdentityFromMarker(canonicalRoot, resolved.marker, resolved.legacyIdentity);
     if (identity.kind !== "project") {
-      throw new WorkdeskBoundaryError("wrong-kind", "A Workdesk child must be a MAGINALIA Project.");
+      throw new WorkdeskBoundaryError("wrong-kind", "A Research Table child must be a MAGINALIA Project.");
     }
     if (resolved.marker.type !== "project"
       || resolved.marker.parent?.toLowerCase() !== workdesk.identity.id.toLowerCase()) {
-      throw new WorkdeskBoundaryError("mapping-conflict", "A direct Workdesk Project marker must reference this Workdesk identity.");
+      throw new WorkdeskBoundaryError("mapping-conflict", "A direct Research Table Project marker must reference this Research Table identity.");
     }
     if (expectedProjectIdentityId && identity.id.toLowerCase() !== expectedProjectIdentityId.toLowerCase()) {
-      throw new WorkdeskBoundaryError("mapping-conflict", "The Project identity does not match its Workdesk registration.");
+      throw new WorkdeskBoundaryError("mapping-conflict", "The Project identity does not match its Research Table registration.");
     }
     return Object.freeze({ workdeskIdentityId: workdesk.identity.id, projectIdentity: identity, canonicalRoot });
   }
@@ -1112,7 +1176,7 @@ export class WorkdeskService {
     project: ValidatedChildProjectBoundary,
   ): Promise<void> {
     if (project.workdeskIdentityId && project.workdeskIdentityId.toLowerCase() !== workdesk.identity.id.toLowerCase()) {
-      throw new WorkdeskBoundaryError("mapping-conflict", "The Project belongs to a different Workdesk boundary.");
+      throw new WorkdeskBoundaryError("mapping-conflict", "The Project belongs to a different Research Table boundary.");
     }
     await this.localStore.update((stored) => {
       const desk = stored.workdesks[workdesk.identity.id] ?? { projects: Object.freeze({}) };
@@ -1164,7 +1228,7 @@ export class WorkdeskService {
       || !isTitle(project.projectIdentity.title)
       || project.workdeskIdentityId.toLowerCase() !== workdesk.identity.id.toLowerCase()
       || !path.isAbsolute(project.canonicalRoot)) {
-      throw new WorkdeskBoundaryError("mapping-conflict", "This Project does not belong to the active Workdesk.");
+      throw new WorkdeskBoundaryError("mapping-conflict", "This Project does not belong to the active Research Table.");
     }
 
     return this.serializeRegistration(workdesk.canonicalRoot, async () => {
@@ -1241,7 +1305,7 @@ export class WorkdeskService {
           } catch (rollbackError) {
             throw new WorkdeskBoundaryError(
               "registration-rollback-failed",
-              `The Project could not be registered, and Workdesk safely retained the portable registration because rollback failed: ${rollbackError instanceof Error ? rollbackError.message : "unknown error"}`,
+              `The Project could not be registered, and Research Table safely retained the portable registration because rollback failed: ${rollbackError instanceof Error ? rollbackError.message : "unknown error"}`,
             );
           }
         }
@@ -1263,9 +1327,15 @@ export class WorkdeskService {
     if (!isUuid(projectIdentityId)) {
       throw new WorkdeskBoundaryError("invalid-project", "The Project identity is invalid.");
     }
+    // Review M-5: the same per-Workdesk queue as registration, so a register and an unregister
+    // never read the index at the same time and drop each other's change.
+    await this.serializeRegistration(workdesk.canonicalRoot, () => this.unregisterProjectNow(workdesk, projectIdentityId));
+  }
+
+  private async unregisterProjectNow(workdesk: ValidatedWorkdesk, projectIdentityId: string): Promise<void> {
     const current = await this.loadPortableIndex(workdesk);
     if (!current.projects.some((entry) => entry.projectIdentityId.toLowerCase() === projectIdentityId.toLowerCase())) {
-      throw new WorkdeskBoundaryError("invalid-project", "This Project is not registered with the Workdesk.");
+      throw new WorkdeskBoundaryError("invalid-project", "This Project is not registered with the Research Table.");
     }
     const next = Object.freeze({
       schemaVersion: 1 as const,
@@ -1332,7 +1402,7 @@ export class WorkdeskService {
     try {
       const stat = await fs.lstat(projectsRoot);
       if (!stat.isDirectory() || stat.isSymbolicLink()) {
-        throw new WorkdeskBoundaryError("unsafe-path", "The Workdesk projects folder is unsafe.");
+        throw new WorkdeskBoundaryError("unsafe-path", "The Research Table projects folder is unsafe.");
       }
       const entries = await fs.readdir(projectsRoot, { withFileTypes: true });
       for (const entry of entries) {
@@ -1350,7 +1420,7 @@ export class WorkdeskService {
       try {
         await fs.mkdir(projectsRoot, { recursive: false });
       } catch {
-        throw new WorkdeskBoundaryError("unsafe-path", "The Workdesk projects folder could not be prepared safely.");
+        throw new WorkdeskBoundaryError("unsafe-path", "The Research Table projects folder could not be prepared safely.");
       }
     }
     return projectsRoot;
@@ -1359,7 +1429,18 @@ export class WorkdeskService {
   /** Return validated availability without exposing the local mapping path. */
   public async listRegisteredProjects(workdesk: ValidatedWorkdesk): Promise<readonly WorkdeskRegisteredProject[]> {
     const index = await this.loadPortableIndex(workdesk);
-    const local = await this.localStore.load();
+    let local = await this.localStore.load();
+    if (index.projects.some((entry) => !local.workdesks[workdesk.identity.id]?.projects[entry.projectIdentityId])) {
+      // A Workdesk restored from its backup brings its Projects along; this PC only has to learn where they are.
+      const listed = new Set(index.projects.map((entry) => entry.projectIdentityId.toLowerCase()));
+      for (const child of await this.discoverDirectChildProjects(workdesk)) {
+        const { id } = child.projectIdentity;
+        if (listed.has(id.toLowerCase()) && !local.workdesks[workdesk.identity.id]?.projects[id]) {
+          await this.registerProjectPath(workdesk, child).catch(() => undefined);
+        }
+      }
+      local = await this.localStore.load();
+    }
     const mappings = local.workdesks[workdesk.identity.id]?.projects ?? {};
     const result: WorkdeskRegisteredProject[] = [];
     for (const entry of index.projects) {
@@ -1388,7 +1469,7 @@ export class WorkdeskService {
     if (!isUuid(projectIdentityId)) throw new WorkdeskBoundaryError("invalid-project", "The Project identity is invalid.");
     const index = await this.loadPortableIndex(workdesk);
     if (!index.projects.some((entry) => entry.projectIdentityId.toLowerCase() === projectIdentityId.toLowerCase())) {
-      throw new WorkdeskBoundaryError("invalid-project", "This Project is not registered with the Workdesk.");
+      throw new WorkdeskBoundaryError("invalid-project", "This Project is not registered with the Research Table.");
     }
     const local = await this.localStore.load();
     const root = local.workdesks[workdesk.identity.id]?.projects[projectIdentityId]?.rootPath;
@@ -1397,7 +1478,7 @@ export class WorkdeskService {
       expectedWorkdeskIdentityId: workdesk.identity.id,
     });
     if (project.projectIdentity.id.toLowerCase() !== projectIdentityId.toLowerCase()) {
-      throw new WorkdeskBoundaryError("mapping-conflict", "The local Project no longer matches its Workdesk registration.");
+      throw new WorkdeskBoundaryError("mapping-conflict", "The local Project no longer matches its Research Table registration.");
     }
     return project;
   }
@@ -1409,7 +1490,7 @@ export class WorkdeskService {
     try {
       const directoryStat = await fs.lstat(directory);
       if (!directoryStat.isDirectory() || directoryStat.isSymbolicLink()) {
-        throw new WorkdeskBoundaryError("invalid-workdesk", "The Workdesk Project index folder is not safe to update.");
+        throw new WorkdeskBoundaryError("invalid-workdesk", "The Research Table Project index folder is not safe to update.");
       }
       directoryExisted = true;
     } catch (error) {
@@ -1419,14 +1500,14 @@ export class WorkdeskService {
     try {
       const stat = await fs.lstat(indexPath);
       if (!stat.isFile() || stat.isSymbolicLink()) {
-        throw new WorkdeskBoundaryError("invalid-workdesk", "The Workdesk Project index cannot be updated safely.");
+        throw new WorkdeskBoundaryError("invalid-workdesk", "The Research Table Project index cannot be updated safely.");
       }
       const bytes = await fs.readFile(indexPath);
       let parsed: unknown;
       try { parsed = JSON.parse(bytes.toString("utf8")); }
-      catch { throw new WorkdeskBoundaryError("invalid-workdesk", "The Workdesk Project list is damaged and was left unchanged."); }
+      catch { throw new WorkdeskBoundaryError("invalid-workdesk", "The Research Table Project list is damaged and was left unchanged."); }
       const index = strictWorkdeskProjectIndex(parsed);
-      if (!index) throw new WorkdeskBoundaryError("invalid-workdesk", "The Workdesk Project list is invalid and was left unchanged.");
+      if (!index) throw new WorkdeskBoundaryError("invalid-workdesk", "The Research Table Project list is invalid and was left unchanged.");
       return Object.freeze({ index, bytes, directoryExisted });
     } catch (error) {
       if (error instanceof WorkdeskBoundaryError) throw error;
@@ -1445,7 +1526,7 @@ export class WorkdeskService {
     const current = await this.readPortableIndexSnapshot(workdesk);
     if ((current.bytes === undefined) !== (previous.bytes === undefined)
       || (current.bytes && previous.bytes && !current.bytes.equals(previous.bytes))) {
-      throw new WorkdeskBoundaryError("mapping-conflict", "The Workdesk Project list changed while registration was being prepared. Try again.");
+      throw new WorkdeskBoundaryError("mapping-conflict", "The Research Table Project list changed while registration was being prepared. Try again.");
     }
     const directory = path.join(workdesk.canonicalRoot, ".maginalia");
     const indexPath = path.join(directory, "workdesk-projects.json");
@@ -1469,9 +1550,9 @@ export class WorkdeskService {
     const indexPath = path.join(directory, "workdesk-projects.json");
     let current: Buffer;
     try { current = await fs.readFile(indexPath); }
-    catch { throw new Error("the committed Workdesk Project list could not be read for rollback"); }
+    catch { throw new Error("the committed Research Table Project list could not be read for rollback"); }
     if (!current.equals(committedBytes)) {
-      throw new Error("the Workdesk Project list changed after registration; it was not overwritten");
+      throw new Error("the Research Table Project list changed after registration; it was not overwritten");
     }
     if (previous.bytes) {
       const temporary = `${indexPath}.${process.pid}.${randomUUID()}.rollback.tmp`;

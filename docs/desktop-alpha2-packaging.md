@@ -12,7 +12,8 @@ Collector Native Messaging Host into the installer is described in
 
 `npm run dist:windows` (repository root) runs these steps in order:
 
-1. `package:windows:runtime`: Reviewer, NDLOCR, pandoc, contracts and tutorial.
+1. `package:windows:runtime`: Reviewer, pandoc, contracts, tutorial, and the pinned NDLOCR pack
+   (since 0.3.0; see "Downloads" in `apps/desktop/packaging/README.md`).
 2. `build:native`: `node-gyp rebuild` with N-API 8 and the static CRT (`/MT`).
 3. `package:windows:stage`: `scripts/shelf-mutex-addon.mjs` checks the addon
    and fails closed if it is missing or wrong. It then copies the addon and
@@ -44,18 +45,21 @@ remain manual acceptance steps.
 ## Collector payload (WP-4)
 
 The Desktop installer carries the Collector Native Messaging Host and the Collector
-Chrome extension as read-only resources. Nothing is registered or written outside the
-install directory by the installer; the app places and registers the Host at runtime
-(`collector-wizard-integration-design.md` sections 2 and 3). The earlier standalone
+Chrome extension as resources, and (since Collector shrink K1, see `collector-shrink.md`)
+**registers the Host itself**: `packaging/collector-install.nsh` writes the HKCU Chrome and
+Edge keys to `$INSTDIR\resources\collector-host\org.maginalia.collector.json` on install
+and removes them (only when the value is ours) on a real uninstall. Install is per user only.
+The app no longer places, updates, repairs or registers anything. The earlier standalone
 Host installer (`installer.nsi`, `dist:collector-host`) no longer exists.
 
 Resources layout (`extraResources`):
 
 ```text
-<resources>/collector-host/        MAGINALIA-Collector-Host.exe, shelf_mutex.node,
+<resources>/collector-host/        MAGINALIA-Collector-Host.exe, org.maginalia.collector.json
+                                   (static manifest, relative path), shelf_mutex.node,
                                    LICENSE.txt, NOTICE.txt, NODE-LICENSE.txt, PROVENANCE.txt
 <resources>/collector-extension/   the exact Collector release file list, verbatim bytes
-<resources>/collector-payload.json descriptor (hashes), informational copy of compiled constants
+                                   (the folder the user loads into the browser)
 ```
 
 `dist:windows` flow with the payload:
@@ -78,7 +82,9 @@ Resources layout (`extraResources`):
      digits mapped `0-f` to `a-p`) equals the pin and the Host constant
      `COLLECTOR_EXTENSION_ID`;
    - the Host `shelf_mutex.node` is byte-identical to the staged Shelf mutex addon.
-   Any mismatch fails the build. `collector-payload.json` is generated here.
+   - the committed manifest `packaging/collector-host/org.maginalia.collector.json` has
+     exactly the expected fields and the Host constant as its only allowed origin.
+   Any mismatch fails the build. (There is no descriptor or compiled hash since K1.)
 4. `package:windows:installer` / `package:windows:dir` (unchanged).
 
 Pin data lives in `packaging/runtime-versions.json` under `collectorExtension`
@@ -100,21 +106,13 @@ only replaces the download. There is no environment-variable or runtime equivale
 no unpinned mode. To run the whole chain with a local ZIP, run the `dist:windows`
 steps individually (the flag reaches only the stage step).
 
-### Descriptor
-
-`collector-payload.json` follows design section 2.1 exactly (`version`, `payloadId`,
-`host`, `extension`, `protocol`). The JSON Schema is
-`packaging/collector-payload.schema.json` and a typed example is
-`packaging/collector-payload.example.json`. The Host's allowed origin list is not part
-of the descriptor; it stays in the Host source (`collector-native-host-product.ts`).
-
 ### Verifying a built package
 
 `node scripts/verify-packaged-collector-payload.mjs <absolute win-unpacked directory>`
-is read-only and executes nothing. It re-hashes the Host files and the extension tree
-against the descriptor, checks the descriptor against the pin and the Host constant,
-requires exactly the expected regular files, and checks that the Host addon equals
-`<resources>/shelf-mutex/shelf_mutex.node`.
+is read-only and executes nothing. It requires exactly the expected regular files in
+`collector-host` (including the committed manifest) and the pinned file list in
+`collector-extension`, checks the extension manifest's version and key against the pin,
+and checks that the Host addon equals `<resources>/shelf-mutex/shelf_mutex.node`.
 
 ### What remains manual or NOT VERIFIED
 
@@ -203,11 +201,15 @@ installed α1 profile.
 ## Branding source of truth and splash text
 
 - `apps/desktop/src/branding.ts` owns `PRODUCT_NAME` (`MAGINALIA`),
-  `RELEASE_CODENAME` (`Alpha2 Wild Berry`) and `PRODUCT_DISPLAY_NAME`
-  (`MAGINALIA Alpha2 Wild Berry`, ASCII-only on purpose). The version comes
+  `RELEASE_CODENAME` and `PRODUCT_DISPLAY_NAME` (`Alpha 3 dancing goat` and
+  `MAGINALIA Alpha 3 dancing goat` since 0.3.0, ASCII-only on purpose). The version comes
   from `app.getVersion()`. `windows-distribution-metadata.test.ts` asserts that
   `productName` and `nsis.shortcutName` in `electron-builder.json` equal
-  `PRODUCT_DISPLAY_NAME`.
+  `PRODUCT_NAME` (since 0.3.0; it was the display name
+  `MAGINALIA Alpha2 Wild Berry` in 0.2.x).
+- An upgrade over 0.2.x follows the α1 analysis above: same install directory,
+  new exe name, Start Menu link recreated, optional Desktop shortcut carried
+  over by the same target check. Taskbar pins to the old exe stop working.
 - The installer also retires a stale `MAGINALIA α2 wild berry.lnk` from a
   pre-release build, only when it points at that old-named executable inside
   the install directory (same rule as the α1 shortcut).
@@ -215,7 +217,8 @@ installed α1 profile.
   favicon, workbench header mark) and `assets/splash.png` (text-free wordmark:
   splash, first-run screen, marker-stroke source). `build-brand-assets.mjs`
   derives `dist/branding/maginalia.ico` (transparent, square, 6% margin) and
-  `dist/branding/logo-mark.png` (128 px) from them.
+  `dist/branding/logo-mark.png` (128 px) from them, and `logo-mark-dark.png`
+  with light brackets for dark themes. Screens draw `var(--brand-mark-image)`.
 - Splash text is rendered over the text-free art in Jost Bold (OFL-1.1, bundled
   in `apps/desktop/assets/fonts/jost/` with `PROVENANCE.txt`; embedded as a data
   URL; no network). Layout variables in `brand-progress.ts`: `--text-left`

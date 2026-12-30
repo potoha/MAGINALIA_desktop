@@ -111,7 +111,7 @@ function createCoordinator(parent: string, workdeskRoot: string, shelfRoot: stri
   const journal = new FirstRunJournalStore(path.join(userData, "first-run.json"));
   const workdesks = new WorkdeskService(new FileWorkdeskPathStore(path.join(userData, "workdesk-paths.json")));
   const shelfLocations = new ShelfLocationRegistry(path.join(userData, SHELF_LOCATION_FILE_NAME));
-  const pickFolder = vi.fn(async (title: string) => title.includes("Workdesk") ? workdeskRoot : shelfRoot);
+  const pickFolder = vi.fn(async (title: string) => title.includes("Research Table") ? workdeskRoot : shelfRoot);
   const coordinator = new FirstRunCoordinator({
     journal,
     workdesks,
@@ -136,7 +136,7 @@ describe("FirstRunCoordinator", () => {
     const shelfRoot = path.join(parent, "Documents", "MAGINALIA", "Private Shelf");
     const workdesks = new WorkdeskService(new FileWorkdeskPathStore(path.join(userData, "workdesk-paths.json")));
     const locations = new ShelfLocationRegistry(path.join(userData, SHELF_LOCATION_FILE_NAME));
-    const pickFolder = vi.fn(async (title: string) => title.includes("Workdesk") ? workdeskRoot : shelfRoot);
+    const pickFolder = vi.fn(async (title: string) => title.includes("Research Table") ? workdeskRoot : shelfRoot);
     const coordinator = new FirstRunCoordinator({
       journal: new FirstRunJournalStore(path.join(userData, "first-run.json")),
       workdesks,
@@ -172,7 +172,7 @@ describe("FirstRunCoordinator", () => {
     expect(firstRunJournal?.downloadsImageName).toBe("MAGINALIA_チュートリアル_宮沢賢治.jpg");
     expect(await locations.load()).toMatchObject({ kind: "loaded", config: { privateShelf: { registry: shelfRoot } } });
     const restoredDesk = await workdesks.restorePrimary();
-    if (restoredDesk === undefined || "kind" in restoredDesk) throw new Error("Expected the saved Workdesk to restore.");
+    if (restoredDesk === undefined || "kind" in restoredDesk) throw new Error("Expected the saved Research Table to restore.");
     expect(restoredDesk.identity.id).toBe(workdeskMarker.id);
     expect(await workdesks.lastActiveContext(await workdesks.open(workdeskRoot))).toEqual({ kind: "project", projectIdentityId: projectMarker.id });
 
@@ -275,7 +275,7 @@ describe("FirstRunCoordinator", () => {
     const workdeskIdentityId = "77777777-7777-4777-8777-777777777777";
     const shelfIdentityId = "88888888-8888-4888-8888-888888888888";
     const { coordinator, journal, workdesks } = createCoordinator(parent, workdeskRoot, shelfRoot);
-    await workdesks.createAtRootForSetup(workdeskRoot, "マイWorkdesk", workdeskIdentityId);
+    await workdesks.createAtRootForSetup(workdeskRoot, "マイResearch Table", workdeskIdentityId);
     await mkdir(shelfRoot, { recursive: true });
     const markerBytes = Buffer.from(`version = 1\ntype = shelf\nid = ${shelfIdentityId}\n`, "utf8");
     await writeFile(path.join(shelfRoot, "shelf.magi"), markerBytes);

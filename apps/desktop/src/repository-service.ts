@@ -135,7 +135,7 @@ export interface LocalRepositoryServiceOptions {
   readonly workdeskHistoryExclusionResolver?: (
     canonicalRoot: string,
     identity: RepositoryIdentity,
-  ) => Promise<ReadonlySet<string>>;
+  ) => Promise<ReadonlySet<string> | Pick<LocalRepositoryOptions, "excludedDirectories" | "includedDirectories">>;
 }
 
 interface ActiveRepository {
@@ -854,7 +854,19 @@ export class LocalRepositoryService {
       // the simple parent/destination alias window without claiming complete
       // TOCTOU resistance against later filesystem races.
       const parentAfter = await assertSafeRoot(destinationParentRoot);
-      const destinationReal = await assertSafeRoot(destination);
+      // The destination was just created by us as a plain directory.  If it is
+      // no longer one (e.g. swapped to a link/junction), that is an alias swap:
+      // report it as unsafe-path, not as a user-facing "not a directory".
+      let destinationReal: string;
+      try {
+        destinationReal = await assertSafeRoot(destination);
+      } catch (error) {
+        if (error instanceof RepositoryFilesystemError
+          && (error.code === "root-not-directory" || error.code === "invalid-root")) {
+          throw new LocalRepositoryError("unsafe-path", FAILURE_MESSAGES["unsafe-path"]);
+        }
+        throw error;
+      }
       if (!sameCanonicalPath(parentAfter, parent) || !pathContains(parentAfter, destinationReal)) {
         throw new LocalRepositoryError("unsafe-path", FAILURE_MESSAGES["unsafe-path"]);
       }
@@ -957,7 +969,8 @@ export class LocalRepositoryService {
     identity: RepositoryIdentity,
   ): Promise<LocalRepositoryOptions> {
     if (identity.kind !== "workbench" || !this.workdeskHistoryExclusionResolver) return {};
-    return { excludedDirectories: await this.workdeskHistoryExclusionResolver(canonicalRoot, identity) };
+    const zones = await this.workdeskHistoryExclusionResolver(canonicalRoot, identity);
+    return "excludedDirectories" in zones || "includedDirectories" in zones ? zones : { excludedDirectories: zones as ReadonlySet<string> };
   }
 
   /** Reuse the same validated exclusions for every parent inspection/open. */

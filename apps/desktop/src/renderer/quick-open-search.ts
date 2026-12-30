@@ -17,7 +17,7 @@ export function searchRegisteredWorkdeskProjects(
       commandId: "maginalia.workdesk.openProject",
       args: { projectIdentityId: project.projectIdentityId },
       title: `「${project.title}」を開く`,
-      category: "Workdesk Project",
+      category: "Research Table Project",
       description: "Open this registered Project",
       relevance: match.relevance,
       titleMatches: match.matches.map(({ start, end }) => ({ start: start + 1, end: end + 1 }))

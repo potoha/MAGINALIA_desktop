@@ -13,7 +13,7 @@ export class DocumentBuilder {
     return { page, order: this.order };
   }
 
-  public segment(kind: SegmentKind, text: string, options: { level?: number; page?: number | Unknown; ref?: string } = {}): Segment {
+  public segment(kind: SegmentKind, text: string, options: { level?: number; page?: number | Unknown; ref?: string; origin?: "ocr" } = {}): Segment {
     const locator: Locator = { page: options.page ?? UNKNOWN, order: this.order };
     const segment: Segment = {
       id: `s${this.order}`,
@@ -21,7 +21,8 @@ export class DocumentBuilder {
       level: options.level ?? UNKNOWN,
       text,
       locator,
-      ...(options.ref === undefined ? {} : { ref: options.ref })
+      ...(options.ref === undefined ? {} : { ref: options.ref }),
+      ...(options.origin === undefined ? {} : { origin: options.origin })
     };
     this.order += 1;
     this.segments.push(segment);

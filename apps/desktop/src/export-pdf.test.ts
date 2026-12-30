@@ -1,3 +1,4 @@
+// 仕様: OUT-02, OUT-03, OUT-04
 import { copyFile, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -21,7 +22,7 @@ describe("Vivliostyle PDF adapter", () => {
       version: 1 as const,
       blocks: [{ kind: "heading" as const, level: 2, markdown: "## モデルから\n" }]
     };
-    const html = renderExportDocumentHtml(document, createExportPresentationSettings({}));
+    const html = renderExportDocumentHtml(document, createExportPresentationSettings({ headingNumbers: false }));
     expect(html).toContain("<h2>モデルから</h2>");
   });
 
@@ -395,6 +396,12 @@ describe("Export presentation CSS (0.2.4)", () => {
     const plain = renderExportDocumentHtml(model("本文\n"), createExportPresentationSettings({}));
     expect(plain).not.toContain("vertical-rl");
     expect(plain).not.toContain("column-count");
+  });
+
+  it("breaks lines at <br> in a cell only (EDT-18)", () => {
+    const html = renderExportDocumentHtml(model("| A |\n| --- |\n| **一<br>二**<BR/>三 `<br>` |\n\n本文<br>続き\n"), createExportPresentationSettings({}));
+    expect(html).toContain("<strong>一<br>二</strong><br>三 <code>&lt;br&gt;</code>");
+    expect(html).toContain("本文&lt;br&gt;続き");
   });
 
   it("keeps tables within the line and readable in both directions (EXP-12)", () => {

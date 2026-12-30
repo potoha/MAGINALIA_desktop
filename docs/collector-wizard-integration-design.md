@@ -1,3 +1,9 @@
+> **Superseded in part (2026-12-09, Collector shrink K1–K3, Product Owner decision "C3 以外やってください").**
+> The installer now registers the Host (option A of §3.1, per-user only), the app no longer places,
+> refreshes, repairs or removes anything (§3.2–§3.5, §6 and the notices are gone), and the wizard is
+> three steps with a check button (§4). See `docs/collector-shrink.md` for the current design. The
+> extension stays unpacked (C3, Web Store, was not chosen). Sections below are kept as history.
+
 # Collector integration in the Desktop installer and first-run wizard (α2 design)
 
 - **Status:** design proposal for review. No product code is changed by this
@@ -566,7 +572,7 @@ buttons and notices dispatch them):
 | `maginalia.collector.clearSaveDestination` | 「Collector の保存先を解除…」 | Unchanged. |
 
 Removal confirmation copy: title 「Collector 連携を解除しますか？」 / detail
-「この MAGINALIA の連携プログラムの登録と、拡張機能のフォルダーを削除します。本棚・引用データ・Workdesk・書き込み記録は削除されません。Chrome に保留中の引用がある場合は、先に Collector で内容を確認してください。Chrome の拡張機能一覧に残る MAGINALIA Collector は、Chrome の画面から削除できます（削除すると保留中の引用も消えます）。」 / button 「解除する」.
+「この MAGINALIA の連携プログラムの登録と、拡張機能のフォルダーを削除します。本棚・引用データ・Research Table・書き込み記録は削除されません。Chrome に保留中の引用がある場合は、先に Collector で内容を確認してください。Chrome の拡張機能一覧に残る MAGINALIA Collector は、Chrome の画面から削除できます（削除すると保留中の引用も消えます）。」 / button 「解除する」.
 
 Recovery note: Chrome keeps the extension's storage (including the Outbox) as
 long as the user does not remove the extension in Chrome. Running setup again

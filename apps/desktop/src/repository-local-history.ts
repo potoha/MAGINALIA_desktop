@@ -1,8 +1,8 @@
-import * as git from "isomorphic-git";
+import type * as Git from "isomorphic-git";
 import type { CommitObject, FsClient, TreeObject } from "isomorphic-git";
 import { createHash, randomUUID } from "node:crypto";
 import { promises as fs, type Dirent, type Stats } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir, uptime } from "node:os";
 import { basename, join, parse, relative, sep } from "node:path";
 import type { FolderMarker, RepositoryIdentity } from "@maginalia/repository-core" with { "resolution-mode": "import" };
 import {
@@ -18,6 +18,10 @@ import {
   type RepositoryFilesystemLimits,
 } from "./repository-filesystem.js";
 import { RepositoryFilesystemError } from "./repository-filesystem.js";
+import { git } from "./lazy-modules.js";
+import { recoverPendingReceive } from "./repository-receive.js";
+import { isExcludedPath } from "./sync/sync-data-boundary.js";
+import { containsSecretMarker, isSecretFileName } from "./secret-patterns.js";
 
 type ParseIdentity = typeof import("@maginalia/repository-core", { with: { "resolution-mode": "import" } })["parseIdentity"];
 type ParseFolderMarker = typeof import("@maginalia/repository-core", { with: { "resolution-mode": "import" } })["parseFolderMarkerText"];
@@ -43,6 +47,14 @@ async function loadCreateIdentity(): Promise<CreateIdentity> {
 }
 
 export const MAIN_REF = "refs/heads/main" as const;
+/**
+ * The only ref besides MAIN_REF that a local History repository may hold: the
+ * backup Sync's record of the remote's main after a fetch (#65 SYNC-27). It
+ * is never checked out, never pushed, and History never reads or moves it.
+ */
+export const SYNC_TRACKING_REF = "refs/remotes/origin/main" as const;
+/** Left in folders by an earlier build (PR #162). Nothing writes it now; a History that holds it still opens. */
+const LEFTOVER_REF = "refs/maginalia/autosave";
 export const INCOMPLETE_MARKER = "MAGINALIA-INCOMPLETE.txt" as const;
 const IDENTITY_PATH = ".maginalia/repository.json";
 
@@ -50,7 +62,8 @@ export const DEFAULT_LOCAL_HISTORY_LIMITS = Object.freeze({
   maxFiles: 10_000,
   maxFileBytes: 16 * 1024 * 1024,
   maxTotalBytes: 128 * 1024 * 1024,
-  maxPathBytes: 240,
+  // A Workdesk may carry its Projects: `projects/<folder>/` in front of their own paths.
+  maxPathBytes: 320,
   maxDepth: 64,
   maxEntries: 100_000,
   maxObjects: 100_000,
@@ -89,6 +102,7 @@ export type LocalRepositoryErrorCode =
   | "incomplete-marker"
   | "unsupported-state"
   | "lock-held"
+  | "receive-blocked"
   | "target-exists"
   | "io-error";
 
@@ -98,6 +112,8 @@ export class LocalRepositoryError extends Error {
   public constructor(
     public readonly code: LocalRepositoryErrorCode,
     userMessage: string,
+    /** Files that stop an interrupted receive (`receive-blocked` only). */
+    public readonly paths: readonly string[] = [],
   ) {
     super(userMessage);
     this.name = "LocalRepositoryError";
@@ -111,12 +127,15 @@ export interface LocalRepositoryOptions {
   readonly limits?: Partial<LocalHistoryLimits>;
   /** Main-process validated child repository zones excluded from parent capture. */
   readonly excludedDirectories?: ReadonlySet<string>;
+  /** Validated child Projects recorded as part of the Workdesk (their `.git` is not). */
+  readonly includedDirectories?: ReadonlySet<string>;
 }
 
 export interface LocalHistorySnapshot {
   readonly head: string;
   readonly fingerprint: string;
   readonly created: boolean;
+  readonly recoveredReceive?: boolean;
 }
 
 /**
@@ -174,6 +193,7 @@ const CHANGED_MESSAGE = "Repository data changed while it was being inspected.";
 const INCOMPLETE_MESSAGE = "This repository folder is marked incomplete and is not ready for normal use.";
 const UNSUPPORTED_MESSAGE = "The local repository has unsupported or unfinished state.";
 const TARGET_EXISTS_MESSAGE = "The repository root already contains a local Git directory.";
+const RECEIVE_BLOCKED_MESSAGE = "Files changed after an interrupted receive; move them aside and sync again.";
 const IO_MESSAGE = "The local repository operation could not be completed safely.";
 
 const SNAPSHOT_JOURNAL_PATH = ".git/maginalia-snapshot.json";
@@ -186,19 +206,6 @@ const SNAPSHOT_HEAD_ENOSPC_ENV = "MAGINALIA_TEST_SNAPSHOT_HEAD_ENOSPC";
 const SNAPSHOT_REF_RENAME_FAILURE_ENV = "MAGINALIA_TEST_SNAPSHOT_REF_RENAME_FAILURE";
 const MATERIALIZATION_INTERRUPT_ENV = "MAGINALIA_TEST_MATERIALIZATION_INTERRUPT";
 
-const SECRET_FILE_PATTERNS = [
-  /^\.env(?:\..*)?$/i,
-  /^(?:\.npmrc|\.netrc|\.pypirc|\.dockerconfigjson)$/i,
-  /^(?:credentials?|secrets?|tokens?|auth|service-account)(?:[._-].*)?(?:\.(?:json|ya?ml|toml|ini|cfg|conf|txt))?$/i,
-  /^(?:id_(?:rsa|dsa|ecdsa|ed25519)|authorized_keys)$/i,
-  /\.(?:pem|key|p12|pfx|jks|kdbx|der)$/i,
-];
-
-const SECRET_CONTENT_PATTERNS = [
-  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/,
-  /\b(?:ghp|gho|ghs|ghr|github_pat)_[A-Za-z0-9_]+\b/,
-  /\bAKIA[0-9A-Z]{16}\b/,
-];
 
 function fail(code: LocalRepositoryErrorCode, message: string): never {
   throw new LocalRepositoryError(code, message);
@@ -373,7 +380,7 @@ export async function readIdentity(
 
 async function listRefs(root: string, filepath: string): Promise<string[]> {
   try {
-    const refs = await git.listRefs({ fs: GIT_FS, dir: root, filepath });
+    const refs = await git().listRefs({ fs: GIT_FS, dir: root, filepath });
     return refs.map((ref) => {
       if (ref.startsWith("refs/")) return ref;
       if (filepath === "refs") return "refs/" + ref;
@@ -469,7 +476,7 @@ async function assertGitState(
   }
 
   const refs = (await listRefs(rootReal, "refs"))
-    .filter((ref) => !allowedLockPaths.has(ref));
+    .filter((ref) => !allowedLockPaths.has(ref) && ref !== SYNC_TRACKING_REF && ref !== LEFTOVER_REF);
   if (refs.length !== 1 || refs[0] !== MAIN_REF) {
     fail("unsupported-state", UNSUPPORTED_MESSAGE);
   }
@@ -652,13 +659,13 @@ async function identityFromTreeFiles(
       ? legacyIdentity.title
       : (treePresentationTitle(files, first.type)
         ?? basename(rootReal)
-        ?? (kind === "project" ? "Project" : kind === "workbench" ? "Workdesk" : "Private Shelf"));
+        ?? (kind === "project" ? "Project" : kind === "workbench" ? "Research Table" : "Private Shelf"));
     try {
       const createIdentity = await loadCreateIdentity();
       return createIdentity(kind, title, first.id);
     } catch {
       const createIdentity = await loadCreateIdentity();
-      return createIdentity(kind, kind === "project" ? "Project" : kind === "workbench" ? "Workdesk" : "Private Shelf", first.id);
+      return createIdentity(kind, kind === "project" ? "Project" : kind === "workbench" ? "Research Table" : "Private Shelf", first.id);
     }
   }
   if (legacyIdentity) return legacyIdentity;
@@ -702,12 +709,7 @@ interface TreeReadResult {
 
 function isSecretPath(pathValue: string): boolean {
   const fileName = pathValue.split("/").at(-1) ?? "";
-  return SECRET_FILE_PATTERNS.some((pattern) => pattern.test(fileName));
-}
-
-function containsSecretMarker(bytes: Uint8Array): boolean {
-  const text = Buffer.from(bytes).toString("utf8");
-  return SECRET_CONTENT_PATTERNS.some((pattern) => pattern.test(text));
+  return isSecretFileName(fileName);
 }
 
 function checkSecret(pathValue: string, bytes: Uint8Array): void {
@@ -723,9 +725,9 @@ async function readHeadTree(
 ): Promise<TreeReadResult> {
   const limits = mergeLimits(inputLimits);
   if (!SHA1.test(head)) fail("unsafe-tree", UNSAFE_TREE_MESSAGE);
-  let commit: Awaited<ReturnType<typeof git.readCommit>>;
+  let commit: Awaited<ReturnType<typeof Git.readCommit>>;
   try {
-    commit = await git.readCommit({ fs: GIT_FS, dir: rootReal, oid: head });
+    commit = await git().readCommit({ fs: GIT_FS, dir: rootReal, oid: head });
   } catch {
     fail("unsafe-tree", UNSAFE_TREE_MESSAGE);
   }
@@ -740,9 +742,9 @@ async function readHeadTree(
     if (!SHA1.test(treeOid)) fail("unsafe-tree", UNSAFE_TREE_MESSAGE);
     const depth = prefix.length === 0 ? 0 : prefix.split("/").length;
     if (depth > limits.maxDepth) fail("limits-exceeded", LIMIT_MESSAGE);
-    let entries: Awaited<ReturnType<typeof git.readTree>>["tree"];
+    let entries: Awaited<ReturnType<typeof Git.readTree>>["tree"];
     try {
-      entries = (await git.readTree({ fs: GIT_FS, dir: rootReal, oid: treeOid })).tree;
+      entries = (await git().readTree({ fs: GIT_FS, dir: rootReal, oid: treeOid })).tree;
     } catch {
       fail("unsafe-tree", UNSAFE_TREE_MESSAGE);
     }
@@ -775,7 +777,7 @@ async function readHeadTree(
       }
       let blob: Uint8Array;
       try {
-        blob = new Uint8Array((await git.readBlob({ fs: GIT_FS, dir: rootReal, oid: entry.oid })).blob);
+        blob = new Uint8Array((await git().readBlob({ fs: GIT_FS, dir: rootReal, oid: entry.oid })).blob);
       } catch {
         fail("unsafe-tree", UNSAFE_TREE_MESSAGE);
       }
@@ -805,12 +807,28 @@ function isRootFolderMarkerPath(pathValue: string): boolean {
   return !pathValue.includes("/") && pathValue.toLocaleLowerCase("en-US").endsWith(".magi");
 }
 
-function makeIgnorePredicate(rootReal: string): (pathValue: string) => Promise<boolean> {
+/**
+ * What a snapshot treats as tracked. A child Project that became independent
+ * stays on disk but leaves the Workdesk's next snapshot.
+ */
+function capturedPaths(files: readonly { readonly path: string }[], options: LocalRepositoryOptions | undefined): Set<string> {
+  const excluded = [...options?.excludedDirectories ?? []].map((directory) => `${directory}/`);
+  return new Set(files.map((file) => file.path).filter((path) => !excluded.some((prefix) => path.startsWith(prefix))));
+}
+
+/** Files of an included child Project follow that Project's own rules, not the Workdesk's `projects/` line. */
+function makeIgnorePredicate(rootReal: string, includedDirectories?: ReadonlySet<string>): (pathValue: string) => Promise<boolean> {
   return async (pathValue: string): Promise<boolean> => {
     validateRepositoryPath(pathValue);
+    const child = pathValue.split("/").slice(0, 2).join("/");
+    if (includedDirectories?.has(child) && pathValue.length > child.length) {
+      const inner = pathValue.slice(child.length + 1);
+      if (isExcludedPath("project", inner)) return true;
+      return makeIgnorePredicate(join(rootReal, ...child.split("/")))(inner);
+    }
     if (pathValue === IDENTITY_PATH || isRootFolderMarkerPath(pathValue)) return false;
     try {
-      return await git.isIgnored({ fs: GIT_FS, dir: rootReal, filepath: pathValue });
+      return await git().isIgnored({ fs: GIT_FS, dir: rootReal, filepath: pathValue });
     } catch {
       return false;
     }
@@ -831,7 +849,7 @@ async function inspectInternal(
 
   let head: string;
   try {
-    head = await git.resolveRef({ fs: GIT_FS, dir: rootReal, ref: MAIN_REF });
+    head = await git().resolveRef({ fs: GIT_FS, dir: rootReal, ref: MAIN_REF });
   } catch {
     fail("unsupported-state", UNSUPPORTED_MESSAGE);
   }
@@ -851,15 +869,16 @@ async function inspectInternal(
     path: file.path,
     mode: file.mode,
   })));
-  const trackedPaths = new Set(trackedFiles.map((file) => file.path));
+  const trackedPaths = capturedPaths(trackedFiles, options);
   const modeHints = new Map(trackedFiles.map((file) => [file.path, file.mode] as const));
-  const isIgnored = makeIgnorePredicate(rootReal);
+  const isIgnored = makeIgnorePredicate(rootReal, options?.includedDirectories);
   const captureOptions: RepositoryFilesystemCaptureOptions = {
     limits: options?.limits,
     trackedPaths,
     modeHints,
     isIgnored,
     excludedDirectories: options?.excludedDirectories,
+    includedDirectories: options?.includedDirectories,
     allowIncompleteMarker,
   };
   await captureWorkingTree(rootReal, captureOptions);
@@ -968,9 +987,9 @@ export async function listLocalHistory(
   const boundedLimit = validateHistoryListLimit(limit);
   try {
     const inspection = await inspectRepository(root, options);
-    let commits: Awaited<ReturnType<typeof git.log>>;
+    let commits: Awaited<ReturnType<typeof Git.log>>;
     try {
-      commits = await git.log({
+      commits = await git().log({
         fs: GIT_FS,
         dir: inspection.canonicalRoot,
         ref: MAIN_REF,
@@ -1017,7 +1036,7 @@ export async function listLocalHistory(
 
     let activeHead: string;
     try {
-      activeHead = await git.resolveRef({ fs: GIT_FS, dir: inspection.canonicalRoot, ref: MAIN_REF });
+      activeHead = await git().resolveRef({ fs: GIT_FS, dir: inspection.canonicalRoot, ref: MAIN_REF });
     } catch {
       fail("changed", CHANGED_MESSAGE);
     }
@@ -1226,7 +1245,7 @@ async function readMaterializationObject(
     readonly object?: unknown;
   };
   try {
-    raw = await git.readObject({ fs: GIT_FS, dir: rootReal, oid, format: "content" });
+    raw = await git().readObject({ fs: GIT_FS, dir: rootReal, oid, format: "content" });
   } catch {
     fail("unsafe-tree", UNSAFE_TREE_MESSAGE);
   }
@@ -1274,9 +1293,9 @@ async function readMaterializationTree(
   treeStack.add(treeOid);
   try {
     const raw = await readMaterializationObject(rootReal, treeOid, "tree", graph);
-    let treeResult: Awaited<ReturnType<typeof git.readTree>>;
+    let treeResult: Awaited<ReturnType<typeof Git.readTree>>;
     try {
-      treeResult = await git.readTree({ fs: GIT_FS, dir: rootReal, oid: treeOid });
+      treeResult = await git().readTree({ fs: GIT_FS, dir: rootReal, oid: treeOid });
     } catch {
       fail("unsafe-tree", UNSAFE_TREE_MESSAGE);
     }
@@ -1329,9 +1348,9 @@ async function readMaterializationTree(
         fail("unsafe-tree", UNSAFE_TREE_MESSAGE);
       }
       const blobObject = await readMaterializationObject(rootReal, entry.oid, "blob", graph);
-      let blobResult: Awaited<ReturnType<typeof git.readBlob>>;
+      let blobResult: Awaited<ReturnType<typeof Git.readBlob>>;
       try {
-        blobResult = await git.readBlob({ fs: GIT_FS, dir: rootReal, oid: entry.oid });
+        blobResult = await git().readBlob({ fs: GIT_FS, dir: rootReal, oid: entry.oid });
       } catch {
         fail("unsafe-tree", UNSAFE_TREE_MESSAGE);
       }
@@ -1384,9 +1403,9 @@ async function readMaterializationCommit(
   const cached = graph.commits.get(oid);
   if (cached) return cached;
   await readMaterializationObject(rootReal, oid, "commit", graph);
-  let parsed: Awaited<ReturnType<typeof git.readCommit>>;
+  let parsed: Awaited<ReturnType<typeof Git.readCommit>>;
   try {
-    parsed = await git.readCommit({ fs: GIT_FS, dir: rootReal, oid });
+    parsed = await git().readCommit({ fs: GIT_FS, dir: rootReal, oid });
   } catch {
     fail("unsafe-tree", UNSAFE_TREE_MESSAGE);
   }
@@ -1621,13 +1640,13 @@ export async function materializeHistoryCommit(
     const objects = [...reachableMaterializationObjects(selected.oid, graph)]
       .sort((left, right) => left.oid.localeCompare(right.oid));
     const destinationReal = await assertFreshMaterializationDestination(sourceReal, destinationRoot);
-    await git.init({ fs: GIT_FS, dir: destinationReal, defaultBranch: "main" });
+    await git().init({ fs: GIT_FS, dir: destinationReal, defaultBranch: "main" });
     maybeInterruptMaterialization("after-git-init", options);
 
     for (const object of objects) {
       let written: string;
       try {
-        written = await git.writeObject({
+        written = await git().writeObject({
           fs: GIT_FS,
           dir: destinationReal,
           type: object.type,
@@ -1647,7 +1666,7 @@ export async function materializeHistoryCommit(
     const prepared = await prepareFiles(destinationReal, selected.files);
     await writeInitialIndex(destinationReal, prepared);
     maybeInterruptMaterialization("after-index-write", options);
-    await git.writeRef({
+    await git().writeRef({
       fs: GIT_FS,
       dir: destinationReal,
       ref: MAIN_REF,
@@ -1765,7 +1784,7 @@ export async function readLocalHistoryGraph(
 
 async function resolveMainHeadWithoutValidation(rootReal: string): Promise<string | null> {
   try {
-    return await git.resolveRef({ fs: GIT_FS, dir: rootReal, ref: MAIN_REF });
+    return await git().resolveRef({ fs: GIT_FS, dir: rootReal, ref: MAIN_REF });
   } catch (error) {
     if (
       isMissing(error)
@@ -1796,7 +1815,7 @@ async function prepareFiles(
 ): Promise<readonly PreparedFile[]> {
   const prepared: PreparedFile[] = [];
   for (const file of files) {
-    const { oid } = await git.hashBlob({ object: file.bytes });
+    const { oid } = await git().hashBlob({ object: file.bytes });
     prepared.push({ ...file, oid });
   }
   return prepared;
@@ -1839,7 +1858,7 @@ async function writeTree(rootReal: string, files: readonly PreparedFile[]): Prom
     }
     const ordinaryFiles = [...node.files.entries()].sort(([left], [right]) => left.localeCompare(right));
     for (const [name, file] of ordinaryFiles) {
-      const actualOid = await git.writeBlob({ fs: GIT_FS, dir: rootReal, blob: file.bytes });
+      const actualOid = await git().writeBlob({ fs: GIT_FS, dir: rootReal, blob: file.bytes });
       if (actualOid !== file.oid) fail("changed", CHANGED_MESSAGE);
       entries.push({
         mode: file.mode,
@@ -1848,7 +1867,7 @@ async function writeTree(rootReal: string, files: readonly PreparedFile[]): Prom
         type: "blob",
       });
     }
-    return git.writeTree({ fs: GIT_FS, dir: rootReal, tree: entries });
+    return git().writeTree({ fs: GIT_FS, dir: rootReal, tree: entries });
   }
   return writeNode(root);
 }
@@ -1867,7 +1886,7 @@ async function writeInitialIndex(
   files: readonly PreparedFile[],
 ): Promise<void> {
   for (const file of files) {
-    await git.updateIndex({
+    await git().updateIndex({
       fs: GIT_FS,
       dir: rootReal,
       filepath: file.path,
@@ -1881,23 +1900,40 @@ async function writeInitialIndex(
 async function initializeInternal(
   rootReal: string,
   options?: LocalRepositoryOptions,
+  requireMarker = true,
 ): Promise<LocalRepositoryInitialization> {
-  await assertMarker(rootReal);
+  if (requireMarker) await assertMarker(rootReal);
+  else await rejectMarker(rootReal);
   const identity = await readFilesystemIdentity(rootReal, { allowIncompleteMarker: true });
   const gitdir = join(rootReal, ".git");
-  if (await exists(gitdir)) fail("target-exists", TARGET_EXISTS_MESSAGE);
+  // Only backup setup (no marker) may finish a History that an earlier setup
+  // left without its first snapshot. Nothing in that `.git` is deleted except
+  // the index, which is rebuilt from the folder.
+  const resume = !requireMarker && await isUnfinishedHistory(rootReal);
+  if (!resume && await exists(gitdir)) fail("target-exists", TARGET_EXISTS_MESSAGE);
 
+  // An existing folder (no marker) may hold files its .gitignore excludes,
+  // such as originals kept out of a backup; they must not enter History.
   const captured = await captureWorkingTree(rootReal, {
     limits: options?.limits,
     allowIncompleteMarker: true,
+    ...(requireMarker ? {} : {
+      isIgnored: makeIgnorePredicate(rootReal, options?.includedDirectories),
+      excludedDirectories: options?.excludedDirectories,
+      includedDirectories: options?.includedDirectories,
+    }),
   });
   await identityFromTreeFiles(rootReal, captured.files);
-  await git.init({ fs: GIT_FS, dir: rootReal, defaultBranch: "main" });
+  await git().init({ fs: GIT_FS, dir: rootReal, defaultBranch: "main" });
+  if (resume) {
+    await fs.writeFile(join(gitdir, "HEAD"), `ref: ${MAIN_REF}\n`, "utf8");
+    await fs.rm(join(gitdir, "index"), { force: true });
+  }
   const prepared = await prepareFiles(rootReal, captured.files);
   const tree = await writeTree(rootReal, prepared);
   await writeInitialIndex(rootReal, prepared);
   const author = commitAuthor();
-  const commit = await git.writeCommit({
+  const commit = await git().writeCommit({
     fs: GIT_FS,
     dir: rootReal,
     commit: {
@@ -1908,7 +1944,7 @@ async function initializeInternal(
       committer: author,
     },
   });
-  await git.writeRef({
+  await git().writeRef({
     fs: GIT_FS,
     dir: rootReal,
     ref: MAIN_REF,
@@ -1930,6 +1966,34 @@ async function initializeInternal(
   });
 }
 
+/**
+ * True only for a `.git` that our own initialization could have left behind
+ * before its first snapshot. Anything a person or another tool may have made
+ * (any ref or reflog, `git init`'s description file or hooks, configuration
+ * beyond `[core]`, another HEAD) is not ours and is never taken over.
+ */
+export async function isUnfinishedHistory(root: string): Promise<boolean> {
+  const gitdir = join(root, ".git");
+  const ours = new Set(["HEAD", "config", "hooks", "index", "info", "objects", "refs"]);
+  try {
+    if (!(await fs.lstat(gitdir)).isDirectory()) return false;
+    const names = await fs.readdir(gitdir);
+    if (names.some((name) => !ours.has(name))) return false;
+    if (names.includes("hooks") && (await fs.readdir(join(gitdir, "hooks"))).length > 0) return false;
+    if (names.includes("HEAD")) {
+      const head = (await fs.readFile(join(gitdir, "HEAD"), "utf8")).trim();
+      if (head !== "" && head !== `ref: ${MAIN_REF}`) return false;
+    }
+    if (names.includes("config")) {
+      const config = await fs.readFile(join(gitdir, "config"), "utf8");
+      if ([...config.matchAll(/^\s*\[([^\]]*)\]/gm)].some((section) => section[1] !== "core")) return false;
+    }
+    return !names.includes("refs") || (await listRefs(root, "refs")).length === 0;
+  } catch {
+    return false;
+  }
+}
+
 export async function initializeRepository(
   root: string,
   options?: LocalRepositoryOptions,
@@ -1943,6 +2007,24 @@ export async function initializeRepository(
 }
 
 export const initializeLocalRepository = initializeRepository;
+
+/**
+ * Start History in an existing, complete folder that has a valid `.magi` but
+ * no `.git` yet (for example the tutorial project copied at first run).
+ * Unlike {@link initializeRepository} it needs no incomplete marker and
+ * refuses one. Used only from an explicit user action (backup setup).
+ */
+export async function initializeExistingRepository(
+  root: string,
+  options?: LocalRepositoryOptions,
+): Promise<LocalRepositoryInitialization> {
+  try {
+    const rootReal = await assertFilesystemRoot(root);
+    return await initializeInternal(rootReal, options, false);
+  } catch (error) {
+    throw normalizeUnexpected(error);
+  }
+}
 
 type SnapshotJournal = Readonly<{
   readonly version: 1;
@@ -2182,9 +2264,9 @@ async function validateSnapshotJournalIntegrity(
   }
 
   const oldTree = await readHeadTree(rootReal, journal.oldHead);
-  let newCommit: Awaited<ReturnType<typeof git.readCommit>>;
+  let newCommit: Awaited<ReturnType<typeof Git.readCommit>>;
   try {
-    newCommit = await git.readCommit({ fs: GIT_FS, dir: rootReal, oid: journal.newHead });
+    newCommit = await git().readCommit({ fs: GIT_FS, dir: rootReal, oid: journal.newHead });
   } catch {
     fail("unsupported-state", UNSUPPORTED_MESSAGE);
   }
@@ -2345,7 +2427,7 @@ async function synchronizeIndex(
 ): Promise<void> {
   let indexed: string[] = [];
   try {
-    indexed = await git.listFiles({ fs: GIT_FS, dir: rootReal, gitdir });
+    indexed = await git().listFiles({ fs: GIT_FS, dir: rootReal, gitdir });
   } catch (error) {
     if (!isMissing(error)) fail("unsupported-state", UNSUPPORTED_MESSAGE);
   }
@@ -2354,7 +2436,7 @@ async function synchronizeIndex(
     [...indexed, ...previousFiles.map((file) => file.path)].filter((pathValue) => !next.has(pathValue)),
   );
   for (const pathValue of [...remove].sort()) {
-    await git.updateIndex({
+    await git().updateIndex({
       fs: GIT_FS,
       dir: rootReal,
       gitdir,
@@ -2364,7 +2446,7 @@ async function synchronizeIndex(
     });
   }
   for (const file of nextFiles) {
-    await git.updateIndex({
+    await git().updateIndex({
       fs: GIT_FS,
       dir: rootReal,
       gitdir,
@@ -2449,7 +2531,7 @@ async function prepareSnapshotJournal(
 
 async function acquireOwnedFileLock(lockPath: string, operation: string): Promise<() => Promise<void>> {
   const token = randomUUID();
-  const body = `${JSON.stringify({ token, pid: process.pid, startedAt: new Date().toISOString(), operation })}\n`;
+  const body = `${JSON.stringify({ owner: "maginalia", token, pid: process.pid, uptime: uptime(), startedAt: new Date().toISOString(), operation })}\n`;
   try {
     await fs.writeFile(lockPath, body, { encoding: "utf8", flag: "wx", mode: 0o600 });
   } catch (error) {
@@ -2465,6 +2547,68 @@ async function acquireOwnedFileLock(lockPath: string, operation: string): Promis
       if (!isMissing(error)) throw error;
     }
   };
+}
+
+/**
+ * Remove our own lock files left by a process that no longer exists (a crash,
+ * a power cut, or a quit while Sync was running). Only locks in the JSON form
+ * written above are touched, so another tool's `index.lock` is left alone.
+ * The wall clock is never used to judge a lock with a PID: a reboot is proven
+ * by the machine's uptime being lower than when the lock was made, which also
+ * covers a PID reused since. Claiming is done via rename + re-read to prevent
+ * cross-process TOCTOU unlink races.
+ */
+async function reclaimStaleLocks(gitdir: string): Promise<void> {
+  for (const name of OWNED_LOCK_PATHS) {
+    const lockPath = join(gitdir, ...name.split("/"));
+    try {
+      const stat = await fs.lstat(lockPath);
+      if (!stat.isFile() || stat.size > 1024) continue;
+      const raw = await fs.readFile(lockPath, "utf8");
+      // A power cut can leave our own lock empty. The name is ours alone, and
+      // no operation lives this long, so an old empty one is removed.
+      if (raw.replaceAll("\0", "") === "" && name === OWNED_OPERATION_LOCK && Date.now() - stat.mtimeMs > 60_000) {
+        await fs.unlink(lockPath);
+        continue;
+      }
+      const body = JSON.parse(raw) as { owner?: unknown; token?: unknown; pid?: unknown; operation?: unknown; uptime?: unknown };
+      if (
+        typeof body.token !== "string"
+        || typeof body.operation !== "string"
+        || !Number.isSafeInteger(body.pid)
+        || (body.pid as number) <= 0
+        || (body.owner !== undefined && body.owner !== "maginalia")
+      ) {
+        continue;
+      }
+      const rebooted = typeof body.uptime === "number" && uptime() + 5 < body.uptime;
+      if (!rebooted && (body.pid === process.pid || processExists(body.pid as number))) continue;
+      const claimed = join(gitdir, `maginalia-reclaim-${process.pid}-${randomUUID()}.tmp`);
+      await fs.rename(lockPath, claimed);
+      try {
+        const claimedRaw = await fs.readFile(claimed, "utf8");
+        if (claimedRaw === raw) {
+          await fs.unlink(claimed);
+        } else {
+          await fs.writeFile(lockPath, claimedRaw, { flag: "wx" }).catch(() => undefined);
+          await fs.unlink(claimed).catch(() => undefined);
+        }
+      } catch {
+        await fs.unlink(claimed).catch(() => undefined);
+      }
+    } catch {
+      // Missing or unreadable: leave it; the normal checks report it.
+    }
+  }
+}
+
+function processExists(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return !isNodeError(error, "ESRCH");
+  }
 }
 
 async function withSnapshotPublicationLocks<T>(
@@ -2604,7 +2748,7 @@ async function prepareSnapshotFiles(
 ): Promise<readonly PreparedFile[]> {
   const prepared: PreparedFile[] = [];
   for (const file of files) {
-    const oid = await git.writeBlob({ fs: GIT_FS, dir: rootReal, blob: file.bytes });
+    const oid = await git().writeBlob({ fs: GIT_FS, dir: rootReal, blob: file.bytes });
     prepared.push({ ...file, oid });
   }
   return prepared;
@@ -2613,7 +2757,7 @@ async function prepareSnapshotFiles(
 async function withRepositoryOperation<T>(
   rootReal: string,
   operation: string,
-  work: () => Promise<T>,
+  work: (recoveredReceive: boolean) => Promise<T>,
 ): Promise<T> {
   const queueKey = process.platform === "win32" ? rootReal.toLowerCase() : rootReal;
   const previous = snapshotQueues.get(queueKey) ?? Promise.resolve();
@@ -2626,13 +2770,16 @@ async function withRepositoryOperation<T>(
   await previous;
   let releaseOperation: (() => Promise<void>) | undefined;
   try {
+    await reclaimStaleLocks(join(rootReal, ".git"));
     await assertGitState(rootReal);
     releaseOperation = await acquireOwnedFileLock(
       join(rootReal, ".git", "maginalia-operation.lock"),
       operation,
     );
     await recoverPendingSnapshot(rootReal);
-    return await work();
+    const { blocked, recovered } = await recoverPendingReceive(rootReal);
+    if (blocked.length > 0) throw new LocalRepositoryError("receive-blocked", RECEIVE_BLOCKED_MESSAGE, blocked);
+    return await work(recovered);
   } finally {
     try {
       if (releaseOperation) await releaseOperation();
@@ -2650,7 +2797,7 @@ export async function createHistorySnapshot(
   try {
     const rootReal = await assertFilesystemRoot(root);
     await rejectMarker(rootReal);
-    return await withRepositoryOperation(rootReal, "snapshot", async () => {
+    return await withRepositoryOperation(rootReal, "snapshot", async (recoveredReceive) => {
       return withSnapshotPublicationLocks(rootReal, "snapshot", async () => {
         await assertGitState(rootReal, OWNED_LOCK_PATHS);
         if (await readSnapshotJournal(rootReal)) fail("unsupported-state", UNSUPPORTED_MESSAGE);
@@ -2669,15 +2816,16 @@ export async function createHistorySnapshot(
         }
         await assertIndexMatchesHead(rootReal, tree.files);
         const oldIndex = await readIndexBytes(rootReal);
-        const trackedPaths = new Set(tree.files.map((file) => file.path));
+        const trackedPaths = capturedPaths(tree.files, options);
         const modeHints = new Map(tree.files.map((file) => [file.path, file.mode] as const));
-        const isIgnored = makeIgnorePredicate(rootReal);
+        const isIgnored = makeIgnorePredicate(rootReal, options?.includedDirectories);
         const captureOptions: RepositoryFilesystemCaptureOptions = {
           limits: options?.limits,
           trackedPaths,
           modeHints,
           isIgnored,
           excludedDirectories: options?.excludedDirectories,
+          includedDirectories: options?.includedDirectories,
         };
         const captured = await captureWorkingTree(rootReal, captureOptions);
         const prepared = await prepareSnapshotFiles(rootReal, captured.files);
@@ -2698,12 +2846,12 @@ export async function createHistorySnapshot(
           if (finalCapture.fingerprint !== captured.fingerprint) fail("changed", CHANGED_MESSAGE);
           if (await resolveMainHeadWithoutValidation(rootReal) !== head) fail("changed", CHANGED_MESSAGE);
           if (!matchesIndex(await readIndexBytes(rootReal), oldIndex.hash)) fail("changed", CHANGED_MESSAGE);
-          return Object.freeze({ head, fingerprint: captured.fingerprint, created: false });
+          return Object.freeze({ head, fingerprint: captured.fingerprint, created: false, ...(recoveredReceive ? { recoveredReceive: true } : {}) });
         }
 
         const treeOid = await writeTree(rootReal, prepared);
         const author = commitAuthor();
-        const newHead = await git.writeCommit({
+        const newHead = await git().writeCommit({
           fs: GIT_FS,
           dir: rootReal,
           commit: {
@@ -2749,7 +2897,7 @@ export async function createHistorySnapshot(
             fail("changed", CHANGED_MESSAGE);
           }
           await cleanupSnapshotArtifacts(rootReal, journal);
-          return Object.freeze({ head: newHead, fingerprint: captured.fingerprint, created: true });
+          return Object.freeze({ head: newHead, fingerprint: captured.fingerprint, created: true, ...(recoveredReceive ? { recoveredReceive: true } : {}) });
         } catch (error) {
           if (!headPublicationStarted && !indexPublicationStarted) {
             await cleanupSnapshotArtifacts(rootReal, journal).catch(() => undefined);
@@ -2759,6 +2907,66 @@ export async function createHistorySnapshot(
       });
     });
   } catch (error) {
+    throw normalizeUnexpected(error);
+  }
+}
+
+/**
+ * Read-only: does the working tree hold anything `main` does not? Uses the same
+ * capture rules as a snapshot and writes nothing, so the backup status can say
+ * "not sent yet" for edits no History entry covers.
+ */
+export async function hasUnrecordedChanges(root: string, options?: LocalRepositoryOptions): Promise<boolean> {
+  const rootReal = await assertFilesystemRoot(root);
+  const head = await resolveMainHeadWithoutValidation(rootReal);
+  if (!head || !SHA1.test(head)) return true;
+  const tree = await readHeadTree(rootReal, head, options?.limits);
+  const captured = await captureWorkingTree(rootReal, {
+    limits: options?.limits,
+    trackedPaths: capturedPaths(tree.files, options),
+    modeHints: new Map(tree.files.map((file) => [file.path, file.mode] as const)),
+    isIgnored: makeIgnorePredicate(rootReal, options?.includedDirectories),
+    excludedDirectories: options?.excludedDirectories,
+    includedDirectories: options?.includedDirectories,
+  });
+  if (captured.files.length !== tree.files.length) return true;
+  const recorded = new Map(tree.files.map((file) => [file.path, file.oid] as const));
+  for (const file of captured.files) {
+    if (recorded.get(file.path) !== (await git().hashBlob({ object: file.bytes })).oid) return true;
+  }
+  return false;
+}
+
+/**
+ * Run `work` under the same per-root queue and `.git/maginalia-operation.lock`
+ * that History snapshots use, after any interrupted snapshot is recovered.
+ * The backup Sync uses this so fetch, fast-forward and push never run at the
+ * same time as a checkpoint (#65 SYNC-23, F8). `work` receives the resolved
+ * real root. A held lock fails with `lock-held`.
+ */
+export async function withLocalHistoryOperation<T>(
+  root: string,
+  operation: string,
+  work: (rootReal: string, recoveredReceive: boolean) => Promise<T>,
+): Promise<T> {
+  if (!/^[a-z][a-z0-9-]{0,40}$/.test(operation)) fail("unsupported-state", UNSUPPORTED_MESSAGE);
+  // Errors thrown by `work` are the caller's own and pass through unchanged;
+  // only failures of the lock and recovery machinery are normalized.
+  const workFailure: { error?: unknown; failed: boolean } = { failed: false };
+  try {
+    const rootReal = await assertFilesystemRoot(root);
+    await rejectMarker(rootReal);
+    return await withRepositoryOperation(rootReal, operation, async (recoveredReceive) => {
+      try {
+        return await work(rootReal, recoveredReceive);
+      } catch (error) {
+        workFailure.failed = true;
+        workFailure.error = error;
+        throw error;
+      }
+    });
+  } catch (error) {
+    if (workFailure.failed && error === workFailure.error) throw error;
     throw normalizeUnexpected(error);
   }
 }

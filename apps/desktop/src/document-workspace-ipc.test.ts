@@ -7,6 +7,7 @@ import {
   createExplorerHandlers,
   isExplorerCreateFolderRequest,
   isExplorerDeleteFileRequest,
+  isExplorerMoveEntryRequest,
   isExplorerListRequest,
   isOpenManuscriptRequest,
   type DocumentWorkspaceHandlers
@@ -49,7 +50,8 @@ describe("Document workspace IPC boundary", () => {
     const handlers = createExplorerHandlers({
       listExplorer: async (...args) => { calls.push(args); return { kind: "error", code: "document-not-owned", message: "unavailable" }; },
       createFolder: async (...args) => { calls.push(args); return { kind: "error", code: "invalid-folder-name", message: "invalid" }; },
-      deleteFile: async (...args) => { calls.push(args); return { kind: "deleted", entryId: args[2] as string }; }
+      deleteFile: async (...args) => { calls.push(args); return { kind: "deleted", entryId: args[2] as string, refreshed: null }; },
+      moveEntry: async (...args) => { calls.push(args); return { kind: "error", code: "entry-exists", message: "exists" }; }
     });
     const sender = {};
     await handlers.createFolder({ sender }, request);
@@ -58,12 +60,21 @@ describe("Document workspace IPC boundary", () => {
     expect(isExplorerDeleteFileRequest(deleteRequest)).toBe(true);
     expect(isExplorerDeleteFileRequest({ ...deleteRequest, path: "C:\\outside" })).toBe(false);
     expect(isExplorerDeleteFileRequest({ ...deleteRequest, entryId: "../../outside" })).toBe(false);
-    await expect(handlers.deleteFile({ sender }, deleteRequest)).resolves.toEqual({ kind: "deleted", entryId: deleteRequest.entryId });
+    await expect(handlers.deleteFile({ sender }, deleteRequest)).resolves.toEqual({ kind: "deleted", entryId: deleteRequest.entryId, refreshed: null });
     expect(calls).toEqual([[sender, documentId, null, "資料"], [sender, documentId], [sender, documentId, deleteRequest.entryId]]);
     expect(await handlers.createFolder({ sender }, { ...request, path: "outside" })).toMatchObject({ kind: "error", code: "invalid-request" });
     expect(await handlers.listExplorer({ sender }, { documentId }, "extra")).toMatchObject({ kind: "error", code: "invalid-request" });
     expect(await handlers.deleteFile({ sender }, { ...deleteRequest, path: "outside" })).toMatchObject({ kind: "error", code: "invalid-request" });
     expect(calls).toHaveLength(3);
+    const moveRequest = { documentId, entryId: deleteRequest.entryId, parentEntryId: null, name: "史料.md" };
+    expect(isExplorerMoveEntryRequest(moveRequest)).toBe(true);
+    expect(isExplorerMoveEntryRequest({ ...moveRequest, parentEntryId: "../up" })).toBe(false);
+    expect(isExplorerMoveEntryRequest({ ...moveRequest, path: "C:\\outside" })).toBe(false);
+    expect(isExplorerMoveEntryRequest({ documentId, entryId: deleteRequest.entryId, name: "x" })).toBe(false);
+    expect(await handlers.moveEntry({ sender }, moveRequest)).toMatchObject({ kind: "error", code: "entry-exists" });
+    expect(await handlers.moveEntry({ sender }, { ...moveRequest, name: 3 })).toMatchObject({ kind: "error", code: "invalid-request" });
+    expect(calls.at(-1)).toEqual([sender, moveRequest]);
+    expect(calls).toHaveLength(4);
   });
 
   it("keeps dot-name rejection in the filesystem authority and bounds unexpected Explorer failures", async () => {
@@ -75,13 +86,15 @@ describe("Document workspace IPC boundary", () => {
       const handlers = createExplorerHandlers({
         listExplorer: (owner, id) => workspace.listExplorerForOwner(owner, id),
         createFolder: (owner, id, parent, name) => workspace.createFolderForOwner(owner, id, parent, name),
-        deleteFile: async () => ({ kind: "error", code: "explorer-entry-unavailable", message: "unavailable" })
+        deleteFile: async () => ({ kind: "error", code: "explorer-entry-unavailable", message: "unavailable" }),
+        moveEntry: async () => ({ kind: "error", code: "explorer-entry-unavailable", message: "unavailable" })
       });
       expect(await handlers.createFolder({ sender }, { documentId: document.document.documentId, parentEntryId: null, name: ".codex" })).toMatchObject({ kind: "error", code: "invalid-folder-name" });
       const failing = createExplorerHandlers({
         listExplorer: async () => { throw new Error("C:\\secret-path"); },
         createFolder: async () => { throw new Error("C:\\secret-path"); },
-        deleteFile: async () => { throw new Error("C:\\secret-path"); }
+        deleteFile: async () => { throw new Error("C:\\secret-path"); },
+        moveEntry: async () => { throw new Error("C:\\secret-path"); }
       });
       const result = await failing.listExplorer({ sender }, { documentId: document.document.documentId });
       expect(result).toMatchObject({ kind: "error" });

@@ -34,7 +34,7 @@ describe("brand progress presentation", () => {
     expect(html).not.toContain("transform: scaleX(var(--progress");
     expect(html).toContain("data:image/png;base64,logo");
     expect(html).toContain("data:image/png;base64,marker");
-    expect(html).toContain("MAGINALIA Alpha2 Wild Berry");
+    expect(html).toContain("MAGINALIA Alpha 3 dancing goat");
   });
 
   it("has a readable fallback when one or both branded images are unavailable", () => {
@@ -69,7 +69,7 @@ describe("brand progress presentation", () => {
     });
 
     it("reads the version through the injected source", () => {
-      expect(brandVersionString({ getVersion: () => " 1.2.3 " })).toBe("1.2.3");
+      expect(brandVersionString({ getVersion: () => " 1.2.3 " })).toBe("v1.2.3");
     });
 
     it("exposes the layout CSS variables with the specified defaults and container-relative units", () => {

@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": ["node"],
+    "lib": ["ES2022", "DOM"],
+    "paths": {
+      "@maginalia/exo-protocol": ["../../packages/exo-protocol/src/index.ts"],
+      "@maginalia/toolkit": ["../../packages/toolkit/src/index.ts"]
+    }
+  },
+  "include": ["src/**/*.ts"]
+}

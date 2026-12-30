@@ -439,6 +439,17 @@ class Workspace:
             )
             return result.rowcount > 0
 
+    def page_of_annotation(self, annotation_id: str) -> str | None:
+        """The live page showing this quotation; None when it was deleted, combined away or never here."""
+        with self.connect() as db:
+            row = db.execute(
+                "SELECT annotations.page_id FROM annotations JOIN pages ON pages.id=annotations.page_id "
+                "WHERE annotations.id=? AND annotations.merged_into_id IS NULL "
+                "AND annotations.deleted_at_ms IS NULL AND " + live_page_sql("pages"),
+                (annotation_id,),
+            ).fetchone()
+        return None if row is None else str(row["page_id"])
+
     def get_page(self, page_id: str) -> dict[str, Any] | None:
         with self.connect() as db:
             page = db.execute(
@@ -473,7 +484,11 @@ class Workspace:
         override = str(result.get("ocr_orientation_override") or "AUTO")
         page_orientation = resolve_ocr_orientation(override, book_orientation, result["ocr_regions"])
         result["page_ocr_orientation"] = page_orientation
-        result["page_ocr_transcription"] = ocr_transcription(result["ocr_regions"], page_orientation)
+        result["page_ocr_transcription"] = ocr_transcription(result["ocr_regions"], page_orientation, breaks=True)
+        # ORQ-09: the same text with one OCR line per row; the browser picks which of the two to show.
+        result["page_ocr_transcription_lines"] = ocr_transcription(
+            result["ocr_regions"], page_orientation, breaks=True, line_breaks=True
+        )
         result["page_ocr_columns"] = ocr_columns(result["ocr_regions"], page_orientation)
         result["authors"] = json.loads(result.pop("authors_json"))
         result["source_provenance"] = _manifest_provenance(result.pop("manifest_json", None))

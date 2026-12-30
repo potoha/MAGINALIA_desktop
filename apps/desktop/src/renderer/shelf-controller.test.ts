@@ -1,3 +1,4 @@
+// 仕様: SLF-01, SLF-02
 import { describe, expect, it, vi } from "vitest";
 import { openDocument, type QuoteRef } from "@maginalia/writing-core";
 import type { CapturedInsertionTarget, WritingInsertionResult } from "./controller";

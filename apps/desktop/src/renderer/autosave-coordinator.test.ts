@@ -1,3 +1,4 @@
+// 仕様: PRJ-08
 import { describe, expect, it, vi } from "vitest";
 import { AutosaveCoordinator, type AutosaveWritingPort } from "./autosave-coordinator";
 import { DocumentSessionStore, type DocumentSession, type DocumentSessionChange } from "./document-sessions";

@@ -110,7 +110,7 @@ describe("Tutorial sample Project and Shelf contracts", () => {
 
     const title = String(projectTemplate.title);
     const projectIdentity = createIdentity("project", title, PROJECT_UUID);
-    const workdeskIdentity = createIdentity("workbench", "テスト用Workdesk", WORKDESK_UUID);
+    const workdeskIdentity = createIdentity("workbench", "テスト用Research Table", WORKDESK_UUID);
     const projectFiles = templateFiles(projectIdentity, { parentWorkdeskId: workdeskIdentity.id });
     const markerTemplate = await readTutorialText("project-template", "project.magi.template");
     const materializedMarker = markerTemplate
@@ -318,12 +318,12 @@ describe("Tutorial sample Project and Shelf contracts", () => {
     expect(sampleA).toContain("さいわい");
     expect(sampleA).toContain(manifest.downloads[0]!.targetFileName);
     expect(sampleC).toContain(manifest.downloads[0]!.targetFileName);
-    expect(sampleD).toContain("Preview");
+    expect(sampleD).toContain("プレビュー");
     expect(sampleD).toContain("Refresh References");
     for (const title of ["Export Markdown", "Export PDF", "Export DOCX", "Refresh References"]) {
       expect(coreCommands).toContain(`"${title}"`);
     }
-    expect(rendererMain).toContain(">Preview</button>");
+    expect(rendererMain).toContain(">プレビュー</button>");
     expect(rendererMain).toContain("data-unified-search-mode=\"shelf\"");
     expect(rendererMain).toContain(">Search</button>");
 

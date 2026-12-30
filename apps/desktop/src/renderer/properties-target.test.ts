@@ -1,3 +1,4 @@
+// 仕様: BED-07
 import { describe, expect, it } from "vitest";
 
 import { ownsCurrentPropertiesTarget, shouldPreserveUnappliedPropertiesForm, type PropertiesTarget } from "./properties-target";

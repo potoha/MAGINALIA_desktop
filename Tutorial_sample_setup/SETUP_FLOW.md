@@ -132,7 +132,7 @@ MAGINALIA_チュートリアル_宮沢賢治.jpg
 4. DownloadsからJPEGをDnD
 5. draftを編集
 6. body側のSynced Blockへ反映されることを確認
-7. Previewを確認し、Shelfパネルの `Refresh References` を実行して引用・参考文献の解決状態を確認
+7. プレビュー（または印刷ビュー）を確認し、Shelfパネルの `Refresh References` を実行して引用・参考文献の解決状態を確認
 8. resolved Markdownを書き出す
 9. PDFを書き出す
 10. DOCXを書き出す

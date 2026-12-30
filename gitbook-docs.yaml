@@ -1,0 +1,12 @@
+$schema: https://api.gitbook.com/gitbook-docs.yaml
+site:
+  title: MAGINALIA 取扱説明書
+  structure:
+    - type: space
+      key: manual
+      title: 取扱説明書
+      path: manual
+      default: true
+      content:
+        directory: ./manual
+        language: ja

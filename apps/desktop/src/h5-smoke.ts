@@ -1,6 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import type { ConfiguredPrivateShelf } from "./configured-private-shelf";
 import type { LibraryService } from "./library-service";
@@ -151,6 +151,8 @@ async function preparePrivateShelf(userDataPath: string): Promise<string> {
   await writeFile(path.join(shelfRoot, "library.json"), JSON.stringify({
     type: "library", version: "0.1", name: "H5 日本語 Shelf", booksPath: "books", annotationsPath: "annotations"
   }), "utf8");
+  // Coordinated Shelf writes require a verified typed folder identity.
+  await writeFile(path.join(shelfRoot, "shelf.magi"), `version = 1\ntype = shelf\nid = ${randomUUID()}\n`, "utf8");
   const registry = [
     "version: 1",
     "private_shelf:",

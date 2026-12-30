@@ -1,0 +1,26 @@
+import { describe, expect, it } from "vitest";
+import { describeExportWriteError } from "./export-error-message";
+
+const errno = (code: string, extra: Record<string, unknown> = {}): Error => Object.assign(new Error(`${code}: something`), { code, ...extra });
+
+describe("describeExportWriteError (#116)", () => {
+  it("names the cause for common file-system failures", () => {
+    expect(describeExportWriteError(errno("EBUSY"), "docx")).toContain("他のアプリ");
+    expect(describeExportWriteError(errno("EPERM"), "pdf")).toContain("書き込めませんでした");
+    expect(describeExportWriteError(errno("EACCES"), "markdown")).toContain("権限");
+    expect(describeExportWriteError(errno("ENOSPC"), "pdf")).toContain("空き容量");
+    expect(describeExportWriteError(errno("ENOENT"), "markdown")).toContain("フォルダーが見つかりません");
+    expect(describeExportWriteError(errno("EROFS"), "markdown")).toContain("読み取り専用");
+  });
+  it("tells a converter that could not start apart from a missing folder", () => {
+    expect(describeExportWriteError(errno("ENOENT", { syscall: "spawn pandoc" }), "docx")).toContain("Pandoc");
+  });
+  it("keeps a message already written for a person and falls back to the generic sentence", () => {
+    expect(describeExportWriteError(new Error("PDFの準備に時間がかかっています。もう一度お試しください。"), "pdf")).toBe("PDFの準備に時間がかかっています。もう一度お試しください。");
+    expect(describeExportWriteError(new Error("DOCX export contains an unresolved internal link."), "docx")).toBe("DOCXを書き出せませんでした。保存先を確認して、もう一度お試しください。");
+    expect(describeExportWriteError("weird", "markdown")).toBe("Markdownを書き出せませんでした。保存先を確認して、もう一度お試しください。");
+  });
+  it("never puts a path in the message", () => {
+    expect(describeExportWriteError(errno("EBUSY", { path: "C:\\\\Users\\\\me\\\\secret.docx" }), "docx")).not.toContain("secret");
+  });
+});

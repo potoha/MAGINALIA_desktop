@@ -5,11 +5,12 @@
  * a plain description of what to draw out. No DOM, no storage. The DOM adapter
  * (panel-view.ts) only turns this into elements and routes events back.
  */
+import { CITATION_NOTATION_LABELS } from "../../../citation-notation/shared/notation";
 import {
   EXPORT_FONT_FAMILY_LABELS,
   EXPORT_FONT_SIZE_RANGE_PT,
   EXPORT_LINE_HEIGHT_RANGE,
-  EXPORT_MARGIN_RANGE_MM
+  EXPORT_MARGIN_RANGE_MM, EXPORT_NOTE_FONT_SIZE_RANGE_PT, EXPORT_NOTE_SHARE_RANGE
 } from "../../../../export-presentation-settings";
 import type {
   SettingMetadata,
@@ -39,6 +40,8 @@ export interface NumberConstraints {
 }
 
 export interface PanelViewInput {
+  /** False leaves out the theme placeholder (a panel that only shows some categories). */
+  readonly themePlaceholder?: boolean;
   readonly settings: SettingsReader;
   readonly query: string;
   /** Currently selected category (a registered category name); null selects the first one. */
@@ -115,10 +118,18 @@ const VALUE_LABELS: Readonly<Record<string, Readonly<Record<string, string>>>> =
   "maginalia.export.orientation": { portrait: "縦向き", landscape: "横向き" },
   "maginalia.export.body-font": EXPORT_FONT_FAMILY_LABELS,
   "maginalia.export.heading-font": EXPORT_FONT_FAMILY_LABELS,
-  "maginalia.export.writing-mode": { horizontal: "横書き", vertical: "縦書き" }
+  "maginalia.export.writing-mode": { horizontal: "横書き", vertical: "縦書き" },
+  "maginalia.export.citation-notation": CITATION_NOTATION_LABELS,
+  "maginalia.export.heading-number-separator": { "-": "ハイフン（1-1）", ",": "カンマ（1,1）", ".": "ピリオド（1.1）" },
+  "maginalia.export.note-placement": { end: "文書の最後にまとめる", section: "セクションごとにまとめる", page: "ページの下（脚注）" },
+  "maginalia.export.note-section-level": Object.fromEntries([1, 2, 3, 4, 5, 6].map((level) => [level, `見出し${level}ごと`])),
+  "maginalia.exo.scale": { medium: "ふつう", large: "大きめ" }
 };
 
 const MARGIN_CONSTRAINTS: NumberConstraints = { min: EXPORT_MARGIN_RANGE_MM.min, max: EXPORT_MARGIN_RANGE_MM.max, step: 1 };
+
+const SHARE_CONSTRAINTS: NumberConstraints = { min: EXPORT_NOTE_SHARE_RANGE.min, max: EXPORT_NOTE_SHARE_RANGE.max, step: 5 };
+const NOTE_FONT_CONSTRAINTS: NumberConstraints = { min: EXPORT_NOTE_FONT_SIZE_RANGE_PT.min, max: EXPORT_NOTE_FONT_SIZE_RANGE_PT.max, step: 0.5 };
 
 /** Bounds of the registered number settings (0.2.4 export settings), used when the caller injects none. */
 const NUMBER_CONSTRAINTS: Readonly<Record<string, NumberConstraints>> = {
@@ -128,6 +139,10 @@ const NUMBER_CONSTRAINTS: Readonly<Record<string, NumberConstraints>> = {
   "maginalia.export.margin-left": MARGIN_CONSTRAINTS,
   "maginalia.export.font-size": { min: EXPORT_FONT_SIZE_RANGE_PT.min, max: EXPORT_FONT_SIZE_RANGE_PT.max, step: 0.5 },
   "maginalia.export.line-height": { min: EXPORT_LINE_HEIGHT_RANGE.min, max: EXPORT_LINE_HEIGHT_RANGE.max, step: 0.05 },
+  "maginalia.export.head-note-share": SHARE_CONSTRAINTS,
+  "maginalia.export.foot-note-share": SHARE_CONSTRAINTS,
+  "maginalia.export.head-note-font-size": NOTE_FONT_CONSTRAINTS,
+  "maginalia.export.foot-note-font-size": NOTE_FONT_CONSTRAINTS,
   "maginalia.export.columns": { min: 1, max: 3, step: 1 }
 };
 
@@ -273,7 +288,7 @@ export function buildPanelView(input: PanelViewInput): PanelView {
 
   // SET-13: always last, never selectable, never focusable (the DOM adapter renders it as a disabled button).
   // THM-05 (0.2.3): a provider with id THEME_CATEGORY_PROVIDER_ID is the real theme category and replaces it.
-  if (!providers.some((provider) => provider.id === THEME_CATEGORY_PROVIDER_ID)) nav.push({
+  if (input.themePlaceholder !== false && !providers.some((provider) => provider.id === THEME_CATEGORY_PROVIDER_ID)) nav.push({
     id: THEME_PLACEHOLDER_ID,
     label: THEME_PLACEHOLDER_LABEL,
     anchorId: null,

@@ -167,6 +167,18 @@ mutexSuite("windows named mutex (addon present)", () => {
     expect(loadNativeShelfMutex().apiVersion).toBe(1);
   });
 
+  test("a second in-process writer waits for the first one instead of failing at once", async () => {
+    const shelfId = randomUUID();
+    const first = await acquireShelfMutex({ shelfId, acquireTimeoutMs: 200 });
+    const second = acquireShelfMutex({ shelfId, acquireTimeoutMs: 2_000, pollIntervalMs: 10 });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    first.release();
+    const lease = await second;
+    expect(lease.token).not.toBe(first.token);
+    await lease.assertHeld();
+    lease.release();
+  });
+
   test("acquire is exclusive in-process and assertHeld tracks the kernel state", async () => {
     const shelfId = randomUUID();
     const lease = await acquireShelfMutex({ shelfId, acquireTimeoutMs: 200 });

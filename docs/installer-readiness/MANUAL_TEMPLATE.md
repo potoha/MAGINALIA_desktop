@@ -20,13 +20,13 @@
 
 画面で選ぶ内容を説明。
 
-- Workdesk: 「新しく作る」 / 「すでにあるデータを使う」
+- Research Table: 「新しく作る」 / 「すでにあるデータを使う」
 - Private Shelf: 「新しく作る」 / 「すでにあるデータを使う」
 - 任意: 「すでにあるPublic Shelfも使う」
 - 確定: 「保存場所を選んで設定する」
 - 完了: 「MAGINALIAを開く」
 
-<!-- SCREENSHOT PLACEHOLDER: 初回設定画面を撮影。Workdesk、Private Shelf、Public Shelfの選択肢が見える状態。 -->
+<!-- SCREENSHOT PLACEHOLDER: 初回設定画面を撮影。Research Table、Private Shelf、Public Shelfの選択肢が見える状態。 -->
 
 **画像キャプション:** 作業場所と引用棚を選ぶ
 
@@ -36,7 +36,7 @@
 
 本文を作成。
 
-<!-- SCREENSHOT PLACEHOLDER: Workdesk上で「MAGINALIA はじめてのプロジェクト」を開き、「sample-a_マキナの置き手紙.md」が表示された状態。 -->
+<!-- SCREENSHOT PLACEHOLDER: Research Table上で「MAGINALIA はじめてのプロジェクト」を開き、「sample-a_マキナの置き手紙.md」が表示された状態。 -->
 
 **画像キャプション:** チュートリアルの最初の文書を読む
 
@@ -78,9 +78,9 @@
 
 | 内容 | Windows上の場所 |
 | --- | --- |
-| Workdesk（初期設定の既定値） | 「ドキュメント」フォルダー内の `MAGINALIA\Workdesk`。設定時に別の場所を選んだ場合はその場所 |
+| Research Table（初期設定の既定値） | 「ドキュメント」フォルダー内の `MAGINALIA\Workdesk`。設定時に別の場所を選んだ場合はその場所 |
 | Private Shelf（初期設定の既定値） | 「ドキュメント」フォルダー内の `MAGINALIA\Private Shelf`。設定時に既存Shelfを選んだ場合はその場所 |
-| Tutorial Project | 選択したWorkdesk内の `Projects\MAGINALIA はじめてのプロジェクト` |
+| Tutorial Project | 選択したResearch Table内の `Projects\MAGINALIA はじめてのプロジェクト` |
 | 書き出した文書 | [保存時に選んだ場所] |
 | チュートリアル用画像 | 「ダウンロード」フォルダー内の `MAGINALIA_チュートリアル_宮沢賢治.jpg`。同名ファイルがある場合は別名で保存 |
 | アプリの設定 | Windowsのユーザー別「AppData」内にある設定用フォルダー。以前からの設定場所を引き継ぐため、場所は利用環境により異なります。通常は開く必要はありません |

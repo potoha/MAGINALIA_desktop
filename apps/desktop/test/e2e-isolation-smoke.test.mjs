@@ -150,7 +150,9 @@ test("real Electron exits 78 before any Desktop write when userData or a smoke p
   });
 });
 
-test("Collector-only scenario: isolated Desktop launch, then exactly +1 Book / +1 Annotation", async () => {
+// The test-only Collector Host entry was removed (Collector shrink K2 / C1); K3 rewrites these two
+// scenarios for the inbox (the Host drops a file, the app imports it).
+test.skip("Collector-only scenario: isolated Desktop launch, then exactly +1 Book / +1 Annotation", async () => {
   await withBase("collector-only", async (base) => {
     const root = path.join(base, "root");
     await prepareIsolationRoot(root);
@@ -195,7 +197,7 @@ test("Collector-only scenario: isolated Desktop launch, then exactly +1 Book / +
   });
 });
 
-test("first-run scenario: tutorial +3/+3 inside the root, then Collector +1/+1, SHA-256 of prior files unchanged", { timeout: 300_000 }, async () => {
+test.skip("first-run scenario: tutorial +3/+3 inside the root, then Collector +1/+1, SHA-256 of prior files unchanged", { timeout: 300_000 }, async () => {
   await withBase("first-run", async (base) => {
     const root = path.join(base, "root");
     await prepareIsolationRoot(root);

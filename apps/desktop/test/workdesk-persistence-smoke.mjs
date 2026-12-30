@@ -11,7 +11,7 @@ try {
   temporaryDirectory = await mkdtemp(path.join(tmpdir(), "maginalia-workdesk-persistence-"));
   const userDataRoot = path.join(temporaryDirectory, "electron-user-data");
   const workdeskRoot = path.join(temporaryDirectory, "選択した Workdesk");
-  const identity = createIdentity("workbench", "Persistence Smoke Workdesk", "d0590000-0000-4000-8000-000000000059");
+  const identity = createIdentity("workbench", "Persistence Smoke Research Table", "d0590000-0000-4000-8000-000000000059");
   for (const [relative, contents] of Object.entries(templateFiles(identity))) {
     const destination = path.join(workdeskRoot, ...relative.split("/"));
     await mkdir(path.dirname(destination), { recursive: true });
@@ -22,7 +22,7 @@ try {
     userDataRoot,
     appArgs: ["--smoke-workdesk-persistence", workdeskRoot]
   });
-  assertElectronSmokeMarker(first, marker, "normal Desktop first-run Workdesk selection");
+  assertElectronSmokeMarker(first, marker, "normal Desktop first-run Research Table selection");
   const expectedUserData = path.resolve(userDataRoot);
   const expectedPathStore = path.join(expectedUserData, "workdesk-paths.json");
   if (!first.stdout.includes(`stage=first-run pickerCalls=1 userData=${JSON.stringify(expectedUserData)} pathStore=${JSON.stringify(expectedPathStore)}`)) {
@@ -30,7 +30,7 @@ try {
   }
 
   const workdeskMarker = parseFolderMarkerText(await readFile(path.join(workdeskRoot, "workdesk.magi"), "utf8"));
-  if (workdeskMarker.type !== "workdesk") throw new Error("The created Workdesk marker has the wrong type.");
+  if (workdeskMarker.type !== "workdesk") throw new Error("The created Research Table marker has the wrong type.");
   const childIdentity = createIdentity("project", "Shortcut Smoke Project", "d0590000-0000-4000-8000-000000000060");
   const childRoot = path.join(workdeskRoot, "projects", "shortcut-smoke");
   for (const [relative, contents] of Object.entries(templateFiles(childIdentity, { parentWorkdeskId: workdeskMarker.id }))) {
@@ -54,7 +54,7 @@ try {
     userDataRoot,
     appArgs: ["--smoke-workdesk-persistence-restore", workdeskRoot]
   });
-  assertElectronSmokeMarker(restarted, marker, "normal Desktop Workdesk restart restore");
+  assertElectronSmokeMarker(restarted, marker, "normal Desktop Research Table restart restore");
   if (!restarted.stdout.includes(`stage=restore pickerCalls=0 userData=${JSON.stringify(expectedUserData)} pathStore=${JSON.stringify(expectedPathStore)}`)) {
     throw new Error(`Restart smoke did not confirm restore without the folder picker using the same paths.\n${restarted.stdout}${restarted.stderr}`);
   }

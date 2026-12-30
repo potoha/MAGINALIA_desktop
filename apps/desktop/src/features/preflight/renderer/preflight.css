@@ -1,0 +1,21 @@
+/* 「書き出し前のチェック」(0.2.9). Minimal; theme tokens only. */
+.preflight-dialog {
+  width: min(44rem, 92vw);
+  max-height: 86vh;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-ink-primary);
+  background: var(--color-surface);
+}
+.preflight-dialog::backdrop { background: rgb(0 0 0 / 0.35); }
+.preflight-title { margin: 0 0 var(--space-2); font-size: var(--font-size-heading); }
+.preflight-list { margin: var(--space-2) 0; padding: 0; list-style: none; max-height: 60vh; overflow-y: auto; }
+.preflight-issue { display: flex; gap: var(--space-2); width: 100%; padding: var(--space-1) var(--space-2); border: 0; text-align: start; font: inherit; color: inherit; background: transparent; cursor: pointer; }
+.preflight-issue:hover, .preflight-issue:focus-visible { background: var(--color-accent-surface); }
+.preflight-issue:focus-visible, .preflight-close:focus-visible { outline: 2px solid var(--color-focus-ring, var(--color-accent-border)); outline-offset: 2px; }
+.preflight-badge { flex: none; min-width: 3em; font-weight: 600; }
+.preflight-error .preflight-badge { color: var(--color-danger); }
+.preflight-line { flex: none; min-width: 4em; color: var(--color-ink-muted); }
+.preflight-message { flex: 1; }
+.preflight-actions { display: flex; justify-content: flex-end; margin-top: var(--space-3); }

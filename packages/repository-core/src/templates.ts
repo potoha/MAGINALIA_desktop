@@ -17,6 +17,7 @@ const GITIGNORE = [
   "*.pfx",
   ".maginalia-local",
   ".maginalia-local/",
+  ".maginalia/knowledge/",
   "",
   "# Dependencies and generated output",
   "node_modules/",

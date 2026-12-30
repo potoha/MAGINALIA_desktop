@@ -8,7 +8,7 @@ describe("ContextKeyService", () => {
     context.patch({ "editor.hasDocument": true, "renderer.orientation": "vertical" });
     expect(matchesWhen(context.snapshot(), "editor.hasDocument && renderer.orientation == vertical")).toBe(true);
     expect(matchesWhen(context.snapshot(), "editor.hasSelection")).toBe(false);
-    expect(matchesWhen(context.snapshot(), "window.monaco == live")).toBe(false);
+    expect(matchesWhen(context.snapshot(), "window.editor == live")).toBe(false);
     expect(matchesWhen(context.snapshot(), "editor.hasDocument || editor.hasSelection")).toBe(false);
   });
 
@@ -66,7 +66,7 @@ describe("ContextKeyService", () => {
     const returnToWorkdesk = vi.fn();
     registry.register({
       id: "maginalia.workdesk.return",
-      title: "Return to Workdesk",
+      title: "Return to Research Table",
       when: "workdesk.active && workdesk.childProject"
     }, returnToWorkdesk);
 

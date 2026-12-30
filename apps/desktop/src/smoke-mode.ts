@@ -1,4 +1,6 @@
 export const WRITING_SMOKE_FLAG = "--smoke-writing";
+/** Externally driven editor smoke (0.2.5): opens the fixture on "Open", runs nothing by itself. */
+export const EDITOR_SMOKE_FLAG = "--smoke-editor";
 export const WORKSPACE_SMOKE_FLAG = "--smoke-workspace";
 export const QUOTATION_SMOKE_FLAG = "--smoke-quotation";
 export const REPOSITORY_SMOKE_FLAG = "--smoke-repository";
@@ -238,4 +240,13 @@ export function parseWorkdeskPersistenceSmokeMode(args: readonly string[]): Work
   const candidate = args[flagIndex + 1];
   if (!candidate || candidate.startsWith("--")) return { requested: true };
   return { requested: true, rootPath: candidate };
+}
+
+/** `--smoke-editor <fixture>`: an isolated, externally driven run (Playwright) that opens the fixture on Open. */
+export function parseEditorSmokeMode(args: readonly string[]): WritingSmokeMode {
+  const flagIndex = args.indexOf(EDITOR_SMOKE_FLAG);
+  if (flagIndex < 0) return { requested: false };
+  const candidate = args[flagIndex + 1];
+  if (!candidate || candidate.startsWith("--")) return { requested: true };
+  return { requested: true, filePath: candidate };
 }

@@ -1,0 +1,49 @@
+/*
+ * natural: bridge from --exo-* / --color-* to Spectrum Web Components (design 4.5). The sp-theme that wraps natural
+ * (index.ts) carries system="spectrum-two", color (light / dark from the theme's scheme), scale and lang="ja".
+ * Everything here sits on that one element, so it reaches every Spectrum part inside it (shadow DOM included).
+ * A rule in the page beats the `:host` rules Spectrum puts inside sp-theme, so these values win over the light / dark
+ * presets. Only variables that were shown to change how a part looks are kept: exo-natural-theme-smoke.mjs --knockout
+ * removes them one at a time and together and compares the parts in the four bundled themes (hover, press, focus
+ * included). Pairs below (a semantic name and the palette step behind it) exist because Spectrum maps the same role to
+ * different palette steps in light and dark. Nothing in this file is read by the export path (PDF / DOCX / typeset preview).
+ */
+.exo-natural-sp-theme {
+  /* Fonts: Adobe Clean is neither bundled nor licensed for us (design 2.2). The same stack for Latin and CJK. */
+  --spectrum-sans-font-family-stack: var(--exo-font-ui);
+  /* Kept because the design requires it; no inserted part reads it under lang="ja" (removing it changed nothing). */
+  --spectrum-cjk-font-family-stack: var(--exo-font-ui);
+
+  /* Accent: filled parts (primary button, selected states). 900 is also what checkmarks read. */
+  --spectrum-accent-background-color-default: var(--exo-accent);
+  --spectrum-accent-background-color-hover: var(--color-accent-hover);
+  --spectrum-accent-background-color-key-focus: var(--color-accent-hover);
+  --spectrum-accent-color-900: var(--exo-accent);
+
+  /* Text on a filled accent / negative part. Spectrum hard-codes white there; white is unreadable on a light accent (night). */
+  --spectrum-white: var(--color-on-emphasis);
+
+  /* Focus ring (keyboard focus) */
+  --spectrum-focus-indicator-color: var(--color-focus);
+
+  /* Negative (destructive buttons, invalid fields) */
+  --spectrum-negative-background-color-hover: var(--color-danger-hover);
+  --spectrum-negative-background-color-key-focus: var(--color-danger-hover);
+  --spectrum-negative-color-800: var(--color-danger);
+  --spectrum-negative-color-900: var(--color-danger);
+
+  /*
+   * Grays (field fills, borders, dividers, text): a ladder from the panel color through the borders to the text color.
+   * Only the steps the inserted parts really use are set; 75, 400 and 600 changed nothing in any of them. A part added
+   * later that draws one of those steps shows up as a non-theme color in the smoke's color audit.
+   */
+  --spectrum-gray-25: var(--exo-panel-bg);
+  --spectrum-gray-50: color-mix(in srgb, var(--exo-panel-border) 25%, var(--exo-panel-bg));
+  --spectrum-gray-100: color-mix(in srgb, var(--exo-panel-border) 60%, var(--exo-panel-bg));
+  --spectrum-gray-200: color-mix(in srgb, var(--exo-panel-border) 80%, var(--exo-panel-bg));
+  --spectrum-gray-300: var(--exo-panel-border);
+  --spectrum-gray-500: var(--exo-grip);
+  --spectrum-gray-700: var(--exo-chrome-text-muted);
+  --spectrum-gray-800: var(--exo-chrome-text);
+  --spectrum-gray-900: var(--exo-chrome-text);
+}

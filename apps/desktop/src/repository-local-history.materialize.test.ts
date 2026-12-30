@@ -1,3 +1,4 @@
+// 仕様: VER-03
 import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import { tmpdir } from "node:os";

@@ -10,10 +10,12 @@ import {
  * DocumentSession on purpose: preference changes never edit or save Markdown.
  */
 export type WritingDirection = "horizontal" | "vertical";
+// The writing direction of the preview / print view / PDF is the export presentation setting
+// (`exportPresentationSettings.writingMode`). The former 文字方向 preference was removed with the editable
+// Preview; an old saved `defaultWritingDirection` is ignored when preferences are restored.
 
 export interface RendererPreferences {
   readonly version: 1;
-  readonly defaultWritingDirection: WritingDirection;
   /** Reserved for the Project asset importer. */
   readonly optimizeDroppedImages: boolean;
   /** Presentation-only settings for PDF/DOCX. Never written into Markdown. */
@@ -24,7 +26,6 @@ export const RENDERER_PREFERENCES_STORAGE_KEY = "maginalia.renderer.preferences.
 
 export const DEFAULT_RENDERER_PREFERENCES: RendererPreferences = Object.freeze({
   version: 1,
-  defaultWritingDirection: "horizontal",
   optimizeDroppedImages: true,
   exportPresentationSettings: DEFAULT_EXPORT_PRESENTATION_SETTINGS
 });
@@ -41,7 +42,6 @@ export function restoreRendererPreferences(value: unknown): RendererPreferences 
     : DEFAULT_EXPORT_PRESENTATION_SETTINGS;
   return {
     version: 1,
-    defaultWritingDirection: value.defaultWritingDirection === "vertical" ? "vertical" : "horizontal",
     optimizeDroppedImages: typeof value.optimizeDroppedImages === "boolean"
       ? value.optimizeDroppedImages
       : DEFAULT_RENDERER_PREFERENCES.optimizeDroppedImages,

@@ -74,11 +74,11 @@ export async function runFirstRunSmoke(options: FirstRunSmokeOptions): Promise<v
   const { parseFolderMarkerText } = await import("@maginalia/repository-core");
   const workdeskMarker = parseFolderMarkerText(await readFile(path.join(workdeskRoot, "workdesk.magi"), "utf8"));
   const shelfMarker = parseFolderMarkerText(await readFile(path.join(shelfRoot, "shelf.magi"), "utf8"));
-  ensure(workdeskMarker.type === "workdesk", "First-run Workdesk marker has the wrong role.");
+  ensure(workdeskMarker.type === "workdesk", "First-run Research Table marker has the wrong role.");
   ensure(shelfMarker.type === "shelf", "First-run Shelf marker has the wrong role.");
   const projectRoot = path.join(workdeskRoot, "projects", "MAGINALIA はじめてのプロジェクト");
   const projectMarker = parseFolderMarkerText(await readFile(path.join(projectRoot, "project.magi"), "utf8"));
-  ensure(projectMarker.type === "project" && projectMarker.parent === workdeskMarker.id, "Tutorial Project parent identity does not match the Workdesk.");
+  ensure(projectMarker.type === "project" && projectMarker.parent === workdeskMarker.id, "Tutorial Project parent identity does not match the Research Table.");
   ensure((await readdir(path.join(shelfRoot, "books"))).filter((file) => file.endsWith(".json")).length === 3, "Tutorial Shelf seed Books are missing.");
   ensure((await readdir(path.join(shelfRoot, "annotations"))).filter((file) => file.endsWith(".json")).length === 3, "Tutorial Shelf seed Annotations are missing.");
   const journal = JSON.parse(await readFile(path.join(userDataRoot, "first-run-setup.json"), "utf8")) as { stage?: unknown; tutorialProjectIdentityId?: unknown };
@@ -162,7 +162,7 @@ export async function runFirstRunRestoreSmoke(options: {
     primaryWorkdesk?: unknown;
   };
   ensure(typeof pathState.primaryWorkdesk === "string" && path.resolve(pathState.primaryWorkdesk) === canonicalWorkdesk,
-    "The primary Workdesk mapping did not survive first-run restart.");
+    "The primary Research Table mapping did not survive first-run restart.");
   console.log("MAGINALIA_FIRST_RUN_RESTORE_SMOKE_OK");
   options.exit(0);
 }

@@ -737,3 +737,57 @@ describe("createKeybindFilePort", () => {
     await expect(createKeybindFilePort(api({ saveKeybindFile: async () => ({ kind: "?" } as never) })).saveKeybindFile("keybind.json", "{}")).rejects.toThrow();
   });
 });
+
+describe("registerSettingsPanel: panels in windows of their own", () => {
+  function childDocument(): HostFakeDocument {
+    const child = new HostFakeDocument();
+    Object.assign(child, { hasFocus: () => true });
+    Object.assign(child.body, { ownerDocument: child });
+    return child;
+  }
+  const dialogIn = (doc: HostFakeDocument) => doc.body.find((e) => e.tagName === "dialog");
+
+  it("settles a confirmation left open in a window that closes, so the next one can be asked", async () => {
+    const rig = setup();
+    await rig.registration.ready;
+    const child = childDocument();
+    const close = rig.registration.mountPanel(child.body as unknown as HTMLElement);
+    const pending = rig.run("maginalia.settings.resetUser");
+    await rig.until(() => dialogIn(child) !== undefined, "the confirmation in the window");
+    expect(rig.registration.isModalOpen()).toBe(true);
+    close();
+    await pending;
+    expect(rig.registration.isModalOpen()).toBe(false);
+    void rig.run("maginalia.settings.resetUser");
+    await rig.until(() => rig.dialog() !== undefined, "the next confirmation");
+    rig.button("cancel")!.click();
+  });
+
+  it("resets the category of the panel used last, also the export window's", async () => {
+    const rig = setup();
+    await rig.registration.ready;
+    await rig.registration.openCategory("表示");
+    const child = childDocument();
+    const close = rig.registration.mountExportPanel(child.body as unknown as HTMLElement);
+    rig.settingsRegistry.setValue(DIRECTION.id, "vertical");
+    void rig.run("maginalia.settings.resetCurrentCategory");
+    await flush(10);
+    // The export panel was opened last: its category (書き出し) is the one asked about.
+    // The window has the focus, so the question is asked there.
+    const asked = (): string => dialogIn(child)?.textContent ?? "";
+    const cancel = async (): Promise<void> => {
+      (child.body.find((e) => e.dataset.action === "cancel") as HostFakeElement).click();
+      await flush(10);
+    };
+    expect(asked()).toContain("書き出し");
+    await cancel();
+    // Back in the settings tab of the main window.
+    rig.doc.emit("pointerdown", rig.find((e) => e.dataset.action === "reset-category" && e.dataset.category === "表示")!);
+    Object.assign(child, { hasFocus: () => false });
+    void rig.run("maginalia.settings.resetCurrentCategory");
+    await flush(10);
+    expect(rig.dialog()?.textContent).toContain("表示");
+    rig.button("cancel")!.click();
+    close();
+  });
+});

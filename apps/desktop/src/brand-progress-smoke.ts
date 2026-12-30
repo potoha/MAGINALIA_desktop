@@ -23,7 +23,7 @@ export async function runBrandProgressElectronSmoke(options: BrandProgressSmokeO
     throw new Error("The branded splash window was not visible during the Electron smoke.");
   }
   if (applicationName !== MAGINALIA_APPLICATION_NAME || !mainWindow.getTitle().includes(MAGINALIA_APPLICATION_NAME)) {
-    throw new Error("The Electron app or main window did not expose the MAGINALIA Alpha2 Wild Berry identity.");
+    throw new Error("The Electron app or main window did not expose the MAGINALIA Alpha 3 dancing goat identity.");
   }
   if (expectedUserDataPath !== undefined && path.resolve(userDataPath) !== path.resolve(expectedUserDataPath)) {
     throw new Error("The branded application identity changed the selected Electron userData path.");
@@ -53,9 +53,12 @@ export async function runBrandProgressElectronSmoke(options: BrandProgressSmokeO
   if (!mainWindow.isVisible() || (!splash.isDestroyed() && splash.isVisible())) {
     throw new Error("The startup splash did not hand over to the ready main window.");
   }
-  const wordmark = await mainWindow.webContents.executeJavaScript(`(() => {
-    const image = document.querySelector(".brand-mark");
-    return { loaded: image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0 };
+  const wordmark = await mainWindow.webContents.executeJavaScript(`(async () => {
+    const mark = document.querySelector(".brand-mark");
+    const image = new Image();
+    image.src = /url\\("(.+?)"\\)/u.exec(getComputedStyle(mark).backgroundImage)?.[1] ?? "";
+    await image.decode().catch(() => undefined);
+    return { loaded: mark.getBoundingClientRect().width > 0 && image.naturalWidth > 0 };
   })()`, true) as { readonly loaded: boolean };
   if (!wordmark.loaded) throw new Error("The workbench header logo mark did not render in the main window.");
   await writeFile(path.join(outputDirectory, "brand-main-window.png"), (await mainWindow.capturePage()).toPNG());
@@ -159,8 +162,9 @@ async function inspectProgressAt(
   readonly message: string;
 }> {
   const percent = Math.round(progress * 100);
-  update(`MAGINALIA Alpha2 Wild Berry を起動しています · ${percent}%`, progress);
+  update(`MAGINALIA Alpha 3 dancing goat を起動しています · ${percent}%`, progress);
   await delay(260);
+  await waitForRevealTransition(splash);
   const result = await splash.webContents.executeJavaScript(`(() => {
     const message = document.getElementById("startup-message");
     const bar = document.getElementById("startup-progress");
@@ -212,6 +216,19 @@ async function inspectProgressAt(
     throw new Error(`The branded progress state was not rendered at ${percent}%.`);
   }
   return result;
+}
+
+/** A splash the OS reports as hidden (e.g. under Xvfb) draws about one frame a second, so the 180 ms reveal can lag. */
+async function waitForRevealTransition(splash: BrowserWindow): Promise<void> {
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    const running = await splash.webContents.executeJavaScript(`(() => {
+      getComputedStyle(document.querySelector(".message-paint")).clipPath;
+      return document.getAnimations().filter((animation) => animation instanceof CSSTransition).length;
+    })()`, true) as number;
+    if (running === 0) return;
+    await delay(100);
+  }
+  throw new Error("The branded progress reveal did not finish its transition.");
 }
 
 function assertFullSizeReveal(

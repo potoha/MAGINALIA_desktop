@@ -40,14 +40,14 @@ export async function restoreRememberedWorkdeskContext(
       : result.kind === "cancelled"
         ? "The registered Project did not open."
         : "The registered Project could not be activated.";
-    const message = `The last Project could not be restored. The Workdesk is open. ${detail}`;
+    const message = `The last Project could not be restored. The Research Table is open. ${detail}`;
     options.showError(message);
     return Object.freeze({ kind: "home-fallback", message });
   } catch (error) {
     const detail = error instanceof Error && error.message.length > 0
       ? error.message
       : "The registered Project is unavailable.";
-    const message = `The last Project could not be restored. The Workdesk is open. ${detail}`;
+    const message = `The last Project could not be restored. The Research Table is open. ${detail}`;
     options.showError(message);
     return Object.freeze({ kind: "home-fallback", message });
   }

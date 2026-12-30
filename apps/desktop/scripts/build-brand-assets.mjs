@@ -47,7 +47,9 @@ for (const name of fontNames) {
   await copyFile(source, path.join(outputRoot, "fonts", name));
 }
 
-await writeFile(path.join(outputRoot, "logo-mark.png"), await createLogoMark(applicationIconSource, logoMarkSize));
+const logoMark = await createLogoMark(applicationIconSource, logoMarkSize);
+await writeFile(path.join(outputRoot, "logo-mark.png"), logoMark);
+await writeFile(path.join(outputRoot, "logo-mark-dark.png"), await createDarkLogoMark(logoMark));
 
 if (existsSync(wordmarkSource)) {
   const marker = await extractMarkerStroke(wordmarkSource);
@@ -173,6 +175,20 @@ async function createLogoMark(sourcePath, size) {
     .resize(size, size, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
     .png({ compressionLevel: 9 })
     .toBuffer();
+}
+
+/** The mark for dark themes: the gray brackets take the light ink of the night theme, the green asterisk stays. */
+async function createDarkLogoMark(logoMark) {
+  const ink = [0xe7, 0xe2, 0xd9];
+  const { data, info } = await sharp(logoMark).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  for (let offset = 0; offset < data.length; offset += 4) {
+    // Gray has equal channels; the asterisk (#d1ff62) has 157 more green than blue. Antialiased edges lie between.
+    const green = Math.min(1, Math.max(0, (data[offset + 1] - data[offset + 2]) / 157));
+    for (let channel = 0; channel < 3; channel += 1) {
+      data[offset + channel] = Math.round(ink[channel] * (1 - green) + [0xd1, 0xff, 0x62][channel] * green);
+    }
+  }
+  return sharp(data, { raw: info }).png({ compressionLevel: 9 }).toBuffer();
 }
 
 async function createWindowsIcon(sourcePath) {

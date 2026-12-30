@@ -1,0 +1,96 @@
+/*
+ * natural: bridge from --exo-* to dockview's --dv-* (design 4.4). dockview's bundled theme classes
+ * (the light, dark and other presets) are never used; this one class carries every variable that
+ * dockview-structural.css reads, so no dockview default color is left behind in dark themes.
+ * Colors are var() / color-mix() / transparent only. The --dv-color-* palettes belong to dockview's own theme
+ * classes and are not referenced by anything natural renders.
+ */
+.exo-natural-theme {
+  /* group and tab strip */
+  --dv-background-color: var(--exo-frame-bg);
+  --dv-group-view-background-color: var(--exo-panel-bg);
+  --dv-tabs-and-actions-container-background-color: var(--exo-panel-header-bg);
+  --dv-tabs-and-actions-container-height: var(--exo-panel-header-height);
+  --dv-tabs-and-actions-container-font-size: 13px;
+  --dv-tab-font-size: 13px;
+  --dv-tab-margin: 0;
+  --dv-tab-margin-block: 0;
+  --dv-tab-margin-inline: 0;
+  --dv-tab-border-radius: 0;
+  --dv-tab-close-icon-size: inherit;
+  --dv-wrap-vertical-tab-height: auto;
+  --dv-max-tab-rows: 3;
+  --dv-pinned-sticky-left: 0;
+  --dv-spacing-padding: 0;
+  --dv-border-radius: var(--exo-radius-panel);
+  --dv-dropdown-border-radius: var(--exo-radius-control);
+  --dv-sash-border-radius: 0;
+
+  /* tab colors */
+  --dv-activegroup-visiblepanel-tab-background-color: var(--exo-panel-tab-active-bg);
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--exo-panel-tab-active-bg);
+  --dv-activegroup-visiblepanel-tab-color: var(--exo-chrome-text);
+  --dv-inactivegroup-visiblepanel-tab-color: var(--exo-chrome-text);
+  --dv-activegroup-hiddenpanel-tab-color: var(--exo-chrome-text-muted);
+  --dv-inactivegroup-hiddenpanel-tab-color: var(--exo-chrome-text-muted);
+  --dv-activegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-inactivegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-tab-divider-color: var(--exo-panel-border);
+  --dv-separator-border: var(--exo-panel-border);
+  --dv-paneview-header-border-color: var(--exo-panel-border);
+  --dv-paneview-active-outline-color: var(--exo-drop-target);
+  --dv-icon-hover-background-color: var(--color-selection);
+  --dv-tabs-container-scrollbar-color: var(--exo-grip);
+  --dv-scrollbar-background-color: color-mix(in srgb, var(--exo-grip) 40%, transparent);
+
+  /* splitter */
+  --dv-sash-color: transparent;
+  --dv-active-sash-color: var(--exo-drop-target);
+  --dv-active-sash-transition-duration: 0.1s;
+  --dv-active-sash-transition-delay: 0.5s;
+
+  /* drag and drop */
+  --dv-transition-duration: 70ms;
+  --dv-drag-over-background-color: color-mix(in srgb, var(--exo-drop-target-soft) 35%, transparent);
+  --dv-drag-over-border-color: var(--exo-drop-target);
+  --dv-drag-over-border: 2px dashed var(--exo-drop-target);
+  --dv-dnd-compass-color: var(--exo-drop-target);
+  --dv-dnd-compass-cell-color: var(--exo-drop-target-soft);
+  --dv-dnd-compass-edge-cell-color: color-mix(in srgb, var(--exo-drop-target-soft) 50%, transparent);
+  --dv-dnd-compass-active-cell-color: var(--exo-drop-target);
+  --dv-edge-dock-indicator-color: var(--exo-drop-target);
+  --dv-edge-drop-strip-size: 8px;
+  --dv-smart-guides-color: var(--exo-drop-target);
+  --dv-smart-guides-preview-color: color-mix(in srgb, var(--exo-drop-target-soft) 50%, transparent);
+
+  /* floating groups */
+  --dv-overlay-z-index: 999;
+  --dv-floating-box-shadow: 0 8px 24px color-mix(in srgb, var(--color-shadow) 22%, transparent);
+  --dv-floating-border: 1px solid var(--exo-panel-border);
+  --dv-floating-group-border: 1px solid var(--exo-panel-border);
+  --dv-floating-group-dragging-opacity: 0.5;
+  --dv-floating-titlebar-height: var(--exo-panel-header-height);
+  --dv-floating-titlebar-background-color: var(--exo-panel-header-bg);
+  --dv-floating-titlebar-border-bottom: 1px solid var(--exo-panel-border);
+
+  /* context menu */
+  --dv-context-menu-background-color: var(--exo-panel-bg);
+  --dv-context-menu-color: var(--exo-chrome-text);
+
+  /* tab groups (not used by natural; defined so no default color shows if they appear) */
+  --dv-tab-group-color: var(--exo-grip);
+  --dv-tab-group-color-grey: var(--exo-grip);
+  --dv-tab-group-color-blue: var(--exo-drop-target);
+  --dv-tab-group-color-red: var(--color-danger);
+  --dv-tab-group-color-yellow: var(--color-highlight);
+  --dv-tab-group-color-green: var(--color-success);
+  --dv-tab-group-color-pink: var(--color-accent);
+  --dv-tab-group-color-purple: var(--exo-grip);
+  --dv-tab-group-color-cyan: var(--exo-drop-target);
+  --dv-tab-group-color-orange: var(--color-accent);
+  --dv-tab-group-chip-padding: 4px 8px;
+  --dv-tab-group-chip-border-radius: var(--exo-radius-control);
+  --dv-tab-group-chip-font-size: 11px;
+  --dv-tab-group-line-height: 2px;
+  --dv-tab-group-line-opacity: 0.6;
+}

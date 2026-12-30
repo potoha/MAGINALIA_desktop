@@ -141,8 +141,6 @@ export async function buildNdlocrRuntime({ repositoryRoot, packagingRoot, runtim
     executableSha256,
   };
   await writeFile(path.join(runtimeRoot, "ndlocr-runtime-contract.json"), `${JSON.stringify(contract, null, 2)}\n`, "utf8");
-  await writeFile(path.join(runtimeRoot, "ndlocr-installer-size.nsh"), `!define MAGINALIA_NDLOCR_SIZE_MB ${Math.ceil(runtimeManifest.totalBytes / 1_000_000)}\n`, "utf8");
-
   process.stdout.write(`NDLOCR-Lite ${lock.tag} standalone CPU runtime verified and staged (${runtimeManifest.totalBytes} bytes; ${files.length} files).\n`);
 }
 

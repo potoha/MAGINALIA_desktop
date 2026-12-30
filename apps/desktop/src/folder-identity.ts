@@ -282,13 +282,13 @@ export async function repositoryIdentityFromMarker(
     && legacyApplies(legacyIdentity, marker.type)
     ? legacyIdentity.title
     : ((await readPresentationTitle(root, marker.type)) ?? path.basename(root))
-      || (kind === "project" ? "Project" : kind === "workbench" ? "Workdesk" : "Private Shelf");
+      || (kind === "project" ? "Project" : kind === "workbench" ? "Research Table" : "Private Shelf");
   let safeTitle = title;
   if (Array.from(safeTitle).length > 200) safeTitle = Array.from(safeTitle).slice(0, 200).join("");
   try {
     return repositoryCore.createIdentity(kind, safeTitle, marker.id);
   } catch {
-    return repositoryCore.createIdentity(kind, kind === "project" ? "Project" : kind === "workbench" ? "Workdesk" : "Private Shelf", marker.id);
+    return repositoryCore.createIdentity(kind, kind === "project" ? "Project" : kind === "workbench" ? "Research Table" : "Private Shelf", marker.id);
   }
 }
 

@@ -4,6 +4,7 @@ import type {
   DocumentWorkspaceResult,
   ExplorerListResult,
   CreateFolderResult,
+  ExplorerEntry,
   ResolveManuscriptPathResult
 } from "./document-workspace";
 import type { OpenMarkdownResult } from "./markdown-ipc";
@@ -13,6 +14,7 @@ export const OPEN_MANUSCRIPT_CHANNEL = "maginalia:open-manuscript";
 export const LIST_EXPLORER_CHANNEL = "maginalia:explorer-list";
 export const CREATE_EXPLORER_FOLDER_CHANNEL = "maginalia:explorer-create-folder";
 export const DELETE_EXPLORER_FILE_CHANNEL = "maginalia:explorer-delete-file";
+export const MOVE_EXPLORER_ENTRY_CHANNEL = "maginalia:explorer-move-entry";
 
 export interface ExplorerListRequest {
   readonly documentId: string;
@@ -27,12 +29,38 @@ export interface ExplorerDeleteFileRequest extends ExplorerListRequest {
   readonly entryId: string;
 }
 
-export type ExplorerDeleteFileResult = { readonly kind: "deleted"; readonly entryId: string } | DocumentWorkspaceFailure;
+/** Project file summaries after a mutation; null when the root is not an open Project view. */
+export interface ExplorerRefreshedFiles {
+  readonly files: readonly { readonly fileId: string; readonly displayName: string; readonly documentType: "body" | "memo" | "draft" | "other"; readonly title: string }[];
+}
+
+export type ExplorerDeleteFileResult =
+  | { readonly kind: "deleted"; readonly entryId: string; readonly refreshed: ExplorerRefreshedFiles | null }
+  | DocumentWorkspaceFailure;
+
+/** Rename (same parent, new name) and move (new parent, same name) share one request. */
+export interface ExplorerMoveEntryRequest extends ExplorerListRequest {
+  readonly entryId: string;
+  readonly parentEntryId: string | null;
+  readonly name: string;
+}
+
+export type ExplorerMoveEntryResult =
+  | {
+    readonly kind: "moved";
+    readonly entry: ExplorerEntry;
+    readonly previousRelativeName: string;
+    readonly refreshed: ExplorerRefreshedFiles | null;
+    /** Project Markdown files that still mention the old path in a link or Synced Block. */
+    readonly referencingFileCount: number;
+  }
+  | DocumentWorkspaceFailure;
 
 export interface ExplorerHandlerDependencies {
   readonly listExplorer: (owner: object, documentId: string) => Promise<ExplorerListResult>;
   readonly createFolder: (owner: object, documentId: string, parentEntryId: string | null, name: string) => Promise<CreateFolderResult>;
   readonly deleteFile: (owner: object, documentId: string, entryId: string) => Promise<ExplorerDeleteFileResult>;
+  readonly moveEntry: (owner: object, request: ExplorerMoveEntryRequest) => Promise<ExplorerMoveEntryResult>;
 }
 
 export interface DocumentWorkspaceCancelled {
@@ -149,6 +177,14 @@ export function isExplorerDeleteFileRequest(value: unknown): value is ExplorerDe
     && isOpaqueId(value.documentId) && isOpaqueId(value.entryId);
 }
 
+export function isExplorerMoveEntryRequest(value: unknown): value is ExplorerMoveEntryRequest {
+  if (!isRecord(value)) return false;
+  const keys = Reflect.ownKeys(value);
+  return keys.length === 4 && keys.includes("documentId") && keys.includes("entryId") && keys.includes("parentEntryId") && keys.includes("name")
+    && isOpaqueId(value.documentId) && isOpaqueId(value.entryId)
+    && (value.parentEntryId === null || isOpaqueId(value.parentEntryId)) && typeof value.name === "string";
+}
+
 export function createExplorerHandlers(dependencies: ExplorerHandlerDependencies) {
   const failed: DocumentWorkspaceIpcFailure = { kind: "error", code: "document-open-failed", message: "The Explorer operation could not be completed. Try again." };
   return {
@@ -165,6 +201,11 @@ export function createExplorerHandlers(dependencies: ExplorerHandlerDependencies
     deleteFile: async (event: DocumentWorkspaceInvokeEvent, request: unknown, ...args: readonly unknown[]): Promise<ExplorerDeleteFileResult | DocumentWorkspaceIpcFailure> => {
       if (args.length !== 0 || !isExplorerDeleteFileRequest(request)) return INVALID_REQUEST;
       try { return await dependencies.deleteFile(event.sender, request.documentId, request.entryId); }
+      catch (_error: unknown) { return failed; }
+    },
+    moveEntry: async (event: DocumentWorkspaceInvokeEvent, request: unknown, ...args: readonly unknown[]): Promise<ExplorerMoveEntryResult | DocumentWorkspaceIpcFailure> => {
+      if (args.length !== 0 || !isExplorerMoveEntryRequest(request)) return INVALID_REQUEST;
+      try { return await dependencies.moveEntry(event.sender, request); }
       catch (_error: unknown) { return failed; }
     }
   };

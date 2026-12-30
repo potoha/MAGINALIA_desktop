@@ -40,6 +40,7 @@ from .importer import (
 )
 from .importer_bundle import BundleV31Importer, BundleV31ValidationError, peek_is_bundle_v31
 from .ocr import NdlocrLiteAdapter, OcrConfigurationError
+
 from .publisher import (
     GitHubContentsClient,
     GitHubCredentials,
@@ -107,6 +108,18 @@ class CredentialUpdate(BaseModel):
     token: str
 
 
+
+def recognize_page_layout_aware(recognize, image_path: Path, width: int, height: int, page_id: str):  # type: ignore[no-untyped-def]
+    """Page OCR one 段 at a time when the layout probe finds 2+ 段 (PO 2026-12-10, D-LAY-05).
+    Without numpy (probe unavailable) the whole page is read as before."""
+    try:
+        from .layout_probe import recognize_page
+    except ImportError as exc:
+        regions, provenance = recognize(image_path, width, height, page_id)
+        return regions, {**provenance, "layout": {"mode": "whole-page", "reason": f"probe unavailable: {type(exc).__name__}"}}
+    return recognize_page(recognize, image_path, width, height, page_id)
+
+
 class OcrRegionUpdate(BaseModel):
     id: str = Field(min_length=1, max_length=128)
     left: float = Field(ge=0, le=1)
@@ -115,6 +128,7 @@ class OcrRegionUpdate(BaseModel):
     bottom: float = Field(ge=0, le=1)
     kind: Literal["LINE", "COLUMN", "ELEMENT"] = "LINE"
     text: str = Field(max_length=20000, default="")
+    band: int | None = Field(default=None, ge=1, le=64)  # 段 number when the page was read one 段 at a time
 
 
 class RegionSetUpdate(BaseModel):
@@ -383,6 +397,13 @@ def create_app(
             raise HTTPException(404, "取り込みが見つかりません")
         return result
 
+    @app.get("/api/annotations/{annotation_id}/page")
+    def annotation_page(annotation_id: str) -> dict[str, str]:
+        page_id = workspace.page_of_annotation(annotation_id)
+        if page_id is None:
+            raise HTTPException(404, "annotation not found")
+        return {"pageId": page_id}
+
     @app.get("/api/pages/{page_id}")
     def page(page_id: str) -> dict[str, object]:
         result = page_or_404(page_id)
@@ -391,6 +412,13 @@ def create_app(
         revision = Path(str(image_path)).stem if image_path else "0"
         result["imageUrl"] = f"/api/pages/{page_id}/image?v={revision}"
         return result
+
+    @app.get("/api/pages/{page_id}/ocr-details")
+    def page_ocr_details(page_id: str) -> dict[str, object]:
+        from .ocr_details import ocr_details
+
+        result = page_or_404(page_id)
+        return ocr_details(result.get("ocr_regions"), result.get("ocr_provenance"))
 
     @app.get("/api/pages/{page_id}/image")
     def page_image(page_id: str) -> FileResponse:
@@ -413,8 +441,8 @@ def create_app(
                 raise HTTPException(409, "page is already running or approved")
             try:
                 adapter = NdlocrLiteAdapter(settings.ndlocr_config, settings.ocr_timeout_seconds)
-                regions, provenance = adapter.recognize(
-                    Path(str(result["image_path"])), int(result["width"]), int(result["height"]), page_id
+                regions, provenance = recognize_page_layout_aware(
+                    adapter.recognize, Path(str(result["image_path"])), int(result["width"]), int(result["height"]), page_id
                 )
                 capture_ocr = {
                     str(annotation["id"]): adapter.recognize_selected_region(

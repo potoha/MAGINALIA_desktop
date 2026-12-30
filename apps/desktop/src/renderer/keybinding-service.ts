@@ -110,6 +110,8 @@ export const DEFAULT_KEYBINDINGS: Readonly<Record<string, string>> = Object.free
   "maginalia.editor.setHeading4": "Mod+4",
   "maginalia.editor.setHeading5": "Mod+5",
   "maginalia.editor.setHeading6": "Mod+6",
+  // Shift+5 reports "%" on US and JIS layouts; #120 names it Ctrl+Shift+5.
+  "maginalia.authoring.toggleRetreat": "Mod+Shift+%",
   // `Ctrl` stays Control on macOS, where Command+Tab belongs to the OS.
   "maginalia.document.activateNext": "Ctrl+Tab",
   "maginalia.document.activatePrevious": "Ctrl+Shift+Tab"
@@ -464,9 +466,9 @@ export class KeybindingService {
     }
     if (this.platform === "windows") {
       const redoCommand = this.registry.get("maginalia.editor.redo");
-      const monacoRedoAlternate = "Mod+Shift+Z";
-      if (redoCommand !== null && redoCommand.visibility !== "internal" && this.getBinding(redoCommand.id) !== monacoRedoAlternate) {
-        shadowed.add(monacoRedoAlternate);
+      const nativeRedoAlternate = "Mod+Shift+Z";
+      if (redoCommand !== null && redoCommand.visibility !== "internal" && this.getBinding(redoCommand.id) !== nativeRedoAlternate) {
+        shadowed.add(nativeRedoAlternate);
       }
     }
     return [...shadowed].sort();

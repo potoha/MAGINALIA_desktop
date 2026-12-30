@@ -1,7 +1,19 @@
+// 仕様: WBN-01, WBN-02
 import { describe, expect, it, vi } from "vitest";
+import { runInNewContext } from "node:vm";
 import { CommandRegistry, searchCommandText } from "./command-registry";
 
 describe("CommandRegistry", () => {
+  it("takes plain arguments made in another window, and still no class instances", async () => {
+    const registry = new CommandRegistry();
+    const handler = vi.fn();
+    registry.register({ id: "test.args", title: "Args" }, handler);
+    const foreign = runInNewContext("({ query: 'x' })") as Record<string, string>;
+    expect(await registry.execute("test.args", {}, foreign)).toEqual({ kind: "executed" });
+    expect(handler).toHaveBeenCalledWith({ query: "x" });
+    expect((await registry.execute("test.args", {}, new (class Args {})() as Record<string, string>)).kind).toBe("failed");
+  });
+
   it("registers, discovers, executes and unregisters commands", async () => {
     const registry = new CommandRegistry();
     const handler = vi.fn();
@@ -12,6 +24,37 @@ describe("CommandRegistry", () => {
     expect(handler).toHaveBeenCalledOnce();
     dispose();
     expect(await registry.execute("maginalia.editor.bold", {})).toEqual({ kind: "missing" });
+  });
+
+  it("sorts once, and lists with the current commands and context every time", () => {
+    const registry = new CommandRegistry();
+    const ids = (context = {}, disabled = false) => registry.list(context, disabled, true).map(({ id }) => id);
+    registry.register({ id: "test.c", title: "Save" }, () => undefined);
+    registry.register({ id: "test.b", title: "Quote", when: "editor.hasSelection" }, () => undefined);
+    registry.register({ id: "test.a", title: "Quote", visibility: "internal" }, () => undefined);
+    const compare = vi.spyOn(String.prototype, "localeCompare");
+    try {
+      expect(ids({}, true)).toEqual(["test.a", "test.b", "test.c"]);
+      const sorting = compare.mock.calls.length;
+      expect(sorting).toBeGreaterThan(0);
+      // The context alone decides what is enabled, in both directions.
+      expect(ids()).toEqual(["test.a", "test.c"]);
+      expect(ids({ "editor.hasSelection": true })).toEqual(["test.a", "test.b", "test.c"]);
+      expect(ids({ "editor.hasSelection": false })).toEqual(["test.a", "test.c"]);
+      expect(registry.list({ "editor.hasSelection": true }).map(({ id }) => id)).toEqual(["test.b", "test.c"]);
+      expect(compare.mock.calls.length).toBe(sorting);
+    } finally {
+      compare.mockRestore();
+    }
+
+    // Listeners already see the new list, and a caller's copy does not change it.
+    const seen: string[][] = [];
+    registry.onDidChange(() => { seen.push(ids()); });
+    const dispose = registry.register({ id: "test.d", title: "All" }, () => undefined);
+    (registry.list({}, true, true) as unknown[]).length = 0;
+    dispose();
+    registry.unregister("test.c");
+    expect(seen).toEqual([["test.d", "test.a", "test.c"], ["test.a", "test.c"], ["test.a"]]);
   });
 
   it("ranks title matches above metadata matches and returns title highlight ranges", () => {

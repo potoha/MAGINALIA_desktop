@@ -1,90 +1,126 @@
 # Windows インストーラ（未署名・Desktop ショートカット・アンインストール）
 
 - 機能の略称：INS（要件 ID の接頭辞）
-- 追加バージョン：v0.2.0
-- 状態：**下書き**。ユーザー確認前。「検証済み」は最終チェック後のみ付ける。
-- 基準：ブランチ `codex/mb-s8-b4-wiring`（`d52feb9`）の `apps/desktop/`。パスは特記がなければここからの相対パス。
+- 追加バージョン：v0.2.0。2026-12-09 の縮小（K1、PR #178）で、Collector の登録と解除をインストーラが受け持つようにした。2026-12-28 に、本書を今のコードに合わせて直した（PO 指示）。
+- パス：特記がなければ `apps/desktop/` からの相対。コードは行番号ではなく名前で指す。
 
 ## 実装方針
-- 根拠文書：`apps/desktop/packaging/README.md`、`docs/desktop-alpha2-packaging.md`、`docs/collector-wizard-integration-design.md` §2、引継ぎ `docs/handoff-collector-wizard-s8-2026-11-23-v4.md`（§7 C7、§9-4）。
-- 配布物は 1 本の NSIS インストーラ `MAGINALIA-desktop-<version>-Setup.exe`。Collector の Host と拡張機能は、アプリの `resources` に読み取り専用で入り、インストーラはインストール先の外に何も書かない（設計 2.1、2.3）。登録はアプリ本体が利用者の操作後に行う（COL-02）。
-- アンインストール時の Collector 連携の後始末は、`customUnInstall` の NSIS で行う。アプリの `remove`（COL-05）の、名前だけを使う簡易版。両者が食い違うときは、アプリ側と設計書が正で、NSIS 側を直す（packaging/collector-uninstall.nsh:1-6）。
-- 「実機」欄：インストーラの実機での受け入れ（clean-machine の、インストールからアンインストールまで）は、引継ぎ v4 §9-4 で「未着手（NOT VERIFIED）」。この下書きの全要件が「実機: 未確認」。
+- 根拠文書：`packaging/README.md`、`docs/desktop-alpha2-packaging.md`、`docs/collector-shrink.md`。
+- 利用者がダウンロードするのは NSIS インストーラ `MAGINALIA-desktop-<version>-Setup.exe` 1 つ。外部のソフトは中に入れず、インストール中にダウンロードする（PO 決定 2026-12-29、INS-08・INS-09）。Collector の Host と拡張機能は、アプリの `resources` に入る。
+- Collector の登録はインストールのときに書き（COL-02）、アンインストールのときに消す（INS-04）。
+- インストーラのテストは、設定とスクリプトの静的な検査。動きは実機でしか確かめられない。
 
 ## 要件
 
 ### INS-01 インストーラの形式と識別
 - 受け入れ条件：
   - ビルドの成果物の名前は `MAGINALIA-desktop-<version>-Setup.exe`、対象は Windows x64 の NSIS、言語は日本語（1041）。
-  - 製品名は「MAGINALIA Alpha2 Wild Berry」、バージョンは `apps/desktop/package.json` の値。
-  - `appId`（`org.maginalia.desktop.alpha1`）、staged manifest の名前、userData の場所は α1 から変えない。α1 の上にインストールしたとき、userData、Workdesk、Shelf、初回セットアップの記録が残る。
-  - インストール先の変更は許可しない（`allowToChangeInstallationDirectory`=false）。インストール方式の選択ページ（自分のみ／全員）は出る（`oneClick`=false、`perMachine`=false）。
-  - 実機: 未確認
-- 関連コード：packaging/electron-builder.json:2-3、:29-50；packaging/README.md:3
-- テスト：src/windows-integration.test.ts:1163（packaging configuration）；src/collector-payload-build.test.ts:370（repository packaging wiring）
+  - 製品名（スタートメニュー、実行ファイル）は「MAGINALIA」で、コードネームを入れない。アプリの中に出る名前（窓の題、起動画面）は「MAGINALIA Alpha 3 dancing goat」で、別に持つ（`src/branding.ts`）。バージョンは `apps/desktop/package.json` の値。
+  - `appId`（`org.maginalia.desktop.alpha1`）、staged manifest の名前、userData の場所は α1 から変えない。α1 の上にインストールしたとき、userData、Research Table、Shelf、初回セットアップの記録が残る。
+  - インストール先の変更は許可しない（`allowToChangeInstallationDirectory`=false）。
+  - 「自分のみ」のインストールに固定し、方式の選択ページ（自分のみ／全員）は出さない。管理者の権限は求めない（`allowElevation`=false）。
+  - 最初に「ようこそ」のページが出る。追加コンポーネントとショートカットのページは残る。
+- 関連コード：packaging/electron-builder.json；packaging/collector-install.nsh（`customInstallMode`、`customWelcomePage`）；packaging/installer-shortcut.nsh（`customPageAfterChangeDir`）
+- テスト：src/collector-install.test.ts（installs per user only…）。成果物の名前・製品名・α1 からのデータの引き継ぎのテストは無い。
+- 実機：2026-12-13 の実機ノート（ビルド `8794708`）では、方式の選択ページがまだ出て FAIL。その後の `57636fd` では、試験用のインストーラで出ないことを確かめた。本物のインストーラの実機は未確認。
 - 状態：実装済み
-- 備考：「α1 → α2 でデータが残る」ことを直接検証するテストは見つからない（`docs/desktop-alpha2-packaging.md` は「Not verified on a machine」と記す）。要確認 #2。
 
 ### INS-02 コード署名なし（未署名）
 - 受け入れ条件：
   - 配布するインストーラ、アプリ本体、同梱の Host にコード署名を付けない。
   - 署名なしであるため、Windows の SmartScreen の警告が出ることは既知の制限として、リリースの案内に書く。
   - 実機: 未確認
-- 関連コード：packaging/electron-builder.json（署名の設定なし）；scripts/build-collector-host.mjs:341（`signing: unsigned (SmartScreen warning is a known limitation)`）
+- 関連コード：packaging/electron-builder.json（署名の設定なし）；scripts/build-collector-host.mjs（`signing: unsigned (SmartScreen warning is a known limitation)`）
 - テスト：テストなし
 - 状態：実装済み
-- 備考：「署名なし」は設定が無いことで成り立つ。引継ぎ v4 §9-5 はコード署名を「PO の承認が要る」未了項目に置く。利用者向けの未署名・SmartScreen の注意書きは `README.md:43` にある（要確認 #3 は、導入ガイドにも手順を書くかの判断だけが残る）。
+- 備考：「署名なし」は設定が無いことで成り立つ。引継ぎ v4 §9-5 はコード署名を「PO の承認が要る」未了項目に置く。利用者向けの未署名・SmartScreen の注意書きは README にある（要確認 #2 は、導入ガイドにも手順を書くかの判断だけが残る）。
 
 ### INS-03 Desktop ショートカット（任意）
 - 受け入れ条件：
   - インストール中のページ「ショートカットを選ぶ」に、チェックボックス「デスクトップにもショートカットを作る」が出て、初期状態はオフ。
-  - オンのとき、`%DESKTOP%\MAGINALIA Alpha2 Wild Berry.lnk` を作り、インストール先の実行ファイルを指す。
+  - オンのとき、`%DESKTOP%\MAGINALIA.lnk` を作り、インストール先の実行ファイルを指す。
   - 同じ名前のショートカットがすでにあるとき（更新・再インストールを含む）は、上書きも作成もせず、「同じ名前のショートカットがあるため、デスクトップには追加しませんでした。」と表示する。
   - アンインストール時にデスクトップのショートカットは削除しない。スタートメニューのショートカットはインストーラが管理する。
-  - α1 の上にインストールするとき、`MAGINALIA desktop α1.lnk` は、リンク先がインストール先の α1 の実行ファイルと一致するときだけ削除し、新しい名前のショートカットを作る。リンク先が違う、または確認に失敗したときは削除しない。事前リリース版の `MAGINALIA α2 wild berry.lnk` も同じ規則。
+  - 以前の版の上にインストールするとき、`MAGINALIA desktop α1.lnk`（0.1.0）と `MAGINALIA Alpha2 Wild Berry.lnk`（0.2.x）は、リンク先がインストール先のその版の実行ファイルと一致するときだけ削除し、新しい名前のショートカットを作る。リンク先が違う、または確認に失敗したときは削除しない。事前リリース版の `MAGINALIA α2 wild berry.lnk` も同じ規則。
   - 実機: 未確認
-- 関連コード：packaging/installer-shortcut.nsh:20-48（ページとチェックボックス）、:85-129（`customInstall`）；packaging/electron-builder.json:41-43；packaging/README.md:5-11
-- テスト：src/installer-shortcut.test.ts:9、:23、:35
+- 関連コード：packaging/installer-shortcut.nsh（`MAGINALIA_DesktopShortcutPageCreate`、`customInstall`）；packaging/electron-builder.json；packaging/README.md
+- テスト：src/installer-shortcut.test.ts
 - 状態：実装済み
 - 備考：`docs/desktop-alpha2-packaging.md` は、PowerShell 断片だけを単独で実行し、インストーラ全体の動作は未確認と記す。
 
 ### INS-04 アンインストール時の Collector 連携の後始末
 - 受け入れ条件：
-  - 本当のアンインストールのときだけ（`${isUpdated}` が偽）、かつ「自分のみ」のインストール（`$installMode` が `CurrentUser`）のときだけ、後始末が走る。更新（`--updated`）のときは、登録とフォルダーを残す。
-  - HKCU の `Software\Google\Chrome\NativeMessagingHosts\org.maginalia.collector` と `Software\Microsoft\Edge\NativeMessagingHosts\org.maginalia.collector` を、それぞれ別に確認し、既定値が `%LOCALAPPDATA%\Programs\MAGINALIA Collector\org.maginalia.collector.json` と等しいときだけ値を削除する。他者の値のキーは残す。他のキー（`Software\Chromium\...`、`Software\Vivaldi\...`、他の Host）は触らない。
-  - プログラムフォルダー `%LOCALAPPDATA%\Programs\MAGINALIA Collector` の中は、有効な `integration-state.json` があるときだけ、固定名のファイルと、`<名前>.<16 桁の小文字 16 進>.tmp` の一時ファイルだけを削除する。状態ファイルが無い、または無効なときは、ディスク上に何も触らない。
-  - 再帰削除・ワイルドカード削除はしない。リンク／ジャンクション／reparse point は辿らず削除しない。名前を知らないファイルは残し、フォルダーも残る。
-  - 「全員向け」のインストール（`$installMode` が `all`）では後始末をしない。その場合は、アプリの「Collector 連携を解除…」（COL-05）が手段になる。
-  - 実機: 未確認（引継ぎ v4 §7 C7：「実機のアンインストールは NOT VERIFIED」）
-- 関連コード：packaging/collector-uninstall.nsh:1-45（規則）、:375-383（`MAGINALIA_UnregisterHostKey`）、:386-438（`MAGINALIA_CollectorCleanup`）、:449-455（`customUnInstall`）；packaging/installer-shortcut.nsh:4（include）
-- テスト：src/collector-uninstall.test.ts:70（静的検査。:83 `isUpdated` と `installMode` の条件、:90、:125）
-- 状態：実装済み
-- 備考：NSIS の `==` が大文字小文字を区別しないかは未確認（引継ぎ v4 §7。コメントは case-insensitive と書き、実装は `==`）。要確認 #4。
+  - 本当のアンインストールのときだけ登録を消す。更新（`--updated`）のときは残す。
+  - HKCU の Chrome と Edge のキー（COL-01）を別々に確かめ、既定値が、このインストール先の manifest か、K1 より前の場所（`%LOCALAPPDATA%\Programs\MAGINALIA Collector\org.maginalia.collector.json`）と等しいときだけ、値を消す。キーは空になったときだけ消す。ほかの値と、ほかのキーは残す。
+  - K1 より前のフォルダーは消さない（消すのは利用者。WIZ-11 の案内）。
+- 関連コード：packaging/collector-install.nsh（`customUnInstall`、`MAGINALIA_UnregisterIfOurs`）
+- テスト：src/collector-install.test.ts（unregisters on a real uninstall only…）
+- 実機：2026-12-13 の実機ノート（ビルド `8794708`）では、アンインストールの後も、K1 より前のフォルダーを指す登録が残って FAIL。原因は未調査。
+- 状態：実装済み（上の FAIL が残っている）
 
 ### INS-05 アンインストール時のデータの保持
 - 受け入れ条件：
-  - アンインストールは、`%LOCALAPPDATA%\MAGINALIA`（binding、coordination、journal、recovery marker）、Shelf、Workdesk、Projects、ブラウザーのプロフィールのデータ（Collector の保留中の引用を含む）、userData を削除しない。
+  - アンインストールは、`%LOCALAPPDATA%\MAGINALIA`（binding、coordination、journal、recovery marker）、Shelf、Research Table、Projects、ブラウザーのプロフィールのデータ（Collector の保留中の引用を含む）、userData を削除しない。
   - `deleteAppDataOnUninstall` は false。
-  - 実機: 未確認
-- 関連コード：packaging/electron-builder.json:44；packaging/collector-uninstall.nsh:23-25
-- テスト：src/collector-uninstall.test.ts:70
-- 状態：検証済み（2026-11-25 最終チェック。実機でアンインストール後も本棚等が残ることを確認（旧インストーラー。設定は変更なし））
-- 備考：このテストは NSIS スクリプトの静的検査。ディスク上の削除対象の網羅は、アプリ側の `remove` のテスト（src/collector-integration-apply-remove.test.ts:352 の junction canary など）による。
+- 関連コード：packaging/electron-builder.json；packaging/collector-install.nsh（消すのは INS-09 の部品のフォルダーだけ）
+- テスト：src/collector-install.test.ts（unregisters on a real uninstall only…。Collector のスクリプトにファイルの削除が無いこと）。`deleteAppDataOnUninstall` のテストは無い。
+- 状態：実装済み（2026-11-25 の実機では、本棚などが残ることを確認した。その後アンインストールの処理が変わったので、検証済みから戻した）
 
-### INS-06 Collector のペイロードの同梱
+### INS-06 Collector の同梱
 - 受け入れ条件：
-  - インストール先の `resources` に、`collector-host/`（Host 実行ファイル、`shelf_mutex.node`、ライセンス・NOTICE・PROVENANCE）、`collector-extension/`、`collector-payload.json`、`windows-integration/`（`windows_integration.node`、PROVENANCE）が入る。
-  - インストーラは、インストール先以外のファイルとレジストリを書かない（Collector 連携の登録は、アプリが利用者の操作後に行う）。
-  - 実機: 未確認。パッケージ版の `win-unpacked` に対する検証は引継ぎ v4 §3 に終了コード 0 の記録（ローカル）。
-- 関連コード：packaging/electron-builder.json:12-27；scripts/verify-packaged-collector-payload.mjs；scripts/verify-packaged-windows-integration.mjs
-- テスト：src/collector-payload-build.test.ts:392；src/windows-integration.test.ts:1163
+  - インストール先の `resources` に、`collector-host/`（Host 実行ファイル、manifest、`shelf_mutex.node`、LICENSE・NOTICE・NODE-LICENSE・PROVENANCE）と `collector-extension/` が入る。
+  - Collector のためにインストール先の外へ書くのは、COL-02 の 2 つのレジストリの値だけ。
+- 関連コード：packaging/electron-builder.json；scripts/stage-collector-payload.mjs；scripts/verify-packaged-collector-payload.mjs
+- テスト：src/collector-install.test.ts（ships the static manifest…）
 - 状態：実装済み
-- 備考：COL-16 と一部重なる（ペイロードの固定と検証は COL-16、配置は本要件）。
+- 備考：中身の固定と検証は COL-16。
 
-## 要確認（コードと文書の食い違い・文書にない点。仕様には書いていない）
-1. 設計 2.4 は、アンインストールが固定名の拡張機能ファイル（`collector-extension-files.json` の和集合）を削除するとし、状態ファイルの有無には触れない。実装の NSIS は有効な状態ファイルを所有の証拠にしている（collector-uninstall.nsh:14-17）。設計書が古いと見られる。`packaging/collector-extension-files.json` はこの worktree に見つからない（`git ls-files` で `collector-payload.example.json`、`collector-payload.schema.json` のみ）。
-2. α1 → α2 でデータが残ること、初回セットアップが再表示されないこと（設計 2.3）を、実機または自動テストで確認した記録がない。
-3. 未署名・SmartScreen の注意書きは `README.md:43` にある。`docs/` と日本語マニュアル（`apps/desktop/packaging/manual` の PDF、未読）に、SmartScreen を回避して実行する手順まで書くかは未決定。
-4. NSIS `==` の大文字小文字の扱い（collector-uninstall.nsh:379 とコメント :372 付近）。
-5. 全員向けインストール（`all`）のときの制限（後始末が走らない）を、リリースノートに書くことが設計 2.4 の条件。リリースノートは未確認。
-6. 設計 2.5 は旧スタンドアロン Host のインストーラ（`packaging/collector-host/installer.nsi`）の削除を定める。この worktree に当該ファイルは無く（`git ls-files` で未検出）、設計どおり。旧版を入れた試験者の HKCU 登録の移行は COL-02 の foreign 置換が担う。実機は未確認。
+### INS-07 更新のときに動いている Host を止める
+- 受け入れ条件：
+  - インストールの前に、このインストール先の `resources\collector-host\` から動いている Host だけを、尋ねずに終わらせる。その後で、アプリが動いていないかの通常の確認をする。
+  - ほかの場所から動いている Host は止めない。
+- 関連コード：packaging/collector-install.nsh（`customCheckAppRunning`、`MAGINALIA_StopCollectorHost`）
+- テスト：src/collector-install.test.ts（ends Host processes…）
+- 実機：2026-12-13 の実機ノートで、更新の 2 項目は PASS
+- 状態：実装済み
+- 備考：2026-12-09（K1）からある動きで、2026-12-28 に要件として加えた。
+
+### INS-08 アプリの部品をインストール中にダウンロードする
+- 受け入れ条件：
+  - インストーラに、Electron、Pandoc、Reviewer、Collector の Host、アプリ本体を入れない。`MAGINALIA-desktop-<version>-app.7z` として、その版の GitHub Release からダウンロードする。
+  - ダウンロードと SHA-512 の照合が終わるまで、入っている版（ファイル、登録、動いているアプリ）に触らない。中止・失敗のときは、前の版がそのまま残る。
+  - 照合に合わないファイルは使わない。失敗したときは日本語で知らせ、再試行できる。
+  - インストーラと同じフォルダーに、同じ名前で照合に合うファイルがあれば、それを使い、通信しない（オフラインのインストール）。
+  - 最初のページで、ダウンロードする量とインターネットが要ることを知らせる。
+- 関連コード：packaging/web-install.nsh；packaging/web-install-files.nsh；packaging/collector-install.nsh（`customCheckAppRunning`、`customWelcomePage`）；scripts/finish-installer.mjs
+- テスト：src/web-install.test.ts；test/web-install-smoke.mjs（Windows）
+- 実機：未確認
+- 状態：実装済み
+
+### INS-09 文字認識（NDLOCR-Lite）を選んだ人だけがダウンロードする
+- 受け入れ条件：
+  - 「追加コンポーネント」で選んだときだけ、NDLOCR-Lite のパックをダウンロードし、SHA-512 を照合して `%LOCALAPPDATA%\MAGINALIA-components\ndlocr` に入れる。初期状態は、NDLOCR-Lite が入っていればオン、無ければオフ。
+  - パックは `packaging/ndlocr-pack.json` で固定し、アプリの版ごとに作り直さない。同じパックが入っていれば、更新のときにダウンロードしない。
+  - オフで進めると消す。ページが出ないとき（サイレント）は変えない。アンインストールで消し、更新では残す。
+  - アプリは起動時に、同梱の契約（`ndlocr-runtime-contract.json`）と照合してから使う設定を書く。
+- 関連コード：packaging/web-install.nsh；packaging/installer-shortcut.nsh；scripts/ndlocr-pack.mjs；src/ndlocr-runtime-configuration.ts；src/packaged-runtime-paths.ts（`resolveComponentsDirectory`）
+- テスト：src/web-install.test.ts；src/ndlocr-runtime-configuration.test.ts；test/web-install-smoke.mjs（Windows）
+- 実機：未確認
+- 状態：実装済み
+
+### INS-10 取扱説明書を GitBook で開き、つながらないときは同梱の HTML を開く
+- 受け入れ条件：
+  - 「取扱説明書を開く」で、GitBook のサイトに届くときは、既定のブラウザーでそのサイトを開く。
+  - 届かないとき（オフライン、4 秒以内に返事が無い、証明書の誤りを含むエラー）は、同梱の HTML（`resources/manual/index.html`）を開く。サイトの URL が未設定の間も同じ。HTML を開けないときは PDF を開く。
+  - 通信するのは、人が説明書を開いたときだけ。
+  - HTML は通信せずに読め、目次・検索・画像がある。GitBook、PDF と同じ `manual/` から作り、原稿が変わったのに作り直していなければテストが失敗する。
+- 関連コード：src/user-guide.ts；src/main.ts；src/packaged-runtime-paths.ts；scripts/build-manual-html.mjs；packaging/electron-builder.json
+- テスト：src/user-guide.test.ts
+- 実機：未確認
+- 状態：実装済み
+- 備考：PO 決定 2026-12-29。
+
+## 要確認
+1. α1 → α2 でデータが残ること、初回セットアップが再表示されないことを、実機または自動テストで確認した記録がない。
+2. 未署名・SmartScreen の注意書きは README にある。導入ガイドと日本語マニュアルに、実行する手順まで書くかは未決定。
+3. INS-04 の、古い登録が残る原因。

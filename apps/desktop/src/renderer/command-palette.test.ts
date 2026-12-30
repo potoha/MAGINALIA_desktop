@@ -1,3 +1,4 @@
+// 仕様: WBN-02
 import { describe, expect, it } from "vitest";
 import { isImeCompositionKey, parseCommandPaletteInput } from "./command-palette";
 

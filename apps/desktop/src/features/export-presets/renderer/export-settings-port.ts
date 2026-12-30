@@ -33,7 +33,18 @@ function entries(settings: ExportPresentationSettings): ReadonlyArray<readonly [
     [EXPORT_SETTING_IDS.fontSize, settings.fontSize],
     [EXPORT_SETTING_IDS.lineHeight, settings.lineHeight],
     [EXPORT_SETTING_IDS.writingMode, settings.writingMode],
-    [EXPORT_SETTING_IDS.columns, settings.columns]
+    [EXPORT_SETTING_IDS.columns, settings.columns],
+    [EXPORT_SETTING_IDS.citationNotation, settings.citationNotation],
+    [EXPORT_SETTING_IDS.notePlacement, settings.notePlacement],
+    [EXPORT_SETTING_IDS.noteSectionLevel, String(settings.noteSectionLevel)],
+    [EXPORT_SETTING_IDS.noteFormat, settings.noteFormat],
+    [EXPORT_SETTING_IDS.headNoteShare, settings.headNoteShare],
+    [EXPORT_SETTING_IDS.footNoteShare, settings.footNoteShare],
+    [EXPORT_SETTING_IDS.headNoteFontSize, settings.headNoteFontSize],
+    [EXPORT_SETTING_IDS.footNoteFontSize, settings.footNoteFontSize],
+    [EXPORT_SETTING_IDS.noteRule, settings.noteRule],
+    [EXPORT_SETTING_IDS.headingNumbers, settings.headingNumbers],
+    [EXPORT_SETTING_IDS.headingNumberSeparator, settings.headingNumberSeparator]
   ];
 }
 
@@ -44,6 +55,7 @@ export function createRegistryExportSettingsPort(registry: Pick<SettingsRegistry
   };
   return {
     read() {
+      const noteSectionLevel = value(EXPORT_SETTING_IDS.noteSectionLevel);
       return createExportPresentationSettings({
         paperSize: value(EXPORT_SETTING_IDS.paperSize),
         orientation: value(EXPORT_SETTING_IDS.orientation),
@@ -65,7 +77,12 @@ export function createRegistryExportSettingsPort(registry: Pick<SettingsRegistry
         fontSize: value(EXPORT_SETTING_IDS.fontSize),
         lineHeight: value(EXPORT_SETTING_IDS.lineHeight),
         writingMode: value(EXPORT_SETTING_IDS.writingMode),
-        columns: value(EXPORT_SETTING_IDS.columns)
+        columns: value(EXPORT_SETTING_IDS.columns),
+        citationNotation: value(EXPORT_SETTING_IDS.citationNotation),
+        notePlacement: value(EXPORT_SETTING_IDS.notePlacement),
+        noteSectionLevel: noteSectionLevel === undefined ? undefined : Number(noteSectionLevel),
+        headingNumbers: value(EXPORT_SETTING_IDS.headingNumbers),
+        headingNumberSeparator: value(EXPORT_SETTING_IDS.headingNumberSeparator)
       });
     },
     apply(settings) {

@@ -1,3 +1,4 @@
+// 仕様: PRJ-01, PRJ-03, PRJ-04, PRJ-05, PRJ-06
 import { describe, expect, it, vi } from "vitest";
 import {
   createWorkdeskHandlers,
@@ -17,6 +18,7 @@ function dependencies() {
     pickExistingProjectFolder: vi.fn<() => Promise<WorkdeskFolderSelection>>(async () => ({ canceled: true, filePaths: [] })),
     confirmAdoptWorkdesk: vi.fn(async () => false),
     confirmRegisterExistingProject: vi.fn(async (): Promise<ExistingProjectRegistrationChoice> => "register"),
+    confirmOpenUnlinkedProject: vi.fn(async () => false),
     service: {
       open: serviceOpen,
       openForActivation: vi.fn(async (root: string) => serviceOpen(root)),
@@ -32,6 +34,7 @@ function dependencies() {
       setLastActiveContext: vi.fn(async () => undefined),
       lastActiveContext: vi.fn(async (): Promise<WorkdeskLastActiveContext> => ({ kind: "home" })),
       resolveRegisteredProject: vi.fn(),
+      unlinkedProjectRoot: vi.fn(async (): Promise<string | null> => null),
       validateExternalProject: vi.fn(),
       validateDirectChildProject: vi.fn(),
       prepareChildProjectDirectory: vi.fn(),
@@ -57,7 +60,7 @@ describe("Workdesk IPC boundary", () => {
   it("returns restore failures distinctly without opening the first-run picker", async () => {
     const values = dependencies();
     values.service.restorePrimary.mockRejectedValue(Object.assign(new Error(
-      "Saved Workdesk information is damaged. Use Open Workdesk to choose another folder."
+      "Saved Research Table information is damaged. Use Open Research Table to choose another folder."
     ), { name: "WorkdeskBoundaryError", code: "local-state-corrupt" }));
     const handlers = createWorkdeskHandlers(values as never);
 
@@ -139,11 +142,11 @@ describe("Workdesk IPC boundary", () => {
       canonicalRoot: root,
       title: "作業机",
       code: "missing-marker" as const,
-      message: "This folder has no valid Workdesk identity. Readable documents are open in recovery mode.",
+      message: "This folder has no valid Research Table identity. Readable documents are open in recovery mode.",
     };
     const candidate = { kind: "workdesk-adoption-candidate" as const };
     values.pickWorkdeskFolder.mockResolvedValue({ canceled: false, filePaths: [root] });
-    values.service.openForActivation.mockRejectedValue(Object.assign(new Error("No valid Workdesk marker."), {
+    values.service.openForActivation.mockRejectedValue(Object.assign(new Error("No valid Research Table marker."), {
       name: "WorkdeskBoundaryError", code: "missing-marker",
     }));
     values.service.inspectIdentityRecoveryForActivation.mockResolvedValue(recovery);
@@ -298,7 +301,7 @@ describe("Workdesk IPC boundary", () => {
     const desk = { canonicalRoot: "main-process-only", identity: { id: workdeskId, title: "Desk", kind: "workbench" } };
     const candidate = { kind: "workdesk-adoption-candidate" as const };
     values.pickWorkdeskFolder.mockResolvedValue({ canceled: false, filePaths: ["main-process-only"] });
-    values.service.open.mockRejectedValue(new Error("folder has no Workdesk identity"));
+    values.service.open.mockRejectedValue(new Error("folder has no Research Table identity"));
     values.service.prepareAdoption.mockResolvedValue(candidate);
     values.service.adoptPreparedFolder.mockResolvedValue({ workdesk: desk, preserveIncompleteOnFailure: vi.fn(async () => undefined) });
     values.confirmAdoptWorkdesk.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
@@ -500,6 +503,33 @@ describe("Workdesk IPC boundary", () => {
     expect(values.projects.openForOwner).toHaveBeenCalledOnce();
   });
 
+  it("opens a Project that belongs to no Research Table without registering it, after asking", async () => {
+    const values = dependencies();
+    const workdeskId = "11111111-1111-4111-8111-111111111111";
+    const projectId = "22222222-2222-4222-8222-222222222222";
+    const desk = { canonicalRoot: "desk-main-process-only", identity: { id: workdeskId, title: "Desk", kind: "workbench" } };
+    values.service.restorePrimary.mockResolvedValue(desk);
+    values.projects.openWorkdeskLooseFilesForOwner.mockResolvedValue({
+      kind: "opened", project: { projectId: workdeskId, displayName: "Desk" }, files: []
+    });
+    values.pickExistingProjectFolder.mockResolvedValue({ canceled: false, filePaths: ["D:\\研究\\研究A"] });
+    values.service.unlinkedProjectRoot.mockResolvedValue("unlinked-root");
+    values.projects.validateProjectRoot.mockResolvedValue({ kind: "opened", project: { projectId, displayName: "研究A" }, files: [] });
+    values.projects.openForOwner.mockResolvedValue({ kind: "opened", project: { projectId, displayName: "研究A" }, files: [] });
+    values.confirmOpenUnlinkedProject.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    const handlers = createWorkdeskHandlers(values as never);
+
+    await handlers.restoreWorkdesk({ sender: owner });
+    await expect(handlers.registerWorkdeskProject({ sender: owner }, { workdeskIdentityId: workdeskId }))
+      .resolves.toEqual({ kind: "cancelled" });
+    expect(values.projects.openForOwner).not.toHaveBeenCalled();
+    await expect(handlers.registerWorkdeskProject({ sender: owner }, { workdeskIdentityId: workdeskId }))
+      .resolves.toMatchObject({ kind: "opened-unregistered" });
+    expect(values.projects.openForOwner).toHaveBeenCalledWith(owner, "unlinked-root");
+    expect(values.service.registerProjectLocation).not.toHaveBeenCalled();
+    expect(values.confirmRegisterExistingProject).not.toHaveBeenCalled();
+  });
+
   it("keeps Workdesk active and writes no registration when the selected Project belongs elsewhere", async () => {
     const values = dependencies();
     const workdeskId = "11111111-1111-4111-8111-111111111111";
@@ -510,7 +540,7 @@ describe("Workdesk IPC boundary", () => {
     });
     values.pickExistingProjectFolder.mockResolvedValue({ canceled: false, filePaths: ["D:\\Research\\Other"] });
     values.service.validateExternalProject.mockRejectedValue(Object.assign(
-      new Error("This Project is linked to a different Workdesk. Add it from that Workdesk; its identity marker was left unchanged."),
+      new Error("This Project is linked to a different Research Table. Add it from that Research Table; its identity marker was left unchanged."),
       { name: "WorkdeskBoundaryError", code: "mapping-conflict" },
     ));
     const handlers = createWorkdeskHandlers(values as never);
