@@ -1,4 +1,5 @@
 // Real Electron smoke for 0.2.6 (CodeMirror as the default editor): the checks that were NOT VERIFIED in 0.2.5.
+// Requirements: EDT-04, EDT-07, EDT-10, EDT-11, EDT-13, EDT-17 (specs/cm6-editor.md).
 // - a resolved QuoteRef widget, resolved through a configured Private Shelf (layout of test/shelf-smoke.mjs)
 // - the search panel (Ctrl+F / Ctrl+H), find next, replace all and undo
 // - live preview of lists, horizontal rules and images

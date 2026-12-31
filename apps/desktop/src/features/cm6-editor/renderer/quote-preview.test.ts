@@ -24,6 +24,17 @@ describe("QuotePreviewResolver", () => {
     vi.useRealTimers();
   });
 
+  it("asks 300ms after the markers changed (EDT-04)", async () => {
+    vi.useFakeTimers();
+    const resolve = vi.fn(async (): Promise<QuotePreviewMap> => new Map());
+    new QuotePreviewResolver({ getText: () => A, resolve, apply: () => undefined }).schedule();
+    await vi.advanceTimersByTimeAsync(299);
+    expect(resolve).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(resolve).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
   it("marks every quote unavailable without a Reviewer API", async () => {
     vi.useFakeTimers();
     const applied: QuotePreviewMap[] = [];

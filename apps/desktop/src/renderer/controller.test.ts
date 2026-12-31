@@ -723,7 +723,19 @@ describe("WritingController", () => {
     expect(surface.appliedEdits).toHaveLength(1);
   });
 
-  it("rejects a quotation target after an edit", async () => {
+  it("EDT-01: refuses an editor command whose target is no longer current", async () => {
+    const { controller, surface } = makeHarness();
+    await openDefault(controller);
+    const target = controller.captureInsertionTarget()!;
+    surface.edit("newer");
+
+    const result = controller.applyCommandEdit({ ...target, replacement: "x" }, { start: 0, end: 0 });
+
+    expect(result).toMatchObject({ kind: "error", code: "stale-target" });
+    expect(surface.appliedEdits).toHaveLength(0);
+  });
+
+  it("EDT-01: rejects a quotation target after an edit", async () => {
     const { controller, surface } = makeHarness();
     await openDefault(controller);
     const target = controller.captureInsertionTarget();

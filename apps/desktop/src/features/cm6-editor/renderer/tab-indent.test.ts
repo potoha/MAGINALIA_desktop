@@ -17,7 +17,7 @@ function run(command: StateCommand, marked: string, readOnly = false): { text: s
   return { handled, text: empty ? `${text.slice(0, from)}|${text.slice(from)}` : `${text.slice(0, from)}|${text.slice(from, to)}|${text.slice(to)}` };
 }
 
-describe("Tab in the editor", () => {
+describe("Tab in the editor (EDT-12)", () => {
   it("inserts spaces at the caret in a paragraph", () => {
     expect(run(indentWithTabKey, "本文|の途中").text).toBe("本文  |の途中");
   });

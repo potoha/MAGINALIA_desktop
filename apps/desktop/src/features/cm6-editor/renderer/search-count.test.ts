@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { SearchQuery } from "@codemirror/search";
 import { EditorState } from "@codemirror/state";
 import { describe, expect, it } from "vitest";
@@ -31,5 +33,13 @@ describe("the number of matches in the search panel (EDT-17)", () => {
 
   it("stops counting at the limit", () => {
     expect(status({ search: "あ" }, NOWHERE, EditorState.create({ doc: "あ".repeat(COUNT_LIMIT * 3) })).text).toBe("1000 件以上");
+  });
+});
+
+describe("the colours of the search panel (EDT-17)", () => {
+  it("are the theme's only", () => {
+    const rules = readFileSync(path.join(__dirname, "cm6-editor.css"), "utf8").split("\n").filter((line) => /search/iu.test(line.split("{")[0]!));
+    expect(rules.length).toBeGreaterThan(3);
+    expect(rules.filter((line) => /#[0-9a-f]{3,8}\b|\brgba?\(|\bhsla?\(/iu.test(line))).toEqual([]);
   });
 });

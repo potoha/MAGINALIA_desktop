@@ -40,7 +40,7 @@ describe("KeybindingService", () => {
     expect(service.getShadowedDefaultBindings()).toContain("Mod+P");
   });
 
-  it("routes default and customized native Find and Replace shortcuts through registered commands", () => {
+  it("EDT-07: routes default and customized native Find and Replace shortcuts through registered commands", () => {
     const registry = new CommandRegistry();
     register(registry, "maginalia.editor.findInDocument", "editor.hasDocument && view.id == edit");
     register(registry, "maginalia.editor.replaceInDocument", "editor.hasDocument && view.id == edit");
@@ -248,13 +248,14 @@ describe("KeybindingService", () => {
 });
 
 describe("keybinding parsing and platform formatting", () => {
-  it("normalizes platform primary modifiers and provides platform defaults", () => {
+  it("EDT-07: normalizes platform primary modifiers and provides platform defaults", () => {
     expect(normalizeKeybinding("Control + Shift + p", "windows")).toBe("Mod+Shift+P");
     expect(normalizeKeybinding("Command + Shift + p", "mac")).toBe("Mod+Shift+P");
     expect(DEFAULT_KEYBINDINGS["maginalia.workbench.showCommandPalette"]).toBe("Mod+Shift+P");
     expect(DEFAULT_KEYBINDINGS["maginalia.editor.findInDocument"]).toBe("Mod+F");
     expect(DEFAULT_KEYBINDINGS["maginalia.editor.replaceInDocument"]).toBe("Mod+H");
     expect(DEFAULT_KEYBINDINGS["maginalia.view.togglePrimarySidebar"]).toBe("Mod+Shift+B");
+    expect(DEFAULT_KEYBINDINGS["maginalia.editor.undo"]).toBe("Mod+Z");
     expect(getPlatformDefaultKeybindings("windows")["maginalia.editor.redo"]).toBe("Mod+Y");
     expect(getPlatformDefaultKeybindings("mac")["maginalia.editor.redo"]).toBe("Mod+Shift+Z");
     expect(getPlatformDefaultKeybindings("linux")["maginalia.editor.redo"]).toBe("Mod+Shift+Z");
@@ -303,7 +304,7 @@ describe("keybinding parsing and platform formatting", () => {
     }
   });
 
-  it("keeps the alternate Windows redo out of app routing, including after remap or unbind", () => {
+  it("EDT-07: keeps the alternate Windows redo out of app routing, including after remap or unbind", () => {
     const registry = new CommandRegistry();
     register(registry, "maginalia.editor.redo");
     const service = new KeybindingService(registry, { platform: "windows", storage: null });

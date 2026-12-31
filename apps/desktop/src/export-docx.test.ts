@@ -180,6 +180,30 @@ describe("Pandoc DOCX adapter", () => {
     expect(xml).toMatch(/一<\/w:t><\/w:r><w:r><w:br\s*\/><\/w:r>/u);
   });
 
+  pandocIt("writes a `<<` paragraph with the No Indent style, flush (EDT-15)", async () => {
+    const { output } = await fixture();
+    await writeDocxWithPandoc(output, model("一段落目。\n\n<<字下げしない段落。\n"), createExportPresentationSettings({ paragraphIndent: true }), pandoc!);
+    const files = unzipSync(await readFile(output));
+    const document = strFromU8(files["word/document.xml"]!);
+    expect(document).toContain('<w:pStyle w:val="NoIndent"');
+    expect(document).not.toContain("&lt;&lt;");
+    const style = /<w:style\b[^>]*w:styleId="NoIndent"[\s\S]*?<\/w:style>/u.exec(strFromU8(files["word/styles.xml"]!))?.[0];
+    expect(style).toContain('<w:ind w:firstLineChars="0"/>');
+  });
+
+  pandocIt("aligns an image paragraph with its own style (EDT-16)", async () => {
+    const { directory, output } = await fixture();
+    const png = path.join(directory, "a.png");
+    await sharp({ create: { width: 40, height: 20, channels: 3, background: "#468" } }).png().toFile(png);
+    const images = new Map([["a.png", { mimeType: "image/png" as const, dataUrl: `data:image/png;base64,${(await readFile(png)).toString("base64")}` }]]);
+    await writeDocxWithPandoc(output, model("---\nimage-align: right\n---\n\n![[a.png]]\n"), createExportPresentationSettings(), pandoc!, images);
+    const files = unzipSync(await readFile(output));
+    expect(strFromU8(files["word/document.xml"]!)).toContain('<w:pStyle w:val="ImageRight"');
+    const style = /<w:style\b[^>]*w:styleId="ImageRight"[\s\S]*?<\/w:style>/u.exec(strFromU8(files["word/styles.xml"]!))?.[0];
+    expect(style).toContain('<w:jc w:val="right"/>');
+    expect(style).toContain('<w:ind w:firstLineChars="0"/>');
+  });
+
   pandocIt("maps every paper size to its intended dimensions and respects orientation", async () => {
     const { output } = await fixture();
     const dimensions = {

@@ -55,7 +55,7 @@ describe("the drawing of a table (EDT-18)", () => {
     }
   });
 
-  it("does not take a code fence or a lone bar for a table", () => {
+  it("EDT-13: does not take a code fence or a lone bar for a table", () => {
     expect(findTables("```\n| a | b |\n|---|---|\n```\n")).toHaveLength(0);
     expect(findTables("a | b\n本文\n")).toHaveLength(0);
     let state = open(DOC, 0);

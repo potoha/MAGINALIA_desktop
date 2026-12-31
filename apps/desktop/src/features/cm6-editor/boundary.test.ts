@@ -14,7 +14,7 @@ function files(dir: string): string[] {
   }).filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts"));
 }
 
-describe("0.2.5 editor modules boundary", () => {
+describe("0.2.5 editor modules boundary (EDT-08)", () => {
   it("never import Electron or Node; shared code has no DOM or editor dependency", () => {
     for (const root of [__dirname, path.join(srcRoot, "features/special-syntax")]) {
       for (const file of files(root)) {
@@ -30,6 +30,8 @@ describe("0.2.5 editor modules boundary", () => {
     expect(main.match(/createEditorSurface\(/gu)).toHaveLength(1);
     expect(main.match(/registerCm6Editor\(/gu)).toHaveLength(1);
     expect(main.match(/registerSpecialSyntax\(/gu)).toHaveLength(1);
+    // Keys pressed inside the editor are recognised by its class.
+    expect(main).toContain('target.closest(".maginalia-cm6")');
   });
 
   it("command ids are namespaced and unique; the retreat default key is in the central table", () => {

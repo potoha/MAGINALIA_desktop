@@ -42,7 +42,7 @@
 - [x] T015 [US1] テスト追加つきの確認: `specs/files-and-projects.md` の NOT VERIFIED の要件で、自動で確かめられるものにテストを書く
 - [x] T016 [US1] テスト追加つきの確認: `specs/saved-versions.md` の NOT VERIFIED の要件で、自動で確かめられるものにテストを書く
 - [x] T017 [US1] 対応づけ（テスト追加つき）: `specs/document-history.md`（表型。末尾に `## 対応`）
-- [ ] T018 [US1] 対応づけ（テスト追加つき）: `specs/cm6-editor.md`
+- [x] T018 [US1] 対応づけ（テスト追加つき）: `specs/cm6-editor.md`
 
 ### 引用
 
