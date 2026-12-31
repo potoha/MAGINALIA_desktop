@@ -40,7 +40,7 @@ function entry(overrides: Partial<Record<keyof SyncRemoteEntry, unknown>> = {}):
   };
 }
 
-describe("SyncRemoteRegistry: storage", () => {
+describe("SyncRemoteRegistry: storage (SYNC-01, SYNC-02)", () => {
   it("treats a missing file as an empty registry", async () => {
     const { registry } = await createRegistry();
     expect(await registry.load()).toEqual({ kind: "loaded", records: [] });
@@ -112,7 +112,7 @@ describe("SyncRemoteRegistry: storage", () => {
   });
 });
 
-describe("SyncRemoteRegistry: input validation", () => {
+describe("SyncRemoteRegistry: input validation (SYNC-02)", () => {
   const invalid: readonly (readonly [string, unknown])[] = [
     ["a token field", { ...(entry() as object), token: "gho_secret" }],
     ["a missing field", (({ accountId: _removed, ...rest }) => rest)(entry() as Record<string, unknown>)],
@@ -140,7 +140,7 @@ describe("SyncRemoteRegistry: input validation", () => {
   });
 });
 
-describe("SyncRemoteRegistry: damaged files", () => {
+describe("SyncRemoteRegistry: damaged files (SYNC-02)", () => {
   const record = { ...(entry() as object), root: path.join(os.tmpdir(), "folder-a") };
   const damaged: readonly (readonly [string, string, string])[] = [
     ["not JSON", "{ nope", "corrupt"],
@@ -179,7 +179,7 @@ describe("SyncRemoteRegistry: damaged files", () => {
   });
 });
 
-describe("SyncRemoteRegistry: same UUID in another place (copied folder)", () => {
+describe("SyncRemoteRegistry: same UUID in another place (copied folder; SYNC-01, SYNC-02, SYNC-03)", () => {
   it("never hands the remote to a different location and reports where it is registered", async () => {
     const { registry, parent } = await createRegistry();
     const original = path.join(parent, "研究資料", "卒論");

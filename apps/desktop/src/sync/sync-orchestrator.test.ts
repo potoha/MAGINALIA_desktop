@@ -80,7 +80,7 @@ async function configured(kind: "project" | "shelf" | "workbench" = "project") {
 }
 
 describe("setup creates a private destination and sends the first backup (S5)", () => {
-  it("creates maginalia-<kind>-<uuid8>, private, and pushes History", async () => {
+  it("creates maginalia-<kind>-<uuid8>, private, and pushes History (SYNC-04, SYNC-05, SYNC-06)", async () => {
     const { root, repo, outcome, bare, owner } = await configured();
     expect(repo).toMatch(/^maginalia-project-[0-9a-f]{8}$/);
     expect(host.controls.repoRecord(owner, repo)?.private).toBe(true);
@@ -165,19 +165,79 @@ describe("setup creates a private destination and sends the first backup (S5)", 
     expect(log.some((entry) => entry.oid === headBefore)).toBe(true);
   });
 
-  it("repo names carry no private words", () => {
+  it("repo names carry no private words (SYNC-05)", () => {
     expect(backupRepositoryName("shelf", FIXTURE_IDS.shelf)).toBe("maginalia-shelf-7c9e6679");
     expect(backupRepositoryName("workbench", FIXTURE_IDS.workbench)).toBe("maginalia-workdesk-6ba7b810");
     expect(backupRepositoryName("project", FIXTURE_IDS.project, 2)).toBe("maginalia-project-550e8400-2");
   });
 
-  it("offers an existing same-name repository for re-linking instead of creating (SYNC-05)", async () => {
+  it("offers an existing same-name repository (empty, another description) for re-linking instead of creating (SYNC-05)", async () => {
     const deps = await makeDeps();
     const id = uniqueId();
     const root = await makeHistoryRoot(temp, "project", "x", id);
     host.controls.createRepo(host.login, backupRepositoryName("project", id));
     const outcome = await setupBackupDestination(root, deps);
     expect(outcome).toMatchObject({ kind: "existing-repository", repo: backupRepositoryName("project", id) });
+  });
+
+  /** Deps whose hosting API goes through `alter`, which may rewrite a request's answer. */
+  async function withApi(alter: (url: string, init: Parameters<FetchLike>[1], answer: () => ReturnType<FetchLike>) => ReturnType<FetchLike>) {
+    const endpoints = loopbackTestEndpoints(host.url, host.clientId);
+    const real = fetch as unknown as FetchLike;
+    return makeDeps({ hosting: new GitHubHostingProvider(endpoints, (url, init) => alter(url, init, () => real(url, init))) });
+  }
+
+  it("asks for a private repository, and sends nothing when the answer says it is not (SYNC-04)", async () => {
+    const asked: unknown[] = [];
+    const deps = await withApi(async (url, init, answer) => {
+      const response = await answer();
+      if (init?.method !== "POST" || !url.endsWith("/user/repos")) return response;
+      asked.push(JSON.parse(init.body ?? "{}").private);
+      const body = JSON.stringify({ ...JSON.parse(await response.text()), private: false });
+      return { status: response.status, headers: response.headers, text: async () => body };
+    });
+    const id = uniqueId();
+    const root = await makeHistoryRoot(temp, "project", "公開の応答", id);
+    expect(await setupBackupDestination(root, deps)).toEqual({ kind: "failed", code: "repository-not-private" });
+    expect(asked).toEqual([true]);
+    expect(bareHead(host.controls.repoPath(host.login, backupRepositoryName("project", id)))).toBeNull();
+    expect(await deps.registry.resolveFolder(id, root)).toEqual({ kind: "unregistered" });
+  });
+
+  it("adds -2 to -5 while the name is refused (422), then gives up (SYNC-05)", async () => {
+    const names: string[] = [];
+    let refusals = 2;
+    const deps = await withApi(async (url, init, answer) => {
+      if (init?.method !== "POST" || !url.endsWith("/user/repos")) return answer();
+      names.push(JSON.parse(init.body ?? "{}").name);
+      if (refusals <= 0) return answer();
+      refusals -= 1;
+      return { status: 422, headers: { get: () => null }, text: async () => "{}" };
+    });
+    const id = uniqueId();
+    const base = backupRepositoryName("project", id);
+    const outcome = await setupBackupDestination(await makeHistoryRoot(temp, "project", "衝突", id), deps);
+    expect(outcome).toMatchObject({ kind: "created", repo: `${base}-3` });
+    expect(names).toEqual([base, `${base}-2`, `${base}-3`]);
+
+    names.length = 0;
+    refusals = 99;
+    const other = uniqueId();
+    const otherBase = backupRepositoryName("project", other);
+    expect(await setupBackupDestination(await makeHistoryRoot(temp, "project", "満杯", other), deps)).toEqual({ kind: "failed", code: "name-conflict" });
+    expect(names).toEqual([otherBase, ...[2, 3, 4, 5].map((n) => `${otherBase}-${n}`)]);
+  });
+
+  it("still sets up when delete_branch_on_merge cannot be turned on (SYNC-06)", async () => {
+    let patched = 0;
+    const deps = await withApi(async (_url, init, answer) => {
+      if (init?.method !== "PATCH") return answer();
+      patched += 1;
+      return { status: 500, headers: { get: () => null }, text: async () => "{}" };
+    });
+    const outcome = await setupBackupDestination(await makeHistoryRoot(temp, "project", "PATCH失敗", uniqueId()), deps);
+    expect(outcome).toMatchObject({ kind: "created", deleteBranchOnMerge: false, sync: { state: { state: "SYNCED" } } });
+    expect(patched).toBe(1);
   });
 
   it("stops before creating anything when History already holds originals (F20)", async () => {
@@ -400,7 +460,7 @@ describe("runSync follows the decision table (S8)", () => {
     expect(bareHead(bare)).toBe(before);
   });
 
-  it("a repository made public is not pushed to (F18, SEC-07)", async () => {
+  it("a repository made public is not pushed to (SYNC-04, F18, SEC-07)", async () => {
     const { deps, root, owner, repo, bare } = await configured();
     const before = bareHead(bare);
     host.controls.setPrivate(owner, repo, false);

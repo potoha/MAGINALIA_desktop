@@ -71,7 +71,7 @@ async function configured(kind: "project" | "shelf" = "project", send: "manual" 
 
 const read = (root: string, path: string) => fs.readFile(join(root, ...path.split("/")), "utf8");
 
-describe("1: a destination left half-made is finished on retry", () => {
+describe("1: a destination left half-made is finished on retry (SYNC-05)", () => {
   async function halfMade() {
     const deps = await makeDeps();
     const id = uniqueId();

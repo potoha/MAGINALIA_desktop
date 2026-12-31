@@ -126,6 +126,35 @@ const CONNECTED_STATUS: BackupStatusView = {
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 10));
 
+/** The feature mounted on a fake page, answering `status` until a method of `overrides` says otherwise. */
+function mount(status: BackupStatusView, overrides: Record<string, unknown> = {}) {
+  const { doc, body } = makeFakeDocument();
+  const host = new FakeElement("div");
+  const commands = new CommandRegistry();
+  const done = async () => ({ kind: "done" as const, message: "設定しました。", status });
+  const api = {
+    status: vi.fn(async () => status),
+    setSend: vi.fn(done),
+    createDestination: vi.fn(done),
+    syncNow: vi.fn(done),
+    listRestoreCandidates: vi.fn(async () => ({ kind: "listed" as const, candidates: [] })),
+    noteSaved: vi.fn(async () => undefined),
+    folderOpened: vi.fn(async () => undefined),
+    onReceived: () => () => undefined,
+    onChanged: () => () => undefined,
+    ...overrides,
+  };
+  const registration = registerBackupSync({
+    document: doc, commandRegistry: commands, executeCommand: (id) => commands.execute(id, {}), getProjectId: () => "proj-1",
+    reportStatus: () => undefined, footerHost: host as unknown as HTMLElement, flushAll: async () => true, api: api as unknown as BackupPreloadApi, refreshMs: 60_000,
+  });
+  const dialog = body.findAll((node) => node.tagName === "DIALOG")[0]!;
+  const button = (text: string) => dialog.findAll((node) => node.tagName === "BUTTON" && node.textContent === text)[0]!;
+  const said = (text: string) => dialog.findAll((node) => node.textContent.includes(text)).length > 0;
+  const footerButton = () => host.findAll((node) => node.attrs.id === "backup-status")[0]!;
+  return { api, body, host, commands, registration, dialog, button, said, footerButton };
+}
+
 describe("backup-sync disconnect confirmation", () => {
   it("uses an in-dialog two-step confirmation instead of window.confirm", async () => {
     const { doc, body, confirm } = makeFakeDocument();
@@ -265,6 +294,77 @@ describe("backing up the Workdesk's child Projects", () => {
     await t.commands.execute(SYNC_COMMAND_IDS.showStatus, {});
     await flush();
     expect(t.checkbox()).toBeUndefined();
+    t.registration.dispose();
+  });
+});
+
+describe("words outside the first setup (SYNC-11)", () => {
+  const forbidden = /github|\bgit\b|commit|push|pull|branch|token|リポジトリ|コミット|プッシュ|ブランチ|トークン/iu;
+  const shown = (root: FakeElement) => root.findAll(() => true).flatMap((node) => [node.textContent, node.title, ...Object.values(node.attrs)]).join("\n");
+
+  it("the footer, its panel, the status screen, the restore screen and the disconnect question name no developer words", async () => {
+    const states: BackupStatusView[] = [
+      { ...CONNECTED_STATUS, lastSyncAt: "2026-12-28T00:00:00.000Z", findings: ["assets/a.png"] },
+      { ...CONNECTED_STATUS, state: "RECONNECT" },
+      { ...CONNECTED_STATUS, state: "NOT_CONFIGURED", send: null },
+      { ...CONNECTED_STATUS, heldByWorkdesk: true },
+      { ...CONNECTED_STATUS, projects: { include: true, included: 1, independent: 1, outside: 1 } },
+    ];
+    for (const status of states) {
+      const t = mount(status);
+      await t.commands.execute(SYNC_COMMAND_IDS.showStatus, {});
+      await flush();
+      t.footerButton().click();
+      await t.commands.execute(SYNC_COMMAND_IDS.workdeskAll, {});
+      await flush();
+      expect(shown(t.body) + shown(t.host)).not.toMatch(forbidden);
+      await t.commands.execute(SYNC_COMMAND_IDS.disconnect, {});
+      expect(shown(t.body)).not.toMatch(forbidden);
+      await t.commands.execute(SYNC_COMMAND_IDS.restore, {});
+      await flush();
+      expect(shown(t.body)).not.toMatch(forbidden);
+      t.registration.dispose();
+    }
+  });
+});
+
+describe("the first sign-in in the dialog (SYNC-12)", () => {
+  const unset: BackupStatusView = { ...CONNECTED_STATUS, connected: false, accountLogin: null, state: "NOT_CONFIGURED", send: null };
+
+  it("shows the code, then the account, then offers to create this project's destination", async () => {
+    let connected = false;
+    let approve!: () => void;
+    const t = mount(unset, {
+      status: vi.fn(async () => (connected ? { ...unset, connected: true, accountLogin: "alice" } : unset)),
+      beginSignIn: vi.fn(async () => ({ kind: "started" as const, userCode: "ABCD-1234", expiresAt: 0 })),
+      waitForSignIn: vi.fn(() => new Promise((resolve) => {
+        approve = () => { connected = true; resolve({ kind: "connected", accountLogin: "alice", accountChanged: false }); };
+      })),
+    });
+    await t.commands.execute(SYNC_COMMAND_IDS.setup, {});
+    await flush();
+    t.button("GitHub と接続する").click();
+    await flush();
+    expect(t.said("ABCD-1234")).toBe(true);
+    approve();
+    await flush();
+    expect(t.said("alice として接続しました。")).toBe(true);
+    expect(t.button("このプロジェクトのバックアップ先を作成")).toBeDefined();
+    t.registration.dispose();
+  });
+
+  it("shows the reason it did not finish and offers to start again", async () => {
+    const t = mount(unset, {
+      beginSignIn: vi.fn(async () => ({ kind: "started" as const, userCode: "ABCD-1234", expiresAt: 0 })),
+      waitForSignIn: vi.fn(async () => ({ kind: "error" as const, message: "確認コードの有効期限が切れました。" })),
+    });
+    await t.commands.execute(SYNC_COMMAND_IDS.setup, {});
+    await flush();
+    t.button("GitHub と接続する").click();
+    await flush();
+    expect(t.said("確認コードの有効期限が切れました。")).toBe(true);
+    expect(t.said("ABCD-1234")).toBe(false);
+    expect(t.button("GitHub と接続する")).toBeDefined();
     t.registration.dispose();
   });
 });

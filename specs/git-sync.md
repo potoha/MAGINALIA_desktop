@@ -20,8 +20,8 @@
 
 ### SYNC-01 1 フォルダ = 1 リモートの対応
 - 受け入れ条件：同じ `folderId` の登録は 1 件だけ保持される。同じ `folderId` を別の場所から登録しようとすると、既存の登録を変えずに `needs-review` を返す。
-- 関連コード：`apps/desktop/src/sync/sync-remotes.ts`（`register`）
-- テスト：`apps/desktop/src/sync/sync-remotes.test.ts`（「updates the entry for the same folder instead of duplicating it」「refuses to register the same UUID at a second location」）
+- 関連コード：`sync/sync-remotes.ts`（`register`）
+- テスト：`sync/sync-remotes.test.ts`（「updates the entry for the same folder instead of duplicating it」「refuses to register the same UUID at a second location」）
 - 状態：実装済み
 - 備考：対応表の側が本 PR の範囲で、受け入れ条件はここで完結する。リモートの作成（private repo、repo 名、種別ごとの除外）は S5。
 
@@ -32,8 +32,8 @@
   - `.magi`、portable なファイル、`.git/config` に、絶対パス、アカウント情報、リモート URL、トークンが出ない（レジストリを使った後のフォルダを走査して確認する）。
   - 書き込みは、同じディレクトリの一時ファイルに書いて rename する。完了後に一時ファイルが残らない。
   - 日本語名のフォルダと、NFC/NFD の違いのあるパス、大文字小文字だけが違う Windows のパスを、同じ場所として扱う。
-- 関連コード：`apps/desktop/src/sync/sync-remotes-schema.ts`（`validateSyncRemoteEntry`）、`apps/desktop/src/sync/sync-remotes-schema.ts`（`parseSyncRemotes`）、`apps/desktop/src/sync/sync-remotes.ts`（`SyncRemoteRegistry`）、`apps/desktop/src/sync/sync-remotes.ts`（`writeAtomically`）
-- テスト：`apps/desktop/src/sync/sync-remotes.test.ts`、`apps/desktop/src/sync/sync-remotes-portable.test.ts`
+- 関連コード：`sync/sync-remotes-schema.ts`（`validateSyncRemoteEntry`、`parseSyncRemotes`）、`sync/sync-remotes.ts`（`SyncRemoteRegistry`、`writeAtomically`）
+- テスト：`sync/sync-remotes.test.ts`、`sync/sync-remotes-portable.test.ts`。NOT VERIFIED：Electron の `userData` の下に対応表ができること、実機の `.git/config`（Windows の実アプリで保存先を作り、`userData` とフォルダの中を見る）
 - 状態：実装済み
 - 備考：実機（Electron の `userData` 配下）での確認は未実施。配線は S8 以降。
 
@@ -42,64 +42,65 @@
   - レジストリの操作の前後で、フォルダ内のファイル（`.git/config` を含む）の内容が変わらない。
   - 登録済みのフォルダを複製し、複製側の場所で `resolveFolder` を呼ぶと `needs-review` を返し、接続先（owner、repo）を返さない。
   - fetch/push が URL をコードから明示的に渡すこと（本 PR の範囲外）。
-- 関連コード：`apps/desktop/src/sync/sync-remotes.ts`（`resolveFolder`）
-- テスト：`apps/desktop/src/sync/sync-remotes-portable.test.ts`（「does not carry the connection to a copied folder」）、`apps/desktop/src/sync/sync-remotes.test.ts`（「same UUID in another place」）
+- 関連コード：`sync/sync-remotes.ts`（`resolveFolder`）、`sync/git-transport.ts`（`IsomorphicGitTransport`）
+- テスト：`sync/sync-remotes-portable.test.ts`（「does not carry the connection to a copied folder」）、`sync/sync-remotes.test.ts`（「same UUID in another place」）、`sync/git-transport.test.ts`（「never writes the remote URL or credentials to .git/config」）
 - 状態：実装済み（第2ブロックで3つ目の条件を満たした：`git-transport.test.ts`「never writes the remote URL or credentials to .git/config (SYNC-03, SEC-03)」）
 - 備考：登録側（URL を保存しない、コピーに付かない）は第1ブロックで実装。fetch/push が URL をコードから渡す部分は S6（`apps/desktop/src/sync/git-transport.ts`）。移動したフォルダも同じ扱いになるため、利用者の確認後に `confirmRelocation` で場所を付け替える。
 - 備考（場所の同一性の限界）：保存する `root` は表示用の文字列で、同一性の証明ではない。シンボリックリンク、ジャンクション、8.3 短縮名は解決しない。NFC/NFD と Windows の大文字小文字の違いだけを吸収する。別の経路で開いた同じフォルダは `needs-review` になる（安全側）。ドライブ無しの `oo` のようなルートは拒否する。
 
 ### SYNC-04 repo は private で作成し、作成直後と各 push の前に private を確認する
 - 受け入れ条件：作成 API に `private: true` を渡す。作成応答と、各 push 前の `GET /repos/:o/:r` の `private` が偽なら push せず NEEDS_REVIEW（F18）。
-- 関連コード：`apps/desktop/src/sync/hosting-provider.ts`（`createPrivateRepository`、`getRepository`）、`apps/desktop/src/sync/sync-orchestrator.ts`（`runSync`）
-- テスト：`sync-orchestrator.test.ts`（「creates maginalia-<kind>-<uuid8>, private, and pushes History」「a repository made public is not pushed to (F18, SEC-07)」）
+- 関連コード：`sync/hosting-provider.ts`（`createPrivateRepository`、`getRepository`）、`sync/sync-orchestrator.ts`（`runSync`）、`sync/sync-setup.ts`（`setupBackupDestination`）
+- テスト：`sync/sync-orchestrator.test.ts`（「creates maginalia-<kind>-<uuid8>」「asks for a private repository」「a repository made public is not pushed to」）。NOT VERIFIED：実 GitHub の応答（実アカウントで保存先を作り、非公開であることを GitHub の画面で見る）
 - 状態：実装済み（模擬サーバーで確認。実 GitHub は未確認）
 
 ### SYNC-05 repo 名は `maginalia-<kind>-<UUID先頭8桁>`。衝突は接尾辞、同名の既存 repo は再対応の候補
 - 受け入れ条件：名前と説明（`MAGINALIA backup`）に私的な語を含めない。422 は `-2` 以降で最大5回。同名の repo が「非公開・接続中のアカウントの持ち物・説明が一致・ブランチやタグが一切無い空のリポジトリ」ときは、途中で切れた前回の作成の続きとして使う。それ以外で、1回目に同名の repo があれば作成せず `existing-repository` を返す。
-- 関連コード：`apps/desktop/src/sync/sync-data-boundary.ts`（`backupRepositoryName`）、`apps/desktop/src/sync/sync-setup.ts`（`setupBackupDestination`）
-- テスト：`sync-orchestrator.test.ts`（「repo names carry no private words」「offers an existing same-name repository for re-linking instead of creating (SYNC-05)」）
+- 関連コード：`sync/sync-data-boundary.ts`（`backupRepositoryName`、`BACKUP_REPOSITORY_DESCRIPTION`）、`sync/sync-setup.ts`（`setupBackupDestination`）
+- テスト：`sync/sync-orchestrator.test.ts`（「repo names carry no private words」「adds -2 to -5」「offers an existing same-name repository」）、`sync/sync-review-fixes.test.ts`（「a destination left half-made is finished on retry」）。NOT VERIFIED：ほかのアカウントの持ち物である同名の repo を使わないこと（模擬サーバーでは作れない形。`setupBackupDestination` の `ownerId` の確認）、実 GitHub の 422
 - 状態：実装済み
 - 備考：Workdesk の kind は repo 名では `workdesk`（内部の kind は `workbench`）。
 
 ### SYNC-06 作成時に `delete_branch_on_merge` を有効にする
 - 受け入れ条件：作成後に PATCH する。失敗しても作成は成功扱い。
-- 関連コード：`apps/desktop/src/sync/hosting-provider.ts`（`enableDeleteBranchOnMerge`）、`apps/desktop/src/sync/sync-setup.ts`
-- テスト：`sync-orchestrator.test.ts`（「creates maginalia-…」で `deleteBranchOnMerge` が真）
+- 関連コード：`sync/hosting-provider.ts`（`enableDeleteBranchOnMerge`）、`sync/sync-setup.ts`（`setupBackupDestination`）
+- テスト：`sync/sync-orchestrator.test.ts`（「creates maginalia-<kind>-<uuid8>」「still sets up when delete_branch_on_merge cannot be turned on」）。NOT VERIFIED：実 GitHub の設定（作った repo の Settings を見る）
 - 状態：実装済み（一部）
 - 備考：「後で再試行する」は未実装。結果は setup の戻り値に残すだけ（要確認）。
 
 ### SYNC-07 ブランチは `main` の1本
 - 受け入れ条件：push・fetch は `main` に固定され、他のブランチを作らない。
-- 関連コード：`apps/desktop/src/sync/git-transport.ts`
-- テスト：`git-transport.test.ts`（「has no force path: the push refspec is fixed…」「the tracking ref is never pushed…」）
+- 関連コード：`sync/git-transport.ts`（`PUSH_REFSPEC`、`IsomorphicGitTransport`）
+- テスト：`sync/git-transport.test.ts`（「fetches and pushes main only」「has no force path」「the tracking ref is never pushed」）
 - 状態：実装済み
 
 ### SYNC-08 復元：一覧 → 空のフォルダへ clone → `.magi` 検証 → 登録
 - 受け入れ条件：MAGINALIA の repo だけを一覧に出す。空でない復元先は拒否し、何も消さない。clone 後に `.git/config` から remote/branch を除く。`.magi` が無い・不正なら登録しない。登録後は通常の Sync が続く。
-- 関連コード：`apps/desktop/src/sync/sync-restore.ts`（`listRestoreCandidates`）、`:89`（`restoreBackup`）
-- テスト：`sync-restore.test.ts`（4件）
+- 関連コード：`sync/sync-restore.ts`（`listRestoreCandidates`、`restoreBackup`）
+- テスト：`sync/sync-restore.test.ts`。NOT VERIFIED：復元のダイアログと実機のフォルダ選び、実 GitHub（Windows の実アプリで「別の端末・以前のバックアップから復元」を実行する）
 - 状態：実装済み（ロジックとダイアログ。実機未確認）
 
 ### SYNC-09 復元先で Shelf の原本が無い場合は「原本を紐づけ直す」通常状態
-- 関連コード：`apps/desktop/src/sync/sync-restore.ts`
-- テスト：`sync-restore.test.ts`（「a restored Shelf without originals asks for re-linking instead of failing (SYNC-09, F19)」）
+- 関連コード：`sync/sync-restore.ts`（`restoreBackup`）、`features/backup-sync/main/backup-sync-main.ts`（`registerBackupSyncMain`）
+- テスト：`sync/sync-restore.test.ts`（「a restored Shelf without originals asks for re-linking instead of failing」）、`features/backup-sync/main/backup-sync-main.test.ts`（「is reported as done, asking to link the originals again」）。NOT VERIFIED：書架の画面で原本を紐づけ直せること（復元した書架を開いて原本を指定し直す）
 - 状態：実装済み
 - 備考：書架 UI の側の「紐づけ直す」導線は既存のものに渡すだけ。Shelf のバックアップ UI 自体が未着手（要確認 8）。
 
 ### SYNC-10 認証は OAuth App の device flow。client secret を持たない
 - 受け入れ条件：コード要求と polling だけ。`client_id` が空なら始めない。送信先は許可リスト（github.com / api.github.com と、未パッケージのビルドでのループバック試験ホストだけ）。
-- 関連コード：`apps/desktop/src/sync/device-flow.ts`、`apps/desktop/src/sync/sync-auth.ts`（`beginSignIn`）、`apps/desktop/src/sync/hosting-endpoints.ts`
-- テスト：`sync-auth.test.ts`（「refuses to start without a client id…」「allows only the hosting origins and loopback test host」）、`backup-sync-main.test.ts`（「the loopback test host is never used by a packaged build (SEC-14)」）
+- 関連コード：`sync/device-flow.ts`（`requestDeviceCode`、`pollForToken`）、`sync/sync-auth.ts`（`beginSignIn`）、`sync/hosting-endpoints.ts`（`githubEndpoints`、`assertAllowedUrl`）
+- テスト：`sync/sync-auth.test.ts`（「sends only the public client id」「refuses to start without a client id」「endpoint allowlist」）、`features/backup-sync/main/backup-sync-main.test.ts`（「the loopback test host is never used by a packaged build」）。NOT VERIFIED：実 GitHub の device flow（実アカウントで接続する）
 - 状態：実装済み（実 GitHub は NOT VERIFIED。OAuth App の登録は人の作業）
 
 ### SYNC-11 GitHub の語彙は初回セットアップだけ
-- 関連コード：`apps/desktop/src/features/backup-sync/renderer/register.ts`、`apps/desktop/src/features/backup-sync/main/backup-sync-main.ts`（固定文言）
-- テスト：`backup-sync-main.test.ts`（「normal-UI strings contain no developer or hosting-service words」「the renderer's status and command titles avoid those words outside setup」）
+- 関連コード：`features/backup-sync/renderer/register.ts`（`registerBackupSync`、`BACKUP_COMMANDS`、`footerText`）、`sync/sync-messages.ts`（`describeSyncState`）、`features/backup-sync/main/backup-sync-main.ts`（`FAILURE_MESSAGES`）
+- テスト：`features/backup-sync/main/backup-sync-main.test.ts`（「normal-UI strings contain no developer or hosting-service words」「the renderer's status and command titles avoid those words outside setup」）、`features/backup-sync/renderer/register.test.ts`（「words outside the first setup」）
 - 状態：実装済み
 
 ### SYNC-12 初回導線（接続 → コード入力 → 完了検知 → 保存先作成）。コードの期限は15分
 - 受け入れ条件：コードを表示しブラウザで確認ページを開く。承認を検知して接続済みを表示。続けて「このプロジェクトのバックアップ先を作成」。期限切れ・拒否は固定文言で再取得を案内。
-- テスト：`sync-auth.test.ts`（「stops at the 15-minute deadline without approval」ほか）、実 Electron の通し確認（`backup-sync-electron-probe.mjs`）
+- 関連コード：`sync/sync-auth.ts`（`beginSignIn`）、`sync/device-flow.ts`（`pollForToken`）、`features/backup-sync/main/backup-sync-main.ts`（`registerBackupSyncMain`）、`features/backup-sync/renderer/register.ts`（`registerBackupSync`）
+- テスト：`sync/sync-auth.test.ts`（「stops at the 15-minute deadline without approval」）、`features/backup-sync/main/backup-sync-main.test.ts`（「sign-in that does not finish」）、`features/backup-sync/renderer/register.test.ts`（「the first sign-in in the dialog」）、`test/backup-sync-electron-probe.mjs`。NOT VERIFIED：実ブラウザで確認ページが開き、実 GitHub の承認を検知すること（Windows の実アプリで接続する）
 - 状態：実装済み
 - 備考：「GitHub アカウントの有無を確認し、無ければ作成ページを開く」段は、説明文だけで専用ボタンは無い（要確認）。ローカル History の無いフォルダ（初回のチュートリアルのプロジェクト）は、保存先作成のときに History を始める（2026-12-07 の通し確認で見つけて修正）。
 

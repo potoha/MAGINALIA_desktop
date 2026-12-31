@@ -15,6 +15,7 @@ import type { EncryptionBackend } from "../../../sync/credential-store";
 import {
   BACKUP_CREATE_DESTINATION_CHANNEL,
   BACKUP_DISCONNECT_CHANNEL,
+  BACKUP_RESTORE_CHANNEL,
   BACKUP_RESTORE_LIST_CHANNEL,
   BACKUP_SIGN_IN_BEGIN_CHANNEL,
   BACKUP_SIGN_IN_WAIT_CHANNEL,
@@ -67,7 +68,7 @@ function fakeIpc() {
 }
 
 describe("backup IPC end to end against the local test host", () => {
-  it("sign-in, create destination, sync now, disconnect, restore list — with enums and fixed strings only", async () => {
+  it("sign-in, create destination, sync now, disconnect, restore list — with enums and fixed strings only (SYNC-12)", async () => {
     const ipc = fakeIpc();
     const trusted = {};
     const untrusted = {};
@@ -236,7 +237,7 @@ describe("backup IPC end to end against the local test host", () => {
     registration.dispose();
   });
 
-  it("the loopback test host is never used by a packaged build (SEC-14)", () => {
+  it("the loopback test host is never used by a packaged build (SYNC-10, SEC-14)", () => {
     const env = { MAGINALIA_TEST_SYNC_HOST: "http://127.0.0.1:1234", MAGINALIA_TEST_SYNC_CLIENT_ID: "x" };
     expect(selectEndpoints(true, env).kind).toBe("github");
     expect(selectEndpoints(false, env).kind).toBe("loopback-test");
@@ -293,6 +294,74 @@ describe("request validation", () => {
     expect(isBackupNoteSavedRequest({ projectId: "p1", chars: 10, fileAddedOrRemoved: false })).toBe(true);
     expect(isBackupNoteSavedRequest({ projectId: "p1", chars: -1, fileAddedOrRemoved: false })).toBe(false);
   });
+});
+
+describe("sign-in that does not finish (SYNC-12)", () => {
+  it("says in fixed words that the code expired or was refused", async () => {
+    const ipc = fakeIpc();
+    const trusted = {};
+    const userData = await temp.make("maginalia-userdata-");
+    const registration = registerBackupSyncMain({
+      ipcMain: ipc,
+      getUserDataPath: () => userData,
+      safeStorage: backend,
+      openExternal: async () => undefined,
+      chooseEmptyFolder: async () => null,
+      resolveProjectRoot: async () => ({ kind: "error" }),
+      isTrustedSender: () => true,
+      isPackaged: false,
+      env: { MAGINALIA_TEST_SYNC_HOST: host.url, MAGINALIA_TEST_SYNC_CLIENT_ID: host.clientId },
+      log: () => undefined
+    });
+    for (const [mode, code] of [["expired", "device-flow-expired"], ["denied", "device-flow-denied"]] as const) {
+      host.controls.device("pending");
+      expect((await ipc.invoke<BackupSignInBeginResult>(trusted, BACKUP_SIGN_IN_BEGIN_CHANNEL)).kind).toBe("started");
+      host.controls.device(mode);
+      expect(await ipc.invoke<BackupSignInWaitResult>(trusted, BACKUP_SIGN_IN_WAIT_CHANNEL)).toEqual({ kind: "error", message: FAILURE_MESSAGES[code] });
+    }
+    registration.dispose();
+  }, 30_000);
+});
+
+describe("a restored Shelf without originals (SYNC-09)", () => {
+  it("is reported as done, asking to link the originals again", async () => {
+    const shelf = await makeHistoryRoot(temp, "shelf", "書架の復元", "abcdef60-2222-4333-8444-555555555555");
+    const target = await temp.make("maginalia-restore-");
+    const owner = {};
+    /** One PC: its own settings, signed in to the same account. */
+    const pc = async () => {
+      const ipc = fakeIpc();
+      const userData = await temp.make("maginalia-userdata-");
+      const registration = registerBackupSyncMain({
+        ipcMain: ipc,
+        getUserDataPath: () => userData,
+        safeStorage: backend,
+        openExternal: async () => undefined,
+        chooseEmptyFolder: async () => target,
+        resolveProjectRoot: async () => ({ kind: "error" }),
+        resolveFolderRoot: async (_owner, folder) => (folder === "shelf" ? shelf : null),
+        isTrustedSender: () => true,
+        isPackaged: false,
+        env: { MAGINALIA_TEST_SYNC_HOST: host.url, MAGINALIA_TEST_SYNC_CLIENT_ID: host.clientId },
+        log: () => undefined
+      });
+      host.controls.device("pending");
+      await ipc.invoke(owner, BACKUP_SIGN_IN_BEGIN_CHANNEL);
+      host.controls.device("approved");
+      await ipc.invoke(owner, BACKUP_SIGN_IN_WAIT_CHANNEL);
+      return { ipc, registration };
+    };
+    const first = await pc();
+    await first.ipc.invoke(owner, BACKUP_CREATE_DESTINATION_CHANNEL, { projectId: null, target: "shelf", send: "manual" });
+    const second = await pc();
+    const listed = await second.ipc.invoke<{ candidates: Array<{ index: number; label: string }> }>(owner, BACKUP_RESTORE_LIST_CHANNEL);
+    const index = listed.candidates.find((candidate) => candidate.label === "書架（abcdef60）")!.index;
+    const restored = await second.ipc.invoke<BackupActionResult>(owner, BACKUP_RESTORE_CHANNEL, { index });
+    expect(restored.kind).toBe("done");
+    expect(restored.message).toContain("原本を紐づけ直してください");
+    first.registration.dispose();
+    second.registration.dispose();
+  }, 30_000);
 });
 
 describe("wording (SYNC-11, S9 acceptance)", () => {

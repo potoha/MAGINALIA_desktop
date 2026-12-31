@@ -59,6 +59,19 @@ describe("device flow against the fake authorization server (F13)", () => {
     expect(OAUTH_SCOPE).toBe("repo");
   });
 
+  it("sends only the public client id and device code, never a client secret (SYNC-10)", async () => {
+    const sent: string[][] = [];
+    const recording: FetchLike = async (url, init) => {
+      sent.push([...new URLSearchParams(init?.body ?? "").keys()]);
+      return fetchImpl(url, init);
+    };
+    const clock = virtualClock();
+    const code = await requestDeviceCode(endpoints(), recording, clock);
+    host.controls.device("approved");
+    await pollForToken(endpoints(), code, recording, clock);
+    expect(sent).toEqual([["client_id", "scope"], ["client_id", "device_code", "grant_type"]]);
+  });
+
   it("approval: polls at the interval and returns a token", async () => {
     const clock = virtualClock();
     const code = await requestDeviceCode(endpoints(), fetchImpl, clock);
@@ -93,7 +106,7 @@ describe("device flow against the fake authorization server (F13)", () => {
     expect(clock.waits[1]).toBeGreaterThanOrEqual(10000);
   });
 
-  it("denied, expired and disabled map to fixed failure codes", async () => {
+  it("denied, expired and disabled map to fixed failure codes (SYNC-12)", async () => {
     for (const [mode, expected] of [
       ["denied", "device-flow-denied"],
       ["expired", "device-flow-expired"],
@@ -107,7 +120,7 @@ describe("device flow against the fake authorization server (F13)", () => {
     }
   });
 
-  it("stops at the 15-minute deadline without approval", async () => {
+  it("stops at the 15-minute deadline without approval (SYNC-12)", async () => {
     const clock = virtualClock();
     const code = await requestDeviceCode(endpoints(), fetchImpl, clock);
     await expect(pollForToken(endpoints(), code, fetchImpl, clock)).rejects.toMatchObject({ code: "device-flow-expired" });
@@ -120,7 +133,7 @@ describe("device flow against the fake authorization server (F13)", () => {
     await expect(requestDeviceCode(endpoints(), fetchImpl, virtualClock())).rejects.toMatchObject({ code: "device-flow-disabled" });
   });
 
-  it("refuses to start without a client id (OAuth App not registered yet)", async () => {
+  it("refuses to start without a client id (SYNC-10; OAuth App not registered yet)", async () => {
     await expect(requestDeviceCode(githubEndpoints(""), fetchImpl, virtualClock())).rejects.toMatchObject({ code: "device-flow-disabled" });
   });
 
@@ -169,7 +182,7 @@ describe("sign-in end to end", () => {
   });
 });
 
-describe("endpoint allowlist (SEC-14)", () => {
+describe("endpoint allowlist (SYNC-10, SEC-14)", () => {
   it("allows only the hosting origins and loopback test host", () => {
     const gh = githubEndpoints("Iv1.x");
     expect(() => assertAllowedUrl("https://api.github.com/user", gh)).not.toThrow();

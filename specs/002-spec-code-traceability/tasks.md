@@ -64,7 +64,7 @@
 
 ### 同期
 
-- [ ] T031 [US1] 対応づけ（テスト追加つき）: `specs/git-sync.md` の SYNC-01〜12
+- [x] T031 [US1] 対応づけ（テスト追加つき）: `specs/git-sync.md` の SYNC-01〜12
 - [ ] T032 [US1] 対応づけ（テスト追加つき）: `specs/git-sync.md` の SYNC-13〜23
 - [ ] T033 [US1] 対応づけ（テスト追加つき）: `specs/git-sync.md` の SYNC-24〜34。最後の回で `TRACED_SPECS` に加える
 

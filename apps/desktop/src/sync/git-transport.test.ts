@@ -108,13 +108,25 @@ describe("GitTransport against the fake remote", () => {
     expect(await readMain(root)).toBe(local);
   });
 
-  it("has no force path: the push refspec is fixed and the contract takes no force option", () => {
+  it("has no force path: the push refspec is fixed and the contract takes no force option (SYNC-07)", () => {
     expect(PUSH_REFSPEC).toBe("refs/heads/main:refs/heads/main");
     expect(PUSH_REFSPEC.startsWith("+")).toBe(false);
     expect(transport.pushMain.length).toBe(3); // (rootReal, target, signal)
     const source = readFileSync(join(__dirname, "git-transport.ts"), "utf8");
     expect(source).toMatch(/force: false/);
     expect(source).not.toMatch(/force: true/);
+  });
+
+  it("fetches and pushes main only, even when the remote has another branch (SYNC-07)", async () => {
+    const root = await makeHistoryRoot(temp);
+    const { target, bare } = newRemote();
+    await transport.pushMain(root, target);
+    await git.writeRef({ fs: gitFs(), gitdir: bare, ref: "refs/heads/other", value: await readMain(root) });
+    await transport.fetchMain(root, target);
+    await checkpoint(root, "n.md", "n\n");
+    await transport.pushMain(root, target);
+    expect((await git.listRefs({ fs: gitFs(), dir: root, filepath: "refs" })).sort()).toEqual(["heads/main", "remotes/origin/main"]);
+    expect((await git.listRefs({ fs: gitFs(), gitdir: bare, filepath: "refs" })).sort()).toEqual(["heads/main", "heads/other"]);
   });
 
   it("never writes the remote URL or credentials to .git/config (SYNC-03, SEC-03)", async () => {
@@ -294,7 +306,7 @@ describe("History stays valid alongside the Sync tracking ref (S7)", () => {
     await expect(withLocalHistoryOperation(root, "sync", async () => { throw own; })).rejects.toBe(own);
   });
 
-  it("the tracking ref is never pushed: the remote only ever receives refs/heads/main", async () => {
+  it("the tracking ref is never pushed: the remote only ever receives refs/heads/main (SYNC-07)", async () => {
     const root = await makeHistoryRoot(temp);
     const { target, bare } = newRemote();
     await transport.pushMain(root, target);

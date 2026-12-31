@@ -44,3 +44,6 @@
 | LIX-08 | 本棚の本の ISBN だけを変えても、次の検索で作り直さない（不具合。PO に確認する）。本棚の指紋が本の `isbn13` と、注釈の `url`・`isbn13`・`source`・`location.path` を含まない（注釈の分はテストでの再現はしていない）。「notices a book's ISBN changed on the Shelf」が失敗 | `features/library-index/main/builder.ts` の `shelfFingerprint` |
 | LIX-05 | 要件は `renderer/main.ts` などへの追加は登録だけとするが、登録の引数に文書を開いて行へ移る処理があり、`openRegisteredProject`、`registeredProjectForIndexKey` も足されている。テストは登録の呼び出しの回数だけを調べる。要件の文は変えていない | `renderer/main.ts` |
 | LIX-01〜LIX-04, LIX-06〜LIX-08 | `library-index-smoke.mjs` は、この PC に `playwright-core` が無く実行していない。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認。仕様の 34/34 は過去の記録 | 2026-12-31 の `require.resolve("playwright-core")` が `MODULE_NOT_FOUND` |
+| SYNC-04 | 要確認：作成の応答が非公開でないとき、要件は「push せず NEEDS_REVIEW」とするが、実装は保存先の作成を失敗にする（登録も送信もせず、「バックアップ先が非公開ではありません」と出す）。状態の表示は未設定のまま。NEEDS_REVIEW が push 前の確認だけを指すとも読めるので、失敗テストにはしていない | `sync/sync-setup.ts` の `setupBackupDestination`、`sync/hosting-provider.ts` の `createPrivateRepository` |
+| SYNC-12 | 要確認：拒否のときの固定文言「GitHub での承認が取り消されました。」には、取り直しの案内が無い（期限切れの文言にはある）。画面には「GitHub と接続する」が再び出るので、これで「再取得を案内」を満たすとも読める。失敗テストにはしていない | `features/backup-sync/main/backup-sync-main.ts` の `FAILURE_MESSAGES` |
+| SYNC-12 | `backup-sync-electron-probe.mjs` は、この PC に `playwright` が無く実行していない。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認 | 2026-12-31 の `require.resolve("playwright")` が `MODULE_NOT_FOUND` |

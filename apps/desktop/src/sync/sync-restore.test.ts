@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { promises as fs } from "node:fs";
 import { join } from "node:path";
 
@@ -45,7 +46,7 @@ async function device(token: string) {
   };
 }
 
-describe("restore into an empty folder (S10)", () => {
+describe("restore into an empty folder (S10, SYNC-08)", () => {
   it("lists backups, clones, validates .magi, registers, and Sync continues from there", async () => {
     const token = host.controls.issueToken();
     const first = await device(token);
@@ -96,6 +97,24 @@ describe("restore into an empty folder (S10)", () => {
     await fs.writeFile(join(target, "keep.txt"), "keep");
     expect(await restoreBackup(target, host.login, "maginalia-project-abcdef01", second)).toEqual({ kind: "target-not-empty" });
     expect(await fs.readFile(join(target, "keep.txt"), "utf8")).toBe("keep");
+  });
+
+  it("does not register a backup whose .magi is missing or broken (SYNC-08)", async () => {
+    const token = host.controls.issueToken();
+    for (const [suffix, marker] of [["abcdef03", null], ["abcdef04", "version = ?"]] as const) {
+      const second = await device(token);
+      const source = await makeHistoryRoot(temp, "project", "壊れた控え", `${suffix}-2222-4333-8444-555555555555`);
+      if (marker === null) await fs.rm(join(source, "project.magi"));
+      else await writeFile(source, "project.magi", marker);
+      const repo = `maginalia-project-${suffix}`;
+      host.controls.createRepo(host.login, repo);
+      execFileSync("git", ["-C", source, "add", "-A"]);
+      execFileSync("git", ["-C", source, "-c", "user.name=u", "-c", "user.email=u@e.invalid", "commit", "-q", "-m", "broken"]);
+      execFileSync("git", ["-C", source, "push", "-q", host.controls.repoPath(host.login, repo), "main"]);
+      const target = await temp.make("maginalia-restore-");
+      expect(await restoreBackup(target, host.login, repo, second)).toEqual({ kind: "invalid-backup" });
+      expect(await second.registry.load()).toEqual({ kind: "loaded", records: [] });
+    }
   });
 
   it("refuses repositories that are not MAGINALIA backups", async () => {

@@ -1,6 +1,8 @@
 // End-to-end probe for the backup flow in the real (unpackaged) Electron app,
 // against the loopback fake git host (test/fake-git-host.mjs). No real GitHub.
 //
+// Requirements: SYNC-12
+//
 // Drives: first-run wizard -> tutorial project -> backup status button in the toolbar
 // -> "GitHub と接続する" (device flow) -> approve -> "このプロジェクトのバックアップ先を作成"
 // -> add a file -> "今すぐ同期" -> the fake host's repository has both commits.
