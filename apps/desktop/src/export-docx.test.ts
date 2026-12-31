@@ -8,7 +8,7 @@ import sharp from "sharp";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createExportPresentationSettings } from "./export-presentation-settings";
-import { validateDocxArtifactFile, writeDocxWithPandoc } from "./export-docx";
+import { captionInImageParagraph, validateDocxArtifactFile, writeDocxWithPandoc } from "./export-docx";
 import { createExportDocumentModel } from "./renderer/export-document-model";
 
 const model = (source: string) => createExportDocumentModel(source);
@@ -227,6 +227,26 @@ describe("Pandoc DOCX adapter", () => {
       { style: "ImageCaption", text: "素の図", images: 0, breaks: 0 }
     ]);
     expect(document).toMatch(/<w:rStyle w:val="ImageCaptionText"\s*\/>/u);
+  });
+
+  it("escapes alt characters that would pair across the two copies of an aligned image's caption (EDT-16)", () => {
+    const written = (alt: string) => captionInImageParagraph(`::: {custom-style="Image Left"}\n![${alt}](a.png){width=1in}\n:::\n`);
+    for (const [alt, escaped] of [["a`b", "a\\`b"], ["a$b", "a\\$b"], ["a[b", "a\\[b"], ["^a", "\\^a"], ["`x` と $y^2$", "`x` と $y^2$"], ["a\\`b", "a\\`b"]] as const) {
+      expect(written(alt), alt).toContain(`![${escaped}](a.png)`);
+      expect(written(alt), alt).toContain(`[${escaped}]{custom-style=`);
+    }
+  });
+
+  pandocIt("keeps an aligned image and its caption when the alt text holds special characters (EDT-16)", async () => {
+    const { output } = await fixture();
+    const png = await sharp({ create: { width: 40, height: 20, channels: 3, background: "#468" } }).png().toBuffer();
+    const images = new Map([["a.png", { mimeType: "image/png" as const, dataUrl: `data:image/png;base64,${png.toString("base64")}` }]]);
+    for (const alt of ["a`b", "a$b", "a[b", "^a"]) {
+      await writeDocxWithPandoc(output, model(`---\nimage-align: left\n---\n\n![${alt}](a.png)\n`), createExportPresentationSettings(), pandoc!, images);
+      const document = strFromU8(unzipSync(await readFile(output))["word/document.xml"]!);
+      expect(document.match(/<w:drawing>/gu) ?? [], alt).toHaveLength(1);
+      expect([...document.matchAll(/<w:t[^>]*>([^<]*)<\/w:t>/gu)].map((match) => match[1]).join(""), alt).toBe(alt);
+    }
   });
 
   pandocIt("maps every paper size to its intended dimensions and respects orientation", async () => {

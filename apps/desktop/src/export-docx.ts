@@ -463,14 +463,29 @@ export function imageAlignDocxParagraph(markdown: string, alignment: ImageAlignm
 }
 
 /**
+ * EDT-16: the alt text is written twice in one paragraph, so an unpaired `` ` `` or `$` would pair with its own copy
+ * and swallow the image; `[` and a leading `^` break the caption span. Escapes those; closed code and math stay.
+ */
+function escapeRepeatedAlt(alt: string): string {
+  const escaped = alt.replace(
+    /\\.|(`+)(?:[^`]|(?!\1)`+)*?\1(?!`)|\$(?![\s$])(?:\\.|[^\\$])*?(?<![\s\\])\$(?!\d)|[`$[]/gu,
+    (token) => (token.length === 1 ? `\\${token}` : token)
+  );
+  return escaped.startsWith("^") ? `\\${escaped}` : escaped;
+}
+
+/**
  * EDT-16: Pandoc turns a lone image with alt text into a figure, which drops the paragraph's style. In an aligned
  * paragraph the caption therefore follows a line break inside the same paragraph.
  */
-function captionInImageParagraph(markdown: string): string {
+export function captionInImageParagraph(markdown: string): string {
   return markdown.replace(
-    /^(:::[^\n]*\n\s*!\[((?:\\.|[^\\\]])*)\]\([^\s)]+\)\{[^}\n]*\})[ \t]*(?=\r?\n:::)/u,
-    (whole, image: string, alt: string) => alt.trim().length === 0 ? whole
-      : `${image}\`<w:r><w:br/></w:r>\`{=openxml}[${alt}]{custom-style="Image Caption Text"}`
+    /^(:::[^\n]*\n\s*)!\[((?:\\.|[^\\\]])*)\](\([^\s)]+\)\{[^}\n]*\})[ \t]*(?=\r?\n:::)/u,
+    (whole, open: string, alt: string, target: string) => {
+      if (alt.trim().length === 0) return whole;
+      const caption = escapeRepeatedAlt(alt);
+      return `${open}![${caption}]${target}\`<w:r><w:br/></w:r>\`{=openxml}[${caption}]{custom-style="Image Caption Text"}`;
+    }
   );
 }
 
