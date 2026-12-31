@@ -1534,8 +1534,8 @@ class Workspace:
                     target = orphaned / f"{entry.name}.{suffix}"
                     suffix += 1
                 resolved.rename(target)
-            except OSError:
-                LOGGER.warning("could not move orphan import directory %s", entry.name, exc_info=True)
+            except OSError as error:
+                LOGGER.warning("could not move orphan import directory %s (%s)", entry.name, type(error).__name__)
                 continue
             LOGGER.info("moved orphan import directory %s to %s/%s", entry.name, ORPHAN_DIRNAME, target.name)
             moved += 1

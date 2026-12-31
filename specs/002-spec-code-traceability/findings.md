@@ -33,3 +33,4 @@
 | REV-24 | ファイルの削除に失敗したとき、ログに絶対パスが出る（不具合。PO に確認する）。`_remove_page_files` は文言にはファイル名だけを使うが、`exc_info=True` で OS の例外を書くため、例外の文言の絶対パスが残る。`test_rev_24_failed_removal_is_logged_without_the_absolute_path` が失敗。**修正済み**（bug `rev-24-absolute-path-in-log`） | `db.py` の `_remove_page_files` |
 | REV-26 | 要件は「移した件数をログに残す」とするが、移したフォルダーごとに 1 行を残すだけで、件数は出さない（`create_app` は戻り値を使わない）。要件の文は変えていない | `db.py` の `sweep_orphan_imports`、`app.py` の `create_app` |
 | REV-24 | 回した古い複製の削除に失敗したときも、ログに絶対パス（`old_path`）が出る（REV-24 と同じ種類。テストでの再現はしていない）。**修正済み**（bug `rev-24-absolute-path-in-log`、テスト追加） | `db.py` の `rotate_page`（`could not remove superseded rotated image %s`） |
+| REV-26 | 孤立した取り込みフォルダーの移動に失敗したとき、ログに絶対パスが出る（`exc_info=True`。REV-24 と同じ種類）。フォルダー名と例外の型だけを書くようにした。テスト `test_sweep_logs_a_failed_move_without_the_absolute_path` を追加。**修正済み** | `db.py` の `sweep_orphan_imports` |
