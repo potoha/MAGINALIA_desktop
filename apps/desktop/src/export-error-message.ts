@@ -15,9 +15,12 @@ function syscall(error: unknown): string {
   return typeof error === "object" && error !== null && typeof (error as { syscall?: unknown }).syscall === "string" ? (error as { syscall: string }).syscall : "";
 }
 
+/** A drive letter, UNC, `file:` URL or rooted POSIX path. Project-relative paths do not match. */
+const ABSOLUTE_PATH = /(?<![A-Za-z])[A-Za-z]:[\\/]|\\\\[^\\\s]|file:|(?:^|[\s'"(（「『：:=])\/{1,2}[^\s\/'"]+\//u;
+
 /** Messages the writers already wrote for a person (Japanese, e.g. the PDF time limit or an image problem) are kept. */
 function isUserFacing(message: string): boolean {
-  return /[぀-ヿ㐀-鿿]/u.test(message);
+  return /[぀-ヿ㐀-鿿]/u.test(message) && !ABSOLUTE_PATH.test(message);
 }
 
 export function describeExportWriteError(error: unknown, format: ExportWriteFormat): string {

@@ -23,7 +23,7 @@
 | CNT-02 | `notation.ts` の `DEFAULT_CITATION_NOTATION` の注記は「仮置き、要 PO 確認」のままだが、仕様では D-CNT-01 は承認済み | `features/citation-notation/shared/notation.ts`、`specs/citation-notation.md` の決定事項 |
 | CNT-01〜CNT-06 | `citation-notation-smoke.mjs` は、この PC に `playwright-core` が無く実行していない。`export-smoke.mjs` も今回は実行していない。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認 | 2026-12-31 |
 | CIT-02 | 読んだ後に文書が変わると、引用でない場所にカーソルを置き、知らせも出ない（不具合。PO に確認する）。`reveal` は、開いた後に同じ読み手で文書を読み直し、古い位置の文字列を「印」として使うので、変わった後の本文の同じ位置と必ず一致する。`register.test.ts` の「finds the same marker again…」「says so when the marker is gone…」が失敗。**修正済み**（bug `cit-02-stale-citation-position`） | `features/citation-uses/renderer/register.ts` の `reveal` |
-| FIX-02 | 書き出しの失敗の文言にパスが入ることがある（不具合。PO に確認する）。分岐に無いコード（`EIO` など）のエラーで、パスに日本語があると、人向けの文言とみなして `error.message` をそのまま返す。`export-error-message.test.ts` の「…uncommon error on a Japanese path」が失敗 | `export-error-message.ts` の `isUserFacing` |
+| FIX-02 | 書き出しの失敗の文言にパスが入ることがある（不具合。PO に確認する）。分岐に無いコード（`EIO` など）のエラーで、パスに日本語があると、人向けの文言とみなして `error.message` をそのまま返す。`export-error-message.test.ts` の「…uncommon error on a Japanese path」が失敗。**修正済み**（bug `fix-02-path-in-error-message`） | `export-error-message.ts` の `isUserFacing` |
 | CIT-01〜CIT-04 | `citation-uses-smoke.mjs` は、この PC に `playwright-core` が無く実行していない。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認。仕様の 15/15 は過去の記録 | 2026-12-31 の `require.resolve("playwright-core")` が `MODULE_NOT_FOUND` |
 | BIB-03 | 要件は「今の文書の出典と手で追加した項目」のうち欠けたものを一覧にするとするが、実装は「書き出しに入れる」がオフの手入力の項目を不足の一覧に出さない。要件の文は変えていない | `features/bibliography/renderer/register.ts` の `rows` |
 | BIB-02〜BIB-04 | `bibliography-smoke.mjs` は、この PC に `playwright-core` が無く実行していない。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認。仕様の 14/14 は過去の記録 | 2026-12-31 の `require.resolve("playwright-core")` が `MODULE_NOT_FOUND` |
