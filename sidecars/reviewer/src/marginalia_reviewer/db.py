@@ -640,8 +640,7 @@ class Workspace:
                               status=?, error_summary=NULL, updated_at=?
                        WHERE id=? AND image_path=? AND status NOT IN ('APPROVED','RUNNING')
                          AND """ + live_page_sql("pages"),
-                    (str(new_path), width, height, json.dumps(mobile, ensure_ascii=False),
-                     None if is_rotated_copy(old_path) else str(old_path), status, now,
+                    (str(new_path), width, height, json.dumps(mobile, ensure_ascii=False), str(old_path), status, now,
                      page_id, page["image_path"]),
                 )
                 if result.rowcount != 1:
@@ -665,9 +664,12 @@ class Workspace:
             # Covers conflicts, SQL errors and a failing commit: the new file is never referenced.
             new_path.unlink(missing_ok=True)
             raise
-        if old_path != new_path and is_rotated_copy(old_path):
+        # A folder name alone does not prove we wrote a file. Only a page that already recorded its original
+        # is on a copy, and the original itself is never removed.
+        original = page["original_image_path"]
+        if original is not None and old_path != Path(str(original)) and is_rotated_copy(old_path):
             try:
-                old_path.unlink(missing_ok=True)  # only copies in the dedicated subdirectory are removed
+                old_path.unlink(missing_ok=True)
             except OSError:
                 LOGGER.warning("could not remove superseded rotated image %s", old_path, exc_info=True)
         return {"width": width, "height": height, "status": status}

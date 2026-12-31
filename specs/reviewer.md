@@ -63,7 +63,7 @@
 - 関連コード：`sidecars/reviewer/src/marginalia_reviewer/rotate.py`（`ROTATED_DIRNAME`、`is_rotated_copy`、`rotate_image_file`）、`sidecars/reviewer/src/marginalia_reviewer/db.py`（`rotate_page`、`original_image_path`）
 - テスト：`sidecars/reviewer/tests/test_rotate.py`（`test_dimensions_follow_rotation`、`test_pixels_rotate_clockwise`、`test_only_latest_rotated_copy_is_kept`、`test_original_named_like_a_rotated_copy_is_never_deleted`、`test_failure_to_delete_old_file_is_swallowed`、`test_database_failure_removes_new_file`、`test_image_url_changes_with_file_and_image_is_not_cached`、`test_icc_profile_is_preserved`）、`sidecars/reviewer/tests/test_reviewer_requirements.py`（`test_rev_04_original_bytes_stay_and_the_copy_has_no_exif`、`test_rev_04_failed_write_keeps_the_referenced_file`、`test_rev_04_original_in_a_folder_named_rotated_is_never_deleted`）
 - 状態：実装済み
-- 備考：`original_image_path` には最初の元画像のパスだけが入る（`COALESCE`）。元画像が `.rotated/` という名前のフォルダにある場合のテストは失敗する（findings.md）。
+- 備考：`original_image_path` には最初の元画像のパスだけが入る（`COALESCE`）。削除するのは、`original_image_path` が記録済みで、それとは別の `.rotated/` 内のファイルだけ。元画像が `.rotated/` 内にある場合、複製は同じフォルダに作る。
 
 ### REV-05 回転すると文字認識の結果を無効にする
 - 受け入れ条件：

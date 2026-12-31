@@ -159,6 +159,9 @@ def test_rev_04_original_in_a_folder_named_rotated_is_never_deleted(tmp_path: Pa
         db.execute("UPDATE pages SET image_path=?", (str(original),))
     assert rotate(client, headers, page_id, 90).status_code == 200
     assert original.is_file()
+    first_copy = image_file(client, page_id)
+    assert rotate(client, headers, page_id, 90).status_code == 200
+    assert original.is_file() and not first_copy.exists()
 
 
 def test_rev_06_unreadable_image_is_422_and_changes_nothing(tmp_path: Path) -> None:
