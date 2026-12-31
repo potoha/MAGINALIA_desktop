@@ -373,7 +373,7 @@
 | TUT-08 | チュートリアル：うまくいかないとき | specs/tutorial.md | 実装済み |
 | SYNC-01 | 1 フォルダ = 1 リモートの対応 | specs/git-sync.md | 実装済み |
 | SYNC-02 | .magi の UUID で対応し、対応表は machine-local に置く | specs/git-sync.md | 実装済み |
-| SYNC-03 | リモート URL を .git/config に書かない。コピーに接続先が付かない | specs/git-sync.md | 未着手 |
+| SYNC-03 | リモート URL を .git/config に書かない。コピーに接続先が付かない | specs/git-sync.md | 実装済み |
 | SYNC-04 | repo は private で作成し、作成直後と各 push の前に private を確認する | specs/git-sync.md | 実装済み |
 | SYNC-05 | repo 名は maginalia-<kind>-<UUID先頭8桁>。衝突は接尾辞、同名の既存 repo は再対応の候補 | specs/git-sync.md | 実装済み |
 | SYNC-06 | 作成時に delete_branch_on_merge を有効にする | specs/git-sync.md | 実装済み |
