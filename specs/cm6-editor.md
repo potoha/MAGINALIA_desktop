@@ -115,8 +115,8 @@
 - 受け入れ条件：書き出し設定「段落の字下げ」がオンでも、印のある段落だけは 1 行目を字下げしない（プレビュー・印刷ビュー・PDF は `p.body-paragraph.no-indent { text-indent: 0 }`、DOCX は Pandoc の段落スタイル「No Indent」を字下げ 0 にする）。印は印刷されない。コマンド「この段落は字下げしない（切り替え）」（`maginalia.authoring.toggleNoIndent`、パレット・右クリックのカーソル／選択メニュー、読み「じさげしない」）で、カーソルのある段落の `<<` を付け外しし、1 回の元に戻すで戻る。見出し・箇条書き・引用・表・コード・印だけの行では実行しない。書く画面では、カーソルが触れていない `<<` を「字下げなし」の小さな札にする（触れると記号が見える。ソースコードモードでは文字のまま）。
 - 実装：`features/paragraph-indent/`。
 - 既知の制限：他の Markdown アプリでは `<<` が文字として見える（PO 了承の上で手で打てる記号を選んだ）。
-- 関連コード：`features/paragraph-indent/shared/no-indent.ts`（`toggleNoIndentAt`、`isBodyParagraphLine`、`stripNoIndent`）、`features/paragraph-indent/renderer/register.ts`（`registerParagraphIndent`）、`export-docx.ts`（`noIndentDocxParagraph`）
-- テスト：`features/paragraph-indent/paragraph-indent.test.ts`、`features/cm6-editor/renderer/live-preview.test.ts`、`export-docx.test.ts`、`test/editor-cm6-render-smoke.mjs`。NOT VERIFIED：DOCX の「No Indent」が字下げ 0 になること（`export-docx.test.ts` のテストが今のコードで失敗する。食い違いの記録にある）。コマンドの付け外しが 1 回の元に戻すで戻ること（画面で操作する）（スモークは `playwright-core` が無く、この PC では未実行）
+- 関連コード：`features/paragraph-indent/shared/no-indent.ts`（`toggleNoIndentAt`、`isBodyParagraphLine`、`stripNoIndent`）、`features/paragraph-indent/renderer/register.ts`（`registerParagraphIndent`）、`export-docx.ts`（`noIndentDocxParagraph`、`withParagraphStyle`）
+- テスト：`features/paragraph-indent/paragraph-indent.test.ts`、`features/cm6-editor/renderer/live-preview.test.ts`、`export-docx.test.ts`、`test/editor-cm6-render-smoke.mjs`。NOT VERIFIED：コマンドの付け外しが 1 回の元に戻すで戻ること（画面で操作する）（スモークは `playwright-core` が無く、この PC では未実行）
 
 ### EDT-16 画像のドラッグと揃え（2026-12-21、PO 依頼）
 - 書く画面（Project を開いているとき）：画像の札ではなく画像そのものを、記法の大きさ（% は行の長さに対する割合、px は幅）で描く。右下の角（右揃えでは左下）をドラッグすると大きさが変わり、ドラッグ中は「N%」を出す。離すと記法の大きさを `|N%`（行の長さに対する整数 %、5〜100）に書き換える。1 回の元に戻すで戻る。中央揃えの画像は両側に広がるのでポインタの 2 倍で動く。画像をクリック（右クリックも）するとカーソルは画像の直後に移り、画像は見えたまま。記法はカーソルを記法の中に入れたときだけ見える。Project の外・ファイルが無い画像は従来の札（EDT-14）。

@@ -187,8 +187,10 @@ describe("Pandoc DOCX adapter", () => {
     const document = strFromU8(files["word/document.xml"]!);
     expect(document).toContain('<w:pStyle w:val="NoIndent"');
     expect(document).not.toContain("&lt;&lt;");
-    const style = /<w:style\b[^>]*w:styleId="NoIndent"[\s\S]*?<\/w:style>/u.exec(strFromU8(files["word/styles.xml"]!))?.[0];
-    expect(style).toContain('<w:ind w:firstLineChars="0"/>');
+    const styles = strFromU8(files["word/styles.xml"]!);
+    expect(styles.match(/w:styleId="NoIndent"/gu)).toHaveLength(1);
+    const style = /<w:style\b[^>]*w:styleId="NoIndent"[\s\S]*?<\/w:style>/u.exec(styles)?.[0];
+    expect(style).toMatch(/<w:ind w:firstLineChars="0"\s*\/>/u);
   });
 
   pandocIt("aligns an image paragraph with its own style (EDT-16)", async () => {
@@ -200,8 +202,8 @@ describe("Pandoc DOCX adapter", () => {
     const files = unzipSync(await readFile(output));
     expect(strFromU8(files["word/document.xml"]!)).toContain('<w:pStyle w:val="ImageRight"');
     const style = /<w:style\b[^>]*w:styleId="ImageRight"[\s\S]*?<\/w:style>/u.exec(strFromU8(files["word/styles.xml"]!))?.[0];
-    expect(style).toContain('<w:jc w:val="right"/>');
-    expect(style).toContain('<w:ind w:firstLineChars="0"/>');
+    expect(style).toMatch(/<w:jc w:val="right"\s*\/>/u);
+    expect(style).toMatch(/<w:ind w:firstLineChars="0"\s*\/>/u);
   });
 
   pandocIt("maps every paper size to its intended dimensions and respects orientation", async () => {

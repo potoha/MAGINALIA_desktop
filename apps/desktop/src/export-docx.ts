@@ -113,14 +113,20 @@ function styleWithJustification(styleXml: string, styleId: string, jc: string): 
   return styleXml.replace(match[0], updated);
 }
 
+/** A custom paragraph style based on Body Text, unless the template already has it. */
+function withParagraphStyle(stylesXml: string, styleId: string, name: string): string {
+  if (stylesXml.includes(`w:styleId="${styleId}"`)) return stylesXml;
+  return stylesXml.replace("</w:styles>", `<w:style w:type="paragraph" w:customStyle="1" w:styleId="${styleId}"><w:name w:val="${name}"/><w:basedOn w:val="BodyText"/><w:qFormat/></w:style></w:styles>`);
+}
+
 function setParagraphIndent(stylesXml: string, enabled: boolean): string {
   // Pandoc emits ordinary Markdown prose as BodyText/FirstParagraph. Compact
   // is used for list and table content and must not inherit body indentation.
   let result = styleWithIndent(stylesXml, "BodyText", enabled ? "100" : null);
   result = styleWithIndent(result, "FirstParagraph", enabled ? "100" : null);
   result = styleWithIndent(result, "Compact", "0");
-  // EDT-15: Pandoc adds the custom style "No Indent" only when a paragraph uses it.
-  if (/w:styleId="NoIndent"/u.test(result)) result = styleWithIndent(result, "NoIndent", "0");
+  // EDT-15: Pandoc adds "No Indent" only to its output, too late for this tweak; it reuses a style of that name.
+  result = styleWithIndent(withParagraphStyle(result, "NoIndent", "No Indent"), "NoIndent", "0");
   // EDT-16: likewise the image alignment styles: no first-line indent, and the paragraph aligned.
   for (const style of Object.values(DOCX_IMAGE_ALIGN_STYLES)) {
     if (new RegExp(`w:styleId="${style.id}"`, "u").test(result)) result = styleWithJustification(styleWithIndent(result, style.id, "0"), style.id, style.jc);
