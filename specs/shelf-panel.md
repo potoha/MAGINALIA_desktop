@@ -14,10 +14,12 @@
 
 ### SLF-02 選んだ引用を入れる
 - 受け入れ条件：選んだ引用を、カーソルの所に引用の印として入れる。印に入るのは引用の ID だけで、引用文は書き込まない。文書を開いていないときは何もしない。選んだあとで原稿が変わっていたら入れず、理由を出す。
+- 関連コード：`renderer/shelf-controller.ts`（`insertResult`）、`renderer/library-controller.ts`（`insertReference`）
 - テスト：`renderer/shelf-controller.test.ts`、`renderer/library-controller.test.ts`
 
 ### SLF-03 本棚を読み直す
 - 受け入れ条件：読み直したあと、前より増えた数、または変わりが無いことを知らせる。検索の語があるときや前の数が分からないときは、増減を言わず件数だけを出す。失敗したら内部の事情を出さずに知らせる。
+- 関連コード：`renderer/shelf-refresh-feedback.ts`（`runShelfRefresh`、`shelfRefreshSuccessMessage`）
 - テスト：`renderer/shelf-refresh-feedback.test.ts`
 
 ### SLF-04 Project の中を探す
@@ -27,6 +29,7 @@
 
 ### SLF-05 注と引用を読み直す
 - 受け入れ条件：原稿の引用を本棚から読み直し、画面の引用文と文献の一覧を今の内容にする。原稿は変えない。参考文献の直し（BIB-02）も当たる。
+- 関連コード：`renderer/core-commands.ts`（`refreshReferences`）、`renderer/main.ts`（`requestQuoteResolve`）
 - テスト：`renderer/library-controller.test.ts`、`renderer/core-commands.test.ts`
 
 ## 要確認

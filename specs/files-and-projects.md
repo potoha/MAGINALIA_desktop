@@ -24,14 +24,17 @@
 
 ### PRJ-04 Project を一覧から外す
 - 受け入れ条件：確かめてから、Research Table の一覧からだけ外す。Project のフォルダーとファイルは消さない。
+- 関連コード：`workdesk-ipc.ts`（`removeWorkdeskProject`）、`workdesk-service.ts`（`unregisterProject`）
 - テスト：`workdesk-service.test.ts`、`workdesk-ipc.test.ts`
 
 ### PRJ-05 文書を Project へコピー
 - 受け入れ条件：Research Table にある文書を、選んだ Project へ別の文書として写す。写す前に今の文書を保存する。Project と文書の種類を聞き、「本文」をはじめから選んだ状態にはしない。同じ名前があれば別の名前にする。元の文書は変えない。
+- 関連コード：`workdesk-ipc.ts`（`copyWorkdeskFileToProject`）、`project-service.ts`（`readCopySourceForOwner`、`copySourceToProjectForOwner`）
 - テスト：`workdesk-ipc.test.ts`、`project-service.test.ts`
 
 ### PRJ-06 新しい文書
 - 受け入れ条件：Project には本文・メモ・下書き・その他を作れる。Research Table に直接置けるのは、本文のほかの 3 種類だけ。選んでいるフォルダーがあれば、その中にできる。
+- 関連コード：`workdesk-ipc.ts`（`createWorkdeskFile`）、`project-service.ts`（`createFileForOwner`）
 - テスト：`workdesk-ipc.test.ts`、`project-service.test.ts`、`test/explorer-smoke.mjs`
 
 ### PRJ-07 名前の変更・移動・ごみ箱

@@ -14,14 +14,17 @@
 
 ### OUT-02 解決できないものがあるとき
 - 受け入れ条件：見つからない引用・同期ブロック・画像があれば、抜けたまま黙って出さず、理由を出して止める。内部の印や ID を出力に残さない。
+- 関連コード：`renderer/export-controller.ts`（`ExportController`）、`export-ipc.ts`（`resolutionFailure`）、`export-docx.ts`（`assertTextHasNoUnresolvedResources`）
 - テスト：`renderer/export-controller.test.ts`、`renderer/synced-block.test.ts`、`export-pdf.test.ts`
 
 ### OUT-03 やめたとき・失敗したとき
 - 受け入れ条件：保存先を選ぶ窓でやめると、何も書かない。前からあるファイルは、新しいものができて確かめられてから置き換え、失敗したら前のまま残す。書き出しの間にもう一度押しても、2 つ目は始まらない。書き出しに手を加える MOD が失敗したら、その MOD を飛ばして続け、知らせる。
+- 関連コード：`renderer/export-controller.ts`（`ExportController`）、`export-ipc.ts`（`createExportHandlers`）
 - テスト：`renderer/export-controller.test.ts`、`export-pdf.test.ts`
 
 ### OUT-04 形式ごとの違い
 - 受け入れ条件：Markdown では注番号 `[^1]` を記法のまま残し、PDF と Word では注として組む。PDF は Vivliostyle で作り、原稿の文字が HTML として働くことはない。Word は Pandoc で作る。
+- 関連コード：`renderer/export-controller.ts`（`exportMarkdown`、`exportPdf`、`exportDocx`）、`export-pdf.ts`（`writePdfWithVivliostyle`）、`export-docx.ts`
 - テスト：`renderer/export-controller.test.ts`、`export-pdf.test.ts`、`export-docx.test.ts`
 
 ## 要確認

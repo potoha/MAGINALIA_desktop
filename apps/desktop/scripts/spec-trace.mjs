@@ -90,3 +90,41 @@ export function parseSpec(spec, text) {
 export function readRequirements(repoRoot = DEFAULT_REPO_ROOT) {
   return specFiles(repoRoot).flatMap((name) => [...parseSpec(name, read(repoRoot, `specs/${name}`)).values()]);
 }
+
+/** A file that can carry a test: only these have to name the requirement. */
+const TEST_FILE = /(?:\.test\.ts|\.mjs|(?:^|\/)test_\w+\.py)$/u;
+const CODE_EXTENSION = "(?:tsx|ts|mjs|cjs|jsonc|json|js|py|nsh|css|html|md|yml|sh)";
+const LINE_REFERENCE = new RegExp(`\\.${CODE_EXTENSION}\`?(?:（\`?)?:\\d+(?:-\\d+)?|、\\s?:\\d+(?:-\\d+)?`, "gu");
+
+/** References that point at a line number. Line numbers move when code changes, so none are allowed. */
+export const findLineReferences = (text) => [...text.matchAll(LINE_REFERENCE)].map((match) => match[0]);
+
+const hasWord = (text, word) => new RegExp(`(?<![\\w$])${word.replace(/\$/gu, "\\$")}(?![\\w$])`, "u").test(text);
+
+/** What is wrong with one requirement's 関連コード and テスト. Empty when both hold. */
+export function checkRequirement(requirement, repoRoot = DEFAULT_REPO_ROOT) {
+  const { id } = requirement;
+  const problems = [];
+  const open = (reference) => {
+    if (reference.path.includes("*")) return void problems.push(`${id}: ${reference.path} is a wildcard`);
+    const hits = resolvePath(reference.path, repoRoot);
+    if (hits.length !== 1) return void problems.push(`${id}: ${reference.path} ${hits.length === 0 ? "does not exist" : `is ambiguous (${hits.join(", ")})`}`);
+    const text = read(repoRoot, hits[0]);
+    for (const symbol of reference.symbols) {
+      if (!hasWord(text, symbol)) problems.push(`${id}: ${reference.path} has no ${symbol}`);
+    }
+    return { file: hits[0], text };
+  };
+  if (!requirement.code?.length) problems.push(`${id}: no file in 関連コード`);
+  else requirement.code.forEach(open);
+  if (requirement.tests === null) return [...problems, `${id}: no テスト line`];
+  let tests = 0;
+  for (const reference of requirement.tests) {
+    const opened = open(reference);
+    if (opened === undefined || !TEST_FILE.test(opened.file)) continue;
+    tests += 1;
+    if (!hasWord(opened.text, id)) problems.push(`${id}: ${reference.path} does not name it`);
+  }
+  if (tests === 0 && !requirement.notVerified) problems.push(`${id}: neither a test nor NOT VERIFIED`);
+  return problems;
+}

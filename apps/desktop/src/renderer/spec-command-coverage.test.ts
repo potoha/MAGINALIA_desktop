@@ -1,7 +1,9 @@
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { checkRequirement, findLineReferences, parseSpec, specFiles } from "../../scripts/spec-trace.mjs";
 import { buildAccessMap } from "../../../../exo/natural/scripts/build-access-map.mjs";
 
 /**
@@ -11,7 +13,10 @@ import { buildAccessMap } from "../../../../exo/natural/scripts/build-access-map
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
 const read = (relative: string): string => readFileSync(path.join(REPO_ROOT, relative), "utf8").replace(/\r\n/gu, "\n");
 
-/** Written from the code on 2026-12-29: each requirement names its tests, and each of those tests names it back. */
+/**
+ * Specs whose every requirement names code and tests that hold, and whose tests name it back.
+ * Add a file when it has been mapped (specs/002-spec-code-traceability); never remove one.
+ */
 const TRACED_SPECS = ["basic-editing", "export-output", "files-and-projects", "links-and-synced-blocks", "saved-versions", "shelf-panel", "workbench"];
 const SPECS = readdirSync(path.join(REPO_ROOT, "specs")).filter((name) => name.endsWith(".md") && name !== "index.md" && name !== "commands.md");
 
@@ -65,28 +70,62 @@ describe("requirements", () => {
       for (const id of requirementIds(read(`specs/${name}`))) {
         if (seen.has(id)) problems.push(`${id}: twice (${seen.get(id)}, ${name})`);
         seen.set(id, name);
-        // git-sync.md: 25 of its requirements are still missing from the index.
         // MPJ: the design the PO did not choose; kept in multi-project.md for reference.
-        if (!index.has(id) && name !== "git-sync.md" && !id.startsWith("MPJ-")) problems.push(`${id}: not in specs/index.md`);
+        if (!index.has(id) && !id.startsWith("MPJ-")) problems.push(`${id}: not in specs/index.md`);
       }
     }
     expect(problems).toEqual([]);
   });
 
-  it.each(TRACED_SPECS)("%s: every requirement and its tests name each other", (name) => {
-    const problems: string[] = [];
-    for (const section of read(`specs/${name}.md`).split(/^### /mu).slice(1)) {
-      const id = section.split(" ", 1)[0]!;
-      const line = /^- テスト：(.+)$/mu.exec(section)?.[1];
-      if (line === undefined) { problems.push(`${id}: no テスト line`); continue; }
-      const files = [...line.matchAll(/`([^`]+\.(?:test\.ts|mjs))`/gu)].map((match) => match[1]!);
-      if (files.length === 0 && !line.startsWith("NOT VERIFIED")) problems.push(`${id}: neither a test nor NOT VERIFIED`);
-      for (const file of files) {
-        const found = [file, `apps/desktop/src/${file}`, `apps/desktop/${file}`].find((candidate) => existsSync(path.join(REPO_ROOT, candidate)));
-        if (found === undefined) problems.push(`${id}: ${file} does not exist`);
-        else if (!new RegExp(`\\b${id}\\b`, "u").test(read(found))) problems.push(`${id}: ${file} does not name it`);
-      }
+  it("name code by file and symbol, never by line number", () => {
+    expect(specFiles(REPO_ROOT).flatMap((name) => findLineReferences(read(`specs/${name}`)).map((found) => `${name}: ${found}`))).toEqual([]);
+  });
+
+  it.each(TRACED_SPECS)("%s: every requirement and its code and tests hold", (name) => {
+    const requirements = [...parseSpec(`${name}.md`, read(`specs/${name}.md`)).values()];
+    expect(requirements.length).toBeGreaterThan(0);
+    const withdrawn = new Set([...read("specs/index.md").matchAll(/^\| ([A-Z]+-\d+) \|.*\| 廃止 \|$/gmu)].map((match) => match[1]!));
+    expect(requirements.filter((requirement) => !withdrawn.has(requirement.id)).flatMap((requirement) => checkRequirement(requirement, REPO_ROOT))).toEqual([]);
+  });
+});
+
+describe("a broken reference is reported", () => {
+  let root = "";
+  beforeAll(() => {
+    root = mkdtempSync(path.join(tmpdir(), "spec-trace-"));
+    const files: Record<string, string> = {
+      "apps/desktop/src/foo.ts": "export function doFoo(): void {}\n",
+      "apps/desktop/src/foo.test.ts": "// ABC-01\n",
+      "sidecars/reviewer/tests/test_foo.py": "def test_foo():\n    pass\n"
+    };
+    for (const [name, text] of Object.entries(files)) {
+      mkdirSync(path.join(root, path.dirname(name)), { recursive: true });
+      writeFileSync(path.join(root, name), text);
     }
-    expect(problems).toEqual([]);
+  });
+  afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+  const problems = (code: string, tests: string): string[] =>
+    checkRequirement(parseSpec("abc.md", `### ABC-01 x\n- 関連コード：${code}\n- テスト：${tests}\n`).get("ABC-01")!, root);
+
+  it("accepts a reference that holds", () => {
+    expect(problems("`foo.ts`（`doFoo`）", "`foo.test.ts`")).toEqual([]);
+    expect(problems("`foo.ts`", "NOT VERIFIED（実機の操作）")).toEqual([]);
+  });
+
+  it.each([
+    ["a symbol that is gone", "`foo.ts`（`doBar`）", "`foo.test.ts`", "doBar"],
+    ["a file that is gone", "`bar.ts`", "`foo.test.ts`", "bar.ts"],
+    ["a wildcard", "`*.ts`", "`foo.test.ts`", "*.ts"],
+    ["a test that does not name the requirement", "`foo.ts`", "`tests/test_foo.py`", "test_foo.py"],
+    ["neither a test nor NOT VERIFIED", "`foo.ts`", "未定", "NOT VERIFIED"],
+    ["no code", "なし", "`foo.test.ts`", "関連コード"]
+  ])("%s", (_name, code, tests, expected) => {
+    expect(problems(code, tests).join("\n")).toContain(expected);
+  });
+
+  it("finds a line number", () => {
+    expect(findLineReferences("`foo.ts:12`\n`foo.ts`（:3-9）\nfoo.py:1、:4\n")).toHaveLength(4);
+    expect(findLineReferences("`10_MAINTENANCE.md` §3.3 と 1:1 の対応\n")).toEqual([]);
   });
 });

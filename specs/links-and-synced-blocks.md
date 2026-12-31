@@ -19,8 +19,10 @@
 
 ### LNK-03 同期ブロックの中身
 - 受け入れ条件：元の文書のプロパティと最初の見出し 1 は出さず、ほかはそのまま出す。同期ブロックの中の同期ブロックも出す（深さ 32、合計 256 まで）。読めない元や上限を超えたものは、画面では理由を出し、書き出しは止める（OUT-02）。
+- 関連コード：`renderer/synced-block.ts`（`resolveProjectComposition`、`linearizeProjectComposition`）、`renderer/main.ts`（`composeSyncedMarkdown`）
 - テスト：`renderer/synced-block.test.ts`、`renderer/synced-block-export.test.ts`
 
 ### LNK-04 元の文書を開く
 - 受け入れ条件：同期ブロックの上で実行すると、元の文書をふつうのタブで開き、そこで直せる。
+- 関連コード：`renderer/main.ts`（`openSyncedBlockSource`）
 - テスト：NOT VERIFIED（この操作だけの自動テストは無い。開いた後のタブの動きは PRJ-10）

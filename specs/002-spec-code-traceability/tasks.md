@@ -26,11 +26,11 @@
 
 **Goal**: 対応が壊れると要件 ID を挙げて失敗する。**Independent Test**: quickstart.md「検査が効くこと」。
 
-- [ ] T009 [US2] 失敗する例を先に書く：記号が無い、ファイルが無い、行番号がある、ワイルドカード、`.py` のテストが ID を名指ししない、を `apps/desktop/src/renderer/spec-command-coverage.test.ts` に追加する
-- [ ] T010 [US2] `apps/desktop/src/renderer/spec-command-coverage.test.ts` に全仕様書の検査（索引の漏れ、行番号）を入れ、`git-sync.md` の除外を外す
-- [ ] T011 [US2] `apps/desktop/src/renderer/spec-command-coverage.test.ts` の `TRACED_SPECS` の検査を `spec-trace.mjs` を使う形にし、コードの欄・ファイル・記号・`.py` のテストを確かめる
-- [ ] T012 [US2] すでに対象の 7 仕様書（`basic-editing` `export-output` `files-and-projects` `links-and-synced-blocks` `saved-versions` `shelf-panel` `workbench`）を、厳しくした検査に通る形に直す
-- [ ] T013 [US2] quickstart.md の 3 通りの壊し方で失敗することを確かめ、戻してコミットする
+- [x] T009 [US2] 失敗する例を先に書く：記号が無い、ファイルが無い、行番号がある、ワイルドカード、`.py` のテストが ID を名指ししない、を `apps/desktop/src/renderer/spec-command-coverage.test.ts` に追加する
+- [x] T010 [US2] `apps/desktop/src/renderer/spec-command-coverage.test.ts` に全仕様書の検査（索引の漏れ、行番号）を入れ、`git-sync.md` の除外を外す
+- [x] T011 [US2] `apps/desktop/src/renderer/spec-command-coverage.test.ts` の `TRACED_SPECS` の検査を `spec-trace.mjs` を使う形にし、コードの欄・ファイル・記号・`.py` のテストを確かめる
+- [x] T012 [US2] すでに対象の 7 仕様書（`basic-editing` `export-output` `files-and-projects` `links-and-synced-blocks` `saved-versions` `shelf-panel` `workbench`）を、厳しくした検査に通る形に直す
+- [x] T013 [US2] quickstart.md の 3 通りの壊し方で失敗することを確かめ、戻してコミットする
 
 ## Phase 4: User Story 1 - 要件から、コードとテストが分かる (P1)
 

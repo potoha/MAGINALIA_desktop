@@ -4,7 +4,7 @@
 - 追加バージョン：未定（作業ブランチ `feat/ocr-reading-quality`、土台は `release/0.2.20` f0d36c7）
 - 状態：PO 承認済み（2026-12-20。ORQ-01〜07 と D-ORQ-04〜06）。ORQ-08 は同日に追加した下書き。
 - 計画：PO 依頼 2026-12-20「ちょっと改善したいよね」（縦書き・2 段組みの書籍ページ p.67〜70 の写真 4 枚で、Reviewer のページ OCR ボタンの結果が Gemini より大きく崩れた）。続けて PO 指示「A〜D を先に Reviewer で直す。エンジンの切り替えは別機能」「OCR の結果をデバッグ・開発のために OCR 詳細から見られるようにする」「Python による前処理で、ページを分割したりするのもひとつ」。
-- 計画の正本（`MAGINALIA_IDE/plan`）：LAY・OCR 詳細に当たる行は無い。`10_MAINTENANCE_AND_EXTENSION.md` §3.3（OCR の出力は小さな result contract。エンジン固有の生 JSON にしない）、`02_ARCHITECTURE.md:305`（raw OCR は public projection に入れない）、`17_CAPTURE_REVIEW_UX_SPEC.md` §17.4（「段組みの自動判定: 未着手」は ALPHA の LAY と食い違う古い記述）に反しない範囲で進める。plan への書き戻しは、完了後に最小限で行う。
+- 計画の正本（`MAGINALIA_IDE/plan`）：LAY・OCR 詳細に当たる行は無い。`10_MAINTENANCE_AND_EXTENSION.md` §3.3（OCR の出力は小さな result contract。エンジン固有の生 JSON にしない）、`02_ARCHITECTURE.md`（raw OCR は public projection に入れない）、`17_CAPTURE_REVIEW_UX_SPEC.md` §17.4（「段組みの自動判定: 未着手」は ALPHA の LAY と食い違う古い記述）に反しない範囲で進める。plan への書き戻しは、完了後に最小限で行う。
 - 範囲外：NDLOCR と NDLOCR-Lite の選択（別機能。配布方式・出力形式・サイズの調査から始める）、Desktop の knowledge importer への段分割の適用（Reviewer で確立してから）、LLM による補正、見開きの左右 2 面を 1 枚に撮ったページを 2 ページに割ること（ORQ-04 は「隣の面の文字を除く」までで、割らない）。
 
 ## 実装方針
