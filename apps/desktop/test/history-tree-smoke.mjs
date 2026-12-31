@@ -1,5 +1,6 @@
 // Real Electron smoke for the history tree panel (#74): every step stands in the list, going back and writing on makes a
 // branch that opens under ▶, a press moves the manuscript there, and the tree is the same after a restart.
+// Requirements: DHI-11, DHI-12.
 // SHOTS=<folder> writes pictures. Usage: npm run build && node test/history-tree-smoke.mjs
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";

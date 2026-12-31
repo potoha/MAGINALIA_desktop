@@ -17,7 +17,7 @@ const read = (relative: string): string => readFileSync(path.join(REPO_ROOT, rel
  * Specs whose every requirement names code and tests that hold, and whose tests name it back.
  * Add a file when it has been mapped (specs/002-spec-code-traceability); never remove one.
  */
-const TRACED_SPECS = ["basic-editing", "export-output", "files-and-projects", "links-and-synced-blocks", "saved-versions", "shelf-panel", "workbench"];
+const TRACED_SPECS = ["basic-editing", "document-history", "export-output", "files-and-projects", "links-and-synced-blocks", "saved-versions", "shelf-panel", "workbench"];
 const SPECS = readdirSync(path.join(REPO_ROOT, "specs")).filter((name) => name.endsWith(".md") && name !== "index.md" && name !== "commands.md");
 
 /** A requirement is a heading (`### ABC-01 …`) or the first cell of a table row (`| ABC-01 | …`). */
@@ -67,7 +67,8 @@ describe("requirements", () => {
     const seen = new Map<string, string>();
     const problems: string[] = [];
     for (const name of SPECS) {
-      for (const id of requirementIds(read(`specs/${name}`))) {
+      // The `## 対応` table at the end repeats the IDs of table-style specs; it declares none.
+      for (const id of requirementIds(read(`specs/${name}`).split(/^## 対応\s*$/mu)[0]!)) {
         if (seen.has(id)) problems.push(`${id}: twice (${seen.get(id)}, ${name})`);
         seen.set(id, name);
         // MPJ: the design the PO did not choose; kept in multi-project.md for reference.

@@ -44,7 +44,7 @@ function setup(stored: Record<string, string> = {}) {
 }
 
 describe("undo per document (#74)", () => {
-  it("gives each document its own steps back when its tab is shown again", async () => {
+  it("DHI-08: gives each document its own steps back when its tab is shown again", async () => {
     const target = setup();
     target.keeper.enter("甲");
     await target.settle();
@@ -59,7 +59,7 @@ describe("undo per document (#74)", () => {
     expect(target.editor()?.text).toBe("甲の本文");
   });
 
-  it("reads the steps of an earlier sitting, and never writes over them while they are being read", async () => {
+  it("DHI-08: reads the steps of an earlier sitting, and never writes over them while they are being read", async () => {
     const target = setup({ 甲: serializeUndo(steps("前回"))! });
     target.slow();
     target.keeper.enter("甲");
@@ -97,7 +97,7 @@ describe("undo per document (#74)", () => {
     expect(parseUndo(target.stored.甲!)?.text).toBe("二");
   });
 
-  it("keeps the end of an abandoned branch, but not a corrected slip", () => {
+  it("DHI-10: keeps the end of an abandoned branch, but not a corrected slip", () => {
     const target = setup();
     target.keeper.enter("甲");
     target.branch(`本文${"あ".repeat(20)}`, "本文");
@@ -117,6 +117,13 @@ describe("undo per document (#74)", () => {
     resolveBranch({ tip: `文書Aの消える分岐の本文${"あ".repeat(20)}`, base: "文書A" });
     await target.settle();
     expect(target.branches).toEqual([{ sessionId: "甲", text: `文書Aの消える分岐の本文${"あ".repeat(20)}` }]);
+  });
+
+  it("DHI-09: opens a document without steps when the stored ones cannot be read", async () => {
+    const target = setup({ 甲: "broken" });
+    target.keeper.enter("甲");
+    await target.settle();
+    expect(target.editor()).toBeNull();
   });
 
   it("lets the oldest steps go to fit, and refuses what is not a snapshot", () => {

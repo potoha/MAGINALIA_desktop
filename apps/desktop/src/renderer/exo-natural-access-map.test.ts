@@ -16,6 +16,12 @@ describe("natural access map", () => {
     expect(map.unreachable).toEqual([]);
   });
 
+  it("DHI-03: reaches the earlier states from the ファイル menu and the 保存した版 panel", () => {
+    const row = buildAccessMap(REPO_ROOT).rows.find((entry) => entry.id === "maginalia.documentHistory.open")!;
+    expect(row.menu).toBe("ファイル");
+    expect(row.ways.map((way) => way.where).join(" ")).toContain("保存した版");
+  });
+
   it("has no button for a command that nothing registers", () => {
     expect(buildAccessMap(REPO_ROOT).undeclared).toEqual([]);
   });

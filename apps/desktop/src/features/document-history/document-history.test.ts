@@ -1,12 +1,15 @@
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { serializeFolderMarker } from "@maginalia/repository-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MarkdownFileService, sessionKeyForPath } from "../../markdown-file-service";
 import { DocumentHistory } from "./main/document-history";
 import { createDocumentHistoryHandlers } from "./main/document-history-main";
+import { findDocumentHome } from "./main/document-home";
 import { HistoryStore, type DocumentHome } from "./main/history-store";
 import { droppedLength, KEEP_INTERVAL_MS, reasonToKeep, statesOverLimit, statesToThin } from "./shared/policy";
+import { createDocumentHistoryPreloadApi } from "./shared/preload-api";
 import { comparedLines, historyDays } from "./shared/view";
 
 const MINUTE = 60_000;
@@ -14,7 +17,7 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 const NOW = Date.parse("2026-12-24T12:00:00.000Z");
 
-describe("what is kept (#64)", () => {
+describe("what is kept (DHI-01, DHI-05, #64)", () => {
   const moment = { previousText: "前の本文", nextText: "前の本文。", previousSavedAt: NOW - 1000, now: NOW, lastKeptAt: NOW - 1000 };
   it("keeps the first state, then one about every 3 minutes, and the end of an earlier sitting", () => {
     expect(reasonToKeep({ ...moment, lastKeptAt: null })).toBe("auto");
@@ -100,7 +103,7 @@ describe("keeping and going back", () => {
     return opened.sessionId;
   };
 
-  it("keeps the state a save replaces, under the time it was written, and reads it back exactly", async () => {
+  it("DHI-01: keeps the state a save replaces, under the time it was written, and reads it back exactly", async () => {
     const { store, service } = make();
     const sessionId = await openFile(service);
     await service.saveForOwner(owner, { sessionId, text: "はじめの本文。続き。\n" });
@@ -115,7 +118,7 @@ describe("keeping and going back", () => {
     expect(await readdir(base)).toHaveLength(2);
   });
 
-  it("keeps the whole manuscript before it is wiped, and a restore can itself be taken back", async () => {
+  it("DHI-01, DHI-04: keeps the whole manuscript before it is wiped, and a restore can itself be taken back", async () => {
     const { store, history, service } = make();
     const sessionId = await openFile(service);
     const long = `${"長い本文。".repeat(100)}\r\n終わり\r\n`;
@@ -133,7 +136,7 @@ describe("keeping and going back", () => {
     expect(await store.read(await sessionKeyForPath(file), after[0]!.id)).toBe("あ");
   });
 
-  it("refuses strangers, unknown sessions, odd IDs and damaged states", async () => {
+  it("DHI-07: refuses strangers, unknown sessions, odd IDs and damaged states", async () => {
     const { store, history, service } = make();
     const sessionId = await openFile(service);
     await service.saveForOwner(owner, { sessionId, text: "かわった\n" });
@@ -149,7 +152,7 @@ describe("keeping and going back", () => {
     expect((await handlers.read({ sender: owner }, { sessionId, entryId: name.slice(0, -6) })).kind).toBe("error");
   });
 
-  it("saves the manuscript even when nothing can be kept, says so, and does not restore then", async () => {
+  it("DHI-02: saves the manuscript even when nothing can be kept, says so, and does not restore then", async () => {
     await writeFile(root, "a file where the folder should be");
     const { store, history, service } = make();
     const sessionId = await openFile(service);
@@ -160,14 +163,14 @@ describe("keeping and going back", () => {
     expect((await handlers.keepCurrent({ sender: owner }, sessionId)).kind).toBe("error");
   });
 
-  it("does not hold a save up when the history folder does not answer", async () => {
+  it("DHI-02: does not hold a save up when the history folder does not answer", async () => {
     const stuck = { list: () => new Promise<never>(() => undefined) } as unknown as HistoryStore;
     const service = new MarkdownFileService(new DocumentHistory(stuck, () => now, 20));
     const sessionId = await openFile(service);
     expect((await service.saveForOwner(owner, { sessionId, text: "進む\n" })).kind).toBe("saved");
   });
 
-  it("keeps what the app had saved when another program changes the file, and the last state at quit", async () => {
+  it("DHI-01: keeps what the app had saved when another program changes the file, and the last state at quit", async () => {
     const { store, history, service } = make();
     const sessionId = await openFile(service);
     await service.saveForOwner(owner, { sessionId, text: "アプリで書いた。\n" });
@@ -183,7 +186,7 @@ describe("keeping and going back", () => {
     expect(await store.read(key, (await store.list(key))[0]!.id)).toBe("終わりの状態\n");
   });
 
-  it("follows a file and a folder renamed in the app", async () => {
+  it("DHI-06: follows a file and a folder renamed in the app", async () => {
     const { store, history } = make();
     const at = (...parts: string[]) => path.join(base, ...parts);
     await store.keep(at("章", "一.md"), "一", now - 5, "auto");
@@ -196,7 +199,7 @@ describe("keeping and going back", () => {
     expect(await store.list(at("部", "章", "一.md"))).toHaveLength(2);
   });
 
-  it("finds the history again after the Project folder was moved, but a copy starts its own", async () => {
+  it("DHI-06: finds the history again after the Project folder was moved, but a copy starts its own", async () => {
     const { store } = make();
     const before = path.join(base, "研究", "本稿.md");
     const after = path.join(base, "移した研究", "本稿.md");
@@ -264,7 +267,7 @@ describe("keeping and going back", () => {
     expect(await store.list(staleChild)).toHaveLength(1);
   });
 
-  it("holds the size limit over all documents", async () => {
+  it("DHI-05: holds the size limit over all documents", async () => {
     const { store } = make({ limitBytes: 3000 });
     const noise = (): string => Array.from({ length: 1000 }, () => String.fromCharCode(0x4e00 + Math.floor(Math.random() * 20000))).join("");
     for (let index = 0; index < 5; index += 1) await store.keep(file, noise(), now - (5 - index) * 1000, "auto");
@@ -273,6 +276,102 @@ describe("keeping and going back", () => {
     expect(entries).toHaveLength(1);
     const directory = path.join(root, (await readdir(root))[0]!);
     expect((await stat(path.join(directory, `${entries[0]!.id}.md.gz`))).size).toBeLessThan(3000);
+  });
+
+  it("DHI-01: keeps the replaced state before the file is written, and the same text only once", async () => {
+    const { store, service } = make();
+    const onDiskWhenKept: string[] = [];
+    const keep = store.keep.bind(store);
+    vi.spyOn(store, "keep").mockImplementation(async (...args) => {
+      onDiskWhenKept.push(await readFile(file, "utf8"));
+      return keep(...args);
+    });
+    const sessionId = await openFile(service);
+    await service.saveForOwner(owner, { sessionId, text: "書きかえた。\n" });
+    expect(onDiskWhenKept).toEqual(["はじめの本文。\n"]);
+    const key = await sessionKeyForPath(file);
+    await keep(key, "はじめの本文。\n", now, "auto");
+    expect(await store.list(key)).toHaveLength(1);
+  });
+
+  it("DHI-02: waits 2 seconds for the history and no longer, and the list says a state was not kept", async () => {
+    vi.useFakeTimers();
+    const stuck = { list: () => new Promise<never>(() => undefined) } as unknown as HistoryStore;
+    let done = false;
+    void new DocumentHistory(stuck, () => now).beforeSave(file, "前", now, "後").then(() => { done = true; });
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(done).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(done).toBe(true);
+    vi.useRealTimers();
+
+    const { store, history, service } = make();
+    vi.spyOn(store, "keep").mockRejectedValue(new Error("ENOSPC"));
+    const sessionId = await openFile(service);
+    expect((await service.saveForOwner(owner, { sessionId, text: "保存は続く\n" })).kind).toBe("saved");
+    const handlers = createDocumentHistoryHandlers({ store, history, savedState: (who, id) => service.getSavedStateForOwner(who, id), isTrustedSender: () => true });
+    expect(await handlers.list({ sender: owner }, sessionId)).toEqual({ kind: "listed", entries: [], failing: true });
+  });
+
+  it("DHI-05: tidies at the first state kept and then every hour, without the save waiting for it", async () => {
+    const { store } = make();
+    const sweep = vi.spyOn(store, "sweep").mockImplementation(() => new Promise<never>(() => undefined));
+    await store.keep(file, "一", now, "auto");
+    expect(sweep).toHaveBeenCalledTimes(1);
+    now += HOUR - 1;
+    await store.keep(file, "二", now, "auto");
+    expect(sweep).toHaveBeenCalledTimes(1);
+    now += 1;
+    await store.keep(file, "三", now, "auto");
+    expect(sweep).toHaveBeenCalledTimes(2);
+  });
+
+  it("DHI-06: knows a Project document by the Project's ID and its place inside it", async () => {
+    const id = "11111111-1111-4111-8111-111111111111";
+    const project = path.join(base, "研究");
+    await mkdir(path.join(project, "章"), { recursive: true });
+    await writeFile(path.join(project, "project.magi"), serializeFolderMarker({ version: 1, type: "project", id, parent: null }), "utf8");
+    const home = await findDocumentHome(path.join(project, "章", "一.md"));
+    expect(home?.relativePath).toBe("章/一.md");
+    expect(home?.projectId).toContain(id);
+    expect(await findDocumentHome(file)).toBeNull();
+  });
+
+  it("DHI-07: hands the renderer no path, and no way to change or delete a kept state", async () => {
+    const { store, history, service } = make();
+    const sessionId = await openFile(service);
+    await service.saveForOwner(owner, { sessionId, text: "かわった\n" });
+    const handlers = createDocumentHistoryHandlers({ store, history, savedState: (who, id) => service.getSavedStateForOwner(who, id), isTrustedSender: () => true });
+    const listed = await handlers.list({ sender: owner }, sessionId);
+    if (listed.kind !== "listed") throw new Error("not listed");
+    expect(Object.keys(listed.entries[0]!).sort()).toEqual(["at", "characters", "id", "reason"]);
+    expect(JSON.stringify(listed)).not.toContain("本稿");
+    expect(Object.keys(createDocumentHistoryPreloadApi(async () => null)).sort()).toEqual(
+      ["keepBranch", "keepCurrent", "list", "read", "readTree", "readUndo", "writeTree", "writeUndo"]
+    );
+  });
+
+  it("DHI-12: takes the history tree along with a renamed document", async () => {
+    const { store } = make();
+    const moved = path.join(base, "改稿.md");
+    await store.writeTree(file, "ツリー");
+    await store.moved(file, moved);
+    expect(await store.readTree(moved)).toBe("ツリー");
+    expect(await store.readTree(file)).toBeNull();
+  });
+
+  it("DHI-12: keeps trees to half of the size limit, letting the one written longest ago go", async () => {
+    const { store } = make({ limitBytes: 6000 });
+    const noise = (): string => Array.from({ length: 800 }, () => String.fromCharCode(0x4e00 + Math.floor(Math.random() * 20000))).join("");
+    const older = path.join(base, "古い.md");
+    const newer = path.join(base, "新しい.md");
+    await store.writeTree(older, noise());
+    const [directory] = await readdir(root);
+    await utimes(path.join(root, directory!, "tree.json.gz"), new Date(now - DAY), new Date(now - DAY));
+    await store.writeTree(newer, noise());
+    await store.sweep();
+    expect(await store.readTree(older)).toBeNull();
+    expect(await store.readTree(newer)).not.toBeNull();
   });
 
   it("lets a write go ahead of the rest of a sweep", async () => {

@@ -60,3 +60,20 @@ PO の依頼は「ツリーの見た目で、左右ペインに配置できる�
 
 - 単体：`apps/desktop/src/features/document-history/*.test.ts`
 - 実 Electron：`apps/desktop/test/document-history-smoke.mjs`、`apps/desktop/test/history-tree-smoke.mjs`
+
+## 対応
+
+| ID | 関連コード | テスト |
+| --- | --- | --- |
+| DHI-01 | `features/document-history/shared/policy.ts`（`reasonToKeep`）、`features/document-history/main/document-history.ts`（`beforeSave`、`replacedOutside`、`keepBeforeRestore`、`flush`）、`features/document-history/main/history-store.ts`（`keep`） | `features/document-history/document-history.test.ts` |
+| DHI-02 | `features/document-history/main/document-history.ts`（`SAVE_WAIT_MS`、`bounded`、`failing`）、`features/document-history/renderer/history-dialog.ts`（`openHistoryDialog`） | `features/document-history/document-history.test.ts`。NOT VERIFIED：一覧の画面に警告の文が出ること（実機で、履歴の保存を失敗させて一覧を開く） |
+| DHI-03 | `features/document-history/manifest.ts`（`DOCUMENT_HISTORY_COMMAND_ID`）、`features/document-history/renderer/register.ts`（`registerDocumentHistory`）、`renderer/exo-ui-state.ts`（`panelContent`） | `renderer/exo-natural-access-map.test.ts`、`test/document-history-smoke.mjs`。NOT VERIFIED：natural 以外の画面の機能の一覧から開くこと（ほかの画面に替えて一覧から選ぶ） |
+| DHI-04 | `features/document-history/renderer/register.ts`（`registerDocumentHistory`）、`features/document-history/main/document-history.ts`（`keepBeforeRestore`） | `features/document-history/register.test.ts`、`features/document-history/document-history.test.ts`、`test/document-history-smoke.mjs` |
+| DHI-05 | `features/document-history/shared/policy.ts`（`statesToThin`、`statesOverLimit`、`TOTAL_LIMIT_BYTES`）、`features/document-history/main/history-store.ts`（`sweep`、`SWEEP_INTERVAL_MS`） | `features/document-history/document-history.test.ts` |
+| DHI-06 | `features/document-history/main/history-store.ts`（`moved`、`adoptMoved`）、`features/document-history/main/document-home.ts`（`findDocumentHome`）、`main.ts`（`documentHistory`） | `features/document-history/document-history.test.ts`、`test/document-history-smoke.mjs` |
+| DHI-07 | `features/document-history/shared/ipc-contract.ts`（`DocumentHistoryEntry`）、`features/document-history/shared/preload-api.ts`（`createDocumentHistoryPreloadApi`）、`features/document-history/main/document-history-main.ts`（`createDocumentHistoryHandlers`） | `features/document-history/document-history.test.ts` |
+| DHI-08 | `features/document-history/renderer/undo-keeper.ts`（`createUndoKeeper`）、`features/cm6-editor/renderer/cm6-surface.ts`（`takeUndo`、`restoreUndo`） | `features/document-history/undo-keeper.test.ts`、`test/document-history-smoke.mjs` |
+| DHI-09 | `features/cm6-editor/renderer/cm6-surface.ts`（`restoreUndo`）、`features/document-history/shared/undo-snapshot.ts`（`parseUndo`） | `features/document-history/undo-keeper.test.ts`、`test/document-history-smoke.mjs`。NOT VERIFIED：外で変わった分が 1 手順になること（`test/document-history-smoke.mjs` だけが確かめる。2026-12-31 は playwright-core が無く未実行） |
+| DHI-10 | `features/document-history/renderer/undo-keeper.ts`（`recordBranch`、`BRANCH_CHARACTERS`）、`features/cm6-editor/renderer/cm6-surface.ts`（`noticeBranch`） | `features/document-history/undo-keeper.test.ts`、`test/document-history-smoke.mjs` |
+| DHI-11 | `features/document-history/renderer/tree-keeper.ts`（`createTreeKeeper`）、`features/document-history/shared/history-rows.ts`（`treeRows`）、`renderer/exo-ui-state.ts`（`panelContent`） | `features/document-history/history-tree.test.ts`、`test/history-tree-smoke.mjs`。NOT VERIFIED：左右と下のペイン・浮き窓への配置（natural で「履歴ツリー」を各ペインと浮き窓に動かす） |
+| DHI-12 | `features/document-history/shared/history-tree.ts`（`serializeTree`、`parseTree`、`pruneTree`）、`features/document-history/renderer/tree-keeper.ts`（`joinedWith`）、`features/document-history/main/history-store.ts`（`moved`、`sweep`） | `features/document-history/history-tree.test.ts`、`features/document-history/document-history.test.ts`、`test/history-tree-smoke.mjs` |
