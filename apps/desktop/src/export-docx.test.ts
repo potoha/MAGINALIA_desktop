@@ -206,6 +206,29 @@ describe("Pandoc DOCX adapter", () => {
     expect(style).toMatch(/<w:ind w:firstLineChars="0"\s*\/>/u);
   });
 
+  pandocIt("keeps the caption inside an aligned image paragraph and leaves other images as figures (EDT-16)", async () => {
+    const { output } = await fixture();
+    const png = await sharp({ create: { width: 40, height: 20, channels: 3, background: "#468" } }).png().toBuffer();
+    const image = { mimeType: "image/png" as const, dataUrl: `data:image/png;base64,${png.toString("base64")}` };
+    const images = new Map([["a.png", image], ["b.png", image]]);
+    const source = "---\nimage-align:\n  a.png: center\n---\n\n![1. 図](a.png)\n\n![](a.png)\n\n![素の図](b.png)\n";
+    await writeDocxWithPandoc(output, model(source), createExportPresentationSettings(), pandoc!, images);
+    const document = strFromU8(unzipSync(await readFile(output))["word/document.xml"]!);
+    const paragraphs = (document.match(/<w:p>[\s\S]*?<\/w:p>/gu) ?? []).map((paragraph) => ({
+      style: /<w:pStyle w:val="([^"]+)"/u.exec(paragraph)?.[1],
+      text: [...paragraph.matchAll(/<w:t[^>]*>([^<]*)<\/w:t>/gu)].map((match) => match[1]).join(""),
+      images: paragraph.match(/<w:drawing>/gu)?.length ?? 0,
+      breaks: paragraph.match(/<w:br\s*\/>/gu)?.length ?? 0
+    }));
+    expect(paragraphs).toEqual([
+      { style: "ImageCenter", text: "1. 図", images: 1, breaks: 1 },
+      { style: "ImageCenter", text: "", images: 1, breaks: 0 },
+      { style: "CaptionedFigure", text: "", images: 1, breaks: 0 },
+      { style: "ImageCaption", text: "素の図", images: 0, breaks: 0 }
+    ]);
+    expect(document).toMatch(/<w:rStyle w:val="ImageCaptionText"\s*\/>/u);
+  });
+
   pandocIt("maps every paper size to its intended dimensions and respects orientation", async () => {
     const { output } = await fixture();
     const dimensions = {

@@ -129,16 +129,16 @@ function setParagraphIndent(stylesXml: string, enabled: boolean): string {
   result = styleWithIndent(withParagraphStyle(result, "NoIndent", "No Indent"), "NoIndent", "0");
   // EDT-16: likewise the image alignment styles: no first-line indent, and the paragraph aligned.
   for (const style of Object.values(DOCX_IMAGE_ALIGN_STYLES)) {
-    if (new RegExp(`w:styleId="${style.id}"`, "u").test(result)) result = styleWithJustification(styleWithIndent(result, style.id, "0"), style.id, style.jc);
+    result = styleWithJustification(styleWithIndent(withParagraphStyle(result, style.id, style.name), style.id, "0"), style.id, style.jc);
   }
   return result;
 }
 
-/** Word character styles that Pandoc finds by name: 傍点 as Word's own 傍点 (#174), and the 注1 of a collected note (SYN-12). */
+/** Word character styles that Pandoc finds by name: 傍点 as Word's own 傍点 (#174), the 注1 of a collected note (SYN-12) and the caption of an aligned image (EDT-16). */
 function withCharacterStyles(stylesXml: string): string {
   const style = (id: string, name: string, format: string): string => stylesXml.includes(`w:styleId="${id}"`) ? ""
     : `<w:style w:type="character" w:customStyle="1" w:styleId="${id}"><w:name w:val="${name}"/><w:rPr>${format}</w:rPr></w:style>`;
-  return stylesXml.replace("</w:styles>", `${style("Bouten", "Bouten", '<w:em w:val="dot"/>')}${style("NoteCall", "Note Call", '<w:vertAlign w:val="superscript"/>')}</w:styles>`);
+  return stylesXml.replace("</w:styles>", `${style("Bouten", "Bouten", '<w:em w:val="dot"/>')}${style("NoteCall", "Note Call", '<w:vertAlign w:val="superscript"/>')}${style("ImageCaptionText", "Image Caption Text", "<w:i/>")}</w:styles>`);
 }
 
 function headerParagraph(settings: ExportPresentationSettings): string | null {
@@ -462,6 +462,18 @@ export function imageAlignDocxParagraph(markdown: string, alignment: ImageAlignm
   return align === null ? null : styledDocxParagraph(markdown, DOCX_IMAGE_ALIGN_STYLES[align].name);
 }
 
+/**
+ * EDT-16: Pandoc turns a lone image with alt text into a figure, which drops the paragraph's style. In an aligned
+ * paragraph the caption therefore follows a line break inside the same paragraph.
+ */
+function captionInImageParagraph(markdown: string): string {
+  return markdown.replace(
+    /^(:::[^\n]*\n\s*!\[((?:\\.|[^\\\]])*)\]\([^\s)]+\)\{[^}\n]*\})[ \t]*(?=\r?\n:::)/u,
+    (whole, image: string, alt: string) => alt.trim().length === 0 ? whole
+      : `${image}\`<w:r><w:br/></w:r>\`{=openxml}[${alt}]{custom-style="Image Caption Text"}`
+  );
+}
+
 function markdownWithDocxImages(
   model: ExportDocumentModel,
   images: ExportImageAssets,
@@ -476,7 +488,7 @@ function markdownWithDocxImages(
     if (block.kind === "note") return noIndentDocxParagraph(`注${block.noteNumber}　${rewriteInlineImages(block.markdown, images, resources)}`);
     if (block.kind === "paragraph" && !startsWithNoIndent(block.markdown)) {
       const aligned = imageAlignDocxParagraph(block.markdown, alignment);
-      if (aligned !== null) return rewriteInlineImages(aligned, images, resources);
+      if (aligned !== null) return captionInImageParagraph(rewriteInlineImages(aligned, images, resources));
     }
     if (block.kind === "paragraph" && startsWithNoIndent(block.markdown)) return noIndentDocxParagraph(rewriteInlineImages(stripNoIndent(block.markdown), images, resources));
     const written = rewriteInlineImages(block.markdown, images, resources);

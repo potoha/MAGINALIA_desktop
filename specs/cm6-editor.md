@@ -124,9 +124,9 @@
 - 操作：画像の右クリック `editor.media`（パレットからも）に「この画像を左に揃える」「この画像を中央に揃える」「この画像を右に揃える」「この画像の揃えを文書の設定に戻す」（`maginalia.editor.alignImage{Left,Center,Right,Default}`、読み「がぞうのそろえ」）。文書全体の既定はプロパティ欄の「画像の揃え（文書全体）」。どれも front matter だけを書き換え（ほかのキーとコメントは残す。無ければ作る）、1 回の元に戻すで戻る。既定と同じ値の画像ごとの指定は残さない。
 - 受け入れ条件：画像だけの段落（画像と空白だけ）を揃える。プレビュー・印刷ビュー・PDF は `p.image-block.align-*`（`text-align: start / center / end`、字下げなし。縦書きでは左＝上、右＝下）。DOCX は Pandoc の段落スタイル「Image Left / Center / Right」を字下げ 0・`w:jc` にする。書く画面も同じ揃えで画像の行を描く。文中の画像は揃えない。
 - 実装：`features/image-size/shared/image-align.ts`（読み書き）、`features/cm6-editor/renderer/image-preview.ts`（画像の描画とドラッグ）、`media-preview.ts`（Project の画像の取得、`resolveProjectAsset`。画像ごとに 1 回）。
-- 既知の制限：書く画面では front matter が原文のまま見える（以前から）。同じ画像を 2 回置くと、画像ごとの揃えは両方に効く（パスで持つため）。
-- 関連コード：`features/cm6-editor/renderer/image-preview.ts`（`ImageWidget`、`dragPercent`、`commitSize`）、`features/cm6-editor/renderer/media-preview.ts`（`MediaPreviewResolver`）、`features/image-size/shared/image-align.ts`（`readImageAlignment`、`imageAlignEdit`）、`export-docx.ts`（`imageAlignDocxParagraph`）
-- テスト：`features/image-size/image-align.test.ts`、`export-docx.test.ts`、`test/image-drag-align-smoke.mjs`。NOT VERIFIED：DOCX の画像の段落が「Image Left / Center / Right」になること（`export-docx.test.ts` のテストが今のコードで失敗する。食い違いの記録にある）。px 指定の描画、右揃えの左下の角のドラッグ、中央揃えの 2 倍の動き、ファイルが無い画像の札（画面で操作する）（スモークは `playwright-core` が無く、この PC では未実行）
+- 既知の制限：DOCX では、揃えた画像の説明（alt）は図の説明の段落ではなく、同じ段落内の改行の下に斜体で出る。書く画面では front matter が原文のまま見える（以前から）。同じ画像を 2 回置くと、画像ごとの揃えは両方に効く（パスで持つため）。
+- 関連コード：`features/cm6-editor/renderer/image-preview.ts`（`ImageWidget`、`dragPercent`、`commitSize`）、`features/cm6-editor/renderer/media-preview.ts`（`MediaPreviewResolver`）、`features/image-size/shared/image-align.ts`（`readImageAlignment`、`imageAlignEdit`）、`export-docx.ts`（`imageAlignDocxParagraph`、`captionInImageParagraph`、`withParagraphStyle`）
+- テスト：`features/image-size/image-align.test.ts`、`export-docx.test.ts`、`test/image-drag-align-smoke.mjs`。NOT VERIFIED：px 指定の描画、右揃えの左下の角のドラッグ、中央揃えの 2 倍の動き、ファイルが無い画像の札（画面で操作する）（スモークは `playwright-core` が無く、この PC では未実行）
 
 ### EDT-17 検索・置換の欄の見た目（2026-12-25、PO 依頼）
 - 受け入れ条件：Ctrl+F・Ctrl+H で開く欄が日本語で、ボタンは natural の原稿ツールバーと同じ大きさ・線の絵。次へ・前へ・閉じる・3 つの探し方は絵で、マウスを載せると名前とキーが出る。原稿を書き換える「置換」「すべて置換」は文字のボタン。探す欄の右に「3 / 12」「12 件」「見つかりません」「書き方の誤り」（正規表現）、すべて置換のあとは「2 件を置換」と出る（1,000 件まで数える）。いま選んでいる一致は枠で囲む。原稿の幅が 600px 以下なら、ボタンが探す欄の下に回る。色はテーマの色だけを使う。
