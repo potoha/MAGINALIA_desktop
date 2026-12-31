@@ -30,6 +30,6 @@
 | REV-04 | 要件は、元画像が `.rotated/` という名前のフォルダにあっても削除されないとするが、削除される（不具合の疑い。PO に確認する）。`rotate_page` はフォルダ名だけで「自分が作った複製」と判断する。今の `.magicap` の取り込みは画像を `images/` か `pages/` に置くので、起こりうるのは旧形式の取り込みなど限られた場合と見られる（未確認）。`test_rev_04_original_in_a_folder_named_rotated_is_never_deleted` が失敗。**修正済み**（bug `rev-04-rotated-folder-deletes-original`） | `db.py` の `rotate_page`、`rotate.py` の `is_rotated_copy` |
 | REV-12 | 「結合されていない引用の結果には追加項目が付かず `pageLabel` は保存値のまま」は、範囲の表記（`110-112`）については後の REV-41 と食い違う（実装は REV-41 のとおり）。要件の文は変えていない | `db.py` の `_shelf_page_fields` |
 | REV-18 | 要件は「OCR が終わっていないページでは 409」とするが、文字認識に失敗した（`FAILED`）ページは 200 になり、状態が `NEEDS_REVIEW` になる（要確認）。テストでの再現はしていない | `db.py` の `update_ocr_orientation_override` |
-| REV-24 | ファイルの削除に失敗したとき、ログに絶対パスが出る（不具合。PO に確認する）。`_remove_page_files` は文言にはファイル名だけを使うが、`exc_info=True` で OS の例外を書くため、例外の文言の絶対パスが残る。`test_rev_24_failed_removal_is_logged_without_the_absolute_path` が失敗 | `db.py` の `_remove_page_files` |
+| REV-24 | ファイルの削除に失敗したとき、ログに絶対パスが出る（不具合。PO に確認する）。`_remove_page_files` は文言にはファイル名だけを使うが、`exc_info=True` で OS の例外を書くため、例外の文言の絶対パスが残る。`test_rev_24_failed_removal_is_logged_without_the_absolute_path` が失敗。**修正済み**（bug `rev-24-absolute-path-in-log`） | `db.py` の `_remove_page_files` |
 | REV-26 | 要件は「移した件数をログに残す」とするが、移したフォルダーごとに 1 行を残すだけで、件数は出さない（`create_app` は戻り値を使わない）。要件の文は変えていない | `db.py` の `sweep_orphan_imports`、`app.py` の `create_app` |
-| REV-24 | 回した古い複製の削除に失敗したときも、ログに絶対パス（`old_path`）が出る（REV-24 と同じ種類。テストでの再現はしていない） | `db.py` の `rotate_page`（`could not remove superseded rotated image %s`） |
+| REV-24 | 回した古い複製の削除に失敗したときも、ログに絶対パス（`old_path`）が出る（REV-24 と同じ種類。テストでの再現はしていない）。**修正済み**（bug `rev-24-absolute-path-in-log`、テスト追加） | `db.py` の `rotate_page`（`could not remove superseded rotated image %s`） |

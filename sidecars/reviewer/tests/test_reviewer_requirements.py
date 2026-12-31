@@ -543,6 +543,24 @@ def test_rev_24_failed_removal_is_logged_without_the_absolute_path(
     assert tmp_path.name not in caplog.text
 
 
+def test_rev_24_failed_removal_of_an_old_copy_is_logged_without_the_absolute_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    client, headers, page_id, _ = setup(tmp_path)
+    assert rotate(client, headers, page_id, 90).status_code == 200
+    old_copy = image_file(client, page_id)
+
+    def locked(self: Path, *args: object, **kwargs: object) -> None:
+        if self == old_copy:
+            raise PermissionError(13, "locked", str(self))
+
+    monkeypatch.setattr(Path, "unlink", locked)
+    with caplog.at_level(logging.INFO, logger="marginalia_reviewer"):
+        assert rotate(client, headers, page_id, 90).status_code == 200
+    assert "could not remove superseded" in caplog.text and old_copy.name in caplog.text
+    assert tmp_path.name not in caplog.text
+
+
 def test_rev_26_a_failed_move_does_not_stop_startup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     client, headers = make_client(tmp_path)
     import_bundle(client, headers, tmp_path, [cap("c1", 12)])

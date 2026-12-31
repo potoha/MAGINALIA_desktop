@@ -305,7 +305,7 @@
   - ログとレスポンスには、ファイル名だけを使い、絶対パスを出さない。
   - 実機確認：NOT VERIFIED
 - 関連コード：`sidecars/reviewer/src/marginalia_reviewer/db.py`（`_resolve`、`_valid_import_root`、`_remove_page_files`、`_remove_import_dir`）
-- テスト：`sidecars/reviewer/tests/test_trash.py`（`test_purge_never_deletes_files_outside_the_import_directory`、`test_purge_refuses_a_symlinked_page_file`、`test_purge_refuses_a_symlinked_or_junction_import_root`、`test_purge_handles_paths_that_differ_only_in_case`）、`sidecars/reviewer/tests/test_reviewer_requirements.py`（`test_rev_24_refused_file_is_logged_by_name_only`、`test_rev_24_failed_removal_is_logged_without_the_absolute_path`）。NOT VERIFIED：シンボリックリンクのファイルを消さないこと（この PC ではリンクを作れず、`test_purge_refuses_a_symlinked_page_file` はスキップされる。リンクを作れる権限で実行する）。NOT VERIFIED：ログに絶対パスを出さないことは満たしていない（ファイルの削除に失敗したとき。対応するテスト `test_rev_24_failed_removal_is_logged_without_the_absolute_path` が失敗。findings に記載）
+- テスト：`sidecars/reviewer/tests/test_trash.py`（`test_purge_never_deletes_files_outside_the_import_directory`、`test_purge_refuses_a_symlinked_page_file`、`test_purge_refuses_a_symlinked_or_junction_import_root`、`test_purge_handles_paths_that_differ_only_in_case`）、`sidecars/reviewer/tests/test_reviewer_requirements.py`（`test_rev_24_refused_file_is_logged_by_name_only`、`test_rev_24_failed_removal_is_logged_without_the_absolute_path`、`test_rev_24_failed_removal_of_an_old_copy_is_logged_without_the_absolute_path`）。NOT VERIFIED：シンボリックリンクのファイルを消さないこと（この PC ではリンクを作れず、`test_purge_refuses_a_symlinked_page_file` はスキップされる。リンクを作れる権限で実行する）。
 - 状態：実装済み
 - 備考：シンボリックリンク・ジャンクションの試験は、実行環境で作れる場合だけ有効（作れないときはスキップする）。
 

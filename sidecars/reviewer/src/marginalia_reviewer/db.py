@@ -670,8 +670,8 @@ class Workspace:
         if original is not None and old_path != Path(str(original)) and is_rotated_copy(old_path):
             try:
                 old_path.unlink(missing_ok=True)
-            except OSError:
-                LOGGER.warning("could not remove superseded rotated image %s", old_path, exc_info=True)
+            except OSError as exc:  # no traceback: OS messages carry the absolute path
+                LOGGER.warning("could not remove superseded rotated image %s (%s)", old_path.name, type(exc).__name__)
         return {"width": width, "height": height, "status": status}
 
     def update_annotation(self, annotation_id: str, fields: dict[str, str]) -> bool:
@@ -1465,9 +1465,9 @@ class Workspace:
                 if resolved.is_file():
                     resolved.unlink()
                     removed += 1
-            except OSError:
+            except OSError as exc:  # no traceback: OS messages carry the absolute path
                 failed += 1
-                LOGGER.warning("could not remove %s", resolved.name, exc_info=True)
+                LOGGER.warning("could not remove %s (%s)", resolved.name, type(exc).__name__)
         return removed, failed
 
     @staticmethod
