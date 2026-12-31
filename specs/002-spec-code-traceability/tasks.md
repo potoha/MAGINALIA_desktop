@@ -20,7 +20,7 @@
 - [x] T005 `specs/git-sync.md` の索引に無い要件を `specs/index.md` に追加する（状態は `specs/git-sync.md` の記載に合わせ、「検証済み」にはしない）
 - [x] T006 行番号の参照を記号名に置き換える: `specs/reviewer.md`（research.md R4 の方法）
 - [x] T007 行番号の参照を記号名に置き換える: `specs/git-sync.md`、`specs/settings-panel.md`、ほかに残るもの
-- [ ] T008 仕様書を読んで要件ごとのコード・記号・テストを返す `apps/desktop/scripts/spec-trace.mjs` と `spec-trace.d.mts` を作る（パスの解決順は data-model.md）
+- [x] T008 仕様書を読んで要件ごとのコード・記号・テストを返す `apps/desktop/scripts/spec-trace.mjs` と `spec-trace.d.mts` を作る（パスの解決順は data-model.md）
 
 ## Phase 3: User Story 2 - ずれたら自動で分かる (P1)
 
