@@ -58,7 +58,7 @@
 ### 書架
 
 - [x] T027 [US1] テスト追加つきの確認: `specs/shelf-panel.md` の NOT VERIFIED の要件で、自動で確かめられるものにテストを書く
-- [ ] T028 [US1] 対応づけ（テスト追加つき）: `specs/selection-capture.md`
+- [x] T028 [US1] 対応づけ（テスト追加つき）: `specs/selection-capture.md`
 - [ ] T029 [US1] 対応づけ（テスト追加つき）: `specs/reviewer-supplement.md`
 - [ ] T030 [US1] 対応づけ（テスト追加つき）: `specs/library-index.md`（表型）
 

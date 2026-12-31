@@ -2,6 +2,7 @@
 // in the main process), open one document, run the command from the palette, pick another document, select one
 // range in the read-only area, insert it as a fixed block; one undo removes it; a range with a Synced Block marker
 // is refused; Escape inserts nothing.
+// Requirements: PEX-01, PEX-02, PEX-03.
 // Usage: npm run build && node test/project-excerpt-smoke.mjs [--shots <dir>] [--json <file>] [--keep]
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";

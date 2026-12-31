@@ -3,6 +3,7 @@
 // The write itself is covered by src/shelf-quote-correction.test.ts. Here, where the Windows named mutex is missing,
 // the failure must be shown and the record must stay as it was; on Windows no write is attempted.
 // Needs the Reviewer development runtime (sidecars/reviewer/.venv or uv).
+// Requirements: SHC-07.
 // Usage: npm run build && node test/quote-correction-smoke.mjs [--magicap <file>] [--shots <dir>] [--json <file>] [--keep]
 import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
