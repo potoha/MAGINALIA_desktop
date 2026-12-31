@@ -4,6 +4,7 @@ import { serializeQuoteRef } from "@maginalia/writing-core";
 import type { ReviewerQuotation } from "../../reviewer-ipc";
 import type { ResolvedQuoteRef } from "../../reviewer-resolution";
 import { renderResolvedMarkdown, markdownHeadingOffsets } from "../../renderer/export-renderer";
+import { REFERENCE_LIST_MARKER_END, REFERENCE_LIST_MARKER_START } from "../../renderer/reference-list";
 import {
   createExportPresentationSettings,
   isExportPresentationSettings
@@ -25,7 +26,7 @@ function occ(sourceKey: string, offset: number, overrides: Partial<CitationOccur
   return { ...base[sourceKey]!, offset, ...overrides };
 }
 
-describe("citation notation plan (CNT-01〜05)", () => {
+describe("citation notation plan (CNT-01, CNT-02, CNT-03, CNT-04, CNT-05)", () => {
   it("CNT-02: first occurrence is the full form; later ones are short (author-date)", () => {
     const plan = planCitationNotations([occ("a", 0), occ("b", 10), occ("a", 20, { pageLabel: "30" })], { notation: "author-date" });
     expect(plan.map((item) => item.text)).toEqual([
@@ -88,6 +89,11 @@ describe("citation notation plan (CNT-01〜05)", () => {
       .toBe("（Aほか 2020、p.12）");
   });
 
+  it("CNT-02: a later occurrence of a work without an author is named by 『題』", () => {
+    const plan = planCitationNotations([occ("a", 0, { authors: [] }), occ("b", 3), occ("a", 6, { authors: [] })], { notation: "author-date" });
+    expect(plan[2]!.text).toBe("（『近代の文体』 2020、p.12）");
+  });
+
   it("reads the year from stored dates, including full-width digits", () => {
     expect(yearOf("2020-04-01")).toBe("2020");
     expect(yearOf("２０１９年")).toBe("2019");
@@ -141,7 +147,7 @@ function render(text: string, items: Parameters<typeof resolveAll>[1], notation?
   return result.text;
 }
 
-describe("export renderer integration (CNT-01・05)", () => {
+describe("export renderer integration (CNT-01, CNT-05)", () => {
   const m = (id: string, inline = false) => serializeQuoteRef(inline ? { quoteId: id, mode: "normal", display: "inline" } : { quoteId: id, mode: "normal" });
 
   it("re-derives the notation on every export from the order in the composed text", () => {
@@ -176,6 +182,19 @@ describe("export renderer integration (CNT-01・05)", () => {
     expect(render(text, items, "ibid")).toContain("（ウンベルト・エーコ、前掲書、p.11）");
     expect(render(text, items, "full")).toContain("> 本文q2\n\n（ウンベルト・エーコ『開かれた作品』青土社、1990年、p.11）");
     expect(text).toBe(before);
+  });
+
+  it("CNT-01: the reference list is the same whatever the notation", () => {
+    const text = `${m("q1")}\n\n${m("q3")}\n\n${m("q2")}\n\n## 参考文献\n\n${REFERENCE_LIST_MARKER_START}\n${REFERENCE_LIST_MARKER_END}\n`;
+    const items = [
+      { id: "q1", page: "10", source: sourceA },
+      { id: "q3", page: "5", source: sourceB },
+      { id: "q2", page: "11", source: sourceA }
+    ];
+    const list = (notation: "author-date" | "ibid" | "full") => render(text, items, notation).split("## 参考文献")[1];
+    expect(list("author-date")).toContain("開かれた作品");
+    expect(list("ibid")).toBe(list("author-date"));
+    expect(list("full")).toBe(list("author-date"));
   });
 
   it("finds heading lines outside fenced code only", () => {

@@ -1,4 +1,4 @@
-// Real Electron smoke for 0.2.16 表記の自動補完 (#123 §4, CNT-01〜06): open a Project whose manuscript already
+// Real Electron smoke for 0.2.16 表記の自動補完 (#123 §4, CNT-01, CNT-02, CNT-03, CNT-04, CNT-05, CNT-06): open a Project whose manuscript already
 // holds QuoteRefs (a trial Private Shelf in a temp folder, not the real one), export Markdown with each citation
 // notation, reorder the chapters in the editor and export again. The forms (初出・短縮・前掲・同上・1911a/b) must
 // follow the order of the text, and the manuscript markers must stay as they are.

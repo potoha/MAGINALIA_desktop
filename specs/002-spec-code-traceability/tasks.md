@@ -47,7 +47,7 @@
 ### 引用
 
 - [x] T019 [US1] 対応づけ（テスト追加つき）: `specs/quote-insertion.md`
-- [ ] T020 [US1] 対応づけ（テスト追加つき）: `specs/citation-notation.md`
+- [x] T020 [US1] 対応づけ（テスト追加つき）: `specs/citation-notation.md`
 - [ ] T021 [US1] 対応づけ（テスト追加つき）: `specs/citation-uses.md`（表型）
 - [ ] T022 [US1] 対応づけ（テスト追加つき）: `specs/bibliography.md`（表型）
 - [ ] T023 [US1] テスト追加つきの確認: `specs/links-and-synced-blocks.md` の NOT VERIFIED の要件で、自動で確かめられるものにテストを書く

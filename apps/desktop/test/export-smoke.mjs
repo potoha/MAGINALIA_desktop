@@ -13,6 +13,7 @@ const quote = "これはExport smokeの解決済み引用です。";
 const dirtyChildQuote = "これはExport smokeの未保存子引用です。";
 const title = "Export Smoke Book";
 const author = "Export Smoke Author";
+// CNT-01: the exported Markdown carries the full citation form, after Synced Blocks are composed.
 const captureId = "capture-export-smoke";
 const canonicalAnnotationId = "ann:01ARZ3NDEKTSV4RRFFQ69G5FAV";
 const dirtyChildCanonicalAnnotationId = "ann:01ARZ3NDEKTSV4RRFFQ69G5FB0";

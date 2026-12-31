@@ -13,7 +13,7 @@ import {
 } from "./export-presentation-settings";
 
 describe("ExportPresentationSettings", () => {
-  it("provides the 0.2.4 defaults (EXP-05)", () => {
+  it("provides the 0.2.4 defaults (EXP-05, CNT-06)", () => {
     expect(DEFAULT_EXPORT_PRESENTATION_SETTINGS).toEqual({
       paperSize: "A4",
       orientation: "portrait",

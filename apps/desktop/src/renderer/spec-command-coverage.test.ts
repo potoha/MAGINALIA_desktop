@@ -17,7 +17,7 @@ const read = (relative: string): string => readFileSync(path.join(REPO_ROOT, rel
  * Specs whose every requirement names code and tests that hold, and whose tests name it back.
  * Add a file when it has been mapped (specs/002-spec-code-traceability); never remove one.
  */
-const TRACED_SPECS = ["basic-editing", "cm6-editor", "document-history", "export-output", "files-and-projects", "links-and-synced-blocks", "quote-insertion", "saved-versions", "shelf-panel", "workbench"];
+const TRACED_SPECS = ["basic-editing", "citation-notation", "cm6-editor", "document-history", "export-output", "files-and-projects", "links-and-synced-blocks", "quote-insertion", "saved-versions", "shelf-panel", "workbench"];
 const SPECS = readdirSync(path.join(REPO_ROOT, "specs")).filter((name) => name.endsWith(".md") && name !== "index.md" && name !== "commands.md");
 
 /** A requirement is a heading (`### ABC-01 …`) or the first cell of a table row (`| ABC-01 | …`). */
