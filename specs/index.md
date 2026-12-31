@@ -8,7 +8,7 @@
 - 各ファイル末尾の「要確認」に、コードと文書の食い違いを列挙した。仕様本文には書いていない。
 
 - コマンドから要件を引く表は specs/commands.md。BED・PRJ・OUT・LNK・VER・SLF・WBN は、2026-12-29 に今のコードから書き起こした要件で、名前を挙げたテストの先頭にも要件 ID が書いてある。
-- `apps/desktop/src/renderer/spec-command-coverage.test.ts` が、この索引・commands.md・コードのずれを見つける。git-sync.md の 25 要件がまだ索引に無いことは、点検から外してある。
+- `apps/desktop/src/renderer/spec-command-coverage.test.ts` が、この索引・commands.md・コードのずれを見つける。
 
 | 要件ID | 概要 | 機能ファイル | 状態 |
 | --- | --- | --- | --- |
@@ -374,11 +374,36 @@
 | SYNC-01 | 1 フォルダ = 1 リモートの対応 | specs/git-sync.md | 実装済み |
 | SYNC-02 | .magi の UUID で対応し、対応表は machine-local に置く | specs/git-sync.md | 実装済み |
 | SYNC-03 | リモート URL を .git/config に書かない。コピーに接続先が付かない | specs/git-sync.md | 未着手 |
+| SYNC-04 | repo は private で作成し、作成直後と各 push の前に private を確認する | specs/git-sync.md | 実装済み |
+| SYNC-05 | repo 名は maginalia-<kind>-<UUID先頭8桁>。衝突は接尾辞、同名の既存 repo は再対応の候補 | specs/git-sync.md | 実装済み |
+| SYNC-06 | 作成時に delete_branch_on_merge を有効にする | specs/git-sync.md | 実装済み |
+| SYNC-07 | ブランチは main の1本 | specs/git-sync.md | 実装済み |
+| SYNC-08 | 復元：一覧 → 空のフォルダへ clone → .magi 検証 → 登録 | specs/git-sync.md | 実装済み |
+| SYNC-09 | 復元先で Shelf の原本が無い場合は「原本を紐づけ直す」通常状態 | specs/git-sync.md | 実装済み |
+| SYNC-10 | 認証は OAuth App の device flow。client secret を持たない | specs/git-sync.md | 実装済み |
+| SYNC-11 | GitHub の語彙は初回セットアップだけ | specs/git-sync.md | 実装済み |
+| SYNC-12 | 初回導線（接続 → コード入力 → 完了検知 → 保存先作成）。コードの期限は15分 | specs/git-sync.md | 実装済み |
+| SYNC-13 | スコープは repo のみ。広さを接続画面で説明し、アカウント名を表示 | specs/git-sync.md | 実装済み |
+| SYNC-14 | トークンは safeStorage で暗号化。使えない環境では保存しない（平文禁止） | specs/git-sync.md | 実装済み |
+| SYNC-15 | トークンは main プロセスだけ | specs/git-sync.md | 実装済み |
+| SYNC-16 | 失効は確定した 401 で検知。別アカウントで再接続したら push しない | specs/git-sync.md | 実装済み |
+| SYNC-17 | 接続解除はローカルのトークンを消す。リモートは消さない | specs/git-sync.md | 実装済み |
+| SYNC-18 | ブラウザでの承認以外はアプリ内で完結 | specs/git-sync.md | 実装済み |
+| SYNC-19 | 欠番 | specs/git-sync.md | 廃止 |
+| SYNC-20 | Sync は refs/heads/main だけを対象にする | specs/git-sync.md | 実装済み |
+| SYNC-21 | 送るのは意味のある checkpoint だけ | specs/git-sync.md | 実装済み |
+| SYNC-22 | checkpoint は既存の createHistorySnapshot を使う | specs/git-sync.md | 実装済み |
+| SYNC-23 | 排他は既存の .git/maginalia-operation.lock に揃える | specs/git-sync.md | 実装済み |
 | SYNC-24 | 失敗しても、ローカルの保存と編集を止めない | specs/git-sync.md | 実装済み |
 | SYNC-25 | 明示操作なしに、公開やリモートの追加を行わない | specs/git-sync.md | 実装済み |
 | SYNC-26 | 履歴の書き換え・自動マージ・conflict marker を行わない | specs/git-sync.md | 実装済み |
 | SYNC-27 | diverged では両方の履歴を保ち、何も変更しない | specs/git-sync.md | 実装済み |
 | SYNC-28 | fast-forward のみで進める | specs/git-sync.md | 実装済み |
+| SYNC-29 | .gitignore の既定を冪等に追記する | specs/git-sync.md | 実装済み |
+| SYNC-30 | push 前の検査（除外パターン、100 MiB 超、秘密情報） | specs/git-sync.md | 実装済み |
+| SYNC-31 | 過去の History に入った原本にも効かせる | specs/git-sync.md | 実装済み |
+| SYNC-32 | 将来拡張（Shelf から Project へ貼った画像） | specs/git-sync.md | 廃止 |
+| SYNC-33 | 同期の状態と自動同期の設定をフッターに常に出す | specs/git-sync.md | 実装済み |
 | SYNC-34 | Workdesk のバックアップ 1 つに、中のプロジェクトも含められる | specs/git-sync.md | 実装済み |
 | BED-01 | 太字・斜体・コード | specs/basic-editing.md | 実装済み |
 | BED-02 | 見出し 1〜6・本文にする | specs/basic-editing.md | 実装済み |

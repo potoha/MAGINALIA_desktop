@@ -3,7 +3,7 @@
 - 機能の略称：LIC（要件 ID の接頭辞）
 - 追加バージョン：v0.2.0
 - 状態：**下書き**。ユーザー確認前。「検証済み」は最終チェック後のみ付ける。
-- 基準：決定は `D:\python\MAGINALIA_IDE\plan\09_DECISION_LOG.md:108`（D073）。実装は Desktop PR #112 で、`codex/mb-s8-b4-wiring` にマージ済み（2026-11-25 時点の先頭 `a2a1824`。`LICENSE` は AGPL）。
+- 基準：決定は `D:\python\MAGINALIA_IDE\plan\09_DECISION_LOG.md`（D073）。実装は Desktop PR #112 で、`codex/mb-s8-b4-wiring` にマージ済み（2026-11-25 時点の先頭 `a2a1824`。`LICENSE` は AGPL）。
 - 下の「関連コード」は、特記がない限り、リポジトリ直下（`codex/mb-s8-b4-wiring`）からのパス。
 
 ## 実装方針
@@ -20,10 +20,10 @@
   - README の License 節は、0.2.0 以降が AGPL-3.0-or-later、0.1.x 以前が MIT（`LICENSE-MIT-0.1.txt`）であることを書く。
   - `NOTICE` は、0.2.0 以降が AGPL-3.0-or-later であること、0.1.x が MIT のままであること、名称・ロゴが許諾対象外であること、利用者のデータの所有権を主張しないことを書く。
   - 実機: 未確認
-- 関連コード：LICENSE:1-3；LICENSE-MIT-0.1.txt；README.md:93-97；NOTICE:6-25；apps/desktop/package.json:4；packages/format/package.json:5
+- 関連コード：LICENSE:1-3；LICENSE-MIT-0.1.txt；README.md；NOTICE:6-25；apps/desktop/package.json；packages/format/package.json
 - テスト：テストなし
 - 状態：検証済み（2026-11-25 最終チェック。LICENSE・NOTICE・package.json の実物で確認（AGPL-3.0-or-later）。基準・状態の記述は PR #112 マージ前のもの）
-- 備考：基準ブランチでは `LICENSE` が MIT（`LICENSE:1`）、`NOTICE` が MIT（`NOTICE:6`）、`README.md:95` が MIT と書く。PR #112（Draft）がマージされるまで、この要件は基準ブランチでは満たされない。状態は基準ブランチの現状に合わせて「未着手」にした（PR #112 のブランチだけで見れば実装済み）。要確認 #1。
+- 備考：基準ブランチでは `LICENSE` が MIT（`LICENSE:1`）、`NOTICE` が MIT（`NOTICE:6`）、`README.md` が MIT と書く。PR #112（Draft）がマージされるまで、この要件は基準ブランチでは満たされない。状態は基準ブランチの現状に合わせて「未着手」にした（PR #112 のブランチだけで見れば実装済み）。要確認 #1。
 
 ### LIC-02 貢献者同意（CLA 相当）を置く
 - 受け入れ条件：
@@ -31,7 +31,7 @@
   - `.github/PULL_REQUEST_TEMPLATE.md` に同意のチェックボックスがある。
   - CLA を自動で集めるツール（CLA Assistant などのワークフロー）は使わない（0.2.0）。
   - 実機: 未確認
-- 関連コード：CONTRIBUTING.md:16-22；`.github/workflows`（無い）；`.github/PULL_REQUEST_TEMPLATE.md:5`
+- 関連コード：CONTRIBUTING.md；`.github/workflows`（無い）；`.github/PULL_REQUEST_TEMPLATE.md`
 - テスト：テストなし
 - 状態：検証済み（2026-11-25 最終チェック。CONTRIBUTING.md と PR テンプレートの実物で確認）
 - 備考：PO 判断（2026-11-25、D075）で、D073 の「CLA なし」を改め、CONTRIBUTING の同意文とチェックボックスを CLA 相当として採用する。同意文の法的な有効性は未確認で、外部のコード貢献を受ける前に専門家の確認を推奨する（ADR 0020）。ブランチの履歴では CLA の自動化（`41f535f`）が追加され、後に外された（`d25e59d`）。
@@ -46,7 +46,7 @@
   - 問い合わせ先は GitHub Issues。
   - README と `NOTICE` が `TRADEMARKS.md` へリンクする。
   - 実機: 未確認
-- 関連コード：TRADEMARKS.md:1-30（日本語）、:31 以降（English）；README.md:98；NOTICE:11-15
+- 関連コード：TRADEMARKS.md（日本語） 以降（English）；README.md；NOTICE:11-15
 - テスト：テストなし
 - 状態：検証済み（2026-11-25 最終チェック。TRADEMARKS.md の実物で確認）
 - 備考：基準ブランチに `TRADEMARKS.md` は無い。基準ブランチの `NOTICE` は商標を MIT の対象外とする表現（`NOTICE:7-12`）。
@@ -56,7 +56,7 @@
   - `NOTICE` は、MAGINALIA Collector（別リポジトリ `potoha/MAGINALIA-Collector`）が MIT License であり、MAGINALIA に同梱された Collector の複製もそのライセンスを保つ、と書く。
   - 同梱の Collector の拡張機能と Host のライセンス表記（`LICENSE.txt`・`NOTICE.txt`・`NODE-LICENSE.txt`）が、`resources/collector-host/` に入る。
   - 実機: 未確認
-- 関連コード：NOTICE:17-19；apps/desktop/packaging/electron-builder.json:25（基準ブランチ）
+- 関連コード：NOTICE:17-19；apps/desktop/packaging/electron-builder.json（基準ブランチ）
 - テスト：テストなし
 - 状態：実装済み（このリポジトリの分。Collector リポジトリの表記は未確認）
 - 備考：`NOTICE` の記述は PR #112 でこのブランチに入った。同梱ファイルの配置は基準ブランチで実装済み（INS-06）。
@@ -66,5 +66,5 @@
 2. 解決：PO 判断（2026-11-25、D075）で CLA 相当を採用。残りは同意文の法的有効性の確認。
 3. 解決：ADR 0020 を MAGINALIA_IDE（PR #32）に作成。PO の確認待ち。
 4. 新規ファイルへの SPDX ヘッダ（`CONTRIBUTING.md` の進め方 4）が実際に付いているかは、この調査では確認していない（`apps/desktop/src/*.ts` で `SPDX-License-Identifier` を含むファイルは 0 件）。要件にはしていない。
-5. 商用ライセンスの提供（README.md:97）、`beyond the Word.` の権利者の表記（`NOTICE:3`「MADA 5sounds (go-on)」）は、D073 に書かれていない。要件にしていない。
+5. 商用ライセンスの提供（README.md）、`beyond the Word.` の権利者の表記（`NOTICE:3`「MADA 5sounds (go-on)」）は、D073 に書かれていない。要件にしていない。
 6. インストーラや製品内にライセンスを表示する要件は、読んだ文書に無い。

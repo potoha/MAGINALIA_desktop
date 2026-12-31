@@ -11,7 +11,7 @@
 
 ### 1. 永続化（user 範囲）
 - 保存先は `userData/settings/user-settings.json`。形式は `{version:1, values:{<settingId>:value}, keybindings:{overrides:{}}}`、UTF-8、絶対パスを含まない。
-- 書き込みは tmp → rename（`first-run-setup.ts:65-130` と同じ方式）。破損時は `.corrupt-<ts>` へ退避して既定値で起動する。未知の設定 ID は保持する。書き込み失敗は UI に表示し、メモリ上の値は維持する。
+- 書き込みは tmp → rename（`first-run-setup.ts`（`FirstRunJournalStore`・`constructor`・`load`・`save`） と同じ方式）。破損時は `.corrupt-<ts>` へ退避して既定値で起動する。未知の設定 ID は保持する。書き込み失敗は UI に表示し、メモリ上の値は維持する。
 - 既存の `SettingsRegistry` と adapter（localStorage）は変更しない。ファイルを正本、localStorage を adapter が書くキャッシュとして扱う。起動時にファイル → registry の一方向で値を流し込み、パネルでの変更後にファイルへ書く。キーバインドも `KeybindingService.setBinding` / `resetBinding` を通して同様に扱う。
 - 移行: ファイルが無い初回だけ、現在の registry 値とキーバインド上書き（localStorage 由来）をスナップショットし、`wx` で作成する。localStorage のキーは消さない。再移行はしない。
 
@@ -47,7 +47,7 @@ apps/desktop/src/features/settings-panel/
 
 ### 5. ショートカット
 - 一覧は `commandRegistry` の public コマンドと `KeybindingService` の実効バインドから作る。検索はコマンド名・ID の部分一致。
-- 記録は `parseKeyboardEvent` / `formatKeybinding` を再利用し、`settings-center.ts:620-652` の挙動を新しい入力欄へ移植する。Esc は記録だけをキャンセルし、タブやダイアログを閉じない。
+- 記録は `parseKeyboardEvent` / `formatKeybinding` を再利用し、`settings-center.ts` の挙動を新しい入力欄へ移植する。Esc は記録だけをキャンセルし、タブやダイアログを閉じない。
 - `setBinding` が `kind:"conflict"` を返したら衝突先を表示し、置換・キャンセルを選ばせる（`makeConflictPanel` 相当を新実装）。予約キーは `isSafeUserBinding` に従う。リセットはコマンド単位で `resetBinding` を呼ぶ。
 - 「ショートカット一覧」は別カテゴリ。`maginalia.settings.shortcuts` と `maginalia.help.cheatSheet` が、それぞれのカテゴリを開く。
 
@@ -157,7 +157,7 @@ reviewer は U2、U3、U5、U7、U9 の後に入れる。
 
 ### SET-08 設定の永続化
 - 受け入れ条件：ユーザー設定を変更してアプリを再起動しても、変更が保持されている。0.2.0 までの localStorage の値（`maginalia.renderer.preferences.v1`）は、初回起動時に新しい保存先へ移行され、失われない。
-- 関連コード：apps/desktop/src/features/settings-panel/shared/settings-schema.ts、apps/desktop/src/features/settings-panel/main/settings-file-store.ts、apps/desktop/src/features/settings-panel/main/settings-ipc-handlers.ts、apps/desktop/src/features/settings-panel/main/register-main.ts、apps/desktop/src/features/settings-panel/shared/preload-api.ts、apps/desktop/src/features/settings-panel/renderer/user-settings-sync.ts、apps/desktop/src/features/settings-panel/renderer/value-sync.ts、apps/desktop/src/features/settings-panel/renderer/register.ts；apps/desktop/src/renderer/main.ts:1700-1731（localStorage adapter）、apps/desktop/src/renderer/renderer-preferences.ts；apps/desktop/src/main.ts（`registerSettingsPanelMain` 1 行）、apps/desktop/src/preload-api.ts（`settingsPanel` 公開）
+- 関連コード：apps/desktop/src/features/settings-panel/shared/settings-schema.ts、apps/desktop/src/features/settings-panel/main/settings-file-store.ts、apps/desktop/src/features/settings-panel/main/settings-ipc-handlers.ts、apps/desktop/src/features/settings-panel/main/register-main.ts、apps/desktop/src/features/settings-panel/shared/preload-api.ts、apps/desktop/src/features/settings-panel/renderer/user-settings-sync.ts、apps/desktop/src/features/settings-panel/renderer/value-sync.ts、apps/desktop/src/features/settings-panel/renderer/register.ts；apps/desktop/src/renderer/main.ts（`requireExportController`・`updateExportPresentationSettings`：localStorage adapter）、apps/desktop/src/renderer/renderer-preferences.ts；apps/desktop/src/main.ts（`registerSettingsPanelMain` 1 行）、apps/desktop/src/preload-api.ts（`settingsPanel` 公開）
 - テスト：apps/desktop/src/features/settings-panel/shared/settings-schema.test.ts、apps/desktop/src/features/settings-panel/main/settings-main.test.ts、apps/desktop/src/features/settings-panel/renderer/settings-sync.test.ts、apps/desktop/src/features/settings-panel/renderer/register.test.ts、apps/desktop/src/preload-api.test.ts；apps/desktop/src/settings-smoke.ts（ファイルの往復と再起動後の保持。更新済み・実機未実行）
 - 状態：検証済み
 - 備考：実機での再起動確認が必要（モックでは検証済みにしない）。登録設定でない `optimizeDroppedImages` と `version` は移行対象外で、localStorage（`maginalia.renderer.preferences.v1`）に残る。
@@ -166,7 +166,7 @@ reviewer は U2、U3、U5、U7、U9 の後に入れる。
 
 ### SET-09 ショートカットの登録と機能検索
 - 受け入れ条件：「ショートカット」カテゴリで、(a) コマンドの一覧が表示され、(b) 検索ボックスにコマンド名、コマンド ID、または現在のキー（表示形式・正規化形式）の一部を入力すると、一致するコマンドだけが表示され、(c) コマンドの入力欄にフォーカスして実際にキーを押すと、そのキーの組み合わせが登録され、(d) ほかのコマンドと衝突するときは衝突先が表示され、(e) 記録中に Esc を押すとキャンセルされ、(f) 登録した組み合わせは再起動後も有効で、(g) コマンドごとに既定値へ戻せる。
-- 関連コード：apps/desktop/src/features/settings-panel/renderer/shortcuts/shortcuts-category.ts（:465-495）、apps/desktop/src/features/settings-panel/renderer/shortcuts/shortcuts-model.ts、apps/desktop/src/features/settings-panel/renderer/shortcuts/cheatsheet-category.ts、apps/desktop/src/features/settings-panel/renderer/register.ts（記録中のキーを `preventDefault` で確保する window capture リスナー、ネイティブメニューの `isModalOpen`）、apps/desktop/src/renderer/main.ts:4949（`event.defaultPrevented` の早期 return）
+- 関連コード：apps/desktop/src/features/settings-panel/renderer/shortcuts/shortcuts-category.ts（`mountShortcuts`）、apps/desktop/src/features/settings-panel/renderer/shortcuts/shortcuts-model.ts、apps/desktop/src/features/settings-panel/renderer/shortcuts/cheatsheet-category.ts、apps/desktop/src/features/settings-panel/renderer/register.ts（記録中のキーを `preventDefault` で確保する window capture リスナー、ネイティブメニューの `isModalOpen`）、apps/desktop/src/renderer/main.ts（`submitProjectCreation`：`event.defaultPrevented` の早期 return）
 - テスト：apps/desktop/src/features/settings-panel/renderer/shortcuts/shortcuts-category.test.ts、apps/desktop/src/features/settings-panel/renderer/shortcuts/shortcuts-model.test.ts、apps/desktop/src/features/settings-panel/renderer/shortcuts/cheatsheet-category.test.ts、apps/desktop/src/features/settings-panel/renderer/shortcuts/shortcuts-toolbar.test.ts、apps/desktop/src/features/settings-panel/renderer/register.test.ts；apps/desktop/src/settings-smoke.ts（OS のキー入力。更新済み・実機未実行）
 - 状態：検証済み
 - 備考：完成の関門。現行の SettingsCenter の Shortcuts タブ（`shortcut-recorder`、衝突通知）の挙動を引き継ぐ。「ショートカット一覧」（cheatsheet）は、別カテゴリとして残す。

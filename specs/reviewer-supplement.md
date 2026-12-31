@@ -6,7 +6,7 @@
 - 注意：`MAGINALIA_IDE/plan/17`（`17_CAPTURE_REVIEW_UX_SPEC.md` の §17.6）に書き戻し済み（2026-12-04 時点で IDE 側は未コミット）。canonical-plan gate は plan/17・plan/31 を確認。
 
 ## 背景
-- 古い形式（`schema: 1`）の `.magicap` は、`sourceKind` と取得日（`get.date`）を持たない。0.2.0 の Desktop は、そのような引用を `source-provenance-missing` で保留にし、Shelf に書かなかった（0.2.0 の時点では `apps/desktop/src/reviewer-shelf-reconciliation.ts:224-228`。現行では同ファイルの `sourceKind` 検査、約 :249-252）。
+- 古い形式（`schema: 1`）の `.magicap` は、`sourceKind` と取得日（`get.date`）を持たない。0.2.0 の Desktop は、そのような引用を `source-provenance-missing` で保留にし、Shelf に書かなかった（0.2.0 の時点では `apps/desktop/src/reviewer-shelf-reconciliation.ts`（`stableDigestRecord`）。現行では同ファイルの `sourceKind` 検査、約 :249-252）。
 - 実機調査（2026-11-29）では、承認済み 8 件のうち 7 件がこれで止まっていた。
 - schema 1 の取り込みにも、`packageId`、`createdAt`、`book.isbn13` は入っている（`sidecars/contracts/magicap-v1-manifest.schema.json`）。足りないのは種別と取得日だけ。
 - schema 2・3 は `source` と `get` を必ず持つので、この件の対象外（変更しない）。
@@ -30,7 +30,7 @@
 - 時刻の扱い：導出した取得日を UTC で整形すると、日本時間では最大 9 時間ずれて、日付が変わりうる。ローカル時刻にするか、実装で決める（決定 2 を参照）。
 - Shelf が 2 つあるとき（登録先を変えたとき）：補足は sidecar にあり、有効な Shelf に適用される。もう一方は、有効になったときに追いつく。
 - ユーザーが注釈を消した・壊した場合は、その注釈を飛ばす。有効な編集は、書き換えの対象外の項目なので残る。
-- 書いた後に OS のタイムゾーンを変えると、派生記録の `getDate` が変わる。S3 の `annotationUpdatable`（reviewer-shelf-materializer.ts:201-216）は、`stableDigest` が一致し、`source.kind`・`get.date` が書いたときの `valueDigest` のままなら、派生から派生への `getDate` の更新も許すので、この場合は `conflict` にならない。利用者がその 2 項目を直していれば `values-changed` で書き換えない。このタイムゾーン変更の経路を直接確かめる自動テストは確認していない（NOT VERIFIED）。
+- 書いた後に OS のタイムゾーンを変えると、派生記録の `getDate` が変わる。S3 の `annotationUpdatable`（reviewer-shelf-materializer.ts（`annotationUpdatable`））は、`stableDigest` が一致し、`source.kind`・`get.date` が書いたときの `valueDigest` のままなら、派生から派生への `getDate` の更新も許すので、この場合は `conflict` にならない。利用者がその 2 項目を直していれば `values-changed` で書き換えない。このタイムゾーン変更の経路を直接確かめる自動テストは確認していない（NOT VERIFIED）。
 - ログには、件数とコードだけを出す（ISBN・本文・パスは出さない）。
 
 ## 要件

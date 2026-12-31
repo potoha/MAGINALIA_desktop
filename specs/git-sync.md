@@ -20,7 +20,7 @@
 
 ### SYNC-01 1 フォルダ = 1 リモートの対応
 - 受け入れ条件：同じ `folderId` の登録は 1 件だけ保持される。同じ `folderId` を別の場所から登録しようとすると、既存の登録を変えずに `needs-review` を返す。
-- 関連コード：`apps/desktop/src/sync/sync-remotes.ts:120`（`register`）
+- 関連コード：`apps/desktop/src/sync/sync-remotes.ts`（`register`）
 - テスト：`apps/desktop/src/sync/sync-remotes.test.ts`（「updates the entry for the same folder instead of duplicating it」「refuses to register the same UUID at a second location」）
 - 状態：実装済み
 - 備考：対応表の側が本 PR の範囲で、受け入れ条件はここで完結する。リモートの作成（private repo、repo 名、種別ごとの除外）は S5。
@@ -32,7 +32,7 @@
   - `.magi`、portable なファイル、`.git/config` に、絶対パス、アカウント情報、リモート URL、トークンが出ない（レジストリを使った後のフォルダを走査して確認する）。
   - 書き込みは、同じディレクトリの一時ファイルに書いて rename する。完了後に一時ファイルが残らない。
   - 日本語名のフォルダと、NFC/NFD の違いのあるパス、大文字小文字だけが違う Windows のパスを、同じ場所として扱う。
-- 関連コード：`apps/desktop/src/sync/sync-remotes-schema.ts:108`、`apps/desktop/src/sync/sync-remotes-schema.ts:117`、`apps/desktop/src/sync/sync-remotes.ts:69`、`apps/desktop/src/sync/sync-remotes.ts:190`
+- 関連コード：`apps/desktop/src/sync/sync-remotes-schema.ts`（`validateSyncRemoteEntry`）、`apps/desktop/src/sync/sync-remotes-schema.ts`（`parseSyncRemotes`）、`apps/desktop/src/sync/sync-remotes.ts`（`SyncRemoteRegistry`）、`apps/desktop/src/sync/sync-remotes.ts`（`writeAtomically`）
 - テスト：`apps/desktop/src/sync/sync-remotes.test.ts`、`apps/desktop/src/sync/sync-remotes-portable.test.ts`
 - 状態：実装済み
 - 備考：実機（Electron の `userData` 配下）での確認は未実施。配線は S8 以降。
@@ -42,7 +42,7 @@
   - レジストリの操作の前後で、フォルダ内のファイル（`.git/config` を含む）の内容が変わらない。
   - 登録済みのフォルダを複製し、複製側の場所で `resolveFolder` を呼ぶと `needs-review` を返し、接続先（owner、repo）を返さない。
   - fetch/push が URL をコードから明示的に渡すこと（本 PR の範囲外）。
-- 関連コード：`apps/desktop/src/sync/sync-remotes.ts:104`（`resolveFolder`）
+- 関連コード：`apps/desktop/src/sync/sync-remotes.ts`（`resolveFolder`）
 - テスト：`apps/desktop/src/sync/sync-remotes-portable.test.ts`（「does not carry the connection to a copied folder」）、`apps/desktop/src/sync/sync-remotes.test.ts`（「same UUID in another place」）
 - 状態：実装済み（第2ブロックで3つ目の条件を満たした：`git-transport.test.ts`「never writes the remote URL or credentials to .git/config (SYNC-03, SEC-03)」）
 - 備考：登録側（URL を保存しない、コピーに付かない）は第1ブロックで実装。fetch/push が URL をコードから渡す部分は S6（`apps/desktop/src/sync/git-transport.ts`）。移動したフォルダも同じ扱いになるため、利用者の確認後に `confirmRelocation` で場所を付け替える。
@@ -50,20 +50,20 @@
 
 ### SYNC-04 repo は private で作成し、作成直後と各 push の前に private を確認する
 - 受け入れ条件：作成 API に `private: true` を渡す。作成応答と、各 push 前の `GET /repos/:o/:r` の `private` が偽なら push せず NEEDS_REVIEW（F18）。
-- 関連コード：`apps/desktop/src/sync/hosting-provider.ts`（`createPrivateRepository`、`getRepository`）、`apps/desktop/src/sync/sync-orchestrator.ts:119`（`runSync`）
+- 関連コード：`apps/desktop/src/sync/hosting-provider.ts`（`createPrivateRepository`、`getRepository`）、`apps/desktop/src/sync/sync-orchestrator.ts`（`runSync`）
 - テスト：`sync-orchestrator.test.ts`（「creates maginalia-<kind>-<uuid8>, private, and pushes History」「a repository made public is not pushed to (F18, SEC-07)」）
 - 状態：実装済み（模擬サーバーで確認。実 GitHub は未確認）
 
 ### SYNC-05 repo 名は `maginalia-<kind>-<UUID先頭8桁>`。衝突は接尾辞、同名の既存 repo は再対応の候補
 - 受け入れ条件：名前と説明（`MAGINALIA backup`）に私的な語を含めない。422 は `-2` 以降で最大5回。同名の repo が「非公開・接続中のアカウントの持ち物・説明が一致・ブランチやタグが一切無い空のリポジトリ」ときは、途中で切れた前回の作成の続きとして使う。それ以外で、1回目に同名の repo があれば作成せず `existing-repository` を返す。
-- 関連コード：`apps/desktop/src/sync/sync-data-boundary.ts:210`（`backupRepositoryName`）、`apps/desktop/src/sync/sync-setup.ts:39`
+- 関連コード：`apps/desktop/src/sync/sync-data-boundary.ts`（`backupRepositoryName`）、`apps/desktop/src/sync/sync-setup.ts`（`setupBackupDestination`）
 - テスト：`sync-orchestrator.test.ts`（「repo names carry no private words」「offers an existing same-name repository for re-linking instead of creating (SYNC-05)」）
 - 状態：実装済み
 - 備考：Workdesk の kind は repo 名では `workdesk`（内部の kind は `workbench`）。
 
 ### SYNC-06 作成時に `delete_branch_on_merge` を有効にする
 - 受け入れ条件：作成後に PATCH する。失敗しても作成は成功扱い。
-- 関連コード：`apps/desktop/src/sync/hosting-provider.ts:165`、`apps/desktop/src/sync/sync-setup.ts`
+- 関連コード：`apps/desktop/src/sync/hosting-provider.ts`（`enableDeleteBranchOnMerge`）、`apps/desktop/src/sync/sync-setup.ts`
 - テスト：`sync-orchestrator.test.ts`（「creates maginalia-…」で `deleteBranchOnMerge` が真）
 - 状態：実装済み（一部）
 - 備考：「後で再試行する」は未実装。結果は setup の戻り値に残すだけ（要確認）。
@@ -76,7 +76,7 @@
 
 ### SYNC-08 復元：一覧 → 空のフォルダへ clone → `.magi` 検証 → 登録
 - 受け入れ条件：MAGINALIA の repo だけを一覧に出す。空でない復元先は拒否し、何も消さない。clone 後に `.git/config` から remote/branch を除く。`.magi` が無い・不正なら登録しない。登録後は通常の Sync が続く。
-- 関連コード：`apps/desktop/src/sync/sync-restore.ts:38`（`listRestoreCandidates`）、`:89`（`restoreBackup`）
+- 関連コード：`apps/desktop/src/sync/sync-restore.ts`（`listRestoreCandidates`）、`:89`（`restoreBackup`）
 - テスト：`sync-restore.test.ts`（4件）
 - 状態：実装済み（ロジックとダイアログ。実機未確認）
 
@@ -88,7 +88,7 @@
 
 ### SYNC-10 認証は OAuth App の device flow。client secret を持たない
 - 受け入れ条件：コード要求と polling だけ。`client_id` が空なら始めない。送信先は許可リスト（github.com / api.github.com と、未パッケージのビルドでのループバック試験ホストだけ）。
-- 関連コード：`apps/desktop/src/sync/device-flow.ts`、`apps/desktop/src/sync/sync-auth.ts:44`、`apps/desktop/src/sync/hosting-endpoints.ts`
+- 関連コード：`apps/desktop/src/sync/device-flow.ts`、`apps/desktop/src/sync/sync-auth.ts`（`beginSignIn`）、`apps/desktop/src/sync/hosting-endpoints.ts`
 - テスト：`sync-auth.test.ts`（「refuses to start without a client id…」「allows only the hosting origins and loopback test host」）、`backup-sync-main.test.ts`（「the loopback test host is never used by a packaged build (SEC-14)」）
 - 状態：実装済み（実 GitHub は NOT VERIFIED。OAuth App の登録は人の作業）
 
@@ -108,7 +108,7 @@
 - 状態：実装済み
 
 ### SYNC-14 トークンは safeStorage で暗号化。使えない環境では保存しない（平文禁止）
-- 関連コード：`apps/desktop/src/sync/credential-store.ts:111`
+- 関連コード：`apps/desktop/src/sync/credential-store.ts`（`SafeStorageCredentialStore`）
 - テスト：`credential-store.test.ts`（「refuses to save when OS encryption is unavailable (F12)…」ほか）
 - 状態：実装済み
 - 備考：Linux で鍵束が無いと Electron は `basic_text` になり、`isEncryptionAvailable()` が偽になる。このときダイアログは「この環境では接続情報を安全に保存できない」を出す（コンテナで確認）。
@@ -124,7 +124,7 @@
 - 状態：実装済み
 
 ### SYNC-17 接続解除はローカルのトークンを消す。リモートは消さない
-- 関連コード：`apps/desktop/src/sync/sync-auth.ts:75`（`disconnect`）
+- 関連コード：`apps/desktop/src/sync/sync-auth.ts`（`disconnect`）
 - テスト：`backup-sync-main.test.ts`（disconnect を含む通し）
 - 状態：実装済み（一部）
 - 備考：対応表の項目は残す（同じアカウントで再接続すればそのまま再開）。要件の「対応表の接続を無効にする」は、トークンが無ければ送らないことで満たしている扱い（要確認）。GitHub 側の許可の取り消しは案内のみ。
@@ -150,7 +150,7 @@
   - 自動（終了時のみ）：終了時だけ送る。
   - 15分の idle の送信と「約200文字以上」の条件は廃止した。
   - 保存先の項目は `sync-remotes.json` の `send`（`manual`・`every-10`・`every-30`・`every-60`・`on-close`）。項目が無い記録と復元したフォルダは手動。
-- 関連コード：`apps/desktop/src/sync/sync-scheduler.ts:75`
+- 関連コード：`apps/desktop/src/sync/sync-scheduler.ts`（`SyncScheduler`）
 - テスト：`sync-scheduler.test.ts`、`sync-review-fixes.test.ts`
 - 状態：実装済み
 
@@ -161,34 +161,34 @@
 - 備考：History の無いフォルダの初回だけ、保存先作成で `initializeExistingRepository` を使う（新規追加。目印ファイル不要・あれば拒否、`.gitignore` を守る）。
 
 ### SYNC-23 排他は既存の `.git/maginalia-operation.lock` に揃える
-- 関連コード：`apps/desktop/src/repository-local-history.ts:2802`（`withLocalHistoryOperation`）
+- 関連コード：`apps/desktop/src/repository-local-history.ts`（`withLocalHistoryOperation`）
 - テスト：`git-transport.test.ts`（「the Sync operation and a checkpoint never run at the same time (F8, SYNC-23)」「a lock held by another process…」）
 - 状態：実装済み
 
 ### SYNC-24 失敗しても、ローカルの保存と編集を止めない
 - 受け入れ条件：接続・関係・ローカル・実行中・確認要因の全組み合わせで `deriveSyncState` が例外なく状態を返す。offline、ahead、behind、未 fetch は「同期待ち」、401 は「再接続が必要」に畳まれる。保存を止める状態や動作は定義しない。
-- 関連コード：`apps/desktop/src/sync/sync-state.ts:81`
+- 関連コード：`apps/desktop/src/sync/sync-state.ts`（`deriveSyncState`）
 - テスト：`apps/desktop/src/sync/sync-state.test.ts`
 - 状態：実装済み
 - 備考：受け入れ条件は状態の写像で完結する。保存を妨げない実行（非同期、予算）は S8 で別途確認する。
 
 ### SYNC-25 明示操作なしに、公開やリモートの追加を行わない
 - 受け入れ条件：`decideSync` が返す動作に、リポジトリの作成・可視性の変更・リモートの追加は無い。保存先が見つからない、または SETUP 外で空の場合は、何も書かず `NEEDS_REVIEW`（remote-missing）になる。
-- 関連コード：`apps/desktop/src/sync/sync-decision.ts:97`
+- 関連コード：`apps/desktop/src/sync/sync-decision.ts`（`decideSync`）
 - テスト：`apps/desktop/src/sync/sync-decision.test.ts`
 - 状態：実装済み
 - 備考：受け入れ条件は判定表で完結する。実行側の確認は S8。
 
 ### SYNC-26 履歴の書き換え、自動マージ、conflict marker の書き込みを行わない
 - 受け入れ条件：`decideSync` が返す書き込み動作は push、初回 push、fast-forward の3つだけ。push は `refs/heads/main:refs/heads/main` に固定され、`force` は `false`。push が reject された場合は、再 fetch して再判定する（force に切り替えない）。
-- 関連コード：`apps/desktop/src/sync/sync-decision.ts:26`、`apps/desktop/src/sync/sync-decision.ts:97`
+- 関連コード：`apps/desktop/src/sync/sync-decision.ts`（`SYNC_REFSPEC`）、`apps/desktop/src/sync/sync-decision.ts`（`decideSync`）
 - テスト：`apps/desktop/src/sync/sync-decision.test.ts`（「the only writing actions are push, initial push and fast-forward」）
 - 状態：実装済み
 - 備考：受け入れ条件は判定表で完結する。事前・事後の refs 検証（EXT-02）は S6/S8。
 
 ### SYNC-27 diverged では、両方の履歴を保ち、作業ツリーを変更しない
 - 受け入れ条件：relation が diverged のとき、`decideSync` は `keep-both`（`mutatesRepository: false`）、結果の状態 `NEEDS_REVIEW`、原因 `diverged` を返す。他の入力（未保存の編集、SETUP）の組み合わせによらず書き込み動作にならず、入力を変更しない。表示は「同期に確認が必要」と原因の 1 文で、ローカルの内容が保たれる旨を含む。
-- 関連コード：`apps/desktop/src/sync/sync-decision.ts:97`、`apps/desktop/src/sync/sync-messages.ts:58`
+- 関連コード：`apps/desktop/src/sync/sync-decision.ts`（`decideSync`）、`apps/desktop/src/sync/sync-messages.ts`（`describeSyncState`）
 - テスト：`apps/desktop/src/sync/sync-decision.test.ts`（「diverged is read-only for every combination」）、`apps/desktop/src/sync/sync-messages.test.ts`
 - 状態：実装済み
 - 備考：実際に refs と作業ツリーが変わらないことの確認（実 Git）は S6/S8。
@@ -197,14 +197,14 @@
 - 受け入れ条件：behind のとき、作業ツリーに未保存の編集が無ければ fast-forward、あれば fast-forward せず保存を待って再判定する（「同期待ち」）。merge、rebase、reset に当たる動作は定義しない。
 - 途中停止からの復旧：書き換える前に `.git/maginalia-receive.json` に「どの版からどの版へ」を記録する。次の履歴の操作が、各ファイルが古い版か新しい版のどちらかである（または無い）ことを確かめて最後まで進める。どちらでもないファイルがあれば何も書かず、「確認が必要」にして名前を示す。
 - 受け取り後：開いている文書のうち未保存の編集が無いものは読み直す。編集があるものはそのままで、保存は外部変更として止まる（上書きしない）。
-- 関連コード：`apps/desktop/src/sync/sync-decision.ts:97`
+- 関連コード：`apps/desktop/src/sync/sync-decision.ts`（`decideSync`）
 - テスト：`apps/desktop/src/sync/sync-decision.test.ts`
 - 状態：実装済み
 - 備考：plan 21 への明文化（D 案）は別途。
 
 ### SYNC-29 `.gitignore` の既定を冪等に追記する
 - 受け入れ条件：保存先作成時に不足分だけを追記し、既存行は変えない。History の無いフォルダでは History を始める前に書く。
-- 関連コード：`apps/desktop/src/sync/sync-data-boundary.ts:59`（`ensureBackupGitignore`）
+- 関連コード：`apps/desktop/src/sync/sync-data-boundary.ts`（`ensureBackupGitignore`）
 - テスト：`sync-orchestrator.test.ts`（「.gitignore defaults are appended once and existing lines are kept」「files excluded from backup never enter the new History」）
 - 状態：実装済み
 - 備考：除外の既定は、Shelf が `sources/`、`covers/*`（`covers/README.md` は許可）、画像・PDF・音声・動画・Office・電子書籍・圧縮ファイル。Workdesk が `projects/`（SYNC-34 で含めたときは、子ごとに Project の除外を使う）。Project が `assets/`（要確認 4）。
@@ -216,7 +216,7 @@
 - 受け入れ条件：該当があれば push せず NEEDS_REVIEW。パス名は画面に出すがログに残さない。50 MiB 超は警告のみ。
 - 秘密情報の規則は `secret-patterns.ts` の 1 か所（ローカル History・作業ツリー取得・push 前スキャンで `isSecretFileName` と `containsSecretMarker` を共通利用）。UTF-8/ASCII に加え UTF-16LE/BE（日本語などの非 ASCII 文字がトークンに隣接しても境界判定が壊れないようデコードして検査）と大きいファイル全体を調べる。`.gitignore` で無視していて追跡していないファイルは読まない。
 - 原因が未送信の履歴にだけ残っている（利用者がファイルを外した）場合は、未送信分を今のフォルダの 1 つの版にまとめて検査し直し、リモートの事前確認がすべて通ってから `main` を切り替えて送る（オフラインや競合時は未送信のローカル履歴を保持する）。送信済みの履歴は変えない。
-- 関連コード：`apps/desktop/src/sync/sync-data-boundary.ts:145`（`scanOutgoing`）
+- 関連コード：`apps/desktop/src/sync/sync-data-boundary.ts`（`scanOutgoing`）
 - テスト：`sync-orchestrator.test.ts`（「excluded content committed later blocks the push even without .gitignore (SYNC-30)」「logs never contain the token, the repo name or folder paths (SEC-04)」）
 - 状態：実装済み
 
@@ -237,7 +237,7 @@
 
 ## 要確認
 - `decideSync` の `resultState` は、Sync 軸（リモートとの関係）だけの結果。ローカル軸（未保存の編集など）を含まない。表示は必ず `deriveSyncState` を通す（例：equal で未保存の編集があると、`resultState` は SYNCED だが表示は SAVED_ONLY）。整合性は `sync-decision.test.ts` で確認している。
-- 表示状態の優先順位：草案は SAVED_ONLY の順位を決めていない。本 PR は、RECONNECT > NEEDS_REVIEW > PENDING > SAVED_ONLY > LOCAL_ONLY_SAVED > SYNCED とし、実行中は SYNCING を最優先にした（`apps/desktop/src/sync/sync-state.ts:71-79` のコメント）。
+- 表示状態の優先順位：草案は SAVED_ONLY の順位を決めていない。本 PR は、RECONNECT > NEEDS_REVIEW > PENDING > SAVED_ONLY > LOCAL_ONLY_SAVED > SYNCED とし、実行中は SYNCING を最優先にした（`apps/desktop/src/sync/sync-state.ts`（`derived`） のコメント）。
 - behind と未 fetch を PENDING（同期待ち）に写像した。草案の表に該当行が無い。
 - offline のときは、equal・clean でも「同期済み」にしない（plan 21:126）ため PENDING。
 - 表示文言のうち、補足の文と原因ごとの 1 文は本 PR の案。

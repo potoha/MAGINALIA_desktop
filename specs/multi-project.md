@@ -14,7 +14,7 @@
 2 か所が、どちらも「Project は 1 つ」と決めている。
 
 1. **画面側**：別の Project を開くと、開いているタブを全部保存して閉じ、新しい Project に入れ替える（`renderer/project-controller.ts` の `canSwitch` と `applyProject`、`renderer/controller.ts` の `clearDocuments`）。
-2. **ファイルを扱う側（main）**：1 つの窓に Project を 1 つだけ覚え、次を開くと前のものを忘れる（`document-workspace.ts:593` 付近の `openForOwner`）。
+2. **ファイルを扱う側（main）**：1 つの窓に Project を 1 つだけ覚え、次を開くと前のものを忘れる（`document-workspace.ts`（`openForOwner`）の `openForOwner`）。
 
 画面側だけを直してタブを残すと、前の Project のタブは**保存はできるが、画像・リンク・書き出しの画像が失敗する**状態になる。両方を直す必要がある。
 
@@ -41,12 +41,12 @@
 | --- | --- | --- |
 | 本文の保存・自動保存 | 文書ごと。保存先は開いたときに決まる（`renderer/autosave-coordinator.ts`） | なし |
 | 文書の履歴・取り消し（#212） | ファイルの場所ごと。Project はフォルダーの印から探す（`features/document-history/main/document-home.ts`） | なし |
-| 画像を入れる | 「今の Project」へ画像を写す（`renderer/main.ts:3661`） | **高い。A の原稿に入れた画像が B に入り、A では表示されない** |
-| 新しい本文・名前の変更・ごみ箱 | 「今の Project」の一覧に対して動く（`renderer/main.ts:5216`〜`5306`）。確認の窓を待つ間に Project が変わることは考えていない | **高い。違う Project の一覧を書き換える** |
+| 画像を入れる | 「今の Project」へ画像を写す（`renderer/main.ts`（`importImageFileIntoCurrentDocument`）） | **高い。A の原稿に入れた画像が B に入り、A では表示されない** |
+| 新しい本文・名前の変更・ごみ箱 | 「今の Project」の一覧に対して動く（`renderer/main.ts`（`createExplorerFolderNamed`）〜`5306`）。確認の窓を待つ間に Project が変わることは考えていない | **高い。違う Project の一覧を書き換える** |
 | 参考文献の直し・資料の取り込み | 「今の Project」の `.maginalia/` に書く | **高い。違う Project に書く** |
-| 書き出しプリセット | 書き出しの設定はアプリに 1 つ。Project を開くたびに、その Project の既定を当てる（`features/export-presets/renderer/register.ts:97`） | **高い。タブを替えるたびに、変えた設定が既定に戻る。プリセットの保存先も違いうる** |
-| 書き出し・プレビュー・印刷ビュー | 画像と同期ブロックは「今の Project」から読む。書き出し本体の画像だけは文書の Project から読む（`renderer/main.ts:1528`、`export-ipc.ts:415`） | 高い。同じ名前の、別の画像や本文が入りうる |
-| `[[リンク]]`・同期ブロック・抜粋 | 「今の Project」の中の名前で探す（`renderer/main.ts:1389`〜） | 中。同じ名前の別の文書が開く |
+| 書き出しプリセット | 書き出しの設定はアプリに 1 つ。Project を開くたびに、その Project の既定を当てる（`features/export-presets/renderer/register.ts`（`registerExportPresets`）） | **高い。タブを替えるたびに、変えた設定が既定に戻る。プリセットの保存先も違いうる** |
+| 書き出し・プレビュー・印刷ビュー | 画像と同期ブロックは「今の Project」から読む。書き出し本体の画像だけは文書の Project から読む（`renderer/main.ts`（`buildPreview`）、`export-ipc.ts`（`ExportService`）） | 高い。同じ名前の、別の画像や本文が入りうる |
+| `[[リンク]]`・同期ブロック・抜粋 | 「今の Project」の中の名前で探す（`renderer/main.ts`（`projectSyncedSourceResolver`）〜） | 中。同じ名前の別の文書が開く |
 | ファイル一覧 | 一覧・選択・名前の入力を 1 組だけ持つ | 中。前の Project の選択が残る |
 | Project の中の検索・引用の使用箇所 | 「今の Project」だけ | 低い。結果を押す前に Project が変わると開けない |
 | 本棚・引用 | 本棚はアプリに 1 つで、Project に付かない | なし。引用はどの Project の原稿にも入る。参考文献の直しだけは Project ごと |
@@ -57,7 +57,7 @@
 | 次に開いたときの復元 | 最後の Project 1 つと、そのタブだけ（`workspace-state-ipc.ts`、`last-project.json`） | 低い。ほかの Project のタブが戻らない |
 | タブの名前 | ファイル名だけ | **高い。`本文.md` が 2 つ並び、見分けられない** |
 | 設定パネルの「Project の設定」 | 仕組みはあるが、使っている設定は今 0 件 | なし |
-| 窓 | 本体の窓は 1 枚。main は、その 1 枚から来た指示だけを受ける（`main.ts:1385`〜、`isTrustedMainWindowEvent`） | 案 3 で全部にかかわる |
+| 窓 | 本体の窓は 1 枚。main は、その 1 枚から来た指示だけを受ける（`main.ts`（`isLiveMainWindowSender`）〜、`isTrustedMainWindowEvent`） | 案 3 で全部にかかわる |
 
 `renderer/main.ts` で「今の Project」を読む行は 64 ある。
 

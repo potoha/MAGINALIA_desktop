@@ -21,7 +21,7 @@
   - `GET /` が返す画面の HTML に、取り込み画面の見出し「スマホから引用を取り込む」、説明文「スマホで集めた引用を取り込み、本文を画像と照らして確認します。」、ラベル「スマホからPCへ」が含まれる。
   - 同じ HTML の画面文言に「Android」「ANDROID」が含まれない（コード中の識別子・`.magicap` の形式名を除く）。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/ui.py:74-75、:152（地図・凡例の「スマホで選んだ引用」）；sidecars/reviewer/README.md（1 行目の概説）
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/ui.py（`INDEX_HTML`、`renderReview`：地図・凡例の「スマホで選んだ引用」）；sidecars/reviewer/README.md（1 行目の概説）
 - テスト：専用テストなし（`INDEX_HTML` の文言を直接確かめるテストは無い。`sidecars/reviewer/tests/test_rotate.py::test_ui_has_rotate_buttons_and_cache_busting` は回転文言のみ）
 - 状態：実装済み
 - 備考：要確認。「Android を含まない」ことを検査するテストが無い。`37963d9` の差分では ui.py 12 行と README 1 行の置換のみ。
@@ -34,7 +34,7 @@
   - CSRF トークンなし、または許可されない Host のとき、回転は実行されない。
   - 存在しない `page_id` のとき 404 を返す。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/app.py:124-127（`RotateRequest`）、:391-415；sidecars/reviewer/src/marginalia_reviewer/rotate.py:11-22（`normalize_degrees`）
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/app.py（`RotateRequest`、`rotate_page`）；sidecars/reviewer/src/marginalia_reviewer/rotate.py（`normalize_degrees`）
 - テスト：sidecars/reviewer/tests/test_rotate.py::test_minus_90_is_counter_clockwise；::test_invalid_degrees_are_rejected；::test_unknown_page_csrf_and_host_are_enforced
 - 状態：実装済み
 - 備考：`-90` は反時計回りの 90 度。UI の「左へ回転」が `-90`、「右へ回転」が `90`。
@@ -47,7 +47,7 @@
   - 90 度を 4 回続けると、ページの領域と選択範囲が元の値に戻る。
   - 変換後の座標は小数 9 桁に丸められる。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/rotate.py:13（`COORDINATE_DECIMALS`）、:38-44（`_point`）、:47-71（`rotate_geometry`）；sidecars/reviewer/src/marginalia_reviewer/db.py:482-561（`rotate_page`、特に :526 以降の更新）
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/rotate.py（`COORDINATE_DECIMALS`、`_point`、`rotate_geometry`）；sidecars/reviewer/src/marginalia_reviewer/db.py（`rotate_page`）
 - テスト：sidecars/reviewer/tests/test_rotate.py::test_selected_region_transform；::test_pure_geometry_transform；::test_four_quarter_turns_restore_page_and_region；::test_stroke_and_mobile_geometry_are_rotated；::test_coordinates_are_rounded_to_nine_decimals
 - 状態：実装済み
 
@@ -60,7 +60,7 @@
   - 2 回目以降の回転では、直前の `.rotated/` の複製だけが削除され、元画像は残る。元画像が `.rotated/` という名前のフォルダにあっても、元画像は削除されない。
   - 画像 URL は、ファイルが変わると変わり、画像は HTTP キャッシュされない。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/rotate.py:12（`ROTATED_DIRNAME`）、:33-35（`is_rotated_copy`）、:74-106（`rotate_image_file`）；sidecars/reviewer/src/marginalia_reviewer/db.py:510-512（`original_image_path` の保持）、:547-554（古い複製の削除）
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/rotate.py（`ROTATED_DIRNAME`、`is_rotated_copy`、`rotate_image_file`）；sidecars/reviewer/src/marginalia_reviewer/db.py（`original_image_path` の保持、`rotate_page`：古い複製の削除）
 - テスト：sidecars/reviewer/tests/test_rotate.py::test_dimensions_follow_rotation；::test_pixels_rotate_clockwise；::test_only_latest_rotated_copy_is_kept；::test_original_named_like_a_rotated_copy_is_never_deleted；::test_failure_to_delete_old_file_is_swallowed；::test_database_failure_removes_new_file；::test_image_url_changes_with_file_and_image_is_not_cached；::test_icc_profile_is_preserved
 - 状態：実装済み
 - 備考：`original_image_path` には最初の元画像のパスだけが入る（`COALESCE`）。
@@ -73,7 +73,7 @@
   - 削除されていない引用の `reviewed_at_ms` は消える。
   - 回転後のページで Page OCR を再実行できる。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/db.py:524-545；sidecars/reviewer/src/marginalia_reviewer/app.py:414（`ocrInvalidated`）
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/db.py（`rotate_page`）；sidecars/reviewer/src/marginalia_reviewer/app.py（`ocrInvalidated`）
 - テスト：sidecars/reviewer/tests/test_rotate.py::test_rotation_invalidates_ocr_and_keeps_status_flow_valid；::test_failed_page_returns_to_pending_for_ocr_retry；sidecars/reviewer/tests/test_combine.py::test_rotation_clears_ocr_evidence_even_for_hidden_sources；sidecars/reviewer/tests/test_trash.py::test_trashed_approved_quote_blocks_rotation_and_page_edits_clear_its_review_stamp
 - 状態：実装済み
 
@@ -86,7 +86,7 @@
   - ごみ箱にあるページ、または存在しないページは 404 を返す。
   - 画像を読み書きできないとき 422 を返す。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/db.py:65-69（`PageRotationConflict`・メッセージ）、:490-509、:547 付近（失敗時に複製を削除）；sidecars/reviewer/src/marginalia_reviewer/app.py:391-413
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/db.py（`PageRotationConflict`・メッセージ、`rotate_page`、`rotate_page`：失敗時に複製を削除）；sidecars/reviewer/src/marginalia_reviewer/app.py（`rotate_page`）
 - テスト：sidecars/reviewer/tests/test_rotate.py::test_approved_and_running_pages_are_rejected_without_changes；::test_page_with_an_approved_capture_is_rejected；::test_rotation_refuses_while_ocr_lock_is_held；::test_concurrent_change_returns_conflict_and_removes_new_file；sidecars/reviewer/tests/test_trash.py::test_actions_on_trashed_pages_and_quotes_return_404
 - 状態：実装済み
 
@@ -98,7 +98,7 @@
   - 成功すると、通知「回転しました。必要なら Page OCR をやり直してください」が出て、押したボタンに焦点が戻る。
   - 失敗すると、サーバーの状態コードに応じた日本語の通知が出る（承認済み・実行中・変更あり・画像を回転できない）。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/ui.py:152（ボタン）、:153（クリック登録）、:157（`rotateBlocked`）、:158（`rotatePage`）、:105（`friendlyError` の `rotate`）
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/ui.py（`renderReview`：ボタン、`bindReviewEvents`：クリック登録、`rotateBlocked`、`rotatePage`、`friendlyError` の `rotate`）
 - テスト：sidecars/reviewer/tests/test_rotate.py::test_ui_has_rotate_buttons_and_cache_busting（文言の存在のみ）
 - 状態：実装済み
 - 備考：要確認。ボタンの無効化・確認ダイアログ・焦点の戻りを操作で確かめるテストは無い。
@@ -111,7 +111,7 @@
   - 同じページに候補が 2 件以上あるとき、そのページは候補から外れ、そこでグループが切れる。
   - グループは書名、先頭ページ、取り込み順の順に並ぶ。ごみ箱の引用は候補にならない。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/combine.py:46-54（`parse_page_number`）、:72-73（`is_consecutive`）、:96-102（`book_key`）、:105-112（`_eligible`）、:115-165（`find_combine_candidates`）；sidecars/reviewer/src/marginalia_reviewer/db.py:799-834；sidecars/reviewer/src/marginalia_reviewer/app.py:507-509
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/combine.py（`parse_page_number`、`is_consecutive`、`book_key`、`_eligible`、`find_combine_candidates`）；sidecars/reviewer/src/marginalia_reviewer/db.py（`_capture_rows`・`combine_candidates`）；sidecars/reviewer/src/marginalia_reviewer/app.py（`combine_candidates`）
 - テスト：sidecars/reviewer/tests/test_combine.py::test_parse_page_number_and_range；::test_candidates_consecutive_gap_unknown_books_approved_single；::test_candidates_split_runs_and_ambiguous_pages；::test_candidates_order_follows_page_then_capture_order；::test_candidates_endpoint_requires_quotes_and_lists_group；::test_candidates_exclude_unknown_pages_and_other_books；sidecars/reviewer/tests/test_trash.py::test_deleted_quotes_are_not_combine_candidates_or_combinable
 - 状態：実装済み
 - 備考：候補は提案だけ。結合は人が確認して実行する。
@@ -128,7 +128,7 @@
   - 結合後の本文が 5000 文字を超えるとき、またはメモ（`comment`・`phone_comment`）が 10000 文字を超えるとき 422。
   - 拒否されたとき、データは変わらない。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/combine.py:12-34（上限とメッセージ）、:168-211（`plan_combination`）；sidecars/reviewer/src/marginalia_reviewer/db.py:836-883（`combine_captures`）；sidecars/reviewer/src/marginalia_reviewer/app.py:130-136（`CombineRequest`）、:511-516
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/combine.py（`RANGE_SEPARATOR`・`MAX_COMBINE_ITEMS`・`MAX_PAGE_NUMBER`・`_DIGITS`：上限とメッセージ、`plan_combination`）；sidecars/reviewer/src/marginalia_reviewer/db.py（`combine_captures`）；sidecars/reviewer/src/marginalia_reviewer/app.py（`CombineRequest`、`combine_captures`）
 - テスト：sidecars/reviewer/tests/test_combine.py::test_combine_rejections；::test_combine_rejects_different_books_and_unknown_pages；::test_combine_rejects_blank_quote；::test_combine_rejects_overlong_quote_and_comment；sidecars/reviewer/tests/test_trash.py::test_deleted_quotes_are_not_combine_candidates_or_combinable
 - 状態：実装済み
 - 備考：5000 / 10000 は確認フォーム（`ReviewUpdate`）の上限と同じ値にして、結合した行が編集・保存できるようにしている。
@@ -142,7 +142,7 @@
   - 元の引用は削除されず、`merged_into_id` が結合行を指して隠れる。隠れた引用は一覧・検索に出ず、編集・承認もできない。
   - 隠れた元の引用の文字認識の証拠は、ページの OCR をやり直しても、結合を解除しても残る。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/combine.py:76-93（`join_quotes`・`join_text`）、:201-211；sidecars/reviewer/src/marginalia_reviewer/db.py:852-883
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/combine.py（`join_quotes`・`join_text`、`plan_combination`）；sidecars/reviewer/src/marginalia_reviewer/db.py（`combine_captures`）
 - テスト：sidecars/reviewer/tests/test_combine.py::test_join_quotes；::test_combine_result_hides_sources_and_exposes_merged_row；::test_combine_two_of_three_keeps_comment_and_context；::test_hidden_source_keeps_ocr_evidence_across_page_reocr_and_uncombine；::test_hidden_sources_cannot_be_edited_or_approved；::test_old_database_is_migrated
 - 状態：実装済み
 
@@ -153,7 +153,7 @@
   - 結合された引用でないとき 409「この引用は結合された引用ではありません」。存在しない、またはごみ箱にあるとき 404。
   - 一度も承認されていない結合行は、編集しても解除できる。一度でも承認された結合行は、編集で承認が外れたあとも解除できない（REV-57）。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/db.py:1071-1101（`uncombine_capture`）；sidecars/reviewer/src/marginalia_reviewer/combine.py:30-32；sidecars/reviewer/src/marginalia_reviewer/app.py:570-578
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/db.py（`uncombine_capture`）；sidecars/reviewer/src/marginalia_reviewer/combine.py（`MSG_UNCOMBINE_APPROVED`・`MSG_UNCOMBINE_WAS_APPROVED`・`MSG_NOT_COMBINED`）；sidecars/reviewer/src/marginalia_reviewer/app.py（`uncombine_capture`）
 - テスト：sidecars/reviewer/tests/test_combine.py::test_uncombine_restores_sources_and_removes_merged_row；::test_uncombine_never_approved_row_still_works_after_edit；::test_uncombine_refused_for_row_that_was_ever_approved；::test_uncombine_rejects_plain_capture
 - 状態：実装済み
 - 備考：すでに Shelf に同期した結合引用の取り消しは、この要件の対象外。一度承認された結合行の解除は REV-57 で拒否する（「未解決の判断」の 2、解決）。
@@ -165,7 +165,7 @@
   - 結合されていない引用の結果には `pageLabelDisplay`・`pageStart`・`pageEnd` が付かず、`pageLabel` は保存された値のまま。
   - 範囲として読めない `page_label` の結合行には、これらの追加項目は付かない。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/db.py:676-681（`merged_into_id IS NULL`）、:743-776（結果の組み立て）、:780-797（`_shelf_page_fields`）；sidecars/reviewer/src/marginalia_reviewer/combine.py:57-65（`parse_page_range`）
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/db.py（`search_quotes`：`merged_into_id IS NULL`、`search_quotes`：結果の組み立て、`_shelf_page_fields`）；sidecars/reviewer/src/marginalia_reviewer/combine.py（`parse_page_range`）
 - テスト：sidecars/reviewer/tests/test_combine.py::test_approved_merged_quote_search_output_for_shelf；::test_combine_result_hides_sources_and_exposes_merged_row
 - 状態：実装済み
 - 備考：Desktop の Shelf 橋渡しは正の整数の `pageLabel` だけを受け付けるため、開始ページだけを `pageLabel` に入れている。範囲の終わりは Shelf に届かない（「未解決の判断」の 1）。
@@ -179,7 +179,7 @@
   - 解除の前に未保存の入力があるとき、破棄の確認が出る。
   - 画面に埋め込む文字列（書名・本文）はエスケープされる。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/ui.py:76（節）、:87（`combineDialog`）、:161-167（候補の取得・描画・ダイアログ・確定）、:168-170（`combinedPanel`・`uncombineCurrent`）、:105（`friendlyError` の `combine`）
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/ui.py（`INDEX_HTML`：節、`combineDialog`、`loadCombineCandidates`・`renderCombineCandidates`・`openCombineDialog`・`closeCombineDialog`：候補の取得・描画・ダイアログ・確定、`combinedPanel`・`uncombineCurrent`、`friendlyError` の `combine`）
 - テスト：sidecars/reviewer/tests/test_combine.py::test_ui_has_combine_strings_and_escapes；::test_ui_combine_submits_ids_captured_at_open_and_blocks_close_while_busy（どちらも画面のソースの検査）
 - 状態：実装済み
 - 備考：要確認。実際のクリック操作・フォーカス移動を確かめるテストは無い。
@@ -193,7 +193,7 @@
   - 横書きの 2 段は左の段を先に、縦書きの 2 段は上の段を先に読む。段の中は、横書きは上から下、縦書きは右から左。
   - 入力の並び順が変わっても、結果は同じ。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/columns.py:12-16（定数）、:29-70（`_groups`）、:73-103（`order_regions`）、:106-107（`detect_columns`）
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/columns.py（`MIN_GAP`・`SPAN_RATIO`・`MIN_REGIONS`・`MIN_SHARE`：定数、`_groups`、`order_regions`、`detect_columns`）
 - テスト：sidecars/reviewer/tests/test_columns.py::test_two_column_horizontal_reads_left_column_first；::test_three_column_horizontal；::test_two_dan_vertical_reads_upper_dan_right_to_left_then_lower；::test_tiny_gap_is_single_column；::test_lone_outlier_does_not_make_a_column；::test_outlier_page_number_does_not_merge_real_columns；::test_empty_and_single_region；::test_input_permutation_is_deterministic；::test_gap_threshold_margins
 - 状態：実装済み
 
@@ -203,7 +203,7 @@
   - 外した領域は、本文の上下の中央より上にあるものを先頭に、下にあるものを末尾に、読み順で置く。
   - 領域に座標が欠けているなど、読み取れないときは、従来どおりの並びに戻り 1 段になる。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/columns.py:13（`SPAN_RATIO`）、:79-100
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/columns.py（`SPAN_RATIO`、`order_regions`）
 - テスト：sidecars/reviewer/tests/test_columns.py::test_spanning_title_first_and_footer_last；::test_spanning_width_threshold_margins；::test_vertical_spanning_head_and_tail；::test_column_kind_regions_mixed_in；::test_missing_field_falls_back_to_old_order
 - 状態：実装済み
 
@@ -212,7 +212,7 @@
   - 1 段と判定されたページの読み順は、段組み機能の追加前の順序と同じ（横書きは上端、次に左端の昇順。縦書きは右端の降順、次に上端の昇順）。
   - 領域をランダムに置いた 1 段のページでも、従来の順序と一致する。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/columns.py:23-26（`_line_order`）、:73-78；sidecars/reviewer/src/marginalia_reviewer/candidates.py:49-57、:132-137（`ocr_transcription`）
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/columns.py（`_line_order`、`order_regions`）；sidecars/reviewer/src/marginalia_reviewer/candidates.py（`_ordered`・`ocr_columns`、`ocr_transcription`）
 - テスト：sidecars/reviewer/tests/test_columns.py::test_single_column_pages_match_old_order；::test_random_single_column_layouts_match_old_order；::test_single_column_horizontal_is_plain_top_to_bottom；::test_vertical_full_height_lines_stay_single_dan
 - 状態：実装済み
 
@@ -223,17 +223,17 @@
   - ページ JSON の `page_ocr_columns` と、各引用の `candidates.columns` に検出した段数が入る（文字がある領域だけで数える）。
   - 向きが不明なとき、段数は 1。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/candidates.py:53-57（`ocr_columns`）；sidecars/reviewer/src/marginalia_reviewer/db.py:380、:406、:413；sidecars/reviewer/src/marginalia_reviewer/ui.py:151
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/candidates.py（`ocr_columns`）；sidecars/reviewer/src/marginalia_reviewer/db.py（`get_page`）；sidecars/reviewer/src/marginalia_reviewer/ui.py（`reviewForm`）
 - テスト：sidecars/reviewer/tests/test_candidates.py::test_ocr_orientation_auto_detects_columns_and_does_not_default_unknown_to_horizontal
 - 状態：実装済み
-- 備考：要確認。画面の注記（ui.py:151）を検査するテストは無い。上記テストが `ocr_columns` の戻り値を検査しているかは、テスト本文で確認していない。
+- 備考：要確認。画面の注記（ui.py（`reviewForm`））を検査するテストは無い。上記テストが `ocr_columns` の戻り値を検査しているかは、テスト本文で確認していない。
 
 ### REV-18 向きの手動指定は段組みの自動判定より優先する
 - 受け入れ条件：
   - ページの向きの手動指定（`ocr_orientation_override`）が `VERTICAL` か `HORIZONTAL` のとき、段組みの検出と読み順は、その向きで行う。`AUTO` のときは、本の向き、なければ OCR 領域からの自動判定の順に決める。
   - `PUT /api/pages/{page_id}/ocr-orientation` で向きを変えると、本文候補は新しい向きの読み順で作り直される。OCR が終わっていないページでは 409 を返す。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/candidates.py:40-46（`resolve_ocr_orientation`）；sidecars/reviewer/src/marginalia_reviewer/db.py:469-480、:372-381；sidecars/reviewer/src/marginalia_reviewer/app.py:465-470
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/candidates.py（`resolve_ocr_orientation`）；sidecars/reviewer/src/marginalia_reviewer/db.py（`update_ocr_orientation_override`、`get_page`）；sidecars/reviewer/src/marginalia_reviewer/app.py（`update_ocr_orientation`）
 - テスト：sidecars/reviewer/tests/test_magicap.py::test_capture_orientation_override_is_stored_and_replaces_auto_detection
 - 状態：実装済み
 - 備考：要確認。409 の分岐を直接検査するテストは、この調査では特定していない。
@@ -248,7 +248,7 @@
   - ごみ箱にある取り込みは、同じ ZIP の再取り込みを引き続き防ぐ（完全削除までは重複として扱う）。
   - CSRF トークンなしのとき、削除は実行されない。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/trash.py:13-60（種別・メッセージ・可視性の SQL）；sidecars/reviewer/src/marginalia_reviewer/db.py:995-1019（`_resync_page_status`）、:1025-1081（`soft_delete`）；sidecars/reviewer/src/marginalia_reviewer/app.py:544-560
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/trash.py（`TRASH_KINDS`・`MSG_NOT_FOUND`・`MSG_NOT_IN_TRASH`・`MSG_NOT_TRASHED`：種別・メッセージ・可視性の SQL）；sidecars/reviewer/src/marginalia_reviewer/db.py（`_resync_page_status`、`soft_delete`）；sidecars/reviewer/src/marginalia_reviewer/app.py（`delete_annotation`・`delete_page`・`delete_import`）
 - テスト：sidecars/reviewer/tests/test_trash.py::test_quote_soft_delete_hides_it_everywhere_and_restore_brings_it_back；::test_deleting_a_pending_capture_resyncs_the_page_status；::test_page_delete_cascades_and_restore_does_not_resurrect_individually_deleted_quotes；::test_running_page_cannot_be_deleted；::test_import_delete_hides_all_children_and_restore_keeps_individual_marks；::test_trash_endpoints_require_csrf；::test_actions_on_trashed_pages_and_quotes_return_404；::test_source_file_of_a_trashed_approved_capture_is_not_served；::test_trashed_import_keeps_blocking_a_duplicate_import_until_purged；::test_migration_adds_the_columns_to_an_existing_database；::test_page_json_never_exposes_absolute_paths
 - 状態：実装済み
 
@@ -259,7 +259,7 @@
   - ごみ箱にない項目は 409「この項目はゴミ箱にありません」。親（ページ・取り込み）がごみ箱にある引用・ページは 409「このページまたは取り込みがゴミ箱にあります。先にそちらを元に戻してください」。存在しない項目は 404。`kind` が `annotation`・`page`・`import` 以外のとき 404。
   - 編集で承認の印が外れた引用を戻しても、ページは自動では承認済みにならない。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/db.py:1083-1121（`_trashed_row`・`restore_trash`）、:1123-1187（`list_trash`）；sidecars/reviewer/src/marginalia_reviewer/app.py:562-573
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/db.py（`_trashed_row`・`restore_trash`、`list_trash`）；sidecars/reviewer/src/marginalia_reviewer/app.py（`trash`・`restore_trash`）
 - テスト：sidecars/reviewer/tests/test_trash.py::test_quote_soft_delete_hides_it_everywhere_and_restore_brings_it_back；::test_page_delete_cascades_and_restore_does_not_resurrect_individually_deleted_quotes；::test_import_delete_hides_all_children_and_restore_keeps_individual_marks；::test_trashed_approved_quote_blocks_rotation_and_page_edits_clear_its_review_stamp；::test_a_trashed_quote_cannot_be_approved
 - 状態：実装済み
 - 備考：要確認。`list_trash` の返す項目の形（`:1123-1187`）はコードで読んだが、並び順以外のフィールド名をテストで固定していない可能性がある。
@@ -271,7 +271,7 @@
   - 引用の完全削除では、ページの画像を消さない。ページの完全削除では、そのページの画像（回転した複製と元画像）を消す。取り込みの完全削除では、その取り込みのフォルダごと消す。
   - 行の削除を確定したあとにファイルを消し、ファイル削除の失敗は記録するだけで、API はエラーにしない（`filesFailed` に数える）。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/db.py:1334-1404（`purge_trash`）；sidecars/reviewer/src/marginalia_reviewer/app.py:575-582
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/db.py（`purge_trash`）；sidecars/reviewer/src/marginalia_reviewer/app.py（`purge_trash`）
 - テスト：sidecars/reviewer/tests/test_trash.py::test_purge_is_only_possible_from_the_trash；::test_purge_removes_rows_and_files_for_a_page_including_rotated_copies；::test_purge_import_removes_rows_and_the_extracted_directory；::test_purge_of_a_quote_keeps_the_page_image；::test_purge_swallows_file_errors_after_commit；::test_purge_reports_counts_without_absolute_paths_and_ui_warns_on_failures
 - 状態：実装済み
 
@@ -283,7 +283,7 @@
   - ページの JSON の `import_counts`（`pages`・`annotations`・`approvedAnnotations`）で、削除の前に承認済みの件数を取得でき、画面が事前に警告できる。
   - ごみ箱にある承認済みの引用は、承認できない。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/trash.py:15-18、:26；sidecars/reviewer/src/marginalia_reviewer/db.py:934-939（`_approved`）、:952-984（`_scope_counts`）、:1075-1078；sidecars/reviewer/src/marginalia_reviewer/app.py:144-149（`DeleteRequest`）、:526-542（`soft_delete`）
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/trash.py（`MSG_NOT_FOUND`・`MSG_NOT_IN_TRASH`・`MSG_NOT_TRASHED`・`MSG_APPROVED_CONFIRM`、`MSG_PARENT_TRASHED`）；sidecars/reviewer/src/marginalia_reviewer/db.py（`_approved`、`_scope_counts`、`soft_delete`）；sidecars/reviewer/src/marginalia_reviewer/app.py（`DeleteRequest`、`soft_delete`）
 - テスト：sidecars/reviewer/tests/test_trash.py::test_approved_quote_needs_explicit_flag_and_warns_about_the_shelf；::test_page_with_approved_quote_needs_the_flag；::test_import_with_approved_quote_needs_the_flag；::test_import_counts_include_approved_so_the_ui_can_warn_up_front；::test_a_trashed_quote_cannot_be_approved
 - 状態：実装済み
 - 備考：Reviewer の削除は、Shelf に同期済みの内容を消さない（Shelf は別の権威）。
@@ -296,7 +296,7 @@
   - 結合行を完全削除すると、隠れていた元の引用が戻る（`merged_into_id` が外れる）。
   - 結合元として使われている引用の完全削除は 409「結合元として使われている引用は完全に削除できません」。結合を含むページ・取り込みの完全削除は 409。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/trash.py:19-20、:24；sidecars/reviewer/src/marginalia_reviewer/db.py:986-993（`_merge_involved`）、:1037-1039、:1071-1072、:1352-1367
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/trash.py（`MSG_APPROVED_CONFIRM`、`MSG_MERGE_SOURCE_PURGE`）；sidecars/reviewer/src/marginalia_reviewer/db.py（`_merge_involved`、`soft_delete`、`combine_captures`、`purge_trash`）
 - テスト：sidecars/reviewer/tests/test_trash.py::test_merge_sources_and_containing_pages_cannot_be_deleted；::test_deleting_a_merged_row_restores_nothing_and_purge_releases_the_sources；::test_a_merge_source_cannot_be_purged
 - 状態：実装済み
 
@@ -307,7 +307,7 @@
   - 大文字小文字だけが違うパスも、同じフォルダとして扱う（Windows）。
   - ログとレスポンスには、ファイル名だけを使い、絶対パスを出さない。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/db.py:1190-1209（`_resolve`・`_valid_import_root`）、:1228-1275（`_remove_page_files`・`_remove_import_dir`）
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/db.py（`_resolve`・`_valid_import_root`、`_remove_page_files`・`_remove_import_dir`）
 - テスト：sidecars/reviewer/tests/test_trash.py::test_purge_never_deletes_files_outside_the_import_directory；::test_purge_refuses_a_symlinked_page_file；::test_purge_refuses_a_symlinked_or_junction_import_root；::test_purge_handles_paths_that_differ_only_in_case
 - 状態：実装済み
 - 備考：シンボリックリンク・ジャンクションの試験は、実行環境の OS で作れる場合だけ有効（要確認：テストのスキップ条件）。
@@ -318,7 +318,7 @@
   - 他のページの元画像は、そのページの完全削除では消えず、そのページ自身の画像だけが消える。
   - 取り込みの完全削除は、その取り込みのフォルダ全体を消す（他の取り込みのフォルダには触れない）。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/db.py:1211-1226（`_declared_source_paths`）、:1369-1385
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/db.py（`_declared_source_paths`、`purge_trash`）
 - テスト：sidecars/reviewer/tests/test_trash.py::test_purging_a_page_never_removes_a_declared_source_file；::test_purging_a_page_keeps_files_that_other_pages_still_reference；::test_purge_of_a_page_keeps_the_unrotated_original_of_other_pages_and_removes_its_own
 - 状態：実装済み
 
@@ -328,7 +328,7 @@
   - 次のものは移さない：24 時間以内に更新されたフォルダ（またはその直下の子）、シンボリックリンク・ジャンクション、ファイル、ID 形式でない名前、`imports` が空なのに ID 形式のフォルダがあるとき（全部）。
   - 移した件数をログに残す。移動に失敗しても起動は止まらない。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/db.py:1277-1332（`sweep_orphan_imports`）；sidecars/reviewer/src/marginalia_reviewer/app.py:174
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/db.py（`sweep_orphan_imports`）；sidecars/reviewer/src/marginalia_reviewer/app.py（`create_app`）
 - テスト：sidecars/reviewer/tests/test_trash.py::test_sweep_never_touches_young_orphans；::test_sweep_moves_old_orphans_into_dot_orphaned_and_never_deletes；::test_sweep_does_nothing_when_the_imports_table_is_empty；::test_sweep_skips_files_odd_names_symlinks_and_junctions
 - 状態：実装済み
 - 備考：`.orphaned` を空にする機能は無い（人または将来の機能が決める）。
@@ -339,7 +339,7 @@
   - 引用・ページ・取り込みの削除の入口として「この引用を削除」「このページを削除」「この取り込みごと削除」があり、「ゴミ箱へ移動」の確認ダイアログ（取り消しにフォーカス）を経る。承認済みを含むときは、Shelf に同期した内容が消えない旨を示し、`confirmApproved` つきで送る。
   - 完全に削除するダイアログは、「この操作は元に戻せません。」を示す。ファイル削除の失敗があったとき（`filesFailed` が 1 以上）は、その旨を表示する。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/ui.py:70（ナビゲーション）、:85（`view-trash`）、:87（`deleteDialog`・`purgeDialog`）、:171-175（削除の入口と確認文）、:183-186（`trashCountText`・`renderTrash`）、:113（見出し切り替え）
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/ui.py（`INDEX_HTML`：ナビゲーション、`INDEX_HTML`：`view-trash`、`deleteDialog`・`purgeDialog`、`deleteMenu`・`deleteUrl`・`isApprovedAnnotation`・`countItems`：削除の入口と確認文、`trashCountText`・`renderTrash`、`showView`：見出し切り替え）
 - テスト：sidecars/reviewer/tests/test_trash.py::test_ui_has_delete_trash_and_purge_surfaces；::test_inline_script_is_syntactically_valid；::test_purge_reports_counts_without_absolute_paths_and_ui_warns_on_failures（画面ソースの検査）
 - 状態：実装済み
 - 備考：要確認。実際のダイアログ操作を検証するテストは無い。
@@ -350,7 +350,7 @@
   - 通信するのは、`POST /api/books/{isbn13}/title/lookup` だけ。画面では、「書名を取得」または「すべての書名を取得」のボタンを人が押したときだけ呼ぶ（ボタンの説明に「ボタンを押したときだけ通信します」と出る）。
   - 既定の設定のまま起動しても、ネットワークは使われない。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/bookinfo.py:1-6（方針）、:133-144（`lookup_title`）；sidecars/reviewer/src/marginalia_reviewer/app.py:418-438；sidecars/reviewer/src/marginalia_reviewer/ui.py:120-129（説明文・`lookupTitle`・`runTitleLookup`・`lookupAllTitles`）
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/bookinfo.py（方針、`lookup_title`）；sidecars/reviewer/src/marginalia_reviewer/app.py（`lookup_book_title`）；sidecars/reviewer/src/marginalia_reviewer/ui.py（説明文・`lookupTitle`・`runTitleLookup`・`lookupAllTitles`）
 - テスト：sidecars/reviewer/tests/test_bookinfo.py::test_app_start_and_listing_never_use_the_network；::test_default_settings_never_touch_the_network；::test_ui_has_title_lookup_surfaces；::test_ui_round2_behaviors_present
 - 状態：実装済み
 - 備考：`bookinfo.py` の取得関数（`default_fetcher`）は `app.state.book_title_fetcher` として差し替えられる（テスト用）。
@@ -362,7 +362,7 @@
   - リダイレクトは辿らず、失敗として扱う。タイムアウトは 5 秒。システムのプロキシ設定は使う。
   - 書名・本文・著者名・パスは送らない。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/bookinfo.py:18-24（定数）、:43-53（`valid_isbn13`・`build_lookup_url`）、:56-79（`_NoRedirect`・`default_fetcher`）；sidecars/reviewer/src/marginalia_reviewer/app.py:413-416（`book_title_state_or_404`）
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/bookinfo.py（`NDL_OPENSEARCH_URL`・`NDL_HOST`・`LOOKUP_TIMEOUT_SECONDS`・`MAX_RESPONSE_BYTES`：定数、`valid_isbn13`・`build_lookup_url`、`_NoRedirect`・`default_fetcher`）；sidecars/reviewer/src/marginalia_reviewer/app.py（`book_title_state_or_404`）
 - テスト：sidecars/reviewer/tests/test_bookinfo.py::test_lookup_url_only_carries_validated_isbn；::test_default_fetcher_refuses_other_hosts；::test_default_fetcher_success_and_user_agent；::test_default_fetcher_redirect_maps_to_503_and_closes；::test_unknown_and_invalid_isbn_404
 - 状態：実装済み
 
@@ -374,7 +374,7 @@
   - 書名は、連続する空白を 1 つの半角空白にまとめ、前後を削り、200 文字で切る。制御文字・書式文字・サロゲート・私用領域の文字（Unicode カテゴリ `Cc`・`Cf`・`Cs`・`Co`）を含むときは拒否する。
   - 手入力（`PUT`）でも同じ整形規則を使う。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/bookinfo.py:21（`MAX_RESPONSE_BYTES`）、:82-89（`clean_title`）、:92-106（`_reject_dtd`）、:109-130（`parse_title`）
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/bookinfo.py（`MAX_RESPONSE_BYTES`、`clean_title`、`_reject_dtd`、`parse_title`）
 - テスト：sidecars/reviewer/tests/test_bookinfo.py::test_parse_valid_rss_and_whitespace_collapse；::test_parse_no_items_returns_none；::test_parse_rejects_dtd_and_entities；::test_parse_rejects_huge_payload_and_malformed；::test_parse_rejects_control_characters_and_truncates；::test_parse_rejects_dtd_in_any_encoding；::test_dtd_check_is_structural_not_byte_matching；::test_parse_rejects_format_characters；::test_clean_title_is_shared
 - 状態：実装済み
 
@@ -387,7 +387,7 @@
   - ごみ箱に入っているページしか持たない ISBN、または存在しない ISBN は 404「本が見つかりません」。
   - CSRF トークンなしのとき、変更は実行されない。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/app.py:138-141（`BookTitleUpdate`）、:418-450；sidecars/reviewer/src/marginalia_reviewer/db.py:322-343（`book_title_state`・`set_book_title`）
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/app.py（`BookTitleUpdate`、`lookup_book_title`・`put_book_title`）；sidecars/reviewer/src/marginalia_reviewer/db.py（`book_title_state`・`set_book_title`）
 - テスト：sidecars/reviewer/tests/test_bookinfo.py::test_lookup_fills_all_pages_of_the_isbn；::test_manual_title_wins_over_lookup；::test_lookup_can_rerun_over_manifest_title；::test_put_validation；::test_put_rejects_format_and_control_characters；::test_csrf_required；::test_trashed_only_book_404；::test_migration_adds_title_source_and_backfills；::test_importer_marks_manifest_titles
 - 状態：実装済み
 
@@ -399,7 +399,7 @@
   - どのエラーでも 500 にならず、応答に URL・例外メッセージ・内部のパスを含まない。
   - 「すべての書名を取得」は、途中で接続できないとき、そこで止めて残りの件数を示す。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/app.py:418-438；sidecars/reviewer/src/marginalia_reviewer/bookinfo.py:27-37（例外の種類）、:133-144；sidecars/reviewer/src/marginalia_reviewer/ui.py:105（`friendlyError` の `bookTitle`）、:126（まとめて調べる）
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/app.py（`lookup_book_title`）；sidecars/reviewer/src/marginalia_reviewer/bookinfo.py（`Fetcher`・`BookInfoError`・`BookInfoNetworkError`：例外の種類、`lookup_title`）；sidecars/reviewer/src/marginalia_reviewer/ui.py（`friendlyError` の `bookTitle`、`lookupAllTitles`：まとめて調べる）
 - テスト：sidecars/reviewer/tests/test_bookinfo.py::test_lookup_wraps_fetcher_failures；::test_lookup_not_found_is_404_and_label_unchanged；::test_lookup_failures_never_500_or_leak；::test_default_fetcher_oversize_maps_to_502；::test_default_fetcher_errors_map_to_503
 - 状態：実装済み
 
@@ -409,7 +409,7 @@
   - Reviewer の承認から Shelf へ書く前の確認（設定済みのルートと、要求されたルートが、有効な Private Shelf のルートと同じか）は、この関数だけを使う。ドライブ文字の大文字小文字が違っても、承認の同期は失敗しない。
   - 有効な Shelf の判定（`ConfiguredPrivateShelf` の登録先との比較）も、同じ関数を使う。
   - 実機確認：NOT VERIFIED
-- 関連コード：apps/desktop/src/configured-private-shelf.ts:15-34（`sameShelfRootPath`）、:36（`samePath`）；apps/desktop/src/main.ts:109（取り込み）、:553-580（`getReviewerShelfWriteCoordination`）
+- 関連コード：apps/desktop/src/configured-private-shelf.ts（`sameShelfRootPath`、`samePath`）；apps/desktop/src/main.ts（取り込み、`getReviewerShelfWriteCoordination`）
 - テスト：apps/desktop/src/configured-private-shelf.test.ts（`same Shelf root comparator` の 3 件）；apps/desktop/src/reviewer-approval-shelf-roundtrip.test.ts（Reviewer が書いた記録を Desktop の Shelf 読み取りで読む）
 - 状態：実装済み
 - 備考：`getReviewerShelfWriteCoordination` を実 Electron で通した記録は無い（要確認）。
@@ -422,7 +422,7 @@
   - 要確認が残る（`kind` が `completed` でない、または `pending`・`conflicts`・`failed` が 1 以上）ときは `warn`、問題がなければ `info`、例外のときは `error` のレベル。
   - ログの組み立てや出力に失敗しても、承認の処理は失敗しない。
   - 実機確認：NOT VERIFIED
-- 関連コード：apps/desktop/src/reviewer-approval-materializer.ts:26-103；apps/desktop/src/main.ts:1010-1041（`handleReviewerCaptureApproved`・`logReviewerApprovalMaterialization`）
+- 関連コード：apps/desktop/src/reviewer-approval-materializer.ts（`materializeApprovedReviewerRecords`・`ReviewerApprovalMaterializationLog`・`SAFE_CODE`・`MAX_LOGGED_PENDING_CODES`）；apps/desktop/src/main.ts（`handleReviewerCaptureApproved`・`logReviewerApprovalMaterialization`）
 - テスト：apps/desktop/src/reviewer-approval-materializer.test.ts::approval materialization diagnostics（6 件：先頭 8 文字・完了時の info・保留コードの集計と上限・コードのような文字列だけを記録・有効な Shelf が無い場合・例外は名前とコードだけ）
 - 状態：実装済み
 - 備考：ログ出力そのもの（`console[entry.level]`）と、IPC から呼ぶ経路は、実機で確認していない。
@@ -435,7 +435,7 @@
   - この読み取りは、Shelf を開かず、所有者の読み込み済みの内容を変えず、Shelf のフォルダー・`shelf_location.yml`・マーカーを作らず、書き換えない（実行の前後でフォルダーのファイルの内容と更新時刻が同じ）。
   - 返す値は、状態・名前・登録されている場所・開いている場所・一致の有無だけ。秘密の値を含まない。場所は画面に見せるためだけの値で、保存しない。名前と場所を人に見せるときの整形は REV-36・REV-38 に従う。
   - 実機確認：NOT VERIFIED
-- 関連コード：apps/desktop/src/configured-private-shelf.ts:46-109（`PrivateShelfStatusProbes`・`getPrivateShelfStatus`）；apps/desktop/src/private-shelf-status.ts:11-58（型・チャンネル・結果の種類）
+- 関連コード：apps/desktop/src/configured-private-shelf.ts（`PrivateShelfStatusProbes`・`getPrivateShelfStatus`）；apps/desktop/src/private-shelf-status.ts（`GET_PRIVATE_SHELF_STATUS_CHANNEL`・`CHANGE_PRIVATE_SHELF_CHANNEL`・`PRIVATE_SHELF_CHANGED_EVENT_CHANNEL`・`PRIVATE_SHELF_CHANGED_EVENT_VALUE`：型・チャンネル・結果の種類）
 - テスト：apps/desktop/src/private-shelf-status.test.ts（未設定・設定ファイルなし・フォルダーなし・開く前・一致・不一致・マーカーなし・library.json なし・読み取りのみ・シンボリックリンク）
 - 状態：実装済み
 
@@ -454,7 +454,7 @@
   - 変更に成功したとき、完了の通知「Shelf を「<名前>」に変更しました。」を出す。変更しただけでは、承認済みの引用は新しい Shelf へ書かれない（変更の直後に Shelf の更新を自動で実行しない）。Desktop の「Shelfを更新」（`maginalia.shelf.refresh`）は、Reviewer の承認済みの引用をすべて走査し、新しい Shelf に無いものを書く。旧い Shelf の内容は変わらない（コードを読んで確かめた。実行では確かめていない）。
   - 登録先を変えたあと最初の Reviewer の書き込み（承認の同期）では、保存されている接続の場所が新しい登録先と違うため、書き込み先の確認（`reviewer-shelf-write-binding` の再確認）が出る（コードを読んで確かめた。実行では確かめていない）。この確認ダイアログの文面を日本語にした（文面だけの変更で、検証の意味は変えない。Shelf の名前は上の整形関数を通す）。
   - 実機確認：NOT VERIFIED
-- 関連コード：apps/desktop/src/private-shelf-change.ts:86-98（`inspectPrivateShelfCandidate`）、:108-126（再確認の比較・名前の代替表示）、:128-167（確認の文面）、:169-301（`createPrivateShelfChanger`）；apps/desktop/src/private-shelf-status.ts:60-98（整形関数）；apps/desktop/src/main.ts:618-634（再確認ダイアログの日本語化）、:649-715（メインプロセスへの接続・ダイアログ・登録後の再読み込みの通知・書き戻し）
+- 関連コード：apps/desktop/src/private-shelf-change.ts（`inspectPrivateShelfCandidate`、`sameConfirmedShelf`・`openedConfirmedShelf`・`displayNameOrPlaceholder`：再確認の比較・名前の代替表示、`privateShelfChangeConfirmationText`：確認の文面、`createPrivateShelfChanger`）；apps/desktop/src/private-shelf-status.ts（`PrivateShelfChangeIpcResult`・`PRIVATE_SHELF_NAME_MAX_CHARS`・`PRIVATE_SHELF_CONFIRM_PATH_MAX_CHARS`・`PRIVATE_SHELF_PAGE_PATH_MAX_CHARS`：整形関数）；apps/desktop/src/main.ts（`getReviewerShelfWriteCoordination`：再確認ダイアログの日本語化、`getReviewerShelfWriteCoordination`・`getLiveMainWindowWebContents`・`showPrivateShelfSettingsDialog`・`changePrivateShelf`：メインプロセスへの接続・ダイアログ・登録後の再読み込みの通知・書き戻し）
 - テスト：apps/desktop/src/private-shelf-change.test.ts（フォルダー選択の取り消し・Shelf ではないフォルダー・登録済み（開く前を含む）・確認の拒否・承認・失敗・実行中・例外後の解除・ログにパスを出さない・確認の文面・改行／U+202E／500KB の名前・確認の間にフォルダーが差し替わる場合・開いた Shelf が違う場合の書き戻し・通知の失敗で結果が変わらない・実ファイルでの検査と登録先の書き込み。日本語のフォルダー名を含む）；apps/desktop/src/private-shelf-status.test.ts::display sanitizer
 - 状態：実装済み
 - 備考：Shelf の更新（承認済みの引用の再同期）を変更の直後に自動で実行するかは決めていない。いまは、利用者が「Shelfを更新」を押す。型付きマーカーが無い古い Shelf は、この操作で選べない（Reviewer の書き込みにも型付きマーカーが要るため）。登録先がもともと未設定のときは、開いた Shelf が違っていても書き戻す前の値が無いため、登録先は書き戻せない（確認した Shelf と異なる場所が登録される可能性が、ごくまれに残る）。
@@ -468,7 +468,7 @@
   - 変更に成功したとき、Shelf の通知欄に「Shelf の登録先を変更しました。」を示す（直前の通知を消してから出すので、同じ文面でも繰り返し読み上げられる）。取り消し・確認の拒否・変更なし・フォルダー不正では、Desktop の画面に何も出さない（ネイティブのダイアログが説明する）。失敗・実行中・IPC エラーのときは、短い日本語（「Shelf の登録先を変更できませんでした。」など）を出す。
   - アプリケーションメニューには、この操作の項目を追加しない（Shelf に近い既存の項目が無いため）。
   - 実機確認：NOT VERIFIED
-- 関連コード：apps/desktop/src/renderer/private-shelf-commands.ts:20-44；apps/desktop/src/renderer/main.ts:1957-1970；apps/desktop/src/preload-api.ts（`changePrivateShelf`・`onPrivateShelfChanged`）；apps/desktop/src/private-shelf-settings-ipc.ts:52-72；apps/desktop/src/main.ts:717-720、:1810
+- 関連コード：apps/desktop/src/renderer/private-shelf-commands.ts（`PrivateShelfCommandDependencies`・`registerPrivateShelfCommands`）；apps/desktop/src/renderer/main.ts（`clearShelfRefreshFeedback`）；apps/desktop/src/preload-api.ts（`changePrivateShelf`・`onPrivateShelfChanged`）；apps/desktop/src/private-shelf-settings-ipc.ts（`RendererPrivateShelfHandlerDependencies`・`createRendererPrivateShelfHandlers`）；apps/desktop/src/main.ts（`rendererPrivateShelfHandlers`、`registerMarkdownIpc`）
 - テスト：apps/desktop/src/renderer/private-shelf-commands.test.ts；apps/desktop/src/preload-api.test.ts（キー一覧・チャンネル・正規化・イベント）；apps/desktop/src/private-shelf-settings-ipc.test.ts（Desktop 画面の送信元の検証・引数の拒否）；apps/desktop/src/renderer/shelf-refresh-feedback.test.ts（フィードバック欄の呼び出しが増えていないこと、このコマンドの接続が 1 か所だけであること）
 - 状態：実装済み
 
@@ -481,7 +481,7 @@
   - preload のチャンネル名の文字列は、メインプロセスの定数（`reviewer-view-controller.ts`）と同じ値で、テストで照合する（サンドボックスの preload が共有ファイルを読めないため、文字列と整形の処理を複製している。整形の結果が共有の整形関数と一致することも、テストで照合する）。
   - Reviewer の sidecar には、新しいエンドポイント・保存項目を追加しない。
   - 実機確認：NOT VERIFIED
-- 関連コード：apps/desktop/src/reviewer-preload.ts:12-110；apps/desktop/src/reviewer-view-controller.ts:18-23；apps/desktop/src/private-shelf-settings-ipc.ts:74-123；apps/desktop/src/main.ts:721-733、:1811-1812
+- 関連コード：apps/desktop/src/reviewer-preload.ts（`SHELF_STATES`・`CHANGE_OUTCOMES`・`ERROR_CODES`・`NAME_MAX_CHARS`）；apps/desktop/src/reviewer-view-controller.ts（`REVIEWER_APPROVAL_NOTIFICATION_CHANNEL`・`REVIEWER_SHELF_STATUS_CHANNEL`・`REVIEWER_SHELF_CHANGE_CHANNEL`）；apps/desktop/src/private-shelf-settings-ipc.ts（`ReviewerShelfSettingsHandlerDependencies`・`createReviewerShelfSettingsHandlers`）；apps/desktop/src/main.ts（`reviewerShelfSettingsHandlers`、`registerMarkdownIpc`）
 - テスト：apps/desktop/src/private-shelf-settings-ipc.test.ts（他の送信元の拒否・所有する送信元の受け入れ・送信元フレームの検査・引数の拒否・余計な項目を出さない・例外・頻度の上限）；apps/desktop/src/reviewer-preload.test.ts（チャンネル名の一致・引数を送らない・ユーザー操作の検査・許可リストの複製・整形と切り詰め・不正な応答）
 - 状態：実装済み
 
@@ -497,7 +497,7 @@
   - 場所（絶対パス）は、この画面に表示するだけで、`localStorage` などに保存せず、sidecar へも送らない。sidecar に新しい通信・保存項目はない。
   - エラーの文言は `friendlyError('shelfSettings', …)` の 1 か所にあり、内部の情報を含まない。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/ui.py:80（設定欄）、:88（ダイアログ。ほかのダイアログと同じ行）、:106（`friendlyError` の `shelfSettings`）、:132-144（Shelf 設定の処理）、:64（見た目）
+- 関連コード：sidecars/reviewer/src/marginalia_reviewer/ui.py（`INDEX_HTML`：設定欄、`INDEX_HTML`：ダイアログ。ほかのダイアログと同じ行、`friendlyError` の `shelfSettings`、`shelfBridge`・`shelfRow`・`renderShelfStatus`・`showShelfError`：Shelf 設定の処理、`INDEX_HTML`：見た目）
 - テスト：sidecars/reviewer/tests/test_shelf_settings_ui.py（文言・ダイアログの作法・引数なしの橋渡しだけを使う・保存や送信をしない・エスケープ・sidecar の新エンドポイントなし・`node --check`・敵対的な名前のエスケープを node で実行）
 - 状態：実装済み
 - 備考：画面の挙動（ダイアログの開閉・フォーカス）は、実 Electron でも実ブラウザーでも確かめていない。画面ソースの検査と、行を組み立てる関数の実行だけが根拠。
