@@ -1,3 +1,4 @@
+// 仕様: SLF-05
 import { openDocument, type DocumentState } from "@maginalia/writing-core";
 import { adaptBookSource, type IsbnBookSource } from "@maginalia/source-core";
 import { describe, expect, it, vi } from "vitest";
@@ -91,6 +92,13 @@ describe("ReferencesController", () => {
       status: "ready",
       unresolvedCount: 2
     }));
+  });
+
+  it("does not change the manuscript when the quotations are read again (SLF-05)", async () => {
+    const writing = new FakeWriting("# Draft\n");
+    const { controller } = createController(writing, resolved("# Draft\n"));
+    await controller.refresh();
+    expect(writing.getDocumentState()?.currentText).toBe("# Draft\n");
   });
 
   it("keeps the previous generated region when Reviewer refresh fails", async () => {

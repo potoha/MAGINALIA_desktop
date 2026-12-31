@@ -1,3 +1,4 @@
+// 仕様: SLF-05
 import { readFileSync } from "node:fs";
 import { mkdtemp, readFile, readdir, rm, writeFile, mkdir } from "node:fs/promises";
 import os from "node:os";

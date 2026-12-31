@@ -13,5 +13,10 @@ describe("Project search IPC", () => {
     expect(search).toHaveBeenCalledWith(expect.any(Object), PROJECT_ID, "日本語");
     await expect(handlers.searchProjectMarkdown({ sender: {} }, { projectId: "C:\\outside", query: "x" }))
       .resolves.toMatchObject({ kind: "error", code: "invalid-request" });
+    // SLF-04: a query holds at most 500 characters.
+    await expect(handlers.searchProjectMarkdown({ sender: {} }, { projectId: PROJECT_ID, query: "あ".repeat(500) }))
+      .resolves.toMatchObject({ kind: "results" });
+    await expect(handlers.searchProjectMarkdown({ sender: {} }, { projectId: PROJECT_ID, query: "あ".repeat(501) }))
+      .resolves.toMatchObject({ kind: "error", code: "invalid-request" });
   });
 });
