@@ -15,8 +15,11 @@ function syscall(error: unknown): string {
   return typeof error === "object" && error !== null && typeof (error as { syscall?: unknown }).syscall === "string" ? (error as { syscall: string }).syscall : "";
 }
 
-/** A drive letter, UNC, `file:` URL or rooted POSIX path. Project-relative paths do not match. */
-const ABSOLUTE_PATH = /(?<![A-Za-z])[A-Za-z]:[\\/]|\\\\[^\\\s]|file:|(?:^|[\s'"(（「『：:=])\/{1,2}[^\s\/'"]+\//u;
+/**
+ * A drive letter, UNC, `file:` URL or rooted POSIX path. Project-relative paths do not match: a `/` after Japanese
+ * letters counts only before a system root such as `home/`. A first folder may hold up to three spaces.
+ */
+const ABSOLUTE_PATH = /(?<![A-Za-z])[A-Za-z]:[\\/]|\\\\[^\\\s]|file:|(?:^|[\s'"(（「『：:=、。])\/{1,2}(?:[^\s\/'"]+(?: [^\s\/'"]+){0,3}\/|[^\s\/'"]+\.[A-Za-z0-9]{1,8})|(?<=[぀-ヿ㐀-鿿])\/(?:home|Users|Volumes|tmp|var|etc|opt|usr|mnt|media|private|root|srv)\//u;
 
 /** Messages the writers already wrote for a person (Japanese, e.g. the PDF time limit or an image problem) are kept. */
 function isUserFacing(message: string): boolean {

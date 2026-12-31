@@ -37,4 +37,14 @@ describe("describeExportWriteError (#116, FIX-02)", () => {
     const relative = "Project内の画像「images/図/a.png」を確認できないため、書き出せませんでした。";
     expect(describeExportWriteError(new Error(relative), "docx")).toBe(relative);
   });
+  it("drops POSIX absolute paths after Japanese text, at the root, or through a folder with a space", () => {
+    for (const location of ["は/home/me/secret.docx", "、/home/me/secret.docx", "。/secret.docx", " /secret.docx", "'/my docs/secret.docx'", " /Volumes/My Disk/secret.docx"]) {
+      expect(describeExportWriteError(new Error(`PDFを組版できませんでした${location}`), "pdf"), location).not.toContain("secret");
+    }
+  });
+  it("keeps messages that only hold Project-relative image paths", () => {
+    for (const message of ["画像 assets/図.png を読めませんでした。", "画像「フォルダ/図.png」を読めませんでした。", "画像、images/図.png を読めませんでした。", "フォルダ/図.pngを読めませんでした。", "PDF / DOCX の画像 assets/図/a.png を確認してください。"]) {
+      expect(describeExportWriteError(new Error(message), "docx")).toBe(message);
+    }
+  });
 });
