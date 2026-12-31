@@ -36,3 +36,13 @@
 - 修正は Project ごと。ほかの Project や Shelf そのものには反映しない（Shelf を直すには共有の書き手の設計が要る）。
 - 書式は従来どおり 1 種類（引用スタイルの切り替えは無い）。
 - 引用の無い文書でも、書き出しに入れる手入力の項目があれば参考文献の一覧が付く（D-BIB-03）。
+
+## 対応
+
+| ID | 関連コード | テスト |
+| --- | --- | --- |
+| BIB-01 | `features/bibliography/shared/schema.ts`（`parseBibliographyFile`、`validateBibliographyFile`、`cleanFields`） | `features/bibliography/bibliography.test.ts` |
+| BIB-02 | `features/bibliography/shared/apply.ts`（`applyBibliography`、`correctedSource`）、`features/bibliography/renderer/bibliography-service.ts`（`createBibliographyService`）、`renderer/main.ts`（`bibliographyService`、`previewApi`、`getReferencesApi`、`getExportApi`） | `features/bibliography/bibliography.test.ts`、`test/bibliography-smoke.mjs`。NOT VERIFIED：Shelf の出典の修正が、実アプリのプレビュー・Refresh References・PDF と DOCX の書き出しに出ること（Shelf のある実アプリで確かめる）（スモークは `playwright-core` が無く、この PC では未実行） |
+| BIB-03 | `features/bibliography/renderer/register.ts`（`listAndEdit`、`rows`、`editTarget`、`documentSources`）、`features/bibliography/shared/apply.ts`（`missingFields`）、`features/bibliography/manifest.ts`（`BIBLIOGRAPHY_COMMANDS`） | `features/bibliography/register.test.ts`、`features/bibliography/bibliography.test.ts`、`test/bibliography-smoke.mjs`。NOT VERIFIED：実アプリのダイアログでの操作（スモークは `playwright-core` が無く、この PC では未実行） |
+| BIB-04 | `features/bibliography/renderer/register.ts`（`addManual`、`editTarget`、`listAndEdit`）、`features/bibliography/renderer/bibliography-dialogs.ts`（`openEntryForm`、`openBibliographyList`） | `features/bibliography/register.test.ts`、`test/bibliography-smoke.mjs`。NOT VERIFIED：入力欄そのものの動きと、原稿の Markdown が変わらないこと（スモークは `playwright-core` が無く、この PC では未実行） |
+| BIB-05 | `features/bibliography/main/bibliography-main.ts`（`registerBibliographyMain`、`createBibliographyHandlers`）、`features/bibliography/shared/ipc-contract.ts`（`BIBLIOGRAPHY_LOAD_CHANNEL`、`BIBLIOGRAPHY_SAVE_CHANNEL`）、`features/bibliography/shared/preload-api.ts`（`createBibliographyPreloadApi`）、`main.ts`（`registerBibliographyMain`）、`preload-api.ts`（`createBibliographyPreloadApi`）、`renderer/main.ts`（`registerBibliography`） | `features/bibliography/bibliography.test.ts` |

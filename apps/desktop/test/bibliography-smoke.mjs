@@ -1,3 +1,4 @@
+// 仕様: BIB-02, BIB-03, BIB-04
 // Real Electron smoke for 0.2.13 「参考文献」 (#57): open a Project, add a manual entry from the palette (an entry
 // without title or URL is refused), find it with 「参考文献の不足を確かめる」, correct it, export Markdown and find it
 // in the reference list, leave it out of exports, remove it. The manuscript is never changed.
