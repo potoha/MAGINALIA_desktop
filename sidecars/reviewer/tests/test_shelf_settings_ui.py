@@ -1,3 +1,4 @@
+# 仕様: REV-38, REV-39
 """Reviewer "Shelf 設定" dialog: strings, bridge-only behaviour, escaping, and no new sidecar surface."""
 from __future__ import annotations
 

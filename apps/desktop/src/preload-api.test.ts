@@ -1,3 +1,4 @@
+// 仕様: REV-37
 import { describe, expect, it } from "vitest";
 import {
   createMarkdownPreloadApi,

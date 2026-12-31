@@ -1,3 +1,4 @@
+// 仕様: REV-36, REV-37, REV-38
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -172,5 +173,35 @@ describe("createRateLimiter", () => {
     expect(limiter.allow()).toBe(false);
     now = 100;
     expect(limiter.allow()).toBe(true);
+  });
+});
+
+describe("Reviewer Shelf settings defaults", () => {
+  it("allows 10 status reads a second and 5 change requests in 10 seconds", async () => {
+    vi.useFakeTimers();
+    try {
+      const handlers = createReviewerShelfSettingsHandlers({
+        ownsReviewerWebContents: () => true,
+        getStatus: async () => STATUS,
+        change: async () => CHANGE,
+      });
+      const event = { sender: REVIEWER_SENDER };
+      for (let index = 0; index < 10; index += 1) await expect(handlers.getShelfStatus(event)).resolves.toMatchObject({ kind: "status" });
+      for (let index = 0; index < 5; index += 1) await expect(handlers.requestShelfChange(event)).resolves.toMatchObject({ kind: "result" });
+      await expect(handlers.getShelfStatus(event)).resolves.toEqual({ kind: "error", code: "rate-limited" });
+      await expect(handlers.requestShelfChange(event)).resolves.toEqual({ kind: "error", code: "rate-limited" });
+      vi.advanceTimersByTime(1_000);
+      await expect(handlers.getShelfStatus(event)).resolves.toMatchObject({ kind: "status" });
+      await expect(handlers.requestShelfChange(event)).resolves.toEqual({ kind: "error", code: "rate-limited" });
+      vi.advanceTimersByTime(9_000);
+      await expect(handlers.requestShelfChange(event)).resolves.toMatchObject({ kind: "result" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("is wired in main.ts to the Reviewer view's top frame", () => {
+    const main = readFileSync(join(import.meta.dirname, "main.ts"), "utf8");
+    expect(main).toContain("return senderFrame != null && senderFrame === (sender as WebContents).mainFrame;");
   });
 });

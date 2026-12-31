@@ -1,4 +1,4 @@
-// 仕様: SLF-03
+// 仕様: SLF-03, REV-37
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";

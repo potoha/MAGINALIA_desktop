@@ -1,3 +1,4 @@
+// 仕様: REV-35, REV-36
 import { mkdtemp, mkdir, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -289,5 +290,21 @@ describe("private shelf status normalizers", () => {
     expect(normalizePrivateShelfChangeIpcResult({ kind: "result", changed: true, outcome: "bogus", status: { state: "configured" } }))
       .toEqual({ kind: "error", code: "unavailable" });
     expect(normalizePrivateShelfChangeIpcResult(undefined)).toEqual({ kind: "error", code: "unavailable" });
+  });
+});
+
+describe("conflicting Shelf markers", () => {
+  it("reports identity-problem when the registered folder has two different typed markers", async () => {
+    await withTempDirectory(async (directory) => {
+      const configPath = path.join(directory, SHELF_LOCATION_FILE_NAME);
+      const shelfRoot = path.join(directory, "競合する棚");
+      await createShelf(shelfRoot, "競合する棚");
+      await writeFile(path.join(shelfRoot, "other.magi"), serializeFolderMarker({
+        version: 1, type: "shelf", id: "22222222-2222-4222-8222-222222222222",
+      }), "utf8");
+      await writeFile(configPath, locationYaml(shelfRoot), "utf8");
+      const configured = new ConfiguredPrivateShelf(new ShelfLocationRegistry(configPath), new LibraryService());
+      await expect(configured.getPrivateShelfStatus({})).resolves.toMatchObject({ state: "identity-problem" });
+    });
   });
 });

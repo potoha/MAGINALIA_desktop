@@ -1,3 +1,4 @@
+// 仕様: REV-33
 import { mkdtemp, mkdir, readFile, rm, unlink, writeFile } from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -356,5 +357,17 @@ describe("same Shelf root comparator", () => {
   it("defaults to the host platform's rule", () => {
     const sameCase = process.platform === "win32";
     expect(sameShelfRootPath(path.join(os.tmpdir(), "Shelf"), path.join(os.tmpdir(), "shelf"))).toBe(sameCase);
+  });
+});
+
+describe("Shelf root comparison in the composition root (REV-33)", () => {
+  it("checks the roots for a Reviewer write, and picks the active Shelf, only with sameShelfRootPath", async () => {
+    const main = await readFile(path.join(import.meta.dirname, "main.ts"), "utf8");
+    const start = main.indexOf("async function getReviewerShelfWriteCoordination");
+    const coordination = main.slice(start, main.indexOf("const storage = getShelfBindingStorage()", start));
+    expect(coordination.match(/!sameShelfRootPath\(canonical\w+Root, active\.canonicalRoot\)/gu)).toHaveLength(2);
+    expect(coordination).not.toMatch(/canonical\w*Root\s*[!=]==/u);
+    const configured = await readFile(path.join(import.meta.dirname, "configured-private-shelf.ts"), "utf8");
+    expect(configured).toContain("return sameShelfRootPath(left, await realpath(right));");
   });
 });

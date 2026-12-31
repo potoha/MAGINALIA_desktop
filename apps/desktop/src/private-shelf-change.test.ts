@@ -1,3 +1,4 @@
+// 仕様: REV-36
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -520,5 +521,16 @@ describe("change flow against the real registry", () => {
       expect(events).toEqual(["notify:error"]);
       await expect(readFile(path.join(notShelf, "shelf.magi"))).rejects.toMatchObject({ code: "ENOENT" });
     });
+  });
+});
+
+describe("native confirmation dialog", () => {
+  it("offers change and cancel with cancel preselected", async () => {
+    const main = await readFile(path.join(import.meta.dirname, "main.ts"), "utf8");
+    const start = main.indexOf("const changePrivateShelf = createPrivateShelfChanger");
+    const confirm = main.slice(main.indexOf("confirm: async", start), main.indexOf("notify: async", start));
+    expect(confirm).toContain("buttons: [text.confirmLabel, text.cancelLabel]");
+    expect(confirm).toMatch(/defaultId: 1,\s+cancelId: 1,/u);
+    expect(confirm).toContain("return result.response === 0;");
   });
 });

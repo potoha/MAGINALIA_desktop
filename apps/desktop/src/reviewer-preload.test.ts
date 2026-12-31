@@ -1,3 +1,4 @@
+// 仕様: REV-38
 import { readFileSync } from "node:fs";
 import * as path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
