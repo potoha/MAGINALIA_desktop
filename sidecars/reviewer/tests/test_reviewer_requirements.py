@@ -1,4 +1,4 @@
-# 仕様: REV-01, REV-02, REV-04, REV-05, REV-06, REV-07, REV-08, REV-09, REV-10, REV-11, REV-12, REV-13, REV-14, REV-17, REV-18, REV-19, REV-20, REV-21, REV-22, REV-23, REV-24, REV-26, REV-27, REV-28, REV-29, REV-30, REV-31, REV-32, REV-39
+# 仕様: REV-01, REV-02, REV-04, REV-05, REV-06, REV-07, REV-08, REV-09, REV-10, REV-11, REV-12, REV-13, REV-14, REV-17, REV-18, REV-19, REV-20, REV-21, REV-22, REV-23, REV-24, REV-26, REV-27, REV-28, REV-29, REV-30, REV-31, REV-32, REV-39, REV-57
 """Acceptance criteria of specs/reviewer.md (REV-01..39) that the feature tests did not check.
 
 Screen behaviour is checked by running the page's own JavaScript functions in node against a stub page.

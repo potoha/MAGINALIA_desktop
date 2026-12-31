@@ -1,4 +1,4 @@
-# 仕様: REV-05, REV-08, REV-09, REV-10, REV-11, REV-12, REV-13
+# 仕様: REV-05, REV-08, REV-09, REV-10, REV-11, REV-12, REV-13, REV-57
 from __future__ import annotations
 
 import sqlite3

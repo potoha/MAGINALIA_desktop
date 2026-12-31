@@ -1,3 +1,4 @@
+# 仕様: REV-53, REV-54, REV-55, REV-56
 """Import the fictional newest-format test data (magicap_testdata.py) through the real HTTP API.
 
 Covers multi-book v3.1 Bundles, a multi-page v3 package and a schema-1 package end to end:
@@ -9,6 +10,8 @@ from __future__ import annotations
 import dataclasses
 import json
 import sqlite3
+import subprocess
+import sys
 import zipfile
 from io import BytesIO
 from pathlib import Path
@@ -340,3 +343,28 @@ def test_extra_zip_bytes_check_applies_to_magicap_names_only(api: Api, tmp_path:
         assert rejected.status_code == 400, rejected.text
         assert "何も取り込まれていません" in rejected.json()["detail"]
     assert api.counts()[0] == 1
+
+
+def test_rev_53_generates_the_four_fictional_datasets_and_the_cli_writes_them(tmp_path: Path) -> None:
+    assert set(DATA) == {"single_v3", "bundle_v31", "bundle_same_book_two_dates", "legacy_v1"}
+    for book in (SINGLE_BOOK, *BUNDLE_BOOKS, *SAME_BOOK_TWICE):
+        assert book.isbn13 is None or (book.isbn13.startswith("978400000") and _valid_isbn13(book.isbn13))
+        assert book.source.get("url", "https://example.org/").startswith("https://example.org/")
+    assert {book.source["kind"] for book in BUNDLE_BOOKS} == {"book", "Handwritten", "selfpublish", "bookwithoutisbn"}
+    for book in (SINGLE_BOOK, *BUNDLE_BOOKS):
+        assert len(book.pages) > 1 and len(book.quotes) > 1
+    for books in ((SINGLE_BOOK,), BUNDLE_BOOKS):
+        assert any(len(book.quotes) > len({quote.page for quote in book.quotes}) for book in books)
+
+    with zipfile.ZipFile(BytesIO(DATA["single_v3"].data)) as archive:
+        manifest = json.loads(archive.read("manifest.json"))
+        assert manifest["version"] == 3 and manifest["source"] and manifest["get"]["date"]
+        images = [archive.read(name) for name in archive.namelist() if name.endswith(".jpg")]
+    assert images and all(data.startswith(b"\xff\xd8") and len(data) < 5_000 for data in images)
+    with zipfile.ZipFile(BytesIO(DATA["legacy_v1"].data)) as archive:
+        assert json.loads(archive.read("manifest.json"))["version"] == 1
+
+    script = Path(__file__).with_name("magicap_testdata.py")
+    result = subprocess.run([sys.executable, str(script), str(tmp_path / "out")], capture_output=True)
+    assert result.returncode == 0, result.stderr
+    assert sorted(path.name for path in (tmp_path / "out").iterdir()) == sorted(item.filename for item in DATA.values())

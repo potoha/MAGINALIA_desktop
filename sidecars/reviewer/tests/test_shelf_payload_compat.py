@@ -1,3 +1,4 @@
+# 仕様: REV-40, REV-41
 """Search payload compatibility with the Desktop Shelf reconciliation (schema-1 provenance, page ranges)."""
 from __future__ import annotations
 

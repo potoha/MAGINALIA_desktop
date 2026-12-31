@@ -53,7 +53,7 @@
 - [x] T023 [US1] テスト追加つきの確認: `specs/links-and-synced-blocks.md` の NOT VERIFIED の要件で、自動で確かめられるものにテストを書く
 - [x] T024 [US1] 対応づけ（テスト追加つき）: `specs/reviewer.md` の REV-01〜18
 - [x] T025 [US1] 対応づけ（テスト追加つき）: `specs/reviewer.md` の REV-19〜39
-- [ ] T026 [US1] 対応づけ（テスト追加つき）: `specs/reviewer.md` の REV-40 以降。最後の回で `TRACED_SPECS` に加える
+- [x] T026 [US1] 対応づけ（テスト追加つき）: `specs/reviewer.md` の REV-40 以降。最後の回で `TRACED_SPECS` に加える
 
 ### 書架
 

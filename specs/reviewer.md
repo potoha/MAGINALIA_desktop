@@ -506,8 +506,8 @@
   - 明示された `source` または `get` があるパッケージ（schema 2・3）は変えない。`provenanceDerived` も付けない。
   - 取得日は、パッケージの作成日時による代用で、本当の取得時刻とは違う。日付はローカル時刻で決める（PO 決定 2026-12-02。タイムゾーン付きの時刻はローカルへ変換し、タイムゾーンのない時刻はローカル時刻として読む）。時刻部分は常に 0000 とする。後から補足する手続きは REV-45 以降。
   - 実機確認：PASS（2026-12-03、ビルド 3ae45e8）
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/db.py（`_derived_get_date`、`_manifest_provenance`）
-- テスト：sidecars/reviewer/tests/test_shelf_payload_compat.py
+- 関連コード：`sidecars/reviewer/src/marginalia_reviewer/db.py`（`_derived_get_date`、`_manifest_provenance`）
+- テスト：`sidecars/reviewer/tests/test_shelf_payload_compat.py`
 - 状態：検証済み（最終チェック 2026-12-04、Opus 判定、HEAD da9e4ed）
 - 備考：根拠は handoff 2026-11-29 の「5a」。PO 決定（2026-11-30）：暫定の値でいったん Shelf に入れる。UTC かローカル時刻かは、2026-12-02 の PO 決定でローカル時刻に確定した。`MAGINALIA_IDE/plan` との突き合わせは未実施。Windows では 1970 年より前の aware な `createdAt` は、ローカル時刻への変換に失敗するため日付が派生されない（3 項目とも付かない）。
 
@@ -517,8 +517,8 @@
   - 範囲でない表記（"12"、"42a"、"14-12"、"1-2-3"、100000 以上など）は変えず、上の 3 項目も付けない。
   - 終了ページは Shelf に届かない（Desktop の契約は整数のページだけ。REV-12 と同じ制約）。
   - 実機確認：PASS（2026-12-03、ビルド 3ae45e8）
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/combine.py（`parse_ordinary_page_range`）、sidecars/reviewer/src/marginalia_reviewer/db.py（`_shelf_page_fields`）
-- テスト：sidecars/reviewer/tests/test_shelf_payload_compat.py
+- 関連コード：`sidecars/reviewer/src/marginalia_reviewer/combine.py`（`parse_ordinary_page_range`）、`sidecars/reviewer/src/marginalia_reviewer/db.py`（`_shelf_page_fields`）
+- テスト：`sidecars/reviewer/tests/test_shelf_payload_compat.py`
 - 状態：検証済み（最終チェック 2026-12-04、Opus 判定、HEAD da9e4ed）
 - 備考：2026-12-02 追記。実際の取り込みに、ページ表記が「110ｰ112」（U+FF70、半角の長音符）のものがあり、区切りとして認識されず、範囲にならずに Desktop で `pending-location` になっていた。区切りに U+2010〜2015 と `ー`（U+30FC。U+FF70 は NFKC で U+30FC になる）を追加した。数字に挟まれていない `ー`（`ーー`、`12ー`、`1ー2ー3`）は範囲にならない。Desktop 側は変更なし（整数のページだけを受ける契約のまま）。
 
@@ -531,8 +531,8 @@
   - 確認済みでない引用には、状態の表示（状態のラベル）と「確認済みになるまで Shelf には出ません。」を付ける。確認済みの引用には付けない。
   - `/api/search` の既定の状態は `APPROVED` のまま変えない（Desktop の呼び出しと Shelf 同期は、確認済みの引用だけを取得する）。
   - 実機確認：PASS（2026-12-03、ビルド 3ae45e8）
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/ui.py（`searchParams`、`renderSearchResults`、`#searchStatus`）；sidecars/reviewer/src/marginalia_reviewer/db.py（`search_quotes`、変更なし）
-- テスト：sidecars/reviewer/tests/test_search.py::test_library_lists_every_quote_and_search_is_a_subset_of_it；::test_library_hides_trashed_and_merged_quotes_like_search；::test_api_search_default_is_still_approved_only_and_all_is_explicit；::test_library_all_includes_pending_running_failed_quotes_but_state_filters_do_not；::test_library_ui_sends_status_and_marks_unapproved_quotes
+- 関連コード：`sidecars/reviewer/src/marginalia_reviewer/ui.py`（`searchParams`、`renderSearchResults`、`loadLibrary`）、`sidecars/reviewer/src/marginalia_reviewer/db.py`（`search_quotes`）
+- テスト：`sidecars/reviewer/tests/test_search.py`（`test_library_lists_every_quote_and_search_is_a_subset_of_it`、`test_library_hides_trashed_and_merged_quotes_like_search`、`test_api_search_default_is_still_approved_only_and_all_is_explicit`、`test_library_all_includes_pending_running_failed_quotes_but_state_filters_do_not`、`test_library_ui_sends_status_and_marks_unapproved_quotes`）。NOT VERIFIED：ライブラリ画面の描画（画面はソースの文字列の検査だけ）
 - 状態：検証済み（最終チェック 2026-12-04、Opus 判定、HEAD da9e4ed）
 - 備考：PO の要望（2026-12-02）「引用ライブラリはすべての引用が一覧できるようにする」による。従来は画面が `status=APPROVED` 固定で、本文はあるが未承認の引用が一覧にも検索にも出なかった。本文が空の引用（文字認識前など）は、一覧に含めない。
 
@@ -543,8 +543,8 @@
   - v3 は `source` と `get` を明示し、手書き（`Handwritten`）・自費出版（`selfpublish`）・ISBN のない本（`bookwithoutisbn`）・書籍（`book`）の 4 種類を含む。単一 v3 と 4 冊 Bundle の各冊は、複数ページ・複数の引用を持ち、1 ページに 2 つの引用がある本を含む（旧形式の schema 1 と、同じ本を 2 回取得した Bundle は、この条件の対象外）。
   - `python tests/magicap_testdata.py <出力先>` で、同じ内容を `.magicap` ファイルとして書き出せる。
   - 実機確認：なし（自動テストのみ）
-- 関連コード：sidecars/reviewer/tests/magicap_testdata.py
-- テスト：sidecars/reviewer/tests/test_magicap_testdata_import.py::test_generated_isbns_have_correct_check_digits（ほか REV-54 のテストが生成物を使う）
+- 関連コード：`sidecars/reviewer/tests/magicap_testdata.py`（`build_all`、`write_all`、`isbn13_with_check`、`build_v3_package`、`build_bundle`）
+- テスト：`sidecars/reviewer/tests/test_magicap_testdata_import.py`（`test_generated_isbns_have_correct_check_digits`、`test_rev_53_generates_the_four_fictional_datasets_and_the_cli_writes_them`）
 - 状態：検証済み（最終チェック 2026-12-04、Opus 判定、HEAD da9e4ed）
 - 備考：範囲のページ表記（「12–13」「110ｰ112」）は、Capture のパッケージ（`pageNumber` は正の整数）には入らない。レビュー時にページ表記を直す操作でつくるため、テストが `PUT /api/annotations/{id}` で設定する。
 
@@ -557,8 +557,8 @@
   - 同じ Bundle を再送すると 409、Bundle の子を単独のパッケージとして送っても 409（`packageId` が既に取り込み済み）で、取り込み・ステージングの状態は変わらない。単独で取り込み済みの `packageId` を含む Bundle は 409 で、その Bundle の子は 1 つも取り込まれない。
   - 4 冊の最後の子だけが壊れている Bundle は 400（「何も取り込まれていません」と該当する子のパスを含む）で、何も取り込まれず、取り込みフォルダーにも何も残らない。その後、壊れていない同じ Bundle は取り込める。
   - 実機確認：なし。承認から Desktop の Shelf 同期（`createReviewerShelfSyncAdapter`）までは、一時スクリプト（コミットしない）で確かめた：検索結果 16 件が Shelf の本 5 冊・注釈 16 件になり（同じ ISBN の 3 つの取り込みは 1 冊に集約）、2 回目の同期は 16 件とも変更なし。範囲のページの終わりは Shelf に届かない（未解決の判断 1 のとおり）。実 Electron の確認は NOT VERIFIED。
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/importer_bundle.py、importer.py（変更なし）
-- テスト：sidecars/reviewer/tests/test_magicap_testdata_import.py::test_single_v3_with_range_pages_imports_reviews_and_searches；::test_four_book_bundle_keeps_every_book_page_and_quote_apart；::test_same_book_acquired_twice_stays_two_separate_books；::test_schema1_package_is_imported_with_derived_provenance_for_comparison；::test_replays_and_cross_path_duplicates_are_rejected_without_changes；::test_a_broken_last_child_or_truncated_bundle_imports_nothing
+- 関連コード：`sidecars/reviewer/src/marginalia_reviewer/importer_bundle.py`（`peek_is_bundle_v31`、`BundleV31ValidationError`）、`sidecars/reviewer/src/marginalia_reviewer/importer.py`（`MagicapImporter`）
+- テスト：`sidecars/reviewer/tests/test_magicap_testdata_import.py`（`test_single_v3_with_range_pages_imports_reviews_and_searches`、`test_four_book_bundle_keeps_every_book_page_and_quote_apart`、`test_same_book_acquired_twice_stays_two_separate_books`、`test_schema1_package_is_imported_with_derived_provenance_for_comparison`、`test_replays_and_cross_path_duplicates_are_rejected_without_changes`、`test_a_broken_last_child_or_truncated_bundle_imports_nothing`）
 - 状態：検証済み（最終チェック 2026-12-04（Opus 判定、HEAD da9e4ed）。条件 C2 は、PO が実 Collector 出力の .magicap を da9e4ed のビルドで取り込み、2026-12-04 に PASS）
 - 備考：PO の依頼（2026-12-02）による。Bundle 取り込みは暫定（`docs/magicap-bundle-contract-v3.1.md`）のままである。
 
@@ -567,8 +567,8 @@
   - `.magicap`／`.magicap.zip` の名前で、ZIP の終端が無い（途中で切れた）ファイルや、ZIP ではないファイルを `/api/import` に送ると、500 ではなく 400 を返し、本文に「何も取り込まれていません」を含む。
   - 取り込み・ステージングの状態は変わらない。
   - 実機確認：なし（自動テストのみ）
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/app.py（`import_bundle` の `zipfile.BadZipFile`）
-- テスト：sidecars/reviewer/tests/test_magicap_testdata_import.py::test_a_broken_last_child_or_truncated_bundle_imports_nothing
+- 関連コード：`sidecars/reviewer/src/marginalia_reviewer/app.py`（`import_bundle`）
+- テスト：`sidecars/reviewer/tests/test_magicap_testdata_import.py`（`test_a_broken_last_child_or_truncated_bundle_imports_nothing`）
 - 状態：検証済み（最終チェック 2026-12-04、Opus 判定、HEAD da9e4ed）
 - 備考：従来は `BadZipFile` が捕捉されず、サーバーの内部エラーになっていた。なお、ZIP の前後に余分なバイトがあるファイルは REV-56 で拒否する（未解決の判断 5、解決）。
 
@@ -580,8 +580,8 @@
   - 余分なバイトのない単独 v3・v3.1 Bundle・v1・`docs/handoff/testdata/*.magicap` の 4 本は、従来どおり 201 で取り込める。
   - 旧 Android の `.zip`（`.magicap` ではない名前）の取り込みには、この検査を行わない。
   - 実機確認：なし（自動テストのみ）
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/importer.py（`reject_extra_zip_bytes`、`ExtraZipBytesError`）、app.py（`import_bundle`）
-- テスト：sidecars/reviewer/tests/test_magicap_testdata_import.py::test_magicap_with_extra_bytes_around_the_zip_is_rejected；::test_handoff_testdata_files_still_import
+- 関連コード：`sidecars/reviewer/src/marginalia_reviewer/importer.py`（`reject_extra_zip_bytes`、`ExtraZipBytesError`）、`sidecars/reviewer/src/marginalia_reviewer/app.py`（`import_bundle`）
+- テスト：`sidecars/reviewer/tests/test_magicap_testdata_import.py`（`test_magicap_with_extra_bytes_around_the_zip_is_rejected`、`test_valid_zip_with_comment_containing_pk_is_not_rejected`、`test_handoff_testdata_files_still_import`、`test_extra_zip_bytes_check_applies_to_magicap_names_only`）
 - 状態：検証済み（最終チェック 2026-12-04（Opus 判定、HEAD da9e4ed）。条件 C2 は、PO が実 Collector 出力の .magicap を da9e4ed のビルドで取り込み、2026-12-04 に PASS）
 - 備考：PO 判断（2026-12-03、未解決の判断 5 の選択肢 b）による。v1〜v3 の取り込み挙動の変更：ZIP の前後に余分なバイトがあるファイル（自己展開形式など）は、以前は読めれば取り込まれたが、今後は拒否される。
 
@@ -593,8 +593,8 @@
   - 既存のデータベース（`approved_once` 列が無いもの）は、起動時の移行で列を追加し、その時点で APPROVED の行の `approved_once` を 1 にする。
   - 結合引用の確認画面で、`approved_once` が立っていて承認が外れている行は、「結合を解除」のボタンが無効になり、一度承認されたため Shelf に残っている可能性があり解除できない旨が表示される。確認ダイアログの文言は変えない。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/db.py（`approved_once` 列、移行、`approve_capture`、`uncombine_capture`）；combine.py（`MSG_UNCOMBINE_WAS_APPROVED`）；ui.py（`combinedPanel`）
-- テスト：sidecars/reviewer/tests/test_combine.py::test_uncombine_refused_for_row_that_was_ever_approved；::test_uncombine_never_approved_row_still_works_after_edit；::test_migration_marks_currently_approved_combined_rows；::test_ui_disables_uncombine_for_rows_approved_once（画面はソースの文字列検査）；::test_approved_once_survives_rotation_reocr_and_trash_restore；::test_migration_keeps_unapproved_combined_row_unlockable_and_is_idempotent；::test_migration_twice_keeps_approved_flag
+- 関連コード：`sidecars/reviewer/src/marginalia_reviewer/db.py`（`approve_capture`、`uncombine_capture`、`approved_once`）、`sidecars/reviewer/src/marginalia_reviewer/combine.py`（`MSG_UNCOMBINE_WAS_APPROVED`）、`sidecars/reviewer/src/marginalia_reviewer/ui.py`（`combinedPanel`）
+- テスト：`sidecars/reviewer/tests/test_combine.py`（`test_uncombine_refused_for_row_that_was_ever_approved`、`test_uncombine_never_approved_row_still_works_after_edit`、`test_migration_marks_currently_approved_combined_rows`、`test_ui_disables_uncombine_for_rows_approved_once`、`test_approved_once_survives_rotation_reocr_and_trash_restore`、`test_migration_keeps_unapproved_combined_row_unlockable_and_is_idempotent`、`test_migration_twice_keeps_approved_flag`）、`sidecars/reviewer/tests/test_reviewer_requirements.py`（`test_rev_13_candidate_list_dialog_and_combined_notice`）
 - 状態：実装済み
 - 備考：PO 決定（2026-12-04）。sidecar は Shelf への同期状態を知らず、Reviewer 画面から Desktop への問い合わせ経路も無いため、「一度でも承認された」ことを同期の代わりの目印にしている（承認から同期の間や、同期が失敗した場合も安全側に倒れる）。Shelf から取り下げる契約は別スライス。
   - 設計上の限界 1：移行前に「承認 → Shelf 同期 → 編集で承認が外れる」を経ていた旧データの結合行は、移行時点で APPROVED ではないため `approved_once` が 0 のままで、解除できてしまう。sidecar は Shelf の同期状態を知らないので検知できない。
