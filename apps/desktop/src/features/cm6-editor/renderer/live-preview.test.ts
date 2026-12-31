@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ensureSyntaxTree } from "@codemirror/language";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
@@ -184,6 +185,20 @@ function drawn(doc: string, cursor = doc.length, quotes: QuotePreviewMap = new M
     .filter((item) => item.decoration.spec.widget !== undefined)
     .map((item) => (item.decoration.spec.widget as { toDOM(): ReturnType<typeof element> }).toDOM());
 }
+
+describe("live preview: quotations in the sentence (QIN-02, QIN-04)", () => {
+  it("draws an inline quotation inline with a dotted underline", () => {
+    const [widget] = drawn(`彼は${INLINE}と言う。`, 0, new Map([[INLINE, { state: "resolved", display: "inline", text: "思想" }]]));
+    expect(widget).toMatchObject({ className: "cm-mg-quote", textContent: "「思想」", dataset: { quoteDisplay: "inline", quoteState: "resolved" } });
+    const css = readFileSync(new URL("./cm6-editor.css", import.meta.url), "utf8");
+    expect(css).toMatch(/\.cm-mg-quote\[data-quote-display="inline"\] \{[^}]*border-bottom: 1px dotted/u);
+  });
+
+  it("draws a stale excerpt as unresolved", () => {
+    const [widget] = drawn(`彼は${INLINE}と言う。`, 0, new Map([[INLINE, { state: "unresolved", display: "inline", reason: "引用元の文が変わった" }]]));
+    expect(widget).toMatchObject({ textContent: "〔引用：未解決〕", title: "引用元の文が変わった" });
+  });
+});
 
 describe("live preview: Markdown marks (EDT-03)", () => {
   const doc = "# 見出し\n\n*斜* と **太** と `code` と [名](https://a.test)\n\n```\nx\n```\n\n末尾";

@@ -101,7 +101,7 @@ describe("showing inline quotations and excerpts (QIN-02, QIN-04)", () => {
   });
 });
 
-describe("length-based inline to block (0.2.9, D-QIN-06)", () => {
+describe("length-based inline to block (QIN-07, D-QIN-06)", () => {
   it("counts the text the reader sees, in code points", () => {
     expect(displayedQuoteLength("𠮷野家の文", { quoteId: "a", mode: "normal" })).toBe(5);
   });

@@ -137,3 +137,13 @@ describe("ShelfController", () => {
     expect(view.state.error).toBe("The writing target changed before insertion. Select Insert again.");
   });
 });
+
+describe("ShelfController with a quotation shape (QIN-06)", () => {
+  it("hands the display and excerpt to Writing with the captured target", async () => {
+    const { controller, writing } = makeHarness();
+    await controller.search("q");
+    const excerpt = { ranges: [[0, 3]] as const, lead: false, tail: true, basis: "b" };
+    await controller.insertResult(quotation.annotationId, { display: "inline", excerpt });
+    expect(writing.insertions).toEqual([{ target: writing.target, ref: { quoteId: quotation.annotationId, mode: "normal", display: "inline", excerpt } }]);
+  });
+});

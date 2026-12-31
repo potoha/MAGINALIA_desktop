@@ -59,7 +59,7 @@ describe("pre-export check (0.2.9, #123)", () => {
     expect(main.match(/registerPreflight\(/gu)).toHaveLength(1);
   });
 
-  it("warns about an inline quotation that is too long (D-QIN-06)", () => {
+  it("warns about an inline quotation that is too long (QIN-07, D-QIN-06)", () => {
     const text = "本文<!-- maginalia:quote-ref v2 {} -->続き";
     const issues = collectPreflightIssues(text, [], [{ offset: 2, length: 34, characters: 180, limit: 100 }]);
     expect(issues).toHaveLength(1);

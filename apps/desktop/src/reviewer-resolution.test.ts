@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { parseQuoteRef, serializeQuoteRef } from "@maginalia/writing-core";
+import { createQuoteExcerpt, parseQuoteRef, serializeQuoteRef } from "@maginalia/writing-core";
 import {
   createReviewerResolutionAdapter,
   REVIEWER_RESOLUTION_SEARCH_LIMIT,
@@ -264,5 +264,16 @@ describe("Reviewer QuoteRef source resolution", () => {
     const result = await adapterWith(fetcher)(marker(target.annotationId));
     expect(result.kind).toBe("resolved");
     expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("a changed quotation under an excerpt (QIN-02)", () => {
+  it("is reported as excerpt-stale by the Reviewer resolver too", async () => {
+    const excerpt = createQuoteExcerpt("前の引用文です。", [[0, 3]], { lead: false, tail: true })!;
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => new URL(String(input)).pathname === "/api/search"
+      ? searchPage([quotation("annotation-1")])
+      : publication(ISBN));
+    const result = await adapterWith(fetcher)(serializeQuoteRef({ quoteId: "annotation-1", mode: "normal", excerpt }));
+    expect(result).toMatchObject({ kind: "resolved", resolved: [], unresolved: [{ code: "excerpt-stale" }] });
   });
 });

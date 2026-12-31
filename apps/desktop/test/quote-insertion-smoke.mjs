@@ -2,6 +2,8 @@
 // QuoteRef at the cursor; 「一部…」 opens the minimal dialog, two ranges become one excerpt with （中略）; the excerpt
 // resolves through the Private Shelf; 「引用を文中／段落で切り替え」 switches the display; undo restores each step.
 // Usage: npm run build && node test/quote-insertion-smoke.mjs [--shots <dir>] [--json <file>] [--keep]
+// Checks in the real app: QIN-02 (excerpt text), QIN-03 (insert, toggle, one undo), QIN-04 (Preview), QIN-05 (dialog).
+
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";

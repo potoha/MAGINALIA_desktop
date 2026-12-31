@@ -46,7 +46,7 @@
 
 ### 引用
 
-- [ ] T019 [US1] 対応づけ（テスト追加つき）: `specs/quote-insertion.md`
+- [x] T019 [US1] 対応づけ（テスト追加つき）: `specs/quote-insertion.md`
 - [ ] T020 [US1] 対応づけ（テスト追加つき）: `specs/citation-notation.md`
 - [ ] T021 [US1] 対応づけ（テスト追加つき）: `specs/citation-uses.md`（表型）
 - [ ] T022 [US1] 対応づけ（テスト追加つき）: `specs/bibliography.md`（表型）
