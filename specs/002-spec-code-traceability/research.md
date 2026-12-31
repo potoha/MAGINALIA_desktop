@@ -25,10 +25,13 @@
 - **Decision**: `spec-command-coverage.test.ts` を広げ、読み取りは `scripts/spec-trace.mjs` に置く。
 - **Rationale**: `requirementIds` と `TRACED_SPECS` がすでにある。CI の設定は無いので `npm test` で動かす。
 
-## R6. 変更前の基準（2026-12-31、main `cfe4ef4`）
-- 型検査とパッケージのテストは成功。Desktop は 3,153 件中 12 件失敗、8 件スキップ。
-  - 6 件：短縮名の一時フォルダ。長い名前にすると通る。
-  - 4 件：改行コードの変換と推定。この作業では直さない。
-  - 1 件：追跡していない古い索引。段階 1 で移す。
-  - 1 件：負荷による不安定さ。再実行で通る。
-- Reviewer の pytest と画面を通す検査は未実行。
+## R6. 変更前の基準（2026-12-31、main `cfe4ef4`、長い一時フォルダ）
+- 型検査：成功。
+- パッケージ（format、repository-core、source-core、writing-core、exo-protocol、toolkit）のテスト：成功。
+- Desktop：3,153 件中 3,139 成功、6 失敗、8 スキップ。
+  - 4 件：作業コピーの改行コードが CRLF（findings.md）。この作業では直さない。
+  - 1 件：追跡していない古い索引。T004 で移す。
+  - 1 件：`git-transport.test.ts`。全体実行の負荷で失敗することがある。単独では 20 件すべて成功。
+- Reviewer の pytest：540 成功、1 失敗、5 スキップ（Python 3.11.15）。失敗は findings.md。
+- 短縮名（8.3）の一時フォルダで実行すると、`shelf-quote-correction` と `workdesk-projects` の 6 件が追加で失敗する。
+- 画面を通す検査（`smoke:*`）は未実行。

@@ -10,9 +10,9 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 長い TEMP で `npm run typecheck` と `npm test` を実行し、失敗の一覧を specs/002-spec-code-traceability/research.md の R6 に反映する
-- [ ] T002 `sidecars/reviewer` で `uv run --frozen --extra test python -m pytest -q` を実行し、結果を specs/002-spec-code-traceability/research.md の R6 に追記する
-- [ ] T003 specs/002-spec-code-traceability/findings.md を作る（列：要件 ID、内容、根拠）。基準で見つけた CRLF の失敗 4 件を最初に記録する
+- [x] T001 長い TEMP で `npm run typecheck` と `npm test` を実行し、失敗の一覧を specs/002-spec-code-traceability/research.md の R6 に反映する
+- [x] T002 `sidecars/reviewer` で `uv run --frozen --extra test python -m pytest -q` を実行し、結果を specs/002-spec-code-traceability/research.md の R6 に追記する
+- [x] T003 specs/002-spec-code-traceability/findings.md を作る（列：要件 ID、内容、根拠）。基準で見つけた CRLF の失敗 4 件を最初に記録する
 
 ## Phase 2: Foundational（すべてのストーリーの前提）
 
