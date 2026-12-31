@@ -40,7 +40,7 @@ describe("canonical Shelf search presentation", () => {
       .toEqual([withUrl, withoutUrl]);
   });
 
-  it("keeps what the main process matched: NFKC like main, and annotation or source ids (#116)", () => {
+  it("keeps what the main process matched: NFKC like main, and annotation or source ids (#116, FIX-01)", () => {
     // Full-width Latin typed through an IME matches the half-width quote (main normalises with NFKC too).
     expect(filterCanonicalShelfResults([withUrl, withoutUrl], "ＣＯＬＬＥＣＴＯＲ", new Set(["quote"]))).toEqual([withUrl]);
     // Half-width kana matches full-width kana.

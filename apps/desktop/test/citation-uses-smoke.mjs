@@ -1,3 +1,4 @@
+// 仕様: CIT-01, CIT-02, CIT-03, CIT-04
 // Real Electron smoke for 0.2.12 「この引用を使っている文書を探す」「Project の引用一覧」 (#46): open a Project with
 // three documents (two use the same quotation), find the uses from the cursor's QuoteRef, open the other document at
 // the citation, list the Project's citations, and check that nothing was changed. No Shelf in the container, so the
