@@ -10,6 +10,8 @@ export interface Requirement {
   /** null when the requirement has no テスト line. */
   tests: Reference[] | null;
   notVerified: boolean;
+  /** File names in either field that were not read as a reference. */
+  broken: string[];
 }
 export function specFiles(repoRoot?: string): string[];
 export function resolvePath(reference: string, repoRoot?: string): string[];

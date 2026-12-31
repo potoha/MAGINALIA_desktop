@@ -40,6 +40,20 @@ export function parseReferences(text) {
   });
 }
 
+/** A slash cut from its path by a backtick. */
+const SPLIT_PATH = /[\w.*-]+(?:`\/|\/`)[\w.*-]+/gu;
+const EXTENSION = /\.(?:tsx|ts|mjs|cjs|jsonc|json|js|py|nsh|css|html|md|yml|sh)(?![A-Za-z0-9_])/gu;
+
+/** File names that `parseReferences` would skip or cut short, so that they are never checked. */
+function brokenReferences(text) {
+  const read = [...text.matchAll(FILE)].map((match) => [match.index, match.index + match[0].length]);
+  const unread = [...text.matchAll(EXTENSION)].filter((match) => !read.some(([from, to]) => match.index >= from && match.index < to));
+  return [
+    ...[...text.matchAll(SPLIT_PATH)].map((match) => match[0]),
+    ...unread.map((match) => /[^\s、（）]*$/u.exec(text.slice(0, match.index))[0] + match[0])
+  ];
+}
+
 /** The text of a `- label：` item, with its indented continuation lines. */
 function item(section, label) {
   const lines = section.split("\n");
@@ -56,7 +70,8 @@ function entry(id, spec, code, tests) {
     spec,
     code: code === null ? null : parseReferences(code),
     tests: tests === null ? null : parseReferences(tests),
-    notVerified: tests !== null && tests.includes("NOT VERIFIED")
+    notVerified: tests !== null && tests.includes("NOT VERIFIED"),
+    broken: [code, tests].flatMap((text) => (text === null ? [] : brokenReferences(text)))
   };
 }
 
@@ -104,7 +119,7 @@ const hasWord = (text, word) => new RegExp(`(?<![\\w$])${word.replace(/\$/gu, "\
 /** What is wrong with one requirement's 関連コード and テスト. Empty when both hold. */
 export function checkRequirement(requirement, repoRoot = DEFAULT_REPO_ROOT) {
   const { id } = requirement;
-  const problems = [];
+  const problems = requirement.broken.map((found) => `${id}: broken reference ${found}`);
   const open = (reference) => {
     if (reference.path.includes("*")) return void problems.push(`${id}: ${reference.path} is a wildcard`);
     const hits = resolvePath(reference.path, repoRoot);

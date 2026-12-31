@@ -125,6 +125,15 @@ describe("a broken reference is reported", () => {
     expect(problems(code, tests).join("\n")).toContain(expected);
   });
 
+  it.each([
+    ["a stray backtick inside a path", "`foo.ts`、`features/quote-insertion`/renderer/register.ts`", "`foo.test.ts`"],
+    ["a backtick before the extension", "`foo.ts`、`renderer/register`.ts`", "`foo.test.ts`"],
+    ["a backtick that cuts off the folder", "features/`foo.ts`", "`foo.test.ts`"],
+    ["a broken test path", "`foo.ts`", "`foo.test.ts`、features`/foo.test.ts`"]
+  ])("%s", (_name, code, tests) => {
+    expect(problems(code, tests).join("\n")).toContain("broken reference");
+  });
+
   it("finds a line number", () => {
     expect(findLineReferences("`foo.ts:12`\n`foo.ts`（:3-9）\nfoo.py:1、:4\n")).toHaveLength(4);
     expect(findLineReferences("`10_MAINTENANCE.md` §3.3 と 1:1 の対応\n")).toEqual([]);
