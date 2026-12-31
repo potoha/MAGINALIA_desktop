@@ -568,6 +568,26 @@ describe("runSync follows the decision table (S8)", () => {
     expect(host.controls.repoRecord(host.login, backupRepositoryName("shelf", id))).toBeNull();
   });
 
+  it("a secret in the contents of an ordinary file, removed again, still stops the setup (SYNC-30, SYNC-31)", async () => {
+    const deps = await makeDeps();
+    const id = uniqueId();
+    const root = await makeHistoryRoot(temp, "project", "消した秘密", id);
+    const commit = async (message: string) => {
+      await gitCli(["add", "--all"], root);
+      await gitCli(["-c", "user.name=u", "-c", "user.email=u@e.invalid", "commit", "-q", "-m", message], root);
+    };
+    await writeFile(root, "memo.md", "ghp_1234567890abcdefghij1234567890\n");
+    await commit("add memo");
+    await fs.rm(join(root, "memo.md"));
+    await commit("remove memo");
+
+    const report = await scanOutgoing(root, "project", await readMain(root), null);
+    expect(report.findings).toMatchObject([{ kind: "secret", path: "memo.md" }]);
+    expect(reviewCauseFor(report)).toBe("secret-detected");
+    expect((await setupBackupDestination(root, deps)).kind).toBe("history-blocked");
+    expect(host.controls.repoRecord(host.login, backupRepositoryName("project", id))).toBeNull();
+  });
+
   it("unregistered folders are NOT_CONFIGURED; a copied folder is NEEDS_REVIEW with no remote (SYNC-03)", async () => {
     const deps = await makeDeps();
     const root = await makeHistoryRoot(temp, "project", "x", uniqueId());

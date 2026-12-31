@@ -134,6 +134,11 @@ describe("backup IPC end to end against the local test host", () => {
     expect(existsSync(join(userData, "sync-credentials.bin"))).toBe(false);
     status = await ipc.invoke<BackupStatusView>(trusted, BACKUP_STATUS_CHANNEL, { projectId: "p1" });
     expect(status).toMatchObject({ connected: false, state: "RECONNECT" });
+    const after = JSON.stringify([listed, disconnected]);
+    expect(after).not.toContain("127.0.0.1");
+    expect(after).not.toContain(repo);
+    expect(after).not.toContain(root);
+    expect(after).not.toMatch(/gho_/);
     // The remote repository is untouched by disconnecting (SYNC-17).
     expect(host.controls.repoRecord(host.login, repo)).not.toBeNull();
 
@@ -323,6 +328,7 @@ describe("sign-in that does not finish (SYNC-12)", () => {
       host.controls.device(mode);
       expect(await ipc.invoke<BackupSignInWaitResult>(trusted, BACKUP_SIGN_IN_WAIT_CHANNEL)).toEqual({ kind: "error", message: FAILURE_MESSAGES[code] });
     }
+    expect(FAILURE_MESSAGES["device-flow-expired"]).toContain("やり直してください");
     registration.dispose();
   }, 30_000);
 });

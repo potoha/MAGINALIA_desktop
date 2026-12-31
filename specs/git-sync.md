@@ -222,13 +222,13 @@
 - 秘密情報の規則は `secret-patterns.ts` の 1 か所（ローカル History・作業ツリー取得・push 前スキャンで `isSecretFileName` と `containsSecretMarker` を共通利用）。UTF-8/ASCII に加え UTF-16LE/BE（日本語などの非 ASCII 文字がトークンに隣接しても境界判定が壊れないようデコードして検査）と大きいファイル全体を調べる。`.gitignore` で無視していて追跡していないファイルは読まない。
 - 原因が未送信の履歴にだけ残っている（利用者がファイルを外した）場合は、未送信分を今のフォルダの 1 つの版にまとめて検査し直し、リモートの事前確認がすべて通ってから `main` を切り替えて送る（オフラインや競合時は未送信のローカル履歴を保持する）。送信済みの履歴は変えない。
 - 関連コード：`sync/sync-data-boundary.ts`（`scanOutgoing`、`reviewCauseFor`）、`secret-patterns.ts`（`isSecretFileName`、`containsSecretMarker`）、`sync/sync-repository.ts`（`writeSquashed`、`publishSquashed`）
-- テスト：`sync/sync-orchestrator.test.ts`（「excluded content committed later blocks the push」「warns above 50 MiB and blocks above 100 MiB」「a secret in a file .gitignore leaves untracked is not read」）、`sync/sync-review-fixes.test.ts`（「secrets in other encodings」「removing the offending file clears the block」）、`secret-patterns.test.ts`、`features/backup-sync/renderer/register.test.ts`（「files that stop a send」）、`features/backup-sync/main/backup-sync-main.test.ts`
+- テスト：`sync/sync-orchestrator.test.ts`（「excluded content committed later blocks the push」「warns above 50 MiB and blocks above 100 MiB」「a secret in a file .gitignore leaves untracked is not read」「a secret in the contents of an ordinary file, removed again」）、`sync/sync-review-fixes.test.ts`（「secrets in other encodings」「removing the offending file clears the block」）、`secret-patterns.test.ts`、`features/backup-sync/renderer/register.test.ts`（「files that stop a send」）、`features/backup-sync/main/backup-sync-main.test.ts`。NOT VERIFIED：アプリの通常の操作で秘密情報のファイル名が画面に出ること（コードを読んだ限り出ないと見られる。作業フォルダに秘密情報のファイルを置いて同期し、ダイアログを見る）
 - 状態：実装済み
 
 ### SYNC-31 過去の History に入った原本にも効かせる
 - 受け入れ条件：保存先作成の前に History 全体を検査し、該当があれば何も作らず止める（F20）。
 - 関連コード：`sync/sync-setup.ts`（`setupBackupDestination`）、`sync/sync-data-boundary.ts`（`scanOutgoing`）
-- テスト：`sync/sync-orchestrator.test.ts`（「stops before creating anything」「originals that were removed again」）、`features/backup-sync/main/backup-sync-main.test.ts`
+- テスト：`sync/sync-orchestrator.test.ts`（「stops before creating anything」「originals that were removed again」「a secret in the contents of an ordinary file, removed again」）、`features/backup-sync/main/backup-sync-main.test.ts`
 - 状態：実装済み
 
 ### SYNC-32 将来拡張（Shelf から Project へ貼った画像）

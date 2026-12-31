@@ -108,6 +108,8 @@ describe("one Workdesk backup that holds its child Projects (SYNC-34)", () => {
     await writeFile(deskA, "projects/卒論/assets/図.png", "png");
     await writeFile(deskA, "projects/演習/notes/消す.md", "あとで消す\n");
     await writeFile(deskA, "projects/私物/日記.txt", "Project ではない\n");
+    await writeFile(deskA, "projects/卒論/.maginalia/knowledge/doc-1/original.pdf", "%PDF-1.4\n");
+    await writeFile(deskA, "projects/卒論/.env", "TOKEN=ghp_1234567890abcdefghij1234567890\n");
     const bare = host.controls.repoPath(host.login, "maginalia-workdesk-bbcdef60");
     const sent = () => git.listFiles({ fs: gitFs(), gitdir: bare, ref: "main" });
     const at = (desk: string, path: string) => fs.readFile(join(desk, ...path.split("/")), "utf8");
@@ -117,7 +119,7 @@ describe("one Workdesk backup that holds its child Projects (SYNC-34)", () => {
     expect(created).toMatchObject({ kind: "done", status: { state: "SYNCED", unsent: false, projects: { include: true, included: 2, independent: 0, outside: 0 } } });
     const first = await sent();
     expect(first).toEqual(expect.arrayContaining(["projects/卒論/manuscript.md", "projects/卒論/notes/構想.md", "projects/演習/notes/消す.md"]));
-    expect(first.filter((path) => /\.git\/|assets\/|私物/u.test(path))).toEqual([]);
+    expect(first.filter((path) => /\.git\/|assets\/|私物|\.maginalia\/knowledge\/|\.env$/u.test(path))).toEqual([]);
     expect(host.controls.repoRecord(host.login, "maginalia-project-bbcdef61")).toBeNull();
 
     // Seen from the Project, its backup is the Workdesk's; syncing there sends the Workdesk.
