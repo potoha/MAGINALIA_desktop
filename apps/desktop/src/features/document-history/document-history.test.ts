@@ -8,7 +8,8 @@ import { DocumentHistory } from "./main/document-history";
 import { createDocumentHistoryHandlers } from "./main/document-history-main";
 import { findDocumentHome } from "./main/document-home";
 import { HistoryStore, type DocumentHome } from "./main/history-store";
-import { droppedLength, KEEP_INTERVAL_MS, reasonToKeep, statesOverLimit, statesToThin } from "./shared/policy";
+import { openHistoryDialog } from "./renderer/history-dialog";
+import { droppedLength, KEEP_INTERVAL_MS, reasonToKeep, statesOverLimit, statesToThin, TOTAL_LIMIT_BYTES } from "./shared/policy";
 import { createDocumentHistoryPreloadApi } from "./shared/preload-api";
 import { comparedLines, historyDays } from "./shared/view";
 
@@ -46,6 +47,17 @@ describe("what is kept (DHI-01, DHI-05, #64)", () => {
     expect(old.length).toBeGreaterThan(20);
     expect(statesToThin(kept, NOW)).toEqual([]);
   });
+  it("DHI-05: from a day to 30 days keeps only the last one of each hour", () => {
+    // Four states in each of two hours, two days ago (NOW is on the hour).
+    const states = [1, 2].flatMap((hour) => [0, 1, 2, 3].map((quarter) => ({ at: NOW - 2 * DAY - hour * HOUR + quarter * 10 * MINUTE, reason: "auto" as const })));
+    const drop = new Set(statesToThin(states, NOW));
+    expect(states.filter((state) => !drop.has(state))).toEqual([states[3], states[7]]);
+  });
+  it("DHI-05: keeps every marked state of that time, also several in one hour", () => {
+    const reasons = ["cut", "restore", "outside", "branch", "auto", "auto"] as const;
+    const states = reasons.map((reason, index) => ({ at: NOW - 2 * DAY - HOUR + index * MINUTE, reason }));
+    expect(statesToThin(states, NOW)).toEqual([states[4]]);
+  });
   it("holds the total by letting the oldest go, but never the newest state of a document", () => {
     const states = ["甲", "乙"].flatMap((document, side) => Array.from({ length: 20 }, (_, index) => ({ document, at: NOW - (side * 100 + index) * HOUR, bytes: 10 })));
     const drop = statesOverLimit(states, 250);
@@ -58,6 +70,24 @@ describe("what is kept (DHI-01, DHI-05, #64)", () => {
 });
 
 describe("the dialog's words", () => {
+  it("DHI-05: writes the rule on the screen (D-DHI-05)", () => {
+    // Enough of a document for the empty dialog; the test environment has no DOM.
+    const written: string[] = [];
+    const element = () => {
+      let text = "";
+      return {
+        set textContent(value: string) { text = value; written.push(value); },
+        get textContent() { return text; },
+        append: () => undefined, setAttribute: () => undefined, addEventListener: () => undefined,
+        showModal: () => undefined, focus: () => undefined
+      };
+    };
+    const doc = { createElement: element, body: element() } as unknown as Document;
+    void openHistoryDialog(doc, { displayName: "本稿.md", currentText: "", entries: [], failing: false, read: async () => ({ kind: "error", message: "" }) });
+    const screen = written.join("\n");
+    expect(screen).toContain("1 日より前は 1 時間ごと、30 日より前は 1 日ごとにまとめます。");
+    expect(screen).toContain(`全体で ${TOTAL_LIMIT_BYTES / 1024 / 1024} MB を超えると、古いものから消えます。`);
+  });
   it("groups by day and says why a state was kept", () => {
     const days = historyDays([
       { id: "a", at: "2026-12-24T03:00:00.000Z", reason: "restore", characters: 1234 },

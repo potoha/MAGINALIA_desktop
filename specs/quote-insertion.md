@@ -47,7 +47,7 @@
 ### QIN-06 独立モジュール
 - 受け入れ条件：`features/quote-insertion/`。Electron・Node を読み込まない。shared は DOM・エディタに依存しない。`renderer/main.ts` は登録の呼び出し 1 つと、本棚の行のボタン 2 つ（同じコマンドを呼ぶだけ）。挿入は ShelfController → WritingController（captured target、stale protection、元に戻す 1 回）を通る。
 - 関連コード：`features/quote-insertion/renderer/register.ts`（`registerQuoteInsertion`）、`renderer/main.ts`（`registerQuoteInsertion`）、`renderer/shelf-controller.ts`（`insertResult`）、`renderer/controller.ts`（`insertQuoteRef`）
-- テスト：`features/quote-insertion/quote-insertion.test.ts`、`features/quote-insertion/quote-insertion-commands.test.ts`、`renderer/shelf-controller.test.ts`。NOT VERIFIED：実アプリでの元に戻す 1 回（`smoke:quote-insertion` で確かめる）
+- テスト：`features/quote-insertion/quote-insertion.test.ts`、`features/quote-insertion/quote-insertion-commands.test.ts`、`renderer/shelf-controller.test.ts`。NOT VERIFIED：実アプリでの元に戻す 1 回（`smoke:quote-insertion` で確かめる）。NOT VERIFIED：`renderer/main.ts` の追加が登録の呼び出し 1 つとボタン 2 つだけであることは満たしていない（findings に記載）
 
 ### QIN-07 長さによる文中→段落の自動切り替え（0.2.9）
 - 受け入れ条件：D-QIN-06 のとおり。長い引用を「文中に」で入れると v1 の段落の印が空行で区切られて入り、`role="status"` の通知に字数と上限が出る。その後「切り替え」で文中にすることはできる。書き出し前のチェックは、解決できた文中の引用が上限を超えると「確認」として出す（PRE-07）。

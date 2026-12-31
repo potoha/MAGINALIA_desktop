@@ -30,7 +30,7 @@
 ### EDT-01 WritingSurface 契約
 - 受け入れ条件：開く→無編集→保存でバイト一致（BOM・CRLF・マーカーを保つ）。1 文字の編集の差分はその箇所だけ。引用挿入・同期ブロック挿入・特殊記法のコマンドは、WritingController の経路（stale protection つき）で動く。
 - 関連コード：`features/cm6-editor/renderer/cm6-surface.ts`（`CodeMirrorMarkdownSurface`、`applyEdit`）、`features/cm6-editor/shared/offsets.ts`（`textToPos`、`posToText`）、`renderer/controller.ts`（`applyCommandEdit`、`insertQuoteRef`）
-- テスト：`features/cm6-editor/shared/shared.test.ts`、`renderer/controller.test.ts`、`test/editor-cm6-smoke.mjs`。NOT VERIFIED：1 文字の編集でファイルの差分がその箇所だけになること（保存の前後をバイトで比べる）。同期ブロックの挿入は専用のテストが無い（スモークは `playwright-core` が無く、この PC では未実行）
+- テスト：`features/cm6-editor/shared/shared.test.ts`、`renderer/controller.test.ts`、`test/editor-cm6-smoke.mjs`。NOT VERIFIED：1 文字の編集でファイルの差分がその箇所だけになること（保存の前後をバイトで比べる）。同期ブロックの挿入は専用のテストが無い（スモークは `playwright-core` が無く、この PC では未実行）。NOT VERIFIED：実際の書く画面で、開く→無編集→保存がバイト一致になること（BOM・CRLF・マーカー。ファイルを開いて保存し、前後をバイトで比べる）
 
 ### EDT-02 エンジンの切り替え（廃止、#72）
 - Monaco の撤去で、設定 `maginalia.editor.engine` とコマンド `maginalia.editor.toggleEngine` はなくなった。
@@ -147,7 +147,7 @@
 - 作り：マスの中に別のエディタを置かず、原稿の行をそのまま格子に並べる（`outerDecorations` と CSS grid）。日本語入力・取り消し・検索・引用・注・書式が本文と同じ道を通る。配置 `renderer/table-layout.ts`、表示 `table-preview.ts`、入力 `table-editing.ts`、つまみ `table-tools.ts`、変形 `renderer/markdown-table-commands.ts`。
 - 制限：Windows の実機と実際の日本語入力ソフトは NOT VERIFIED（Linux で Chromium の変換の仕組みを通して確認）。列の幅は文字数から見積もる。画面読み上げには表の構造が伝わらない。
 - 関連コード：`features/cm6-editor/renderer/table-layout.ts`（`findTables`、`selectedCells`）、`features/cm6-editor/renderer/table-preview.ts`（`tablePreview`）、`features/cm6-editor/renderer/table-editing.ts`（`tableEditing`、`pasteCells`、`textForCell`）、`features/cm6-editor/renderer/table-tools.ts`（`tableTools`）、`renderer/markdown-table-commands.ts`（`operateOnTable`、`serializeMarkdownTable`）
-- テスト：`features/cm6-editor/renderer/table-preview.test.ts`、`renderer/markdown-table-commands.test.ts`、`export-pdf.test.ts`、`export-docx.test.ts`、`test/editor-table-smoke.mjs`、`test/editor-cm6-render-smoke.mjs`。NOT VERIFIED：書式の記号がカーソルのあるマスだけで見えること、表の直後の Backspace と直前の Delete の 2 段階（食い違いの記録にある）、見出しの行が動かないこと、Windows の実機と日本語入力ソフト（スモークは `playwright-core` が無く、この PC では未実行）
+- テスト：`features/cm6-editor/renderer/table-preview.test.ts`、`renderer/markdown-table-commands.test.ts`、`export-pdf.test.ts`、`export-docx.test.ts`、`test/editor-table-smoke.mjs`、`test/editor-cm6-render-smoke.mjs`。NOT VERIFIED：書式の記号がカーソルのあるマスだけで見えること、表の直後の Backspace と直前の Delete の 2 段階（食い違いの記録にある）、見出しの行が動かないこと、Windows の実機と日本語入力ソフト（スモークは `playwright-core` が無く、この PC では未実行）。NOT VERIFIED：実際の書く画面での Tab・Enter・Shift+Enter・矢印・Home・End のキー、クリック・ドラッグ・3 回クリック、つまみと「＋」、右クリック、選んだマスのコピー
 
 ## 既知の制限
 - Monaco にはあって CodeMirror の画面にまだ無い操作（#72 の撤去時に両方を動かして確認）：Alt+クリックの複数カーソル、Shift+Alt+ドラッグの矩形選択、検索の「選択範囲だけ」「大文字小文字を保って置換」。
