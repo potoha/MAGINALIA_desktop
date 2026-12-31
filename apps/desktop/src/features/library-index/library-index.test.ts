@@ -167,6 +167,14 @@ describe("building from portable files (LIX-02)", () => {
     expect(searchIndex(file.entries, "kind:参考文献 author:佐藤").total).toBe(1);
     expect(searchIndex(file.entries, "kind:資料 資料の本文").total).toBe(1);
   });
+
+  it("puts a Format v0.1 annotation's private memo back from the snapshot records", () => {
+    const entities = { books: [{ id: "isbn:9784000000005", title: "本" }], annotations: [{ id: "ann:A", source: "isbn:9784000000005", quote: "引用文" }, { id: "ann:B", source: "isbn:9784000000005", quote: "別", privateMemo: "元のメモ" }] };
+    const merged = withRecordMemos(entities, [{ annotationId: "ann:A", privateMemo: "記録のメモ" }, { annotationId: "ann:B", privateMemo: "上書きしない" }]);
+    expect(merged.annotations.map((a) => a.privateMemo)).toEqual(["記録のメモ", "元のメモ"]);
+    expect(shelfEntries(merged).find((e) => e.quoteId === "ann:A")?.fields.memo).toBe("記録のメモ");
+    expect(withRecordMemos(entities, [])).toBe(entities);
+  });
 });
 
 describe("main handlers (LIX-01)", () => {
@@ -320,14 +328,6 @@ describe("module surface (LIX-05)", () => {
     expect(source("main.ts").match(/registerLibraryIndexMain\(/gu)).toHaveLength(1);
     expect(source("preload-api.ts").match(/createLibraryIndexPreloadApi\(/gu)).toHaveLength(1);
     expect(source("renderer/main.ts").match(/registerLibraryIndex\(/gu)).toHaveLength(1);
-  });
-
-  it("puts a Format v0.1 annotation's private memo back from the snapshot records", () => {
-    const entities = { books: [{ id: "isbn:9784000000005", title: "本" }], annotations: [{ id: "ann:A", source: "isbn:9784000000005", quote: "引用文" }, { id: "ann:B", source: "isbn:9784000000005", quote: "別", privateMemo: "元のメモ" }] };
-    const merged = withRecordMemos(entities, [{ annotationId: "ann:A", privateMemo: "記録のメモ" }, { annotationId: "ann:B", privateMemo: "上書きしない" }]);
-    expect(merged.annotations.map((a) => a.privateMemo)).toEqual(["記録のメモ", "元のメモ"]);
-    expect(shelfEntries(merged).find((e) => e.quoteId === "ann:A")?.fields.memo).toBe("記録のメモ");
-    expect(withRecordMemos(entities, [])).toBe(entities);
   });
 });
 

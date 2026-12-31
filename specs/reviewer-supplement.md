@@ -6,7 +6,7 @@
 - 注意：`MAGINALIA_IDE/plan/17`（`17_CAPTURE_REVIEW_UX_SPEC.md` の §17.6）に書き戻し済み（2026-12-04 時点で IDE 側は未コミット）。canonical-plan gate は plan/17・plan/31 を確認。
 
 ## 背景
-- 古い形式（`schema: 1`）の `.magicap` は、`sourceKind` と取得日（`get.date`）を持たない。0.2.0 の Desktop は、そのような引用を `source-provenance-missing` で保留にし、Shelf に書かなかった（0.2.0 の時点では `apps/desktop/src/reviewer-shelf-reconciliation.ts`（`stableDigestRecord`）。現行では同ファイルの `sourceKind` 検査、約 :249-252）。
+- 古い形式（`schema: 1`）の `.magicap` は、`sourceKind` と取得日（`get.date`）を持たない。0.2.0 の Desktop は、そのような引用を `source-provenance-missing` で保留にし、Shelf に書かなかった（0.2.0 の時点では `apps/desktop/src/reviewer-shelf-reconciliation.ts`（`stableDigestRecord`）。現行では同ファイルの `createReviewerReconciliationCandidate` の `sourceKind` 検査）。
 - 実機調査（2026-11-29）では、承認済み 8 件のうち 7 件がこれで止まっていた。
 - schema 1 の取り込みにも、`packageId`、`createdAt`、`book.isbn13` は入っている（`sidecars/contracts/magicap-v1-manifest.schema.json`）。足りないのは種別と取得日だけ。
 - schema 2・3 は `source` と `get` を必ず持つので、この件の対象外（変更しない）。
@@ -130,7 +130,7 @@
 ### REV-59 原稿や本棚から、Reviewer のその引用を開く
 - 受け入れ条件：Reviewer から来た引用で「この引用の誤りを直す…」（SHC-07）を実行すると、Reviewer が開き、その引用の確認画面が出る。Reviewer がすでに開いていれば、その画面に移る。保存していない入力があるときは、従来どおり確認してから移る。Reviewer の記録に無い（ゴミ箱に入れた、別の PC で取り込んだ、結合された）ときは、見つからないことを画面に出す。
 - 関連コード：`apps/desktop/src/features/quote-correction/renderer/register.ts`（`openReviewer`）、`apps/desktop/src/renderer/main.ts`（`openReviewerAt`）、`apps/desktop/src/reviewer-view-controller.ts`（`open`）、`sidecars/reviewer/src/marginalia_reviewer/app.py`（`page_of_annotation`）、`sidecars/reviewer/src/marginalia_reviewer/db.py`（`page_of_annotation`）、`sidecars/reviewer/src/marginalia_reviewer/ui.py`（`openLinkedAnnotation`、`confirmLeaveReview`）
-- テスト：`apps/desktop/src/features/quote-correction/quote-correction.test.ts`、`apps/desktop/src/reviewer-view-controller.test.ts`、`sidecars/reviewer/tests/test_combine.py`（`test_page_of_annotation_follows_combine_and_trash`）、`sidecars/reviewer/tests/test_reviewer_requirements.py`（画面の関数）、`apps/desktop/test/quote-correction-smoke.mjs`（実 Electron と実 sidecar）。NOT VERIFIED：スモークはこの作業では実行していない（対応管理の記録に残した）。実機では「この引用の誤りを直す…」で確かめる
+- テスト：`apps/desktop/src/features/quote-correction/quote-correction.test.ts`、`apps/desktop/src/reviewer-view-controller.test.ts`、`sidecars/reviewer/tests/test_combine.py`（`test_page_of_annotation_follows_combine_and_trash`）、`sidecars/reviewer/tests/test_reviewer_requirements.py`（画面の関数）、`apps/desktop/test/quote-correction-smoke.mjs`（実 Electron と実 sidecar）。NOT VERIFIED：スモークはこの作業では実行していない（対応管理の記録に残した）。実機では「この引用の誤りを直す…」で確かめる。`main.ts` の `openReviewerAt`（natural の別窓の経路）も自動テストで確かめていない
 - 状態：実装済み
 
 ### REV-51 途中で失敗しても、再実行で収束する

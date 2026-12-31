@@ -94,11 +94,17 @@ describe("ReferencesController", () => {
     }));
   });
 
-  it("does not change the manuscript when the quotations are read again (SLF-05)", async () => {
-    const writing = new FakeWriting("# Draft\n");
-    const { controller } = createController(writing, resolved("# Draft\n"));
+  it("leaves the text and quote markers outside the generated reference list unchanged (SLF-05)", async () => {
+    const before = "# Draft\n\n本文<!-- quote-marker -->\n\n";
+    const after = "\n\n後の本文\n";
+    const manuscript = `${before}${REFERENCE_LIST_MARKER_START}\nold\n${REFERENCE_LIST_MARKER_END}${after}`;
+    const writing = new FakeWriting(manuscript);
+    const { controller } = createController(writing, resolved(manuscript));
     await controller.refresh();
-    expect(writing.getDocumentState()?.currentText).toBe("# Draft\n");
+    const text = writing.getDocumentState()!.currentText;
+    expect(text).toContain("開かれた作品");
+    expect(text.slice(0, text.indexOf(REFERENCE_LIST_MARKER_START))).toBe(before);
+    expect(text.slice(text.indexOf(REFERENCE_LIST_MARKER_END) + REFERENCE_LIST_MARKER_END.length)).toBe(after);
   });
 
   it("keeps the previous generated region when Reviewer refresh fails", async () => {

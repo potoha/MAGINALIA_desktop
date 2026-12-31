@@ -35,18 +35,26 @@ beforeAll(async () => {
 });
 afterAll(async () => { await rm(root, { recursive: true, force: true }); });
 
-function screen() {
+interface ScreenOptions {
+  readonly openRoot?: string;
+  readonly indexDirectory?: string;
+  readonly registered?: readonly { projectIdentityId: string; title: string; root: string }[];
+  readonly books?: readonly { id: string; title: string; authors: string[]; year: number }[];
+  readonly deps?: Partial<Parameters<typeof registerLibraryIndex>[0]>;
+}
+
+function screen(options: ScreenOptions = {}) {
   const doc = new Document();
   const registry = new CommandRegistry();
   const sender = {};
   const handlers = createLibraryIndexHandlers({
-    indexDirectory: path.join(root, "index"),
+    indexDirectory: options.indexDirectory ?? path.join(root, "index"),
     readShelf: async () => ({
-      books: [{ id: "isbn:9784000000001", title: "対話の本", authors: ["山田太郎"], year: 2020 }],
+      books: [{ id: "isbn:9784000000001", title: "対話の本", authors: ["山田太郎"], year: 2020 }, ...(options.books ?? [])],
       annotations: [{ id: ID, source: "isbn:9784000000001", quote: "歴史は対話である", location: { page: 4 } }]
     }),
-    registeredProjects: async () => [],
-    resolveOpenProject: async () => ({ root: path.join(root, "project"), title: "卒論" }),
+    registeredProjects: async () => options.registered ?? [],
+    resolveOpenProject: async () => ({ root: options.openRoot ?? path.join(root, "project"), title: "卒論" }),
     isTrustedSender: (candidate) => candidate === sender
   });
   const search = vi.fn((query: string, projectId: string | null, kinds?: readonly string[]) => handlers.search({ sender }, { query, ...(projectId === null ? {} : { projectId }), ...(kinds === undefined ? {} : { kinds }) }));
@@ -54,7 +62,7 @@ function screen() {
   const openDocument = vi.fn(async (_path: string, _line?: number) => true);
   const copyText = vi.fn(async (_text: string) => undefined);
   const reportStatus = vi.fn();
-  registerLibraryIndex({ document: doc as never, commandRegistry: registry, api: () => ({ search, rebuild }), getProjectId: () => "p", openDocument, copyText, reportStatus });
+  registerLibraryIndex({ document: doc as never, commandRegistry: registry, api: () => ({ search, rebuild }), getProjectId: () => "p", openDocument, copyText, reportStatus, ...options.deps });
   const run = async (id: "search" | "rebuild") => { await registry.execute(`maginalia.libraryIndex.${id}`, {} as never); };
   const one = (name: string) => doc.byClass(`library-index-${name}`)!;
   const all = (name: string) => doc.body.all().filter((element) => element.className.split(" ").includes(`library-index-${name}`)) as Element[];
@@ -152,5 +160,60 @@ describe("result screen (LIX-07)", () => {
     const usage = items.find((item) => item.dataset.kind === "citation")!;
     usage.fire("keydown", { key: "Enter", target: usage });
     await vi.waitFor(() => { expect(h.openDocument).toHaveBeenCalledWith("本稿.md", 5); });
+  });
+
+  it("reorders the results with the sort box", async () => {
+    const h = screen({ indexDirectory: path.join(root, "index-sort"), books: [{ id: "isbn:9784000000002", title: "対話の古い本", authors: ["佐藤花子"], year: 1965 }] });
+    await h.open();
+    await h.type("kind:本");
+    const names = () => h.all("name").map((name) => name.all().map((element) => element.textContent).join(""));
+    h.one("sort").value = "year-old";
+    h.one("sort").fire("change");
+    expect(names()).toEqual(["対話の古い本", "対話の本"]);
+    h.one("sort").value = "year-new";
+    h.one("sort").fire("change");
+    expect(names()).toEqual(["対話の本", "対話の古い本"]);
+  });
+
+  it("opens the materials, the reference list and another Project, and says why a result cannot be opened", async () => {
+    const make = async (name: string, word: string) => {
+      const project = path.join(root, name);
+      await mkdir(path.join(project, ".maginalia", "knowledge", "doc-0123456789abcdef"), { recursive: true });
+      await writeFile(path.join(project, ".maginalia", "knowledge", "doc-0123456789abcdef", "document.json"), JSON.stringify({ title: `${word}の資料`, segments: [] }), "utf8");
+      await writeFile(path.join(project, ".maginalia", "bibliography.json"), JSON.stringify({ version: 1, overrides: {}, manual: [{ id: `manual:${"a".repeat(32)}`, kind: "book", include: true, title: `${word}の文献`, authors: [] }] }), "utf8");
+      await writeFile(path.join(project, `${word}.md`), `# ${word}の文書\n`, "utf8");
+      return project;
+    };
+    const openRoot = await make("actions-open", "雷獣");
+    const other = await make("actions-other", "河童");
+    const closed = await make("actions-closed", "天狗");
+    const openProject = vi.fn(async (_key: string) => true);
+    const runCommand = vi.fn(async (_id: string) => true);
+    const h = screen({
+      openRoot, indexDirectory: path.join(root, "index-actions"),
+      registered: [{ projectIdentityId: "other", title: "別の稿", root: other }, { projectIdentityId: "closed", title: "閉じた稿", root: closed }],
+      deps: { openProject, runCommand, canOpenProject: (key) => key === "project:other" }
+    });
+    const press = async (query: string, kind: string, label: string) => {
+      await h.open();
+      await h.type(query);
+      await vi.waitFor(() => { expect(h.kinds()).toContain(kind); });
+      h.all("result").find((item) => item.dataset.kind === kind)!.all().find((element) => element.textContent === label)!.click();
+      await vi.waitFor(() => { expect(h.doc.dialog()).toBeUndefined(); });
+    };
+    await press("雷獣", "material", "資料の一覧を開く");
+    await press("雷獣", "reference", "参考文献を開く");
+    expect(runCommand.mock.calls).toEqual([["maginalia.knowledge.open"], ["maginalia.bibliography.edit"]]);
+    expect(openProject).not.toHaveBeenCalled();
+    await press("河童", "document", "Project を開いて移動");
+    expect(openProject).toHaveBeenCalledWith("project:other");
+    expect(h.openDocument).toHaveBeenCalledWith("河童.md", undefined);
+
+    await h.open();
+    await h.type("天狗");
+    await vi.waitFor(() => { expect(h.kinds()).toContain("material"); });
+    const material = h.all("result").find((item) => item.dataset.kind === "material")!;
+    expect(material.all().map((element) => element.textContent).join("\n")).toContain("この Project は Research Table から開けません");
+    expect(material.all().filter((element) => element.tag === "button")).toEqual([]);
   });
 });

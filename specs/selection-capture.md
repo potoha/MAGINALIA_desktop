@@ -72,7 +72,7 @@
 ### PEX-02 ダイアログ
 - 受け入れ条件：今の文書以外の Project の Markdown を一覧から選ぶ。中身を読み取り専用のスクロールできる欄に出し、マウスか Shift＋矢印で連続した範囲を選ぶ。挿入される文の見本を出す。「固定」「部分同期（まだ使えません）」を出す。Ctrl+Enter で挿入、Escape・キャンセルでは何もしない。読み込みは同期ブロックと同じ解決（開いている未保存の文書が優先）。
 - 関連コード：`features/project-excerpt/renderer/excerpt-dialog.ts`（`openExcerptDialog`）、`renderer/main.ts`（`registerProjectExcerpt`、`projectSyncedSourceResolver`）
-- テスト：`features/project-excerpt/project-excerpt.test.ts`、`test/project-excerpt-smoke.mjs`。NOT VERIFIED：今の文書と Markdown 以外が一覧に出ないこと、開いている未保存の文書が優先されること、欄のスクロール、マウスと Shift＋矢印の選択（実アプリで別の文書を保存せずに直してから選ぶ）
+- テスト：`features/project-excerpt/project-excerpt.test.ts`、`test/project-excerpt-smoke.mjs`。NOT VERIFIED：今の文書と Markdown 以外が一覧に出ないこと、開いている未保存の文書が優先されること、欄のスクロール、マウスと Shift＋矢印の選択（実アプリで別の文書を保存せずに直してから選ぶ）。実キーの Escape が取り消しになることも NOT VERIFIED
 
 ### PEX-03 挿入
 - 受け入れ条件：ダイアログを開く前のカーソル（または選択）の位置に、D-PEX-01 のとおり独立の段落として入れる。開いている間に原稿が変わった・別の文書に切り替わったときは入れない。1 回の元に戻すで戻る。元の文書は変えない。D-PEX-03 の範囲は断る。
