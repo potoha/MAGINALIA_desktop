@@ -69,6 +69,8 @@ describe("restore into an empty folder (S10, SYNC-08)", () => {
     expect(config).not.toContain("127.0.0.1");
     expect(config).not.toMatch(/\[remote|\[branch/);
     expect(await readMain(target)).toBe(await readMain(root));
+    // A restored folder sends only when asked (SYNC-21).
+    expect((await runSync(target, second, { trigger: "periodic" })).action).toBe("skipped");
 
     // History works and Sync on the restored machine sees "equal".
     await writeFile(target, "notes/続き.md", "続き\n");

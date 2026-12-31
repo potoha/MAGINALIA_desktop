@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -68,7 +68,7 @@ function fakeIpc() {
 }
 
 describe("backup IPC end to end against the local test host", () => {
-  it("sign-in, create destination, sync now, disconnect, restore list — with enums and fixed strings only (SYNC-12)", async () => {
+  it("sign-in, create destination, sync now, disconnect, restore list — with enums and fixed strings only (SYNC-12, SYNC-15, SYNC-17)", async () => {
     const ipc = fakeIpc();
     const trusted = {};
     const untrusted = {};
@@ -114,7 +114,7 @@ describe("backup IPC end to end against the local test host", () => {
     expect(bareHead(host.controls.repoPath(host.login, repo))).toBe(await readMain(root));
 
     // Nothing the renderer receives contains the token, URL, repo name or the folder path.
-    const everything = JSON.stringify([status, created, synced]);
+    const everything = JSON.stringify([status, begun, waited, created, synced]);
     expect(everything).not.toContain("127.0.0.1");
     expect(everything).not.toContain(repo);
     expect(everything).not.toContain(root);
@@ -128,6 +128,7 @@ describe("backup IPC end to end against the local test host", () => {
 
     const disconnected = await ipc.invoke<BackupActionResult>(trusted, BACKUP_DISCONNECT_CHANNEL);
     expect(disconnected.kind).toBe("done");
+    expect(existsSync(join(userData, "sync-credentials.bin"))).toBe(false);
     status = await ipc.invoke<BackupStatusView>(trusted, BACKUP_STATUS_CHANNEL, { projectId: "p1" });
     expect(status).toMatchObject({ connected: false, state: "RECONNECT" });
     // The remote repository is untouched by disconnecting (SYNC-17).
@@ -276,7 +277,7 @@ describe("backup IPC end to end against the local test host", () => {
   });
 });
 
-describe("request validation", () => {
+describe("request validation (SYNC-15)", () => {
   it("accepts only the contract's fields", () => {
     expect(isBackupProjectRequest({ projectId: "p1" })).toBe(true);
     expect(isBackupProjectRequest({ projectId: null })).toBe(true);

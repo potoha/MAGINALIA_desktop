@@ -47,3 +47,5 @@
 | SYNC-04 | 要確認：作成の応答が非公開でないとき、要件は「push せず NEEDS_REVIEW」とするが、実装は保存先の作成を失敗にする（登録も送信もせず、「バックアップ先が非公開ではありません」と出す）。状態の表示は未設定のまま。NEEDS_REVIEW が push 前の確認だけを指すとも読めるので、失敗テストにはしていない | `sync/sync-setup.ts` の `setupBackupDestination`、`sync/hosting-provider.ts` の `createPrivateRepository` |
 | SYNC-12 | 要確認：拒否のときの固定文言「GitHub での承認が取り消されました。」には、取り直しの案内が無い（期限切れの文言にはある）。画面には「GitHub と接続する」が再び出るので、これで「再取得を案内」を満たすとも読める。失敗テストにはしていない | `features/backup-sync/main/backup-sync-main.ts` の `FAILURE_MESSAGES` |
 | SYNC-12 | `backup-sync-electron-probe.mjs` は、この PC に `playwright` が無く実行していない。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認 | 2026-12-31 の `require.resolve("playwright")` が `MODULE_NOT_FOUND` |
+| SYNC-15 | 要確認（要件の文）：「状態の列挙値と固定文言だけを返す」とあるが、`window.maginalia.backup` はアカウント名、確認コード、原因のファイルの相対パス、受け取った文書の本文も返す（SYNC-12・13・30、SYNC-28 の受け取り後が求めるもの）。テストは、トークン・URL・repo 名・フォルダの絶対パスが出ないことで確かめている | `features/backup-sync/shared/ipc-contract.ts` の `BackupStatusView` |
+| SYNC-23 | `git-transport.test.ts` の排他のテストは、ロックの取得を 20 ms しか待たず、この PC では失敗することがあった（変更前の版でも 2 回中 1 回）。取得を待ってから確かめる形に直した。確かめる内容は同じ | 2026-12-31 の `vitest -t "never run at the same time"` |

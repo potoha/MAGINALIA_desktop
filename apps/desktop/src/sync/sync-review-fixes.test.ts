@@ -392,16 +392,26 @@ describe("8: removing the offending file clears the block", () => {
   });
 });
 
-describe("3: nothing is sent unless the person chose it", () => {
+describe("3: nothing is sent unless the person chose it (SYNC-21)", () => {
   const automatic: SyncTrigger[] = ["periodic", "project-open", "startup", "shutdown"];
 
   it("manual makes no request on any automatic trigger", async () => {
     const { deps, root } = await configured("project", "manual");
     await writeFile(root, "n.md", "n\n");
     const before = host.controls.requests().length;
+    const head = await readMain(root);
     for (const trigger of automatic) expect((await runSync(root, deps, { trigger })).action).toBe("skipped");
     expect(host.controls.requests()).toHaveLength(before);
+    expect(await readMain(root)).toBe(head);
     expect((await runSync(root, deps, { trigger: "explicit" })).action).toBe("push");
+  });
+
+  it("an automatic interval also checks on opening, at launch and at quit", async () => {
+    const { deps, root } = await configured("project", "every-10");
+    for (const trigger of automatic) {
+      await writeFile(root, `${trigger}.md`, "n\n");
+      expect((await runSync(root, deps, { trigger })).action, trigger).toBe("push");
+    }
   });
 
   it("on-close sends only at quit; an entry written before the setting is manual", async () => {

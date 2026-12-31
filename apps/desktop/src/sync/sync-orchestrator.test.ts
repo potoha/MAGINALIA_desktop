@@ -310,7 +310,7 @@ describe("setup creates a private destination and sends the first backup (S5)", 
     expect((await runSync(root, deps, { trigger: "explicit" })).state.state).toBe("SYNCED");
   });
 
-  it("a ref left by an earlier build neither blocks a snapshot nor is sent", async () => {
+  it("a ref left by an earlier build neither blocks a snapshot nor is sent (SYNC-20)", async () => {
     const { deps, root, bare } = await configured();
     const left = await git.resolveRef({ fs: gitFs(), dir: root, ref: "main" });
     await git.writeRef({ fs: gitFs(), dir: root, ref: "refs/maginalia/autosave", value: left });
@@ -348,7 +348,7 @@ describe("runSync follows the decision table (S8)", () => {
     expect(run.action).toBe("none");
   });
 
-  it("saved but uncheckpointed changes are checkpointed and pushed", async () => {
+  it("saved but uncheckpointed changes are checkpointed and pushed (SYNC-21, SYNC-22)", async () => {
     const { deps, root, bare } = await configured();
     await writeFile(root, "notes/今日.md", "書いた\n");
     const run = await runSync(root, deps, { trigger: "periodic" });
@@ -440,7 +440,7 @@ describe("runSync follows the decision table (S8)", () => {
     expect((await runSync(root, deps, { trigger: "explicit" })).state.state).toBe("SYNCED");
   });
 
-  it("401 is RECONNECT (F2); unreadable credentials are RECONNECT (F21)", async () => {
+  it("401 is RECONNECT (SYNC-16, F2); unreadable credentials are RECONNECT (F21)", async () => {
     const { deps, root } = await configured();
     host.controls.gitFault("401");
     expect((await runSync(root, deps, { trigger: "explicit" })).state.state).toBe("RECONNECT");
@@ -449,7 +449,7 @@ describe("runSync follows the decision table (S8)", () => {
     expect((await runSync(root, deps, { trigger: "explicit" })).state.state).toBe("RECONNECT");
   });
 
-  it("another account is NEEDS_REVIEW and nothing is sent (F15)", async () => {
+  it("another account is NEEDS_REVIEW and nothing is sent (SYNC-16, F15)", async () => {
     const { deps, root, bare } = await configured();
     const before = bareHead(bare);
     const loaded = await deps.credentials.load();

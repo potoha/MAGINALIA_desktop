@@ -105,33 +105,37 @@
 - 備考：「GitHub アカウントの有無を確認し、無ければ作成ページを開く」段は、説明文だけで専用ボタンは無い（要確認）。ローカル History の無いフォルダ（初回のチュートリアルのプロジェクト）は、保存先作成のときに History を始める（2026-12-07 の通し確認で見つけて修正）。
 
 ### SYNC-13 スコープは `repo` のみ。広さを接続画面で説明し、アカウント名を表示
-- テスト：`sync-auth.test.ts`（「requests only the repo scope and returns the code to show」）
+- 関連コード：`sync/hosting-endpoints.ts`（`OAUTH_SCOPE`）、`sync/device-flow.ts`（`requestDeviceCode`）、`features/backup-sync/renderer/register.ts`（`registerBackupSync`）
+- テスト：`sync/sync-auth.test.ts`（「requests only the repo scope」）、`features/backup-sync/renderer/register.test.ts`（「the connect screen」）。NOT VERIFIED：実 GitHub の承認画面に出る権限（実アカウントで接続するときに見る）
 - 状態：実装済み
 
 ### SYNC-14 トークンは safeStorage で暗号化。使えない環境では保存しない（平文禁止）
-- 関連コード：`apps/desktop/src/sync/credential-store.ts`（`SafeStorageCredentialStore`）
-- テスト：`credential-store.test.ts`（「refuses to save when OS encryption is unavailable (F12)…」ほか）
+- 関連コード：`sync/credential-store.ts`（`SafeStorageCredentialStore`）
+- テスト：`sync/credential-store.test.ts`（「refuses to save when OS encryption is unavailable」ほか）。NOT VERIFIED：実機の `safeStorage`（Windows の DPAPI、鍵束の無い Linux）（実アプリで接続して `userData` の `sync-credentials.bin` を開く）
 - 状態：実装済み
 - 備考：Linux で鍵束が無いと Electron は `basic_text` になり、`isEncryptionAvailable()` が偽になる。このときダイアログは「この環境では接続情報を安全に保存できない」を出す（コンテナで確認）。
 
 ### SYNC-15 トークンは main プロセスだけ
 - 受け入れ条件：preload の `window.maginalia.backup` は状態の列挙値と固定文言だけを返す。
-- 関連コード：`apps/desktop/src/features/backup-sync/shared/preload-api.ts`、`ipc-contract.ts`
-- テスト：`backup-sync-main.test.ts`（「accepts only the contract's fields」「sign-in, create destination, … — with enums and fixed strings only」）、`preload-api.test.ts`
+- 関連コード：`features/backup-sync/shared/preload-api.ts`（`createBackupPreloadApi`）、`features/backup-sync/shared/ipc-contract.ts`（`BackupStatusView`）、`features/backup-sync/main/backup-sync-main.ts`（`registerBackupSyncMain`）
+- テスト：`features/backup-sync/main/backup-sync-main.test.ts`（「accepts only the contract's fields」「sign-in, create destination, …」）。NOT VERIFIED：実アプリの描画プロセスから見える範囲（開発者ツールで `window.maginalia.backup` の戻り値を見る）
 - 状態：実装済み
 
 ### SYNC-16 失効は確定した 401 で検知。別アカウントで再接続したら push しない
-- テスト：`sync-orchestrator.test.ts`（「401 is RECONNECT (F2)…」「another account is NEEDS_REVIEW and nothing is sent (F15)」）、`sync-auth.test.ts`（「… detects an account change on reconnect」）
+- 関連コード：`sync/sync-orchestrator.ts`（`runSync`、`stateForFailure`）、`sync/sync-auth.ts`（`beginSignIn`）
+- テスト：`sync/sync-orchestrator.test.ts`（「401 is RECONNECT」「another account is NEEDS_REVIEW」）、`sync/sync-auth.test.ts`（「detects an account change on reconnect」）。NOT VERIFIED：実 GitHub で失効させたトークン（GitHub の設定で許可を取り消して同期する）
 - 状態：実装済み
 
 ### SYNC-17 接続解除はローカルのトークンを消す。リモートは消さない
-- 関連コード：`apps/desktop/src/sync/sync-auth.ts`（`disconnect`）
-- テスト：`backup-sync-main.test.ts`（disconnect を含む通し）
+- 関連コード：`sync/sync-auth.ts`（`disconnect`）、`sync/credential-store.ts`（`SafeStorageCredentialStore`）、`features/backup-sync/main/backup-sync-main.ts`（`registerBackupSyncMain`）
+- テスト：`sync/sync-auth.test.ts`（「detects an account change on reconnect」の中の `disconnect`）、`features/backup-sync/main/backup-sync-main.test.ts`（「sign-in, create destination, …」）
 - 状態：実装済み（一部）
 - 備考：対応表の項目は残す（同じアカウントで再接続すればそのまま再開）。要件の「対応表の接続を無効にする」は、トークンが無ければ送らないことで満たしている扱い（要確認）。GitHub 側の許可の取り消しは案内のみ。
 
 ### SYNC-18 ブラウザでの承認以外はアプリ内で完結
 - 備考：git、PATH などを利用者に触らせる手順は無い（isomorphic-git を同梱）。
+- 関連コード：`sync/git-transport.ts`（`IsomorphicGitTransport`）、`features/backup-sync/renderer/register.ts`（`registerBackupSync`）
+- テスト：`sync/git-transport.test.ts`（「the backup code starts no other program」）。NOT VERIFIED：Git の入っていない Windows で、接続から同期まで他の準備が要らないこと（配布版で通して実行する）
 - 状態：実装済み
 
 ### SYNC-19
@@ -139,8 +143,8 @@
 
 ### SYNC-20 Sync は `refs/heads/main` だけを対象にする
 - 受け入れ条件：refspec を `refs/heads/main:refs/heads/main` に固定。fetch の追跡 ref `refs/remotes/origin/main` は push しない。
-- 関連コード：`apps/desktop/src/sync/git-transport.ts`、`apps/desktop/src/repository-local-history.ts`（`SYNC_TRACKING_REF`）
-- テスト：`git-transport.test.ts`（「the tracking ref is never pushed…」「other refs are still rejected」）
+- 関連コード：`sync/git-transport.ts`（`PUSH_REFSPEC`）、`repository-local-history.ts`（`SYNC_TRACKING_REF`）
+- テスト：`sync/git-transport.test.ts`（「the tracking ref is never pushed」「other refs are still rejected」）、`sync/sync-orchestrator.test.ts`（「a ref left by an earlier build」）
 - 状態：実装済み
 - 備考：#64 の autosave ref はまだ無い。
 
@@ -151,19 +155,19 @@
   - 自動（終了時のみ）：終了時だけ送る。
   - 15分の idle の送信と「約200文字以上」の条件は廃止した。
   - 保存先の項目は `sync-remotes.json` の `send`（`manual`・`every-10`・`every-30`・`every-60`・`on-close`）。項目が無い記録と復元したフォルダは手動。
-- 関連コード：`apps/desktop/src/sync/sync-scheduler.ts`（`SyncScheduler`）
-- テスト：`sync-scheduler.test.ts`、`sync-review-fixes.test.ts`
+- 関連コード：`sync/sync-scheduler.ts`（`SyncScheduler`）、`sync/sync-orchestrator.ts`（`sendAllows`）、`sync/sync-remotes-schema.ts`（`isSyncSendMode`）、`features/backup-sync/renderer/register.ts`（`registerBackupSync`）
+- テスト：`sync/sync-scheduler.test.ts`、`sync/sync-review-fixes.test.ts`（「nothing is sent unless the person chose it」）、`sync/sync-orchestrator.test.ts`、`sync/sync-remotes.test.ts`（「stores when to send」）、`sync/sync-restore.test.ts`、`features/backup-sync/renderer/register.test.ts`（「choosing when to send」）。NOT VERIFIED：実アプリで時間の経過と終了時の送信が起きること（Windows の実アプリで 10 分おきに設定して待ち、閉じる）
 - 状態：実装済み
 
 ### SYNC-22 checkpoint は既存の `createHistorySnapshot` を使う
-- 関連コード：`apps/desktop/src/sync/sync-orchestrator.ts`（`runSync`）
-- テスト：`sync-orchestrator.test.ts`（「saved but uncheckpointed changes are checkpointed and pushed」）
+- 関連コード：`sync/sync-orchestrator.ts`（`runSync`）、`repository-local-history.ts`（`createHistorySnapshot`）
+- テスト：`sync/sync-orchestrator.test.ts`（「saved but uncheckpointed changes are checkpointed and pushed」）
 - 状態：実装済み
 - 備考：History の無いフォルダの初回だけ、保存先作成で `initializeExistingRepository` を使う（新規追加。目印ファイル不要・あれば拒否、`.gitignore` を守る）。
 
 ### SYNC-23 排他は既存の `.git/maginalia-operation.lock` に揃える
-- 関連コード：`apps/desktop/src/repository-local-history.ts`（`withLocalHistoryOperation`）
-- テスト：`git-transport.test.ts`（「the Sync operation and a checkpoint never run at the same time (F8, SYNC-23)」「a lock held by another process…」）
+- 関連コード：`repository-local-history.ts`（`withLocalHistoryOperation`）
+- テスト：`sync/git-transport.test.ts`（「the Sync operation and a checkpoint never run at the same time」「a lock held by another process」）
 - 状態：実装済み
 
 ### SYNC-24 失敗しても、ローカルの保存と編集を止めない

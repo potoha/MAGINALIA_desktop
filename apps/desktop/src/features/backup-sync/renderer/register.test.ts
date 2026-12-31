@@ -368,3 +368,50 @@ describe("the first sign-in in the dialog (SYNC-12)", () => {
     t.registration.dispose();
   });
 });
+
+describe("the connect screen (SYNC-13)", () => {
+  it("says how wide the permission is, and names the connected account", async () => {
+    const t = mount({ ...CONNECTED_STATUS, connected: false, accountLogin: null, state: "NOT_CONFIGURED", send: null });
+    await t.commands.execute(SYNC_COMMAND_IDS.setup, {});
+    await flush();
+    expect(t.said("非公開リポジトリを作成・更新できるようになります（GitHub の「repo」権限）。この権限は広め")).toBe(true);
+    t.registration.dispose();
+
+    const connected = mount({ ...CONNECTED_STATUS, state: "NOT_CONFIGURED", send: null });
+    await connected.commands.execute(SYNC_COMMAND_IDS.setup, {});
+    await flush();
+    expect(connected.said("接続中のアカウント：alice")).toBe(true);
+    connected.registration.dispose();
+  });
+});
+
+describe("choosing when to send (SYNC-21)", () => {
+  const picker = (t: ReturnType<typeof mount>) => t.dialog.findAll((node) => "data-backup-send" in node.attrs)[0]!;
+
+  it("asks when the destination is created, starting at manual", async () => {
+    const t = mount({ ...CONNECTED_STATUS, state: "NOT_CONFIGURED", send: null });
+    await t.commands.execute(SYNC_COMMAND_IDS.showStatus, {});
+    await flush();
+    expect(picker(t).value).toBe("manual");
+    expect(picker(t).children.map((option) => option.attrs.value)).toEqual(["manual", "every-10", "every-30", "every-60", "on-close"]);
+    picker(t).value = "every-30";
+    picker(t).change();
+    t.button("このプロジェクトのバックアップ先を作成").click();
+    await flush();
+    expect(t.api.createDestination).toHaveBeenCalledWith("proj-1", "every-30", "project", false);
+    t.registration.dispose();
+  });
+
+  it("can be changed later in the same dialog, also opened from the command", async () => {
+    const t = mount(CONNECTED_STATUS);
+    await flush();
+    await t.commands.execute(SYNC_COMMAND_IDS.sendMode, {});
+    await flush();
+    expect(t.dialog.open).toBe(true);
+    picker(t).value = "on-close";
+    picker(t).change();
+    await flush();
+    expect(t.api.setSend).toHaveBeenCalledWith("proj-1", "on-close", "project");
+    t.registration.dispose();
+  });
+});

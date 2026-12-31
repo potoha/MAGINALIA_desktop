@@ -76,7 +76,7 @@ function harness(options = {}) {
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-describe("SyncScheduler triggers", () => {
+describe("SyncScheduler triggers (SYNC-21)", () => {
   it("manual (the default) never starts a run by itself", async () => {
     const h = harness();
     h.scheduler.start();

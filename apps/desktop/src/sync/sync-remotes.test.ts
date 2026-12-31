@@ -73,6 +73,16 @@ describe("SyncRemoteRegistry: storage (SYNC-01, SYNC-02)", () => {
     expect(await registry.register(entry({ kind: "project", includeProjects: true }), root)).toEqual({ kind: "invalid-input" });
   });
 
+  it("stores when to send, one of the five choices (SYNC-21)", async () => {
+    const { registry } = await createRegistry();
+    const root = path.join(os.tmpdir(), "folder-a");
+    for (const send of ["manual", "every-10", "every-30", "every-60", "on-close"]) {
+      expect(await registry.register(entry({ send }), root)).toEqual({ kind: "done" });
+      expect(await registry.resolveFolder(FOLDER_ID, root)).toMatchObject({ entry: { send } });
+    }
+    expect(await registry.register(entry({ send: "daily" }), root)).toEqual({ kind: "invalid-input" });
+  });
+
   it("updates the entry for the same folder instead of duplicating it", async () => {
     const { registry } = await createRegistry();
     const root = path.join(os.tmpdir(), "folder-a");

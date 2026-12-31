@@ -50,9 +50,14 @@ function endpoints() {
 }
 
 describe("device flow against the fake authorization server (F13)", () => {
-  it("requests only the repo scope and returns the code to show", async () => {
+  it("requests only the repo scope and returns the code to show (SYNC-13)", async () => {
     const clock = virtualClock();
-    const code = await requestDeviceCode(endpoints(), fetchImpl, clock);
+    const scopes: Array<string | null> = [];
+    const code = await requestDeviceCode(endpoints(), async (url, init) => {
+      scopes.push(new URLSearchParams(init?.body ?? "").get("scope"));
+      return fetchImpl(url, init);
+    }, clock);
+    expect(scopes).toEqual(["repo"]);
     expect(code.userCode).toBe(host.controls.pendingUserCode());
     expect(code.verificationUri).toBe(endpoints().verificationPage);
     expect(code.expiresAt - clock.now()).toBe(15 * 60 * 1000);
@@ -146,7 +151,7 @@ describe("device flow against the fake authorization server (F13)", () => {
 });
 
 describe("sign-in end to end", () => {
-  it("stores the token with the account id, and detects an account change on reconnect", async () => {
+  it("stores the token with the account id, and detects an account change on reconnect (SYNC-16, SYNC-17)", async () => {
     const credentials = new MemoryCredentialStore();
     const deps = {
       endpoints: endpoints(),
