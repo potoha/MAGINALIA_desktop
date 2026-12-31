@@ -25,4 +25,4 @@
 ### LNK-04 元の文書を開く
 - 受け入れ条件：同期ブロックの上で実行すると、元の文書をふつうのタブで開き、そこで直せる。
 - 関連コード：`renderer/main.ts`（`openSyncedBlockSource`）
-- テスト：NOT VERIFIED（この操作だけの自動テストは無い。開いた後のタブの動きは PRJ-10）
+- テスト：`features/cm6-editor/renderer/synced-preview.test.ts`、`renderer/project-controller.test.ts`。NOT VERIFIED：カードのボタンから `openSyncedBlockSource` を経て `maginalia.syncedBlock.openSource` がタブを開くまでの結線と、プレビューの「元の文書を開く」ボタン（`renderer/main.ts` は単体で読み込めず、画面の DOM が要る。実機で同期ブロックの「元の文書を開く」を押し、元の文書がタブで開いて直せることを見る）

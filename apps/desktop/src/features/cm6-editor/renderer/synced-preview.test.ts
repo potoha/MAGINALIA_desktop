@@ -52,7 +52,7 @@ describe("SyncedPreviewResolver", () => {
 describe("createSyncedPreviewMap", () => {
   const child: PreviewSyncedBlock = { kind: "resolved", marker: M1, target: "1.md", fileId: "f1", displayName: "1.md", markdown: "本文" };
 
-  it("opens only resolved blocks that know their file, and keeps the marker as the key", () => {
+  it("LNK-04: opens only resolved blocks that know their file, and keeps the marker as the key", () => {
     const opened: unknown[] = [];
     const host = { onOpenSyncedBlock: (block: unknown) => opened.push(block), onOpenInternal: () => undefined, onOpenExternal: () => undefined };
     const map = createSyncedPreviewMap(new Map<string, PreviewSyncedBlock>([
