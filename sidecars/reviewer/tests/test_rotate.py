@@ -1,3 +1,4 @@
+# 仕様: REV-02, REV-03, REV-04, REV-05, REV-06, REV-07
 from __future__ import annotations
 
 import io

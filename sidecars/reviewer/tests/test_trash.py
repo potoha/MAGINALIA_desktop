@@ -1,3 +1,4 @@
+# 仕様: REV-06, REV-08, REV-09
 """Trash (soft delete / restore / purge) for quotes, pages and imports."""
 from __future__ import annotations
 

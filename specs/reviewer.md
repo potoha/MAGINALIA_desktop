@@ -21,10 +21,10 @@
   - `GET /` が返す画面の HTML に、取り込み画面の見出し「スマホから引用を取り込む」、説明文「スマホで集めた引用を取り込み、本文を画像と照らして確認します。」、ラベル「スマホからPCへ」が含まれる。
   - 同じ HTML の画面文言に「Android」「ANDROID」が含まれない（コード中の識別子・`.magicap` の形式名を除く）。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/ui.py（`INDEX_HTML`、`renderReview`：地図・凡例の「スマホで選んだ引用」）；sidecars/reviewer/README.md（1 行目の概説）
-- テスト：専用テストなし（`INDEX_HTML` の文言を直接確かめるテストは無い。`sidecars/reviewer/tests/test_rotate.py::test_ui_has_rotate_buttons_and_cache_busting` は回転文言のみ）
+- 関連コード：`sidecars/reviewer/src/marginalia_reviewer/ui.py`（`INDEX_HTML`、`renderReview`）、`sidecars/reviewer/README.md`
+- テスト：`sidecars/reviewer/tests/test_reviewer_requirements.py`（`test_rev_01_screen_says_sumaho_and_never_android`）
 - 状態：実装済み
-- 備考：要確認。「Android を含まない」ことを検査するテストが無い。`37963d9` の差分では ui.py 12 行と README 1 行の置換のみ。
+- 備考：`37963d9` の差分では ui.py 12 行と README 1 行の置換のみ。
 
 ### REV-02 ページ画像の回転 API
 - 受け入れ条件：
@@ -34,8 +34,8 @@
   - CSRF トークンなし、または許可されない Host のとき、回転は実行されない。
   - 存在しない `page_id` のとき 404 を返す。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/app.py（`RotateRequest`、`rotate_page`）；sidecars/reviewer/src/marginalia_reviewer/rotate.py（`normalize_degrees`）
-- テスト：sidecars/reviewer/tests/test_rotate.py::test_minus_90_is_counter_clockwise；::test_invalid_degrees_are_rejected；::test_unknown_page_csrf_and_host_are_enforced
+- 関連コード：`sidecars/reviewer/src/marginalia_reviewer/app.py`（`RotateRequest`、`rotate_page`）、`sidecars/reviewer/src/marginalia_reviewer/rotate.py`（`normalize_degrees`）
+- テスト：`sidecars/reviewer/tests/test_rotate.py`（`test_minus_90_is_counter_clockwise`、`test_rotation_invalidates_ocr_and_keeps_status_flow_valid`、`test_unknown_page_csrf_and_host_are_enforced`）、`sidecars/reviewer/tests/test_reviewer_requirements.py`（`test_rev_02_response_reports_size_and_status_and_bad_bodies_are_422`）
 - 状態：実装済み
 - 備考：`-90` は反時計回りの 90 度。UI の「左へ回転」が `-90`、「右へ回転」が `90`。
 
@@ -47,8 +47,8 @@
   - 90 度を 4 回続けると、ページの領域と選択範囲が元の値に戻る。
   - 変換後の座標は小数 9 桁に丸められる。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/rotate.py（`COORDINATE_DECIMALS`、`_point`、`rotate_geometry`）；sidecars/reviewer/src/marginalia_reviewer/db.py（`rotate_page`）
-- テスト：sidecars/reviewer/tests/test_rotate.py::test_selected_region_transform；::test_pure_geometry_transform；::test_four_quarter_turns_restore_page_and_region；::test_stroke_and_mobile_geometry_are_rotated；::test_coordinates_are_rounded_to_nine_decimals
+- 関連コード：`sidecars/reviewer/src/marginalia_reviewer/rotate.py`（`COORDINATE_DECIMALS`、`_point`、`rotate_geometry`）、`sidecars/reviewer/src/marginalia_reviewer/db.py`（`rotate_page`）
+- テスト：`sidecars/reviewer/tests/test_rotate.py`（`test_selected_region_transform`、`test_pure_geometry_transform`、`test_four_quarter_turns_restore_page_and_region`、`test_stroke_and_mobile_geometry_are_rotated`、`test_coordinates_are_rounded_to_nine_decimals`）
 - 状態：実装済み
 
 ### REV-04 画像ファイルの扱い（元画像を残し `.rotated/` に複製）
@@ -60,10 +60,10 @@
   - 2 回目以降の回転では、直前の `.rotated/` の複製だけが削除され、元画像は残る。元画像が `.rotated/` という名前のフォルダにあっても、元画像は削除されない。
   - 画像 URL は、ファイルが変わると変わり、画像は HTTP キャッシュされない。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/rotate.py（`ROTATED_DIRNAME`、`is_rotated_copy`、`rotate_image_file`）；sidecars/reviewer/src/marginalia_reviewer/db.py（`original_image_path` の保持、`rotate_page`：古い複製の削除）
-- テスト：sidecars/reviewer/tests/test_rotate.py::test_dimensions_follow_rotation；::test_pixels_rotate_clockwise；::test_only_latest_rotated_copy_is_kept；::test_original_named_like_a_rotated_copy_is_never_deleted；::test_failure_to_delete_old_file_is_swallowed；::test_database_failure_removes_new_file；::test_image_url_changes_with_file_and_image_is_not_cached；::test_icc_profile_is_preserved
+- 関連コード：`sidecars/reviewer/src/marginalia_reviewer/rotate.py`（`ROTATED_DIRNAME`、`is_rotated_copy`、`rotate_image_file`）、`sidecars/reviewer/src/marginalia_reviewer/db.py`（`rotate_page`、`original_image_path`）
+- テスト：`sidecars/reviewer/tests/test_rotate.py`（`test_dimensions_follow_rotation`、`test_pixels_rotate_clockwise`、`test_only_latest_rotated_copy_is_kept`、`test_original_named_like_a_rotated_copy_is_never_deleted`、`test_failure_to_delete_old_file_is_swallowed`、`test_database_failure_removes_new_file`、`test_image_url_changes_with_file_and_image_is_not_cached`、`test_icc_profile_is_preserved`）、`sidecars/reviewer/tests/test_reviewer_requirements.py`（`test_rev_04_original_bytes_stay_and_the_copy_has_no_exif`、`test_rev_04_failed_write_keeps_the_referenced_file`、`test_rev_04_original_in_a_folder_named_rotated_is_never_deleted`）
 - 状態：実装済み
-- 備考：`original_image_path` には最初の元画像のパスだけが入る（`COALESCE`）。
+- 備考：`original_image_path` には最初の元画像のパスだけが入る（`COALESCE`）。元画像が `.rotated/` という名前のフォルダにある場合のテストは失敗する（findings.md）。
 
 ### REV-05 回転すると文字認識の結果を無効にする
 - 受け入れ条件：
@@ -73,8 +73,8 @@
   - 削除されていない引用の `reviewed_at_ms` は消える。
   - 回転後のページで Page OCR を再実行できる。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/db.py（`rotate_page`）；sidecars/reviewer/src/marginalia_reviewer/app.py（`ocrInvalidated`）
-- テスト：sidecars/reviewer/tests/test_rotate.py::test_rotation_invalidates_ocr_and_keeps_status_flow_valid；::test_failed_page_returns_to_pending_for_ocr_retry；sidecars/reviewer/tests/test_combine.py::test_rotation_clears_ocr_evidence_even_for_hidden_sources；sidecars/reviewer/tests/test_trash.py::test_trashed_approved_quote_blocks_rotation_and_page_edits_clear_its_review_stamp
+- 関連コード：`sidecars/reviewer/src/marginalia_reviewer/db.py`（`rotate_page`）、`sidecars/reviewer/src/marginalia_reviewer/app.py`（`rotate_page`）
+- テスト：`sidecars/reviewer/tests/test_rotate.py`（`test_rotation_invalidates_ocr_and_keeps_status_flow_valid`、`test_failed_page_returns_to_pending_for_ocr_retry`）、`sidecars/reviewer/tests/test_combine.py`（`test_rotation_clears_ocr_evidence_even_for_hidden_sources`）、`sidecars/reviewer/tests/test_reviewer_requirements.py`（`test_rev_05_override_returns_to_auto_and_page_ocr_can_run_again`、`test_rev_05_rotation_clears_the_review_stamp`）
 - 状態：実装済み
 
 ### REV-06 回転できないときは変更せずに断る
@@ -86,8 +86,8 @@
   - ごみ箱にあるページ、または存在しないページは 404 を返す。
   - 画像を読み書きできないとき 422 を返す。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/db.py（`PageRotationConflict`・メッセージ、`rotate_page`、`rotate_page`：失敗時に複製を削除）；sidecars/reviewer/src/marginalia_reviewer/app.py（`rotate_page`）
-- テスト：sidecars/reviewer/tests/test_rotate.py::test_approved_and_running_pages_are_rejected_without_changes；::test_page_with_an_approved_capture_is_rejected；::test_rotation_refuses_while_ocr_lock_is_held；::test_concurrent_change_returns_conflict_and_removes_new_file；sidecars/reviewer/tests/test_trash.py::test_actions_on_trashed_pages_and_quotes_return_404
+- 関連コード：`sidecars/reviewer/src/marginalia_reviewer/db.py`（`PageRotationConflict`、`rotate_page`）、`sidecars/reviewer/src/marginalia_reviewer/app.py`（`rotate_page`）
+- テスト：`sidecars/reviewer/tests/test_rotate.py`（`test_approved_and_running_pages_are_rejected_without_changes`、`test_page_with_an_approved_capture_is_rejected`、`test_rotation_refuses_while_ocr_lock_is_held`、`test_concurrent_change_returns_conflict_and_removes_new_file`、`test_unknown_page_csrf_and_host_are_enforced`）、`sidecars/reviewer/tests/test_trash.py`（`test_trashed_approved_quote_blocks_rotation_and_page_edits_clear_its_review_stamp`、`test_actions_on_trashed_pages_and_quotes_return_404`）、`sidecars/reviewer/tests/test_reviewer_requirements.py`（`test_rev_06_unreadable_image_is_422_and_changes_nothing`）
 - 状態：実装済み
 
 ### REV-07 回転の画面（ボタン・通知）
@@ -98,10 +98,9 @@
   - 成功すると、通知「回転しました。必要なら Page OCR をやり直してください」が出て、押したボタンに焦点が戻る。
   - 失敗すると、サーバーの状態コードに応じた日本語の通知が出る（承認済み・実行中・変更あり・画像を回転できない）。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/ui.py（`renderReview`：ボタン、`bindReviewEvents`：クリック登録、`rotateBlocked`、`rotatePage`、`friendlyError` の `rotate`）
-- テスト：sidecars/reviewer/tests/test_rotate.py::test_ui_has_rotate_buttons_and_cache_busting（文言の存在のみ）
+- 関連コード：`sidecars/reviewer/src/marginalia_reviewer/ui.py`（`renderReview`、`bindReviewEvents`、`rotateBlocked`、`rotatePage`、`friendlyError`）
+- テスト：`sidecars/reviewer/tests/test_reviewer_requirements.py`（`test_rev_07_rotate_buttons_disable_confirm_notify_and_keep_focus`）、`sidecars/reviewer/tests/test_rotate.py`（`test_ui_has_rotate_buttons_and_cache_busting`）。NOT VERIFIED：ブラウザー上の表示（ボタンがページ画像の下に出る）とクリック。確認画面を開いて左右の回転ボタンを押し、確認・通知・焦点を見る
 - 状態：実装済み
-- 備考：要確認。ボタンの無効化・確認ダイアログ・焦点の戻りを操作で確かめるテストは無い。
 
 ### REV-08 結合候補の規則
 - 受け入れ条件：
@@ -111,8 +110,8 @@
   - 同じページに候補が 2 件以上あるとき、そのページは候補から外れ、そこでグループが切れる。
   - グループは書名、先頭ページ、取り込み順の順に並ぶ。ごみ箱の引用は候補にならない。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/combine.py（`parse_page_number`、`is_consecutive`、`book_key`、`_eligible`、`find_combine_candidates`）；sidecars/reviewer/src/marginalia_reviewer/db.py（`_capture_rows`・`combine_candidates`）；sidecars/reviewer/src/marginalia_reviewer/app.py（`combine_candidates`）
-- テスト：sidecars/reviewer/tests/test_combine.py::test_parse_page_number_and_range；::test_candidates_consecutive_gap_unknown_books_approved_single；::test_candidates_split_runs_and_ambiguous_pages；::test_candidates_order_follows_page_then_capture_order；::test_candidates_endpoint_requires_quotes_and_lists_group；::test_candidates_exclude_unknown_pages_and_other_books；sidecars/reviewer/tests/test_trash.py::test_deleted_quotes_are_not_combine_candidates_or_combinable
+- 関連コード：`sidecars/reviewer/src/marginalia_reviewer/combine.py`（`parse_page_number`、`is_consecutive`、`book_key`、`_eligible`、`find_combine_candidates`）、`sidecars/reviewer/src/marginalia_reviewer/db.py`（`_capture_rows`、`combine_candidates`）、`sidecars/reviewer/src/marginalia_reviewer/app.py`（`combine_candidates`）
+- テスト：`sidecars/reviewer/tests/test_combine.py`（`test_parse_page_number_and_range`、`test_candidates_consecutive_gap_unknown_books_approved_single`、`test_candidates_split_runs_and_ambiguous_pages`、`test_candidates_order_follows_page_then_capture_order`、`test_candidates_endpoint_requires_quotes_and_lists_group`、`test_candidates_exclude_unknown_pages_and_other_books`、`test_combine_result_hides_sources_and_exposes_merged_row`）、`sidecars/reviewer/tests/test_trash.py`（`test_deleted_quotes_are_not_combine_candidates_or_combinable`）、`sidecars/reviewer/tests/test_reviewer_requirements.py`（`test_rev_08_page_number_limits_book_identity_and_group_order`）
 - 状態：実装済み
 - 備考：候補は提案だけ。結合は人が確認して実行する。
 
@@ -128,8 +127,8 @@
   - 結合後の本文が 5000 文字を超えるとき、またはメモ（`comment`・`phone_comment`）が 10000 文字を超えるとき 422。
   - 拒否されたとき、データは変わらない。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/combine.py（`RANGE_SEPARATOR`・`MAX_COMBINE_ITEMS`・`MAX_PAGE_NUMBER`・`_DIGITS`：上限とメッセージ、`plan_combination`）；sidecars/reviewer/src/marginalia_reviewer/db.py（`combine_captures`）；sidecars/reviewer/src/marginalia_reviewer/app.py（`CombineRequest`、`combine_captures`）
-- テスト：sidecars/reviewer/tests/test_combine.py::test_combine_rejections；::test_combine_rejects_different_books_and_unknown_pages；::test_combine_rejects_blank_quote；::test_combine_rejects_overlong_quote_and_comment；sidecars/reviewer/tests/test_trash.py::test_deleted_quotes_are_not_combine_candidates_or_combinable
+- 関連コード：`sidecars/reviewer/src/marginalia_reviewer/combine.py`（`MAX_COMBINE_ITEMS`、`MAX_QUOTE_CHARS`、`MAX_COMMENT_CHARS`、`plan_combination`）、`sidecars/reviewer/src/marginalia_reviewer/db.py`（`combine_captures`）、`sidecars/reviewer/src/marginalia_reviewer/app.py`（`CombineRequest`、`combine_captures`）
+- テスト：`sidecars/reviewer/tests/test_combine.py`（`test_combine_rejections`、`test_combine_rejects_different_books_and_unknown_pages`、`test_combine_rejects_blank_quote`、`test_combine_rejects_overlong_quote_and_comment`）、`sidecars/reviewer/tests/test_trash.py`（`test_deleted_quotes_are_not_combine_candidates_or_combinable`）、`sidecars/reviewer/tests/test_reviewer_requirements.py`（`test_rev_09_count_and_memo_limits_leave_data_unchanged`、`test_rev_11_trashed_merged_row_is_404_and_the_answer_names_the_page`）
 - 状態：実装済み
 - 備考：5000 / 10000 は確認フォーム（`ReviewUpdate`）の上限と同じ値にして、結合した行が編集・保存できるようにしている。
 
@@ -142,8 +141,8 @@
   - 元の引用は削除されず、`merged_into_id` が結合行を指して隠れる。隠れた引用は一覧・検索に出ず、編集・承認もできない。
   - 隠れた元の引用の文字認識の証拠は、ページの OCR をやり直しても、結合を解除しても残る。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/combine.py（`join_quotes`・`join_text`、`plan_combination`）；sidecars/reviewer/src/marginalia_reviewer/db.py（`combine_captures`）
-- テスト：sidecars/reviewer/tests/test_combine.py::test_join_quotes；::test_combine_result_hides_sources_and_exposes_merged_row；::test_combine_two_of_three_keeps_comment_and_context；::test_hidden_source_keeps_ocr_evidence_across_page_reocr_and_uncombine；::test_hidden_sources_cannot_be_edited_or_approved；::test_old_database_is_migrated
+- 関連コード：`sidecars/reviewer/src/marginalia_reviewer/combine.py`（`join_quotes`、`join_text`、`plan_combination`）、`sidecars/reviewer/src/marginalia_reviewer/db.py`（`combine_captures`）
+- テスト：`sidecars/reviewer/tests/test_combine.py`（`test_join_quotes`、`test_combine_result_hides_sources_and_exposes_merged_row`、`test_combine_two_of_three_keeps_comment_and_context`、`test_hidden_source_keeps_ocr_evidence_across_page_reocr_and_uncombine`、`test_hidden_sources_cannot_be_edited_or_approved`）、`sidecars/reviewer/tests/test_reviewer_requirements.py`（`test_rev_10_merged_row_takes_first_chapter_and_first_source_place`）
 - 状態：実装済み
 
 ### REV-11 結合の解除
@@ -153,8 +152,8 @@
   - 結合された引用でないとき 409「この引用は結合された引用ではありません」。存在しない、またはごみ箱にあるとき 404。
   - 一度も承認されていない結合行は、編集しても解除できる。一度でも承認された結合行は、編集で承認が外れたあとも解除できない（REV-57）。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/db.py（`uncombine_capture`）；sidecars/reviewer/src/marginalia_reviewer/combine.py（`MSG_UNCOMBINE_APPROVED`・`MSG_UNCOMBINE_WAS_APPROVED`・`MSG_NOT_COMBINED`）；sidecars/reviewer/src/marginalia_reviewer/app.py（`uncombine_capture`）
-- テスト：sidecars/reviewer/tests/test_combine.py::test_uncombine_restores_sources_and_removes_merged_row；::test_uncombine_never_approved_row_still_works_after_edit；::test_uncombine_refused_for_row_that_was_ever_approved；::test_uncombine_rejects_plain_capture
+- 関連コード：`sidecars/reviewer/src/marginalia_reviewer/db.py`（`uncombine_capture`）、`sidecars/reviewer/src/marginalia_reviewer/combine.py`（`MSG_UNCOMBINE_APPROVED`、`MSG_UNCOMBINE_WAS_APPROVED`、`MSG_NOT_COMBINED`）、`sidecars/reviewer/src/marginalia_reviewer/app.py`（`uncombine_capture`）
+- テスト：`sidecars/reviewer/tests/test_combine.py`（`test_uncombine_restores_sources_and_removes_merged_row`、`test_uncombine_never_approved_row_still_works_after_edit`、`test_uncombine_refused_for_row_that_was_ever_approved`、`test_uncombine_rejects_plain_capture`）、`sidecars/reviewer/tests/test_reviewer_requirements.py`（`test_rev_11_trashed_merged_row_is_404_and_the_answer_names_the_page`）
 - 状態：実装済み
 - 備考：すでに Shelf に同期した結合引用の取り消しは、この要件の対象外。一度承認された結合行の解除は REV-57 で拒否する（「未解決の判断」の 2、解決）。
 
@@ -165,8 +164,8 @@
   - 結合されていない引用の結果には `pageLabelDisplay`・`pageStart`・`pageEnd` が付かず、`pageLabel` は保存された値のまま。
   - 範囲として読めない `page_label` の結合行には、これらの追加項目は付かない。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/db.py（`search_quotes`：`merged_into_id IS NULL`、`search_quotes`：結果の組み立て、`_shelf_page_fields`）；sidecars/reviewer/src/marginalia_reviewer/combine.py（`parse_page_range`）
-- テスト：sidecars/reviewer/tests/test_combine.py::test_approved_merged_quote_search_output_for_shelf；::test_combine_result_hides_sources_and_exposes_merged_row
+- 関連コード：`sidecars/reviewer/src/marginalia_reviewer/db.py`（`search_quotes`、`_shelf_page_fields`、`merged_into_id`）、`sidecars/reviewer/src/marginalia_reviewer/combine.py`（`parse_page_range`）
+- テスト：`sidecars/reviewer/tests/test_combine.py`（`test_approved_merged_quote_search_output_for_shelf`、`test_combine_result_hides_sources_and_exposes_merged_row`）、`sidecars/reviewer/tests/test_reviewer_requirements.py`（`test_rev_12_unreadable_range_label_gets_no_page_fields`）
 - 状態：実装済み
 - 備考：Desktop の Shelf 橋渡しは正の整数の `pageLabel` だけを受け付けるため、開始ページだけを `pageLabel` に入れている。範囲の終わりは Shelf に届かない（「未解決の判断」の 1）。
 
@@ -179,10 +178,9 @@
   - 解除の前に未保存の入力があるとき、破棄の確認が出る。
   - 画面に埋め込む文字列（書名・本文）はエスケープされる。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/ui.py（`INDEX_HTML`：節、`combineDialog`、`loadCombineCandidates`・`renderCombineCandidates`・`openCombineDialog`・`closeCombineDialog`：候補の取得・描画・ダイアログ・確定、`combinedPanel`・`uncombineCurrent`、`friendlyError` の `combine`）
-- テスト：sidecars/reviewer/tests/test_combine.py::test_ui_has_combine_strings_and_escapes；::test_ui_combine_submits_ids_captured_at_open_and_blocks_close_while_busy（どちらも画面のソースの検査）
+- 関連コード：`sidecars/reviewer/src/marginalia_reviewer/ui.py`（`INDEX_HTML`、`combineDialog`、`loadCombineCandidates`、`renderCombineCandidates`、`openCombineDialog`、`closeCombineDialog`、`confirmCombine`、`combinedPanel`、`uncombineCurrent`、`friendlyError`）
+- テスト：`sidecars/reviewer/tests/test_reviewer_requirements.py`（`test_rev_13_candidate_list_dialog_and_combined_notice`）、`sidecars/reviewer/tests/test_combine.py`（`test_ui_has_combine_strings_and_escapes`、`test_ui_combine_submits_ids_captured_at_open_and_blocks_close_while_busy`、`test_ui_disables_uncombine_for_rows_approved_once`）。NOT VERIFIED：ブラウザー上のクリック、実際の焦点移動、結合中に Esc で閉じられないこと、成功後の候補の再取得。受信箱で結合と解除を操作して見る
 - 状態：実装済み
-- 備考：要確認。実際のクリック操作・フォーカス移動を確かめるテストは無い。
 
 ### REV-14 段組みの検出（1〜3 段）
 - 受け入れ条件：
@@ -193,8 +191,8 @@
   - 横書きの 2 段は左の段を先に、縦書きの 2 段は上の段を先に読む。段の中は、横書きは上から下、縦書きは右から左。
   - 入力の並び順が変わっても、結果は同じ。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/columns.py（`MIN_GAP`・`SPAN_RATIO`・`MIN_REGIONS`・`MIN_SHARE`：定数、`_groups`、`order_regions`、`detect_columns`）
-- テスト：sidecars/reviewer/tests/test_columns.py::test_two_column_horizontal_reads_left_column_first；::test_three_column_horizontal；::test_two_dan_vertical_reads_upper_dan_right_to_left_then_lower；::test_tiny_gap_is_single_column；::test_lone_outlier_does_not_make_a_column；::test_outlier_page_number_does_not_merge_real_columns；::test_empty_and_single_region；::test_input_permutation_is_deterministic；::test_gap_threshold_margins
+- 関連コード：`sidecars/reviewer/src/marginalia_reviewer/columns.py`（`MIN_GAP`、`SPAN_RATIO`、`MIN_REGIONS`、`MIN_SHARE`、`MAX_COLUMNS`、`_groups`、`order_regions`、`detect_columns`）
+- テスト：`sidecars/reviewer/tests/test_columns.py`（`test_two_column_horizontal_reads_left_column_first`、`test_three_column_horizontal`、`test_two_dan_vertical_reads_upper_dan_right_to_left_then_lower`、`test_tiny_gap_is_single_column`、`test_lone_outlier_does_not_make_a_column`、`test_outlier_page_number_does_not_merge_real_columns`、`test_empty_and_single_region`、`test_input_permutation_is_deterministic`、`test_gap_threshold_margins`）、`sidecars/reviewer/tests/test_reviewer_requirements.py`（`test_rev_14_four_groups_become_three_and_three_regions_stay_one_column`）
 - 状態：実装済み
 
 ### REV-15 ページ幅の 70% 以上の領域は段をつくらない
@@ -203,8 +201,8 @@
   - 外した領域は、本文の上下の中央より上にあるものを先頭に、下にあるものを末尾に、読み順で置く。
   - 領域に座標が欠けているなど、読み取れないときは、従来どおりの並びに戻り 1 段になる。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/columns.py（`SPAN_RATIO`、`order_regions`）
-- テスト：sidecars/reviewer/tests/test_columns.py::test_spanning_title_first_and_footer_last；::test_spanning_width_threshold_margins；::test_vertical_spanning_head_and_tail；::test_column_kind_regions_mixed_in；::test_missing_field_falls_back_to_old_order
+- 関連コード：`sidecars/reviewer/src/marginalia_reviewer/columns.py`（`SPAN_RATIO`、`order_regions`）
+- テスト：`sidecars/reviewer/tests/test_columns.py`（`test_spanning_title_first_and_footer_last`、`test_spanning_width_threshold_margins`、`test_vertical_spanning_head_and_tail`、`test_column_kind_regions_mixed_in`、`test_missing_field_falls_back_to_old_order`）
 - 状態：実装済み
 
 ### REV-16 1 段のときは従来と同じ読み順
@@ -212,8 +210,8 @@
   - 1 段と判定されたページの読み順は、段組み機能の追加前の順序と同じ（横書きは上端、次に左端の昇順。縦書きは右端の降順、次に上端の昇順）。
   - 領域をランダムに置いた 1 段のページでも、従来の順序と一致する。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/columns.py（`_line_order`、`order_regions`）；sidecars/reviewer/src/marginalia_reviewer/candidates.py（`_ordered`・`ocr_columns`、`ocr_transcription`）
-- テスト：sidecars/reviewer/tests/test_columns.py::test_single_column_pages_match_old_order；::test_random_single_column_layouts_match_old_order；::test_single_column_horizontal_is_plain_top_to_bottom；::test_vertical_full_height_lines_stay_single_dan
+- 関連コード：`sidecars/reviewer/src/marginalia_reviewer/columns.py`（`_line_order`、`order_regions`）、`sidecars/reviewer/src/marginalia_reviewer/candidates.py`（`_ordered`、`ocr_columns`、`ocr_transcription`）
+- テスト：`sidecars/reviewer/tests/test_columns.py`（`test_single_column_pages_match_old_order`、`test_random_single_column_layouts_match_old_order`、`test_single_column_horizontal_is_plain_top_to_bottom`、`test_vertical_full_height_lines_stay_single_dan`）
 - 状態：実装済み
 
 ### REV-17 段組みの表示
@@ -223,20 +221,19 @@
   - ページ JSON の `page_ocr_columns` と、各引用の `candidates.columns` に検出した段数が入る（文字がある領域だけで数える）。
   - 向きが不明なとき、段数は 1。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/candidates.py（`ocr_columns`）；sidecars/reviewer/src/marginalia_reviewer/db.py（`get_page`）；sidecars/reviewer/src/marginalia_reviewer/ui.py（`reviewForm`）
-- テスト：sidecars/reviewer/tests/test_candidates.py::test_ocr_orientation_auto_detects_columns_and_does_not_default_unknown_to_horizontal
+- 関連コード：`sidecars/reviewer/src/marginalia_reviewer/candidates.py`（`ocr_columns`）、`sidecars/reviewer/src/marginalia_reviewer/db.py`（`get_page`、`page_ocr_columns`）、`sidecars/reviewer/src/marginalia_reviewer/ui.py`（`reviewForm`）
+- テスト：`sidecars/reviewer/tests/test_reviewer_requirements.py`（`test_rev_17_page_json_counts_columns_of_regions_with_text`、`test_rev_17_review_screen_shows_the_column_count_from_two`）
 - 状態：実装済み
-- 備考：要確認。画面の注記（ui.py（`reviewForm`））を検査するテストは無い。上記テストが `ocr_columns` の戻り値を検査しているかは、テスト本文で確認していない。
 
 ### REV-18 向きの手動指定は段組みの自動判定より優先する
 - 受け入れ条件：
   - ページの向きの手動指定（`ocr_orientation_override`）が `VERTICAL` か `HORIZONTAL` のとき、段組みの検出と読み順は、その向きで行う。`AUTO` のときは、本の向き、なければ OCR 領域からの自動判定の順に決める。
   - `PUT /api/pages/{page_id}/ocr-orientation` で向きを変えると、本文候補は新しい向きの読み順で作り直される。OCR が終わっていないページでは 409 を返す。
   - 実機確認：NOT VERIFIED
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/candidates.py（`resolve_ocr_orientation`）；sidecars/reviewer/src/marginalia_reviewer/db.py（`update_ocr_orientation_override`、`get_page`）；sidecars/reviewer/src/marginalia_reviewer/app.py（`update_ocr_orientation`）
-- テスト：sidecars/reviewer/tests/test_magicap.py::test_capture_orientation_override_is_stored_and_replaces_auto_detection
+- 関連コード：`sidecars/reviewer/src/marginalia_reviewer/candidates.py`（`resolve_ocr_orientation`）、`sidecars/reviewer/src/marginalia_reviewer/db.py`（`update_ocr_orientation_override`、`get_page`）、`sidecars/reviewer/src/marginalia_reviewer/app.py`（`update_ocr_orientation`）
+- テスト：`sidecars/reviewer/tests/test_candidates.py`（`test_ocr_orientation_auto_detects_columns_and_does_not_default_unknown_to_horizontal`）、`sidecars/reviewer/tests/test_magicap.py`（`test_capture_orientation_override_is_stored_and_replaces_auto_detection`）、`sidecars/reviewer/tests/test_reviewer_requirements.py`（`test_rev_18_changing_orientation_rebuilds_the_candidates`）
 - 状態：実装済み
-- 備考：要確認。409 の分岐を直接検査するテストは、この調査では特定していない。
+- 備考：`FAILED` のページへの向きの変更は 409 にならない（findings.md）。
 
 ### REV-19 ソフト削除（引用・ページ・取り込みの単位）
 - 受け入れ条件：

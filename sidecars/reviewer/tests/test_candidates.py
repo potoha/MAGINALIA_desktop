@@ -1,3 +1,4 @@
+# 仕様: REV-18
 import random
 
 from marginalia_reviewer.candidates import (

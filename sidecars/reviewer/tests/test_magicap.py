@@ -1,3 +1,4 @@
+# 仕様: REV-18
 from __future__ import annotations
 
 import io
