@@ -1,6 +1,7 @@
-"""REV-45..47: the sidecar keeps a per-import provenance supplement and shows what still needs one."""
+"""REV-45, REV-46, REV-47: the sidecar keeps a per-import provenance supplement and shows what still needs one."""
 from __future__ import annotations
 
+import json
 import re
 import shutil
 import sqlite3
@@ -17,6 +18,7 @@ from marginalia_reviewer.config import Settings
 from marginalia_reviewer.ui import INDEX_HTML
 
 from test_magicap import capture, make_magicap, magicap_manifest_v2
+from test_reviewer_requirements import STUB_PAGE, needs_node, page_functions, run_node
 from test_shelf_payload_compat import v1_manifest
 
 JST_DAY = "2026-08-27"
@@ -33,9 +35,11 @@ class Client:
         self.headers = {"X-CSRF-Token": self.http.get("/api/session").json()["csrfToken"]}
         self.tmp = tmp_path
 
-    def import_bundle(self, manifest: dict[str, object], name: str = "b.magicap") -> None:
+    def import_bundle(
+        self, manifest: dict[str, object], name: str = "b.magicap", captures: tuple[str, ...] = ("c1",)
+    ) -> None:
         bundle = self.tmp / name
-        make_magicap(bundle, [capture("c1")], manifest=manifest)
+        make_magicap(bundle, [capture(item) for item in captures], manifest=manifest)
         with bundle.open("rb") as source:
             response = self.http.post(
                 "/api/import", headers=self.headers, files={"bundle": (bundle.name, source, "application/zip")}
@@ -143,6 +147,60 @@ def test_invalid_supplement_is_rejected_and_nothing_is_stored(tmp_path: Path, bo
     assert not {"derivedSourceKind", "derivedGetDate"} & set(client.search()[0])
 
 
+def test_rev_45_every_quote_of_the_package_carries_the_supplement(tmp_path: Path) -> None:
+    client = Client(tmp_path)
+    client.import_bundle(v1_manifest(createdAt="2026-08-27T09:00:00", captureCount=3), captures=("c1", "c2", "c3"))
+    client.approve_all()
+    item = client.needed()["items"][0]  # type: ignore[index]
+    assert item["quoteCount"] == 3
+    assert client.put(item["importId"], sourceKind="selfpublish", acquiredDate="2026-03-04").status_code == 200
+    rows = client.search()
+    assert len(rows) == 3
+    assert [(row["provenanceSupplemented"], row["sourceKind"], row["getDate"]) for row in rows] == [
+        (True, "selfpublish", "202603040000")] * 3
+
+
+@needs_node
+def test_rev_47_screen_counts_lists_opens_the_form_and_drops_the_count_on_save(tmp_path: Path) -> None:
+    client, import_id = v1_client(tmp_path)
+    before = client.needed()
+    assert client.put(import_id, sourceKind="book", acquiredDate="2026-03-04").status_code == 200
+    after = client.needed()
+    script = STUB_PAGE + f"""
+const responses={json.dumps([before, {"annotationId": "a-1"}, after])};
+const calls=[];
+async function api(url,options={{}}){{calls.push([options.method||'GET',url,options.body||null]);return responses.shift()}}
+function esc(value){{return String(value??'')}}
+function notifyDesktopShelfApproval(id){{log.push('notify '+id)}}
+function showNotice(){{}}
+function friendlyError(){{return{{summary:'error'}}}}
+let supplementItems=[],supplementNeeded=0,supplementBusy=false,supplementOpener=null,supplementImportId=null;
+""" + page_functions(
+        "loadSupplementsNeeded", "supplementDateText", "renderSupplements", "localTodayText",
+        "openSupplementDialog", "closeSupplementDialog", "saveSupplement",
+    ) + """
+const text=()=>({hidden:element('#supplementSection').hidden,title:element('#supplementTitle').textContent,
+  count:element('#supplementCount').textContent,list:element('#supplementList').innerHTML});
+(async()=>{
+  await loadSupplementsNeeded();const shown=text();
+  openSupplementDialog(0,null);const opened=element('#supplementDialog').open;
+  element('#supplementDate').value='2026-03-04';element('#supplementKind').value='book';
+  await saveSupplement();
+  console.log(JSON.stringify({shown,opened,saved:text(),open:element('#supplementDialog').open,calls,log}));
+})();
+"""
+    result = run_node(tmp_path, script)
+    assert result["shown"]["hidden"] is False
+    assert (result["shown"]["title"], result["shown"]["count"]) == ("入手情報の補足が必要", "(1)")
+    assert 'data-supplement="0"' in result["shown"]["list"] and "旧書名" in result["shown"]["list"]
+    assert result["opened"] is True and result["open"] is False
+    method, url, body = result["calls"][1]
+    assert (method, url) == ("PUT", f"/api/imports/{import_id}/provenance-supplement")
+    assert json.loads(body) == {"sourceKind": "book", "acquiredDate": "2026-03-04"}
+    assert result["saved"]["count"] == "" and result["saved"]["title"] != "入手情報の補足が必要"
+    assert "notify a-1" in result["log"]
+
+
 def test_today_is_accepted(tmp_path: Path) -> None:
     client, import_id = v1_client(tmp_path)
     assert client.put(import_id, sourceKind="book", acquiredDate="2026-12-02").status_code == 200
@@ -151,6 +209,7 @@ def test_today_is_accepted(tmp_path: Path) -> None:
 def test_unknown_extra_field_is_rejected(tmp_path: Path) -> None:
     client, import_id = v1_client(tmp_path)
     assert client.put(import_id, sourceKind="book", acquiredDate="2026-03-04", getDate="x").status_code == 422
+    assert _supplement_rows(tmp_path) == []
 
 
 def test_unknown_import_is_404_and_requires_csrf(tmp_path: Path) -> None:

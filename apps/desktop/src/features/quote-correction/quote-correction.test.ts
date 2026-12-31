@@ -100,7 +100,7 @@ function correction(options: { found?: QuoteCorrectionReadResult; result?: Quote
 describe("commands and dialog (SHC-07)", () => {
   afterEach(() => { vi.unstubAllGlobals(); });
 
-  it("reaches the quotation at the cursor and the one selected in the Shelf, from the palette and the right-click", async () => {
+  it("reaches the quotation at the cursor and the one selected in the Shelf, from the palette and the right-click (REV-59)", async () => {
     const h = correction({ found: { kind: "reviewer", reviewerAnnotationId: "r-1" }, selected: "ann:selected" });
     expect(h.registry.search("誤り", h.context).map(({ descriptor }) => descriptor.id).sort()).toEqual(["maginalia.quote.correctAtCursor", "maginalia.shelf.correctSelected"]);
     expect(h.menus.list("editor.quote-ref", h.registry, h.context)).toHaveLength(1);

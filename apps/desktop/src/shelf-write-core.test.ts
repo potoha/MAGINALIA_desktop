@@ -21,7 +21,7 @@ async function setup(content: string) {
   return { directory, target };
 }
 
-describe("replaceShelfFileIfUnchanged", () => {
+describe("replaceShelfFileIfUnchanged (REV-48, REV-58)", () => {
   it("replaces only while the bytes still match the expected hash", async () => {
     const { directory, target } = await setup("old");
     expect(await replaceShelfFileIfUnchanged(target, sha("old"), Buffer.from("new"))).toBe("replaced");
