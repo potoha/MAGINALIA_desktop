@@ -20,7 +20,7 @@ import { loopbackTestEndpoints } from "./hosting-endpoints.js";
 import { GitHubHostingProvider } from "./hosting-provider.js";
 import { scanOutgoing } from "./sync-data-boundary.js";
 import { runSync, type SyncDeps, type SyncTrigger } from "./sync-orchestrator.js";
-import { createSyncLogger } from "./sync-redaction.js";
+import { SyncFailure, createSyncLogger } from "./sync-redaction.js";
 import { SyncRemoteRegistry } from "./sync-remotes.js";
 import { fastForwardMain, readMain } from "./sync-repository.js";
 import { setupBackupDestination } from "./sync-setup.js";
@@ -126,7 +126,7 @@ describe("1: a destination left half-made is finished on retry (SYNC-05)", () =>
   });
 });
 
-describe("2: an interrupted receive finishes by itself", () => {
+describe("2: an interrupted receive finishes by itself (SYNC-28)", () => {
   async function behind() {
     const all = await configured();
     const from = await readMain(all.root);
@@ -161,6 +161,22 @@ describe("2: an interrupted receive finishes by itself", () => {
     await runSync(root, deps, { trigger: "explicit" });
     expect(await read(root, "notes/別端末.md")).toBe("別\n");
     expect(await read(root, "notes/退避.md")).toBe("自分で書いた\n");
+  });
+
+  it("writes nothing when one file is neither version, and a History operation finishes it afterwards", async () => {
+    const all = await behind();
+    const to = await commitFromOtherDevice(temp, all.url, all.token, "notes/二つ目.md", "二\n");
+    await all.deps.transport.fetchMain(all.root, { url: all.url, token: all.token });
+    await beginReceive(all.root, all.from, to);
+    await writeFile(all.root, "notes/別端末.md", "自分で書いた\n");
+    await expect(createHistorySnapshot(all.root)).rejects.toMatchObject({ code: "receive-blocked" });
+    expect(await readMain(all.root)).toBe(all.from);
+    await expect(fs.lstat(join(all.root, "notes", "二つ目.md"))).rejects.toThrow();
+
+    await fs.rm(join(all.root, "notes", "別端末.md"));
+    await createHistorySnapshot(all.root);
+    expect(await readMain(all.root)).toBe(to);
+    expect(await read(all.root, "notes/二つ目.md")).toBe("二\n");
   });
 
   it("clears the journal without touching post-receive edits, reverts, or deletes when main and index already match to", async () => {
@@ -333,7 +349,7 @@ describe("6: large or secret-looking files that are never recorded", () => {
   });
 });
 
-describe("7: secrets in other encodings and formats are not sent", () => {
+describe("7: secrets in other encodings and formats are not sent (SYNC-30)", () => {
   const key = "-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----\n";
   it.each([
     ["utf16", "memo.md", Buffer.from(`﻿${key}`, "utf16le")],
@@ -366,7 +382,7 @@ describe("7: secrets in other encodings and formats are not sent", () => {
   });
 });
 
-describe("8: removing the offending file clears the block", () => {
+describe("8: removing the offending file clears the block (SYNC-30)", () => {
   it("preserves intermediate local History when offline and sends squashed commit only after pre-checks pass", async () => {
     const { deps, root, bare } = await configured("shelf");
     await writeFile(root, "README", "x\n");
@@ -378,6 +394,12 @@ describe("8: removing the offending file clears the block", () => {
     await writeFile(root, "note.md", "draft 2\n");
     await createHistorySnapshot(root);
     const beforeHistory = (await listLocalHistory(root)).entries.length;
+    const sentBefore = bareHead(bare)!;
+    // The destination keeps refusing the push: the unsent local History stays.
+    const refusing: SyncDeps["transport"] = Object.create(deps.transport);
+    refusing.pushMain = async () => { throw new SyncFailure("rejected"); };
+    expect((await runSync(root, { ...deps, transport: refusing }, { trigger: "explicit" })).state.state).toBe("PENDING");
+    expect((await listLocalHistory(root)).entries.length).toBe(beforeHistory);
 
     host.controls.apiFault("offline");
     const offline = await runSync(root, deps, { trigger: "explicit" });
@@ -389,6 +411,8 @@ describe("8: removing the offending file clears the block", () => {
     expect(run.state.state).toBe("SYNCED");
     expect(execFileSync("git", ["-C", bare, "log", "--all", "--name-only", "--format="]).toString().split("\n")).not.toContain("README");
     expect((await createHistorySnapshot(root)).created).toBe(false);
+    // What had already been sent is still there, unchanged.
+    expect(() => execFileSync("git", ["-C", bare, "merge-base", "--is-ancestor", sentBefore, "main"])).not.toThrow();
   });
 });
 
@@ -429,7 +453,7 @@ describe("3: nothing is sent unless the person chose it (SYNC-21)", () => {
   });
 });
 
-describe("5: an open document follows a receive without ever being overwritten unseen", () => {
+describe("5: an open document follows a receive without ever being overwritten unseen (SYNC-28)", () => {
   it("moves its save baseline only for the text the editor shows", async () => {
     const root = await temp.make("maginalia-doc-");
     const file = join(root, "a.md");

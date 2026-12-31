@@ -127,7 +127,7 @@ const CONNECTED_STATUS: BackupStatusView = {
 const flush = () => new Promise((resolve) => setTimeout(resolve, 10));
 
 /** The feature mounted on a fake page, answering `status` until a method of `overrides` says otherwise. */
-function mount(status: BackupStatusView, overrides: Record<string, unknown> = {}) {
+function mount(status: BackupStatusView, overrides: Record<string, unknown> = {}, extra: Partial<Parameters<typeof registerBackupSync>[0]> = {}) {
   const { doc, body } = makeFakeDocument();
   const host = new FakeElement("div");
   const commands = new CommandRegistry();
@@ -147,6 +147,7 @@ function mount(status: BackupStatusView, overrides: Record<string, unknown> = {}
   const registration = registerBackupSync({
     document: doc, commandRegistry: commands, executeCommand: (id) => commands.execute(id, {}), getProjectId: () => "proj-1",
     reportStatus: () => undefined, footerHost: host as unknown as HTMLElement, flushAll: async () => true, api: api as unknown as BackupPreloadApi, refreshMs: 60_000,
+    ...extra,
   });
   const dialog = body.findAll((node) => node.tagName === "DIALOG")[0]!;
   const button = (text: string) => dialog.findAll((node) => node.tagName === "BUTTON" && node.textContent === text)[0]!;
@@ -225,7 +226,7 @@ describe("backup-sync disconnect confirmation", () => {
   });
 });
 
-describe("backing up the Workdesk's child Projects", () => {
+describe("backing up the Workdesk's child Projects (SYNC-34)", () => {
   function setup(workdesk: BackupStatusView, project: BackupStatusView = CONNECTED_STATUS) {
     const { doc, body } = makeFakeDocument();
     const commands = new CommandRegistry();
@@ -412,6 +413,98 @@ describe("choosing when to send (SYNC-21)", () => {
     picker(t).change();
     await flush();
     expect(t.api.setSend).toHaveBeenCalledWith("proj-1", "on-close", "project");
+    t.registration.dispose();
+  });
+});
+
+describe("the footer (SYNC-33)", () => {
+  const select = (t: ReturnType<typeof mount>) => t.host.findAll((node) => node.tagName === "SELECT")[0]!;
+  const panel = (t: ReturnType<typeof mount>) => t.host.findAll((node) => node.attrs.id === "backup-panel")[0]!;
+  const texts = (node: FakeElement) => node.findAll(() => true).map((child) => child.textContent);
+
+  it("says the state in words in the host it was given, without hovering, and offers the five settings", async () => {
+    const t = mount({ ...CONNECTED_STATUS, unsent: true });
+    await flush();
+    expect(texts(t.footerButton())).toContain("未同期のコンテンツがあります");
+    expect(select(t).hidden).toBe(false);
+    expect(select(t).children.map((option) => option.textContent)).toEqual(["手動同期", "自動同期（10分）", "自動同期（30分）", "自動同期（60分）", "終了するときに同期"]);
+    select(t).value = "every-60";
+    select(t).change();
+    await flush();
+    expect(t.api.setSend).toHaveBeenCalledWith("proj-1", "every-60", "project");
+    t.registration.dispose();
+  });
+
+  it("hides the setting while there is no destination", async () => {
+    const t = mount({ ...CONNECTED_STATUS, state: "NOT_CONFIGURED", send: null });
+    await flush();
+    expect(select(t).hidden).toBe(true);
+    expect(texts(t.footerButton())).toContain("バックアップは未設定です");
+    t.registration.dispose();
+  });
+
+  it("opens a small panel with the last sync time, the state and a sync button", async () => {
+    const t = mount({ ...CONNECTED_STATUS, lastSyncAt: "2026-12-28T00:00:00.000Z", heldByWorkdesk: true });
+    await flush();
+    expect(panel(t).hidden).toBe(true);
+    t.footerButton().click();
+    expect(panel(t).hidden).toBe(false);
+    const shown = texts(panel(t));
+    expect(shown.some((text) => /^最後に同期した時刻：12\/2[78] /u.test(text))).toBe(true);
+    expect(shown.some((text) => text.endsWith("同期しました"))).toBe(true);
+    expect(shown).toContain("今すぐ同期");
+    // SYNC-34: a Project the Workdesk holds says so.
+    expect(shown).toContain("Workdesk のバックアップに含まれています。");
+    t.registration.dispose();
+  });
+});
+
+describe("what a receive does to open documents (SYNC-28)", () => {
+  it("reloads a document without unsaved edits and leaves one with edits as it is", async () => {
+    let received!: (ids: readonly string[]) => void;
+    const accepted = vi.fn(async () => true);
+    const reports: string[] = [];
+    const shown: Array<[string, string]> = [];
+    const t = mount(CONNECTED_STATUS, {
+      onReceived: (callback: (ids: readonly string[]) => void) => { received = callback; return () => undefined; },
+      peekDocument: vi.fn(async (id: string) => `new ${id}`),
+      acceptDocument: accepted,
+    }, {
+      replaceDocument: (id, text) => { shown.push([id, text]); return id === "clean"; },
+      reportStatus: (message) => { reports.push(message); },
+    });
+    received(["clean", "edited"]);
+    await flush();
+    expect(shown).toEqual([["clean", "new clean"], ["edited", "new edited"]]);
+    expect(accepted.mock.calls).toEqual([["clean", "new clean"]]);
+    expect(reports).toEqual(["別の端末の変更を受け取りましたが、編集中の文書は上書きせず残しました。"]);
+    t.registration.dispose();
+  });
+});
+
+describe("moving on to another Project (SYNC-34)", () => {
+  it("finishes saving what was written before telling the main process", async () => {
+    const order: string[] = [];
+    let saved!: () => void;
+    const t = mount(CONNECTED_STATUS, { folderOpened: vi.fn(async () => { order.push("opened"); }) }, {
+      flushAll: () => new Promise((resolve) => { saved = () => { order.push("saved"); resolve(true); }; }),
+    });
+    t.registration.projectChanged();
+    await flush();
+    expect(order).toEqual([]);
+    saved();
+    await flush();
+    expect(order).toEqual(["saved", "opened"]);
+    t.registration.dispose();
+  });
+});
+
+describe("files that stop a send (SYNC-30)", () => {
+  it("are named on the status screen", async () => {
+    const t = mount({ ...CONNECTED_STATUS, state: "NEEDS_REVIEW", findings: ["assets/図.png"] });
+    await t.commands.execute(SYNC_COMMAND_IDS.showStatus, {});
+    await flush();
+    expect(t.said("assets/図.png")).toBe(true);
     t.registration.dispose();
   });
 });

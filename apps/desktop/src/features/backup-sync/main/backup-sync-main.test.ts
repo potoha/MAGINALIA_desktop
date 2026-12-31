@@ -68,7 +68,7 @@ function fakeIpc() {
 }
 
 describe("backup IPC end to end against the local test host", () => {
-  it("sign-in, create destination, sync now, disconnect, restore list — with enums and fixed strings only (SYNC-12, SYNC-15, SYNC-17)", async () => {
+  it("sign-in, create destination, sync now, disconnect, restore list — with enums and fixed strings only (SYNC-12, SYNC-15, SYNC-17, SYNC-33)", async () => {
     const ipc = fakeIpc();
     const trusted = {};
     const untrusted = {};
@@ -107,6 +107,9 @@ describe("backup IPC end to end against the local test host", () => {
     expect(created.status?.state).toBe("SYNCED");
 
     await writeFile(root, "notes/追記.md", "追記\n");
+    const recorded = await readMain(root);
+    expect(await ipc.invoke<BackupStatusView>(trusted, BACKUP_STATUS_CHANNEL, { projectId: "p1" })).toMatchObject({ unsent: true });
+    expect(await readMain(root)).toBe(recorded);
     const synced = await ipc.invoke<BackupActionResult>(trusted, BACKUP_SYNC_NOW_CHANNEL, { projectId: "p1", unsaved: false });
     expect(synced.kind).toBe("done");
     expect(synced.message).toBe("この端末の変更を送りました。");
@@ -245,7 +248,7 @@ describe("backup IPC end to end against the local test host", () => {
     expect(selectEndpoints(false, {}).kind).toBe("github");
   });
 
-  it("explains why backup setup stopped safely and lists offending paths when History already holds .maginalia/knowledge/", async () => {
+  it("explains why backup setup stopped safely and lists offending paths when History already holds .maginalia/knowledge/ (SYNC-30, SYNC-31)", async () => {
     const ipc = fakeIpc();
     const trusted = {};
     const userData = await temp.make("maginalia-userdata-");

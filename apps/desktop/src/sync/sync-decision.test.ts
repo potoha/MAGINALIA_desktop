@@ -7,7 +7,7 @@ import { deriveSyncState, type SyncState } from "./sync-state.js";
 
 const SETTLED: Omit<SyncDecisionInput, "relation"> = { hasUnsavedEdits: false, isSetup: false };
 
-describe("decideSync: one test per row of the decision table", () => {
+describe("decideSync: one test per row of the decision table (SYNC-25, SYNC-27, SYNC-28)", () => {
   it("equal -> no action, SYNCED", () => {
     const result = decideSync({ ...SETTLED, relation: "equal" });
     expect(result).toMatchObject({ action: { kind: "none", mutatesRepository: false }, resultState: "SYNCED", failureState: null, reviewCause: null });
@@ -66,7 +66,7 @@ describe("decideSync: one test per row of the decision table", () => {
   });
 });
 
-describe("decideSync: read-only guarantees", () => {
+describe("decideSync: read-only guarantees (SYNC-26, SYNC-27)", () => {
   it("diverged is read-only for every combination of the other inputs and leaves a frozen input intact", () => {
     for (const hasUnsavedEdits of [false, true]) {
       for (const isSetup of [false, true]) {
@@ -77,6 +77,16 @@ describe("decideSync: read-only guarantees", () => {
         expect(JSON.stringify(input)).toBe(before);
       }
     }
+  });
+
+  it("has no action that creates a repository, changes its visibility or adds a remote, and no merge, rebase or reset (SYNC-25, SYNC-28)", () => {
+    const kinds = new Set<string>();
+    for (const relation of ["equal", "ahead", "behind", "diverged", "remote-empty", "remote-not-found"] as const) {
+      for (const hasUnsavedEdits of [false, true]) {
+        for (const isSetup of [false, true]) kinds.add(decideSync({ relation, hasUnsavedEdits, isSetup }).action.kind);
+      }
+    }
+    expect([...kinds].sort()).toEqual(["fast-forward", "guide-relink", "initial-push", "keep-both", "none", "push", "wait-for-save"]);
   });
 
   it("the only writing actions are push, initial push and fast-forward, and none of them forces", () => {

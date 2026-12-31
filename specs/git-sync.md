@@ -172,29 +172,29 @@
 
 ### SYNC-24 失敗しても、ローカルの保存と編集を止めない
 - 受け入れ条件：接続・関係・ローカル・実行中・確認要因の全組み合わせで `deriveSyncState` が例外なく状態を返す。offline、ahead、behind、未 fetch は「同期待ち」、401 は「再接続が必要」に畳まれる。保存を止める状態や動作は定義しない。
-- 関連コード：`apps/desktop/src/sync/sync-state.ts`（`deriveSyncState`）
-- テスト：`apps/desktop/src/sync/sync-state.test.ts`
+- 関連コード：`sync/sync-state.ts`（`deriveSyncState`）、`sync/sync-orchestrator.ts`（`stateForFailure`、`runSync`）
+- テスト：`sync/sync-state.test.ts`、`sync/sync-orchestrator.test.ts`（「offline, 503 and rate limit are PENDING; saving still works」）。NOT VERIFIED：同期の途中や失敗の間も実アプリで入力と保存ができること（通信を切って書き、保存する）
 - 状態：実装済み
 - 備考：受け入れ条件は状態の写像で完結する。保存を妨げない実行（非同期、予算）は S8 で別途確認する。
 
 ### SYNC-25 明示操作なしに、公開やリモートの追加を行わない
 - 受け入れ条件：`decideSync` が返す動作に、リポジトリの作成・可視性の変更・リモートの追加は無い。保存先が見つからない、または SETUP 外で空の場合は、何も書かず `NEEDS_REVIEW`（remote-missing）になる。
-- 関連コード：`apps/desktop/src/sync/sync-decision.ts`（`decideSync`）
-- テスト：`apps/desktop/src/sync/sync-decision.test.ts`
+- 関連コード：`sync/sync-decision.ts`（`decideSync`）、`sync/sync-orchestrator.ts`（`runSync`）、`sync/sync-setup.ts`（`setupBackupDestination`）
+- テスト：`sync/sync-decision.test.ts`（「has no action that creates a repository」「remote has no branch outside setup」）、`sync/sync-orchestrator.test.ts`（「a deleted destination is NEEDS_REVIEW and is never re-created」）
 - 状態：実装済み
 - 備考：受け入れ条件は判定表で完結する。実行側の確認は S8。
 
 ### SYNC-26 履歴の書き換え、自動マージ、conflict marker の書き込みを行わない
 - 受け入れ条件：`decideSync` が返す書き込み動作は push、初回 push、fast-forward の3つだけ。push は `refs/heads/main:refs/heads/main` に固定され、`force` は `false`。push が reject された場合は、再 fetch して再判定する（force に切り替えない）。
-- 関連コード：`apps/desktop/src/sync/sync-decision.ts`（`SYNC_REFSPEC`）、`apps/desktop/src/sync/sync-decision.ts`（`decideSync`）
-- テスト：`apps/desktop/src/sync/sync-decision.test.ts`（「the only writing actions are push, initial push and fast-forward」）
+- 関連コード：`sync/sync-decision.ts`（`SYNC_REFSPEC`、`decideSync`）、`sync/sync-orchestrator.ts`（`runSync`）
+- テスト：`sync/sync-decision.test.ts`（「the only writing actions are push, initial push and fast-forward」）、`sync/sync-orchestrator.test.ts`（「a push rejected once is fetched and decided again」「a persistent push rejection」「diverged: keeps both histories」）
 - 状態：実装済み
 - 備考：受け入れ条件は判定表で完結する。事前・事後の refs 検証（EXT-02）は S6/S8。
 
 ### SYNC-27 diverged では、両方の履歴を保ち、作業ツリーを変更しない
 - 受け入れ条件：relation が diverged のとき、`decideSync` は `keep-both`（`mutatesRepository: false`）、結果の状態 `NEEDS_REVIEW`、原因 `diverged` を返す。他の入力（未保存の編集、SETUP）の組み合わせによらず書き込み動作にならず、入力を変更しない。表示は「同期に確認が必要」と原因の 1 文で、ローカルの内容が保たれる旨を含む。
-- 関連コード：`apps/desktop/src/sync/sync-decision.ts`（`decideSync`）、`apps/desktop/src/sync/sync-messages.ts`（`describeSyncState`）
-- テスト：`apps/desktop/src/sync/sync-decision.test.ts`（「diverged is read-only for every combination」）、`apps/desktop/src/sync/sync-messages.test.ts`
+- 関連コード：`sync/sync-decision.ts`（`decideSync`）、`sync/sync-messages.ts`（`describeSyncState`）
+- テスト：`sync/sync-decision.test.ts`（「diverged is read-only for every combination」）、`sync/sync-messages.test.ts`、`sync/sync-orchestrator.test.ts`（「diverged: keeps both histories」）
 - 状態：実装済み
 - 備考：実際に refs と作業ツリーが変わらないことの確認（実 Git）は S6/S8。
 
@@ -202,15 +202,15 @@
 - 受け入れ条件：behind のとき、作業ツリーに未保存の編集が無ければ fast-forward、あれば fast-forward せず保存を待って再判定する（「同期待ち」）。merge、rebase、reset に当たる動作は定義しない。
 - 途中停止からの復旧：書き換える前に `.git/maginalia-receive.json` に「どの版からどの版へ」を記録する。次の履歴の操作が、各ファイルが古い版か新しい版のどちらかである（または無い）ことを確かめて最後まで進める。どちらでもないファイルがあれば何も書かず、「確認が必要」にして名前を示す。
 - 受け取り後：開いている文書のうち未保存の編集が無いものは読み直す。編集があるものはそのままで、保存は外部変更として止まる（上書きしない）。
-- 関連コード：`apps/desktop/src/sync/sync-decision.ts`（`decideSync`）
-- テスト：`apps/desktop/src/sync/sync-decision.test.ts`
+- 関連コード：`sync/sync-decision.ts`（`decideSync`）、`sync/sync-repository.ts`（`fastForwardMain`）、`repository-receive.ts`（`beginReceive`、`recoverPendingReceive`）、`features/backup-sync/renderer/register.ts`（`registerBackupSync`）、`markdown-file-service.ts`（`acceptForOwner`）
+- テスト：`sync/sync-decision.test.ts`、`sync/sync-orchestrator.test.ts`（「behind: fast-forwards」「behind with unsaved edits」）、`sync/sync-review-fixes.test.ts`（「an interrupted receive finishes by itself」「an open document follows a receive」）、`features/backup-sync/renderer/register.test.ts`（「what a receive does to open documents」）。NOT VERIFIED：書き換えの途中でアプリが落ちたときに記録が先に残っていることと、実アプリのエディタが読み直すこと（受け取りの最中にアプリを終了して起動し直す。開いた文書に別の端末の変更を受け取る）
 - 状態：実装済み
 - 備考：plan 21 への明文化（D 案）は別途。
 
 ### SYNC-29 `.gitignore` の既定を冪等に追記する
 - 受け入れ条件：保存先作成時に不足分だけを追記し、既存行は変えない。History の無いフォルダでは History を始める前に書く。
-- 関連コード：`apps/desktop/src/sync/sync-data-boundary.ts`（`ensureBackupGitignore`）
-- テスト：`sync-orchestrator.test.ts`（「.gitignore defaults are appended once and existing lines are kept」「files excluded from backup never enter the new History」）
+- 関連コード：`sync/sync-data-boundary.ts`（`ensureBackupGitignore`、`GITIGNORE_DEFAULTS`）、`sync/sync-setup.ts`（`setupBackupDestination`）
+- テスト：`sync/sync-orchestrator.test.ts`（「.gitignore defaults are appended once and existing lines are kept」「files excluded from backup never enter the new History」）
 - 状態：実装済み
 - 備考：除外の既定は、Shelf が `sources/`、`covers/*`（`covers/README.md` は許可）、画像・PDF・音声・動画・Office・電子書籍・圧縮ファイル。Workdesk が `projects/`（SYNC-34 で含めたときは、子ごとに Project の除外を使う）。Project が `assets/`（要確認 4）。
 - 備考（PO 2026-12-07）：Shelf は「データベースだけ」を送る。送るのは記録のテキスト（`json`・`jsonl`・`yaml`・`yml`・`md`・`txt`・`magi`・`csv`・`tsv`・`bib`・`ris`）と `.gitignore` だけで、それ以外は除外扱い（`isExcludedPath`）。`.gitignore` に無い未知のファイルが履歴に入っていたら、送らずに「同期に確認が必要」になる。画像は送らず、記録の側に取得元 URL を持たせ、別の端末ではそこから取り直す（取り直しの機能は未実装）。
@@ -221,13 +221,14 @@
 - 受け入れ条件：該当があれば push せず NEEDS_REVIEW。パス名は画面に出すがログに残さない。50 MiB 超は警告のみ。
 - 秘密情報の規則は `secret-patterns.ts` の 1 か所（ローカル History・作業ツリー取得・push 前スキャンで `isSecretFileName` と `containsSecretMarker` を共通利用）。UTF-8/ASCII に加え UTF-16LE/BE（日本語などの非 ASCII 文字がトークンに隣接しても境界判定が壊れないようデコードして検査）と大きいファイル全体を調べる。`.gitignore` で無視していて追跡していないファイルは読まない。
 - 原因が未送信の履歴にだけ残っている（利用者がファイルを外した）場合は、未送信分を今のフォルダの 1 つの版にまとめて検査し直し、リモートの事前確認がすべて通ってから `main` を切り替えて送る（オフラインや競合時は未送信のローカル履歴を保持する）。送信済みの履歴は変えない。
-- 関連コード：`apps/desktop/src/sync/sync-data-boundary.ts`（`scanOutgoing`）
-- テスト：`sync-orchestrator.test.ts`（「excluded content committed later blocks the push even without .gitignore (SYNC-30)」「logs never contain the token, the repo name or folder paths (SEC-04)」）
+- 関連コード：`sync/sync-data-boundary.ts`（`scanOutgoing`、`reviewCauseFor`）、`secret-patterns.ts`（`isSecretFileName`、`containsSecretMarker`）、`sync/sync-repository.ts`（`writeSquashed`、`publishSquashed`）
+- テスト：`sync/sync-orchestrator.test.ts`（「excluded content committed later blocks the push」「warns above 50 MiB and blocks above 100 MiB」「a secret in a file .gitignore leaves untracked is not read」）、`sync/sync-review-fixes.test.ts`（「secrets in other encodings」「removing the offending file clears the block」）、`secret-patterns.test.ts`、`features/backup-sync/renderer/register.test.ts`（「files that stop a send」）、`features/backup-sync/main/backup-sync-main.test.ts`
 - 状態：実装済み
 
 ### SYNC-31 過去の History に入った原本にも効かせる
 - 受け入れ条件：保存先作成の前に History 全体を検査し、該当があれば何も作らず止める（F20）。
-- テスト：`sync-orchestrator.test.ts`（「stops before creating anything when History already holds originals (F20)」）
+- 関連コード：`sync/sync-setup.ts`（`setupBackupDestination`）、`sync/sync-data-boundary.ts`（`scanOutgoing`）
+- テスト：`sync/sync-orchestrator.test.ts`（「stops before creating anything」「originals that were removed again」）、`features/backup-sync/main/backup-sync-main.test.ts`
 - 状態：実装済み
 
 ### SYNC-32 将来拡張（Shelf から Project へ貼った画像）
@@ -274,8 +275,8 @@
   - アイコンは Material Symbols（Apache-2.0）の必要な形だけを同梱する（`icons.ts`）。状態に合わせて変わる。
   - ☁ を押すと、最後に同期した時刻、状態、「今すぐ同期」を持つ小さな欄を開く。
   - 部品は画面の形ごとの土台に差し込む。クラシックは `footerHost`、natural は今ある下の帯の中（exo protocol 1.8 の `mountBackupStatus`。帯は増やさない、PO 2026-12-28）。シンプルの画面はまだ接続していない。
-- 関連コード：`apps/desktop/src/features/backup-sync/renderer/register.ts`
-- テスト：`register.test.ts`、実 Electron の通し確認（`backup-sync-electron-probe.mjs`）
+- 関連コード：`features/backup-sync/renderer/register.ts`（`footerText`、`footerIcon`、`registerBackupSync`）、`features/backup-sync/renderer/icons.ts`（`BACKUP_ICONS`）、`features/backup-sync/main/backup-sync-main.ts`（`registerBackupSyncMain`）、`renderer/main.ts`（`mountBackupStatus`）
+- テスト：`features/backup-sync/renderer/footer-text.test.ts`、`features/backup-sync/renderer/register.test.ts`（「the footer」）、`features/backup-sync/main/backup-sync-main.test.ts`、`test/backup-sync-electron-probe.mjs`。NOT VERIFIED：画面上の見え方とアイコンの形、クラシックと natural の下の帯に入ること、シンプルの画面に出ないこと（各画面の形に切り替えて下の帯を見る）
 - 状態：実装済み（模擬サーバーと Linux で確認。実 GitHub・Windows は未確認）
 
 ## Workdesk の子プロジェクト
@@ -292,6 +293,6 @@
   - 含められないプロジェクトは、理由（自分の保存先がある・フォルダの中に見つからない）と件数を示す。
 - 子プロジェクトの表示名は原稿の見出しから作られるため、Workdesk の履歴での照合には使わない（UUID と場所で照合する）。
 - 上限：Workdesk と含まれるプロジェクトの合計が、ローカル履歴の上限（10,000 ファイル・128 MB）に収まること。
-- 関連コード：`workdesk-service.ts`（`historyChildZones`）、`repository-local-history.ts`（`includedDirectories`）、`repository-receive.ts`（`departedProjects`）、`sync/sync-orchestrator.ts`（`sendAllows`）、`features/backup-sync/main/backup-sync-main.ts`（`holdingWorkdesk`）、`renderer/register.ts`（`includePicker`）
-- テスト：`workdesk-projects.test.ts`、`register.test.ts`、`sync-remotes.test.ts`、実 Electron の通し確認（`backup-sync-electron-probe.mjs`）
+- 関連コード：`workdesk-service.ts`（`historyChildZones`、`recordIndependentProjects`）、`repository-local-history.ts`（`includedDirectories`）、`repository-receive.ts`（`departedProjects`）、`sync/sync-orchestrator.ts`（`sendAllows`）、`features/backup-sync/main/backup-sync-main.ts`（`holdingWorkdesk`）、`features/backup-sync/renderer/register.ts`（`includePicker`）
+- テスト：`features/backup-sync/main/workdesk-projects.test.ts`、`features/backup-sync/renderer/register.test.ts`、`sync/sync-remotes.test.ts`、`test/backup-sync-electron-probe.mjs`。NOT VERIFIED：Workdesk と中のプロジェクトの合計が 10,000 ファイル・128 MB を超えるときの扱い（超える大きさの Workdesk で同期する）、実アプリの終了時の送信と復元後の画面（Windows の実アプリで確かめる）
 - 状態：実装済み（模擬サーバーと Linux で確認。実 GitHub・Windows は未確認）

@@ -50,7 +50,7 @@ describe("credential filename pattern", () => {
     }
   });
 
-  it("lets ordinary secrets.md through init, snapshot, and scanOutgoing, while content scanning still blocks tokens", async () => {
+  it("lets ordinary secrets.md through init, snapshot, and scanOutgoing, while content scanning still blocks tokens (SYNC-30)", async () => {
     const cleanRoot = await makeHistoryRoot(temp, "project", "秘密の歴史", undefined, { withoutHistory: true });
     await fs.writeFile(path.join(cleanRoot, "secrets.md"), "# 秘密の歴史\n\nこれは普通の日本語原稿です。\n", "utf8");
     await initializeExistingRepository(cleanRoot);

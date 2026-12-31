@@ -49,3 +49,5 @@
 | SYNC-12 | `backup-sync-electron-probe.mjs` は、この PC に `playwright` が無く実行していない。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認 | 2026-12-31 の `require.resolve("playwright")` が `MODULE_NOT_FOUND` |
 | SYNC-15 | 要確認（要件の文）：「状態の列挙値と固定文言だけを返す」とあるが、`window.maginalia.backup` はアカウント名、確認コード、原因のファイルの相対パス、受け取った文書の本文も返す（SYNC-12・13・30、SYNC-28 の受け取り後が求めるもの）。テストは、トークン・URL・repo 名・フォルダの絶対パスが出ないことで確かめている | `features/backup-sync/shared/ipc-contract.ts` の `BackupStatusView` |
 | SYNC-23 | `git-transport.test.ts` の排他のテストは、ロックの取得を 20 ms しか待たず、この PC では失敗することがあった（変更前の版でも 2 回中 1 回）。取得を待ってから確かめる形に直した。確かめる内容は同じ | 2026-12-31 の `vitest -t "never run at the same time"` |
+| SYNC-30 | 要確認：要件は 100 MiB 超を push 前に止めて NEEDS_REVIEW にするとするが、ローカル History は 1 ファイル 16 MiB までなので、アプリの通常の操作では checkpoint の時点で失敗し、「同期待ち」になる（送られはしない。コードを読んだ結果で、テストでの再現はしていない）。push 前の検査そのものは、外から作った commit で確かめた。「push 前の検査」の話と読めば要件どおりなので、失敗テストにはしていない | `repository-local-history.ts` の `DEFAULT_LOCAL_HISTORY_LIMITS`、`sync/sync-orchestrator.ts` の `runSync` |
+| SYNC-33, SYNC-34 | `backup-sync-electron-probe.mjs` は、この PC に `playwright` が無く実行していない。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認 | 2026-12-31 の `require.resolve("playwright")` が `MODULE_NOT_FOUND` |

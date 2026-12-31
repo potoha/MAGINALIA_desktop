@@ -145,6 +145,7 @@ describe("one Workdesk backup that holds its child Projects (SYNC-34)", () => {
     expect(a.received).toContain(deskA);
 
     // Its own destination: the Workdesk lets go of it by itself at the next sync.
+    const past = bareHead(bare)!;
     const own = await a.invoke<BackupActionResult>(BACKUP_CREATE_DESTINATION_CHANNEL, { projectId: "thesis", send: "manual" });
     expect(own.message).toContain("次に Workdesk を同期したときに外れます");
     expect(bareHead(host.controls.repoPath(host.login, "maginalia-project-bbcdef61"))).toBe(await readMain(join(deskA, "projects", "卒論")));
@@ -152,6 +153,10 @@ describe("one Workdesk backup that holds its child Projects (SYNC-34)", () => {
     expect(await a.status()).toMatchObject({ unsent: true, projects: { included: 1, independent: 1 } });
     expect((await a.sync()).kind).toBe("done");
     expect((await sent()).filter((path) => path.startsWith("projects/")).every((path) => path.startsWith("projects/演習/"))).toBe(true);
+    // Only the Project's UUID tells other PCs, and the earlier versions are left as they were.
+    const note = await git.readBlob({ fs: gitFs(), gitdir: bare, oid: bareHead(bare)!, filepath: ".maginalia/workdesk-independent-projects.json" });
+    expect(JSON.parse(Buffer.from(note.blob).toString("utf8"))).toEqual({ schemaVersion: 1, projects: ["bbcdef61-2222-4333-8444-555555555555"] });
+    expect(await git.isDescendent({ fs: gitFs(), gitdir: bare, oid: bareHead(bare)!, ancestor: past, depth: -1 })).toBe(true);
     expect(await at(deskA, "projects/卒論/manuscript.md")).toContain("第二稿");
 
     // On B its files stay, and B does not put it back.

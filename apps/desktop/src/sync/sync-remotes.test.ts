@@ -64,7 +64,7 @@ describe("SyncRemoteRegistry: storage (SYNC-01, SYNC-02)", () => {
     );
   });
 
-  it("keeps \"also the child Projects\" for a Workdesk only", async () => {
+  it("keeps \"also the child Projects\" for a Workdesk only (SYNC-34)", async () => {
     const { registry, configDirectory } = await createRegistry();
     const root = path.join(configDirectory, "..", "研究");
     const stored = entry({ kind: "workdesk", includeProjects: true });
