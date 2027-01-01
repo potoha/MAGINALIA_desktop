@@ -48,7 +48,7 @@ apps/desktop/src/features/theme/
 
 ### THM-01 トークンを 1 コマンドで再生成できる
 - 受け入れ条件：`npm run tokens:build`（apps/desktop）で、tokens JSON から CSS 変数と TS の一覧が生成される。生成物がずれていると `npm run tokens:check` と単体テストが失敗する。生成はネットワークも外部パッケージも使わない。中核の色は Figma の Foundations の値と一致する。
-- 関連コード：`scripts/build-tokens.mjs`、`design/tokens/core.tokens.json`、`design/tokens/roles.tokens.json`、`renderer/tokens.generated.css`、`features/theme/shared/tokens.generated.ts`
+- 関連コード：`scripts/build-tokens.mjs`（`generateTokens`、`readTokenSources`、`TOKEN_OUTPUTS`）、`design/tokens/core.tokens.json`、`design/tokens/roles.tokens.json`、`renderer/tokens.generated.css`、`features/theme/shared/tokens.generated.ts`
 - テスト：`features/theme/shared/tokens.test.ts`
 - 状態：検証済み
 

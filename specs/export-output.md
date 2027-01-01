@@ -9,7 +9,7 @@
 
 ### OUT-01 押したときの原稿で書き出す
 - 受け入れ条件：押したときの本文と設定を写し取り、その 1 つから作る。書き出しの間に打った字は入らず、原稿も変わらない。同期ブロックの中身と引用を先に解決し、文献の一覧は全体で 1 つにする。コメント（`%%`）は出さない。
-- 関連コード：`renderer/export-controller.ts`、`renderer/export-document-model.ts`
+- 関連コード：`renderer/export-controller.ts`（`ExportController`）、`renderer/export-document-model.ts`（`createExportDocumentModel`）、`renderer/export-renderer.ts`（`renderResolvedMarkdown`）、`features/special-syntax/shared/special-syntax.ts`（`stripRetreatForExport`）
 - テスト：`renderer/export-controller.test.ts`、`renderer/export-document-model.test.ts`、`renderer/synced-block-export.test.ts`
 
 ### OUT-02 解決できないものがあるとき

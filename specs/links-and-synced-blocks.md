@@ -9,12 +9,12 @@
 
 ### LNK-01 リンクを開く
 - 受け入れ条件：カーソルの所のリンク、無ければその行の最初のリンクを開く。プレビューで押したときも同じ道を通る。文書へのリンクは Project の中だけを探し、見つからないときは今の原稿のままで理由を出す。外部へのリンクは、名前やパスワードを含まない http・https だけを、ふだんのブラウザーで開く。開く直前に本体の側でも確かめる。
-- 関連コード：`renderer/link-commands.ts`、`renderer/preview-links.ts`、`project-link-ipc.ts`
+- 関連コード：`renderer/link-commands.ts`（`registerLinkCommands`、`internalLinkTargetAtOffset`、`externalLinkUrlAtOffset`、`isOpenableExternalUrl`）、`renderer/preview-links.ts`（`resolvePreviewInternalLinks`）、`project-link-ipc.ts`（`validateOpenExternalUrl`、`createProjectLinkHandlers`）
 - テスト：`renderer/command-coverage.test.ts`、`renderer/preview-links.test.ts`、`project-link-ipc.test.ts`
 
 ### LNK-02 同期ブロックを入れる
 - 受け入れ条件：同じ Project の Markdown を選ぶと、1 行の印 `<!-- maginalia:synced-block v1 {"target":"…"} -->` が入る。中身は写さないので、元を直すと反映される。自分自身や、たどると自分に戻る文書は入れられない。コードの囲みの中や形の崩れた印は、ただの文字としてあつかう。
-- 関連コード：`renderer/synced-block.ts`
+- 関連コード：`renderer/synced-block.ts`（`insertSyncedBlockMarker`、`scanSyncedBlockMarkers`、`wouldIntroduceSyncedBlockCycle`）
 - テスト：`renderer/synced-block.test.ts`、`synced-block-ipc.test.ts`
 
 ### LNK-03 同期ブロックの中身

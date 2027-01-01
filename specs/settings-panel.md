@@ -115,14 +115,14 @@ reviewer は U2、U3、U5、U7、U9 の後に入れる。
 
 ### SET-02 カテゴリ移動と検索
 - 受け入れ条件：左のカテゴリをクリックすると、右の一覧が該当セクションの先頭までスクロールし、そのカテゴリが選択状態になる。検索ボックスに入力すると、タイトル・説明文・ID が一致する設定行だけが表示される。一致が 0 件のときは空状態の文言が表示される。
-- 関連コード：`features/settings-panel/renderer/panel/view-model.ts`、`features/settings-panel/renderer/panel/panel-view.ts`
+- 関連コード：`features/settings-panel/renderer/panel/view-model.ts`（`buildPanelView`、`matchesQuery`、`EMPTY_SEARCH_TEXT`）、`features/settings-panel/renderer/panel/panel-view.ts`（`createSettingsPanelView`）
 - テスト：`features/settings-panel/renderer/panel/view-model.test.ts`、`features/settings-panel/renderer/panel/panel-view.test.ts`
 - 状態：検証済み
 - 備考：
 
 ### SET-03 設定行の入力と状態表示
 - 受け入れ条件：boolean はトグル、enum はセレクト、number は数値入力、string はテキスト入力で編集できる。各行に、範囲（ユーザー／プロジェクト）、説明文、既定値と異なるときの「変更済み」表示がある。検証に失敗した値は保存されず、行内にエラー文言が表示され、入力欄がエラーに関連づけられる。
-- 関連コード：`features/settings-panel/renderer/panel/view-model.ts`、`features/settings-panel/renderer/panel/panel-view.ts`
+- 関連コード：`features/settings-panel/renderer/panel/view-model.ts`（`buildPanelView`、`parseNumberInput`、`defaultValueLabel`、`describeOutcome`）、`features/settings-panel/renderer/panel/panel-view.ts`（`createSettingsPanelView`）
 - テスト：`features/settings-panel/renderer/panel/view-model.test.ts`、`features/settings-panel/renderer/panel/panel-view.test.ts`
 - 状態：検証済み
 - 備考：現行の登録設定（文字方向、用紙サイズ、ページの向き、段落の字下げ、ヘッダー左／中央／右、ページ番号）の ID と値を変えない。
@@ -195,7 +195,7 @@ reviewer は U2、U3、U5、U7、U9 の後に入れる。
 
 ### SET-11 アクセシビリティ
 - 受け入れ条件：キーボードだけで、タブの開閉、カテゴリ移動、検索、全設定の編集、リセット、確認ダイアログの操作ができる。トグルは `role="switch"` で、状態が支援技術に伝わる。フォーカスは常に可視（3px の outline）。通常文字のコントラストは 4.5:1 以上、UI 部品は 3:1 以上。24px 未満のクリック領域とアイコンのみのボタンがない。
-- 関連コード：`features/settings-panel/renderer/settings-panel.css`、`features/settings-panel/renderer/panel/panel-view.ts`、`features/settings-panel/renderer/panel/actions-bar.ts`、`features/settings-panel/renderer/commands/confirm-dialog.ts`、`features/settings-panel/renderer/keybind-io/keybind-review-dialog.ts`
+- 関連コード：`features/settings-panel/renderer/settings-panel.css`、`features/settings-panel/renderer/panel/panel-view.ts`（`createSettingsPanelView`）、`features/settings-panel/renderer/panel/actions-bar.ts`（`createActionsBar`）、`features/settings-panel/renderer/commands/confirm-dialog.ts`（`createConfirmDialog`）、`features/settings-panel/renderer/keybind-io/keybind-review-dialog.ts`（`createKeybindReviewDialog`）
 - テスト：`features/settings-panel/renderer/settings-panel-css.test.ts`、`features/settings-panel/renderer/panel/panel-view.test.ts`、`features/settings-panel/renderer/commands/confirm-dialog.test.ts`。NOT VERIFIED：キーボードだけで全操作できること、実描画のフォーカスの輪、コントラストの実測、24px 未満のクリック領域が無いこと（画面で操作し、測る）
 - 状態：検証済み
 - 備考：例外（Product Owner 決定、2026-12-01）：タブの「×」は、アイコンだけのコントロールにアクセシブルな名前を付ける受け入れ条件に対し、既存タブの慣習（「×」＋ aria-label）として例外とする。コントラストは CSS から計算して、すべて基準を超えている。

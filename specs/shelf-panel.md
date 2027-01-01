@@ -9,7 +9,7 @@
 
 ### SLF-01 本棚を探す
 - 受け入れ条件：引用文・著者・題名・URL などから探し、選んだ欄だけにもしぼれる。大文字と小文字、全角と半角を区別しない。語が空なら一覧を出す。どちらも 100 件まで。見つからないことは失敗としてあつかわない。目印の壊れた本棚は、読める分を出したうえで知らせる。
-- 関連コード：`library-service.ts`、`renderer/shelf-controller.ts`、`renderer/shelf-search-view.ts`
+- 関連コード：`library-service.ts`（`searchForOwner`、`MAX_LIBRARY_SEARCH_RESULTS`）、`renderer/shelf-controller.ts`（`ShelfController`）、`renderer/shelf-search-view.ts`（`filterCanonicalShelfResults`）
 - テスト：`library-search.test.ts`、`shelf-ipc.test.ts`、`renderer/shelf-controller.test.ts`、`renderer/shelf-search-view.test.ts`。NOT VERIFIED：画面の欄の選択で一覧がしぼれること、目印の壊れた本棚の知らせが画面に出ること（実アプリで欄のチェックを外して確かめ、`.magi` を 2 つ食い違わせた本棚を開く）
 
 ### SLF-02 選んだ引用を入れる
@@ -24,7 +24,7 @@
 
 ### SLF-04 Project の中を探す
 - 受け入れ条件：開いている Project の、保存されている Markdown の中を探す。記号も文字どおりに探す。大文字と小文字は区別しないが、全角と半角は区別する。語は 500 字まで、結果は 100 件までで、全部の件数も出す。結果の一部を原稿に入れる操作（classic）は、原稿が変わっていたら入れない。
-- 関連コード：`project-service.ts`、`renderer/unified-search.ts`、`renderer/search-commands.ts`
+- 関連コード：`project-service.ts`（`searchMarkdownForOwner`）、`renderer/unified-search.ts`（`ProjectSearchController`、`insertProjectSearchSelection`）、`renderer/search-commands.ts`（`registerSearchCommands`）
 - テスト：`project-service.test.ts`、`project-search-ipc.test.ts`、`renderer/unified-search.test.ts`、`renderer/command-coverage.test.ts`。NOT VERIFIED：全部の件数が画面に出ること、classic の画面で結果を開いたあとに原稿を直すと挿入が断られること（実アプリで 101 件以上の Project を探し、結果を開いて原稿を直してから挿入する）
 
 ### SLF-05 注と引用を読み直す

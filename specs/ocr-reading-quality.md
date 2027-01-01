@@ -46,7 +46,7 @@
 
 ### ORQ-03 評価データ（実写 4 枚）
 - 受け入れ条件：PO の写真 4 枚（p.67〜70）の正解の読み順（段ごとの行の並び）を、リポジトリ外のファイルとして用意し、環境変数で指して Reviewer の OCR 経路を実行すると、段の数・全体読みか段ごとか・行の並びの一致率を PASS／FAIL で出す。環境変数が無いときは SKIP し、リポジトリに写真を含めない。
-- 関連コード：`orq_eval.py`（`python -m marginalia_reviewer.orq_eval` で評価フォルダを指定。結果は評価フォルダに書く。NDLOCR は MARGINALIA_NDLOCR_CONFIG、無ければ配布版の manifest から一時設定を作る）
+- 関連コード：`orq_eval.py`（`run`、`judge`、`score_text`、`write_packaging_config`。`python -m marginalia_reviewer.orq_eval` で評価フォルダを指定。結果は評価フォルダに書く。NDLOCR は MARGINALIA_NDLOCR_CONFIG、無ければ配布版の manifest から一時設定を作る）
 - テスト：`tests/test_orq_eval.py`。NOT VERIFIED：実写 4 枚での実行（環境変数 MAGINALIA_ORQ_EVAL_DIR と NDLOCR を指定して実行する）
 - 状態：実装済み
 - 基準値（2026-12-21、配布版 NDLOCR-Lite 1.3.1、閾値 recall ≥ 0.90・extra ≤ 0.05）：4 枚すべて・ページ全体と選択範囲の両方で layout.mode = per-band（columns 2、band 2、confidence 0.913〜1.000、最低は p.67 の 0.913）。recall は 0.975〜1.000。extra（出力のうち正解に無い文字の割合）は、ページ全体で 0.19〜0.29、選択範囲で 0.00〜0.21。全体判定は FAIL（原因は extra）。extra の出所（可視化、2026-12-21）：隣の面の行、指の下の本文の断片、注・ノンブル。後の二つは正解の文字列に無いため、extra に数えられる。隣の面の混入は、評価フォルダの `pages.json`（手で付けた境目）で直接数える（ORQ-04 の評価）。1 ページの所要は 30〜35 秒（NDLOCR を段ごとに 2 回呼ぶ）。
