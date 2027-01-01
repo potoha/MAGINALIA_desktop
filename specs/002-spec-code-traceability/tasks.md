@@ -95,7 +95,7 @@
 - [x] T056 [US1] 対応づけ: `specs/knowledge-importer.md`（表型）
 - [x] T057 [US1] 対応づけ: `specs/writing-stats.md`（表型）
 - [x] T058 [US1] 対応づけ: `specs/multi-project.md`（MPV だけ。MPJ は対象外）
-- [ ] T059 [US1] 対応づけ: `specs/export-output.md`（Phase 3 で残った NOT VERIFIED の確認）
+- [x] T059 [US1] 対応づけ: `specs/export-output.md`（Phase 3 で残った NOT VERIFIED の確認）
 - [ ] T060 [US1] 対応づけ: `specs/workbench.md`（Phase 3 で残った NOT VERIFIED の確認）
 
 ## Phase 5: User Story 3 - コードから要件が分かる (P2)
