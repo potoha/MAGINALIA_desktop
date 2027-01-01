@@ -78,6 +78,7 @@ describe("document properties", () => {
 
   it("fails closed for malformed YAML and complex supported values", () => {
     expect(readDocumentProperties("---\ntitle: [\ntype: draft\n---\n# Test\n", "test.md").kind).toBe("invalid");
+    expect(readDocumentProperties("---\ntitle: Old\ncopy: *missing\n---\n# Test\n", "test.md").kind).toBe("invalid");
     expect(readDocumentProperties("---\nauthor:\n  name: Someone\n---\n# Test\n", "test.md").kind).toBe("raw-only");
     expect(readDocumentProperties("---\ntags:\n  research:\n    - one\n---\n# Test\n", "test.md").kind).toBe("raw-only");
     expect(readDocumentProperties(`---\ntitle: ${"x".repeat(241)}\n---\n# Test\n`, "test.md").kind).toBe("raw-only");
@@ -122,5 +123,79 @@ describe("document properties", () => {
     const source = "---\ntype: draft\ntitle: Old\n---\n\n# Different\n[@ann:01H]\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n";
     const next = apply(source, applyDocumentProperties(source, "x.md", defaultProperties, { allowBody: true }));
     expect(next.slice(next.indexOf("# Different"))).toBe(source.slice(source.indexOf("# Different")));
+  });
+
+  const RICH = [
+    "# 先頭のメモ",
+    "title:   Old  # 題名のメモ",
+    "type: draft",
+    "aliases: [a,  b]",
+    "items:",
+    "- 一",
+    "-   二",
+    "",
+    "tags: [古い, 印]",
+    "custom:    'x'      # 離れたメモ",
+    "long: >-",
+    "  たたむ",
+    "  文",
+    "nested: {a: 1,b: 2}",
+    "created: 2026-10-04"
+  ];
+  const old: DocumentProperties = { title: "Old", type: "draft", author: "", tags: ["古い", "印"], created: "2026-10-04" };
+
+  it.each([["LF", "\n", ""], ["CRLF and a BOM", "\r\n", "\uFEFF"]])("changes only the lines of the properties that change, with %s (BED-07)", (_name, eol, bom) => {
+    const file = (lines: readonly string[]): string => `${bom}---${eol}${lines.join(eol)}${eol}---${eol}${eol}# 別の見出し${eol}本文${eol}`;
+    const source = file(RICH);
+    const edited = (change: Partial<DocumentProperties>): string => apply(source, applyDocumentProperties(source, "old.md", { ...old, ...change }, { allowBody: true }));
+    const replaced = (from: string, to: string): string => file(RICH.map((line) => (line === from ? to : line)));
+
+    expect(applyDocumentProperties(source, "old.md", old, { allowBody: true }).kind).toBe("unchanged");
+    expect(edited({ title: "新しい: 題" })).toBe(replaced("title:   Old  # 題名のメモ", 'title: "新しい: 題"  # 題名のメモ'));
+    expect(edited({ type: "memo" })).toBe(replaced("type: draft", "type: memo"));
+    expect(edited({ tags: ["新しい"] })).toBe(replaced("tags: [古い, 印]", "tags: [新しい]"));
+    expect(edited({ tags: [] })).toBe(file(RICH.filter((line) => !line.startsWith("tags"))));
+    expect(edited({ created: "" })).toBe(file(RICH.filter((line) => !line.startsWith("created"))));
+    expect(edited({ author: "私" })).toBe(file([...RICH, "author: 私"]));
+  });
+
+  it("keeps quotes, block lists, empty values and comments around what it changes (BED-07)", () => {
+    const source = "---\ntitle: \"Old\"\nauthor: # だれ\ntags:\n- a\n- b\n# 次の項目のメモ\nx: 1\n...\n本文\n";
+    const result = applyDocumentProperties(source, "old.md", { title: "New", type: "other", author: "私", tags: ["c"], created: "" }, { allowBody: true });
+    expect(apply(source, result)).toBe("---\ntitle: \"New\"\nauthor: 私 # だれ\ntags:\n  - c\n# 次の項目のメモ\nx: 1\ntype: other\n...\n本文\n");
+  });
+
+  it.each([
+    ["an empty tag", 'tags:\n  - ""\n'],
+    ["a tag with outer spaces", 'tags: ["春 ", 秋]\n'],
+    ["a quoted tag above a comment", 'tags:\n  - "春 "\n  # 季語\n  - 秋\n'],
+    ["a tag ending in a full-width space", "tags:\n  - 春\u3000\n"]
+  ])("leaves the tags alone when only the title changes, with %s (BED-07)", (_name, tags) => {
+    const source = `---\ntitle: Old\ntype: draft\n${tags}---\n本文\n`;
+    const state = readDocumentProperties(source, "old.md");
+    if (state.kind !== "ready") throw new Error(state.kind);
+    const result = applyDocumentProperties(source, "old.md", { ...state.properties, title: "New" }, { allowBody: true });
+    expect(apply(source, result)).toBe(source.replace("title: Old", "title: New"));
+  });
+
+  it("keeps a full-width space outside the value it replaces out of the result (BED-07)", () => {
+    const source = "---\ntitle: Old\u3000\ntype: draft\n---\n本文\n";
+    const result = applyDocumentProperties(source, "old.md", { ...old, title: "New", tags: [], created: "" }, { allowBody: true });
+    expect(apply(source, result)).toBe("---\ntitle: New\ntype: draft\n---\n本文\n");
+  });
+
+  it.each([
+    ["an alias to the value that changes", "title: &t Old\ncopy: *t\n", { title: "New" }],
+    ["a document written as {…}", "{title: Old, x: 1}\n", { title: "New" }],
+    ["a comment between a key and its list", "title: Old\ntype: draft\ntags: # 一覧\n  - a\n", { tags: ["b"] }],
+    ["a comment between a key and its value", "title: Old\ntype: draft\nauthor: # だれ\n  山田\n", { author: "私" }],
+    ["a comment on a block text header", "title: >- # メモ\n  Old\ntype: draft\n", { title: "New" }],
+    ["a comment on an empty list that gets items", "title: Old\ntype: draft\ntags: # メモ\n", { tags: ["x", "y"] }],
+    ["a tag written before the key that is removed", "x: 1\n!!str author: y\nz: 2\n", { author: "" }]
+  ])("changes nothing and says so for %s (BED-07)", (_name, yaml, change) => {
+    const source = `---\n${yaml}---\n本文\n`;
+    const state = readDocumentProperties(source, "old.md");
+    if (state.kind !== "ready") throw new Error(state.kind);
+    expect(applyDocumentProperties(source, "old.md", { ...state.properties, ...change }, { allowBody: true })).toEqual({ kind: "invalid", message: expect.stringContaining("ソースコード") });
   });
 });

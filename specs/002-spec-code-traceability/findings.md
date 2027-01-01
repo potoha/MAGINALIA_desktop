@@ -99,4 +99,5 @@
 | BED-06 | 画像を選ぶ窓は GIF も選べる（`accept` に `image/gif` がある）が、取り込みは PNG・JPEG・WebP だけなので、選んだあとに断られる。断る理由の文は英語のまま。直していない | `renderer/main.ts` の `chooseImageForImport`、`project-assets.ts` の `importDroppedImageForOwner` |
 | PRJ-10 | 条件は、保存していないタブを閉じるときは聞くとするが、実装は先に自動保存を流し、成功すれば聞かずに閉じる。聞くのは保存に失敗したときだけ。どちらに揃えるかは未決定 | `renderer/controller.ts` の `closeDocumentView` |
 | WBN-04 | 条件は、機能の一覧がメニューと同じ順に並ぶとするが、classic の一覧は分類名と項目名の五十音順で並ぶ（natural と simple は `functionGroups` の順） | `exo/classic/src/function-index.ts` の `buildFunctionIndex` |
-| BED-07 | 条件は、知らない項目を 1 バイトも変えないとするが、YAML 全体を書き直すので、字下げの無い列の字下げ、`[a, b]` の内側の空白、コメントの前の空白が変わる。同じ呼び方の `yaml` で確かめた。直していない | `renderer/document-properties.ts` の `serializeMetadata` |
+| BED-07 | 条件は、知らない項目を 1 バイトも変えないとするが、YAML 全体を書き直すので、字下げの無い列の字下げ、`[a, b]` の内側の空白、コメントの前の空白が変わる。同じ呼び方の `yaml` で確かめた。値の変わった項目の行だけを書き換えるようにした。**修正済み／解決**（bug `bed-07-rewrites-unknown-properties`） | `renderer/document-properties.ts` の `serializeMetadata` |
+| EDT-16 | 画像の揃えを変えると、先頭のプロパティの YAML 全体を書き直すので、触っていない項目の空白や字下げも変わる（キーとコメントは残るので、今の要件には反しない）。BED-07 と同じ欄から変えられるので、揃えるかは PO に確認する。直していない | `features/image-size/shared/image-align.ts` の `imageAlignEdit` |

@@ -39,7 +39,7 @@
 - テスト：`project-assets.test.ts`、`renderer/dropped-image.test.ts`。NOT VERIFIED：選ぶ窓とドラッグの操作、断った理由が画面に出ること（実アプリで、画像と 25MB を超える画像を 1 つずつ、両方の方法で入れる）
 
 ### BED-07 文書のプロパティ
-- 受け入れ条件：文書の先頭のプロパティ（front matter）の題名・種類・タグなどを、欄から直せる（classic。ほかの画面ではソースコードで直す）。知らない項目、本文、改行の種類、BOM は 1 バイトも変えない。先頭の見出し 1 が前の題名と同じときだけ、見出しも新しい題名にする。閉じていないプロパティや読めない YAML は書き換えない。欄を直している間に原稿が変わったら、古い内容としてあつかい、別の文書や新しい内容の上には書かない。
+- 受け入れ条件：文書の先頭のプロパティ（front matter）の題名・種類・タグなどを、欄から直せる（classic。ほかの画面ではソースコードで直す）。書き換えるのは、値の変わった項目だけにする。ほかの項目、コメント、本文、改行の種類、BOM は 1 バイトも変えない（画像の揃えを変えたときは EDT-16）。先頭の見出し 1 が前の題名と同じときだけ、見出しも新しい題名にする。閉じていないプロパティや読めない YAML は書き換えない。ほかの項目に影響せずに直せない書き方（直す値を別の項目が参照している、全体を `{…}` で書いている、直す項目のキーと値の間にコメントがあるなど）では、何も変えずに、ソースコードで直すよう伝える。欄を直している間に原稿が変わったら、古い内容としてあつかい、別の文書や新しい内容の上には書かない。
 - 関連コード：`renderer/document-properties.ts`（`readDocumentProperties`、`applyDocumentProperties`）、`renderer/properties-target.ts`（`ownsCurrentPropertiesTarget`、`shouldPreserveUnappliedPropertiesForm`）
 - テスト：`renderer/document-properties.test.ts`、`renderer/properties-target.test.ts`
 

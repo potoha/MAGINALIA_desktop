@@ -1,4 +1,4 @@
-import { parseDocument } from "yaml";
+import { Document, isMap, isNode, isScalar, isSeq, parseDocument } from "yaml";
 
 import { PROJECT_DOCUMENT_TYPES, type ProjectDocumentType } from "../project-metadata";
 import { isMarkdownFenceClosing, markdownFirstLevelHeadingContentStart, openingMarkdownFence } from "./markdown-fence";
@@ -170,17 +170,16 @@ export function readDocumentProperties(source: string, fileName: string): Docume
   }
   const boundary = scan.boundary;
 
-  let document;
+  const invalid = { kind: "invalid", boundary, message: "Metadata is invalid. Open raw source to repair it." } as const;
+  let data: unknown;
   try {
-    document = parseDocument(source.slice(boundary.yamlStart, boundary.yamlEnd), { prettyErrors: false, keepSourceTokens: true });
+    const document = parseDocument(source.slice(boundary.yamlStart, boundary.yamlEnd), { prettyErrors: false, keepSourceTokens: true });
+    if (document.errors.length > 0) return invalid;
+    // Throws for an alias without its anchor.
+    data = document.toJS();
   } catch (_error: unknown) {
-    return { kind: "invalid", boundary, message: "Metadata is invalid. Open raw source to repair it." };
+    return invalid;
   }
-  if (document.errors.length > 0) {
-    return { kind: "invalid", boundary, message: "Metadata is invalid. Open raw source to repair it." };
-  }
-
-  const data = document.toJS();
   if (data !== null && !isRecord(data)) {
     return { kind: "raw-only", boundary, message: "Metadata requires raw source editing because it is not a key/value document." };
   }
@@ -226,29 +225,102 @@ export function readDocumentProperties(source: string, fileName: string): Docume
   };
 }
 
-function serializeMetadata(source: string, state: Extract<DocumentPropertiesState, { readonly kind: "ready" }>, properties: DocumentProperties): string {
-  const boundary = state.boundary;
-  const document = boundary === undefined
-    ? parseDocument("", { prettyErrors: false, keepSourceTokens: true })
-    : parseDocument(source.slice(boundary.yamlStart, boundary.yamlEnd), { prettyErrors: false, keepSourceTokens: true });
-  document.set("type", properties.type);
-  document.set("title", properties.title);
-  if (properties.author) document.set("author", properties.author);
-  else document.delete("author");
-  if (properties.tags.length > 0) document.set("tags", [...properties.tags]);
-  else document.delete("tags");
-  if (properties.created) document.set("created", properties.created);
-  else document.delete("created");
+const PROPERTY_KEYS = ["type", "title", "author", "tags", "created"] as const;
+type PropertyKey = (typeof PROPERTY_KEYS)[number];
+const RAW_SOURCE_MESSAGE = "この書き方のプロパティは、ほかの項目を変えずに直せません。ソースコードで直してください。";
 
-  const lineEnding = boundary?.lineEnding ?? (source.includes("\r\n") ? "\r\n" : "\n");
-  const yaml = document.toString({ lineWidth: 0 }).replace(/\n+$/u, "").replace(/\n/gu, lineEnding);
-  if (boundary === undefined) {
-    const bom = source.startsWith("\uFEFF") ? "\uFEFF" : "";
-    const body = source.slice(bom.length);
-    return `${bom}---${lineEnding}${yaml}${lineEnding}---${lineEnding}${lineEnding}${body}`;
+/** One `key: value` in the file's own line ending and indent; an old quoted or `[…]` value keeps its style. */
+function propertyText(key: PropertyKey, value: string | readonly string[], old: unknown, indent: string, lineEnding: string): string {
+  const document = new Document({});
+  const node = document.createNode(value);
+  if (isScalar(node) && isScalar(old) && (old.type === "QUOTE_DOUBLE" || old.type === "QUOTE_SINGLE")) node.type = old.type;
+  if (isSeq(node) && isSeq(old)) node.flow = old.flow === true;
+  document.set(key, node);
+  return document.toString({ lineWidth: 0, flowCollectionPadding: false }).replace(/\n+$/u, "").replace(/\n/gu, `${lineEnding}${indent}`);
+}
+
+/** The values as the form holds them: tags are compared without outer spaces and empty entries. */
+function formValue(properties: DocumentProperties, key: PropertyKey): string {
+  return JSON.stringify(key === "tags" ? trimTags(properties.tags) : properties[key]);
+}
+
+/** The items the form does not know, as data. */
+function otherItems(yaml: string): string | null {
+  try {
+    const document = parseDocument(yaml, { prettyErrors: false });
+    const data: unknown = document.toJS();
+    if (document.errors.length > 0 || (data !== null && !isRecord(data))) return null;
+    return JSON.stringify(Object.entries(data ?? {}).filter(([key]) => !(PROPERTY_KEYS as readonly string[]).includes(key)));
+  } catch {
+    return null;
   }
-  const closing = source.slice(boundary.closingStart, boundary.closingEnd);
-  return `${source.slice(0, boundary.openingStart)}---${lineEnding}${yaml}${lineEnding}${closing}${source.slice(boundary.closingEnd)}`;
+}
+
+/**
+ * Rewrites only the lines of the properties that change; every other character stays. Null when that cannot be done
+ * (an alias to a changed value, a `{…}` document): the caller then changes nothing.
+ */
+function editYaml(yaml: string, before: DocumentProperties, after: DocumentProperties, lineEnding: string): string | null {
+  const contents = parseDocument(yaml, { prettyErrors: false, keepSourceTokens: true }).contents;
+  if (contents !== null && !(isMap(contents) && contents.flow !== true) && !(isScalar(contents) && contents.value === null)) return null;
+  const items = isMap(contents) ? contents.items : [];
+  const firstKey = items[0]?.key;
+  const firstStart = isScalar(firstKey) && firstKey.range ? firstKey.range[0] : 0;
+  const indent = yaml.slice(yaml.lastIndexOf("\n", firstStart - 1) + 1, firstStart);
+  if (/\S/u.test(indent)) return null;
+
+  const edits: SourceEdit[] = [];
+  let added = "";
+  for (const key of PROPERTY_KEYS) {
+    const value = after[key];
+    const pair = items.find((item) => isScalar(item.key) && item.key.value === key);
+    if (pair === undefined) {
+      if (value.length > 0) added += `${indent}${propertyText(key, value, undefined, indent, lineEnding)}${lineEnding}`;
+      continue;
+    }
+    if (formValue(before, key) === formValue(after, key)) continue;
+    const keyRange = isNode(pair.key) ? pair.key.range : undefined;
+    const valueRange = isNode(pair.value) ? pair.value.range : undefined;
+    if (!keyRange || !valueRange) return null;
+    const [start, keyEnd] = keyRange;
+    // Something before the key on its line (a tag, an anchor) belongs to it and cannot be kept.
+    if (yaml.slice(yaml.lastIndexOf("\n", start - 1) + 1, start) !== indent) return null;
+    // Only YAML white space: a full-width space is part of a value.
+    const end = start + yaml.slice(start, valueRange[1]).replace(/[ \t\r\n]+$/u, "").length;
+    if (value.length > 0) {
+      const replacement = propertyText(key, value, pair.value, indent, lineEnding);
+      // A comment between the key and its value, or on a block text header, would be lost.
+      if (yaml.slice(keyEnd, Math.min(valueRange[0], end)).includes("#")) return null;
+      if (/^[|>][-+\d]*[ \t]+#/u.test(yaml.slice(valueRange[0], end))) return null;
+      // A comment after an empty value would move to the last line of a new list.
+      if (isScalar(pair.value) && pair.value.value === null && replacement.includes("\n") && /^[ \t]*#/u.test(yaml.slice(end))) return null;
+      edits.push({ start, end, replacement });
+    } else {
+      const lineEnd = yaml.indexOf("\n", end);
+      edits.push({ start: start - indent.length, end: lineEnd < 0 ? yaml.length : lineEnd + 1, replacement: "" });
+    }
+  }
+  let next = yaml;
+  for (const edit of edits.sort((a, b) => b.start - a.start)) next = `${next.slice(0, edit.start)}${edit.replacement}${next.slice(edit.end)}`;
+  return `${next}${added}`;
+}
+
+function serializeMetadata(source: string, state: Extract<DocumentPropertiesState, { readonly kind: "ready" }>, properties: DocumentProperties): string | null {
+  const boundary = state.boundary;
+  if (boundary === undefined) {
+    const lineEnding = source.includes("\r\n") ? "\r\n" : "\n";
+    const bom = source.startsWith("\uFEFF") ? "\uFEFF" : "";
+    return `${bom}---${lineEnding}${editYaml("", properties, properties, lineEnding) ?? ""}---${lineEnding}${lineEnding}${source.slice(bom.length)}`;
+  }
+  const yaml = source.slice(boundary.yamlStart, boundary.yamlEnd);
+  const edited = editYaml(yaml, state.properties, properties, boundary.lineEnding);
+  if (edited === null) return null;
+  const next = `${source.slice(0, boundary.yamlStart)}${edited}${source.slice(boundary.yamlEnd)}`;
+  // Never write what does not read back as asked, or what changes an item the form does not know.
+  const written = readDocumentProperties(next, properties.title);
+  if (written.kind !== "ready" || PROPERTY_KEYS.some((key) => formValue(written.properties, key) !== formValue(properties, key))) return null;
+  const others = otherItems(yaml);
+  return others !== null && others === otherItems(edited) ? next : null;
 }
 
 function firstH1ContentRange(source: string, bodyStart: number): SourceEdit | undefined {
@@ -293,8 +365,8 @@ function smallestSourceEdit(before: string, after: string): SourceEdit | undefin
 }
 
 /**
- * Applies only the H.7.4 supported fields through the YAML document AST.
- * Unknown YAML nodes remain in that AST; the Markdown body is copied verbatim
+ * Applies only the H.7.4 supported fields, and only those that change (BED-07).
+ * Every other character of the front matter and the Markdown body is kept,
  * except for the deliberately narrow, exact-match title/H1 synchronization.
  */
 export function applyDocumentProperties(
@@ -308,7 +380,9 @@ export function applyDocumentProperties(
   const properties = normalizeRequestedProperties(requested, options.allowBody);
   if (properties === undefined) return { kind: "invalid", message: "Complete the required properties with valid values before applying." };
 
-  let next = serializeMetadata(source, state, properties);
+  const written = serializeMetadata(source, state, properties);
+  if (written === null) return { kind: "invalid", message: RAW_SOURCE_MESSAGE };
+  let next = written;
   if (state.metadataTitle !== undefined && state.metadataTitle !== properties.title) {
     const previousHeading = firstH1ContentRange(source, state.boundary?.bodyStart ?? 0);
     if (previousHeading !== undefined && source.slice(previousHeading.start, previousHeading.end) === state.metadataTitle) {
