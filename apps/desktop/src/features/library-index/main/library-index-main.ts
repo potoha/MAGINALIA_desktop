@@ -71,6 +71,7 @@ export function createLibraryIndexHandlers(options: Omit<RegisterLibraryIndexMai
   let memory: LibraryIndexFile | null = null;
   let keepInMemoryOnly = false;
   let building: Promise<LibraryIndexFile> | null = null;
+  let loading: Promise<{ file: LibraryIndexFile | null; corrupt: boolean }> | null = null;
   let checkedAt = Number.NEGATIVE_INFINITY;
 
   const trusted = (event: LibraryIndexInvokeEvent): boolean => {
@@ -116,7 +117,13 @@ export function createLibraryIndexHandlers(options: Omit<RegisterLibraryIndexMai
     return { file: null, corrupt: true };
   }
 
-  async function loadCache(): Promise<{ file: LibraryIndexFile | null; corrupt: boolean }> {
+  /** Shared by concurrent calls: a second reader would find the file already set aside and stop saving the index. */
+  function loadCache(): Promise<{ file: LibraryIndexFile | null; corrupt: boolean }> {
+    loading ??= readCache().finally(() => { loading = null; });
+    return loading;
+  }
+
+  async function readCache(): Promise<{ file: LibraryIndexFile | null; corrupt: boolean }> {
     try {
       const info = await stat(filePath);
       if (!info.isFile() || info.size > MAX_INDEX_FILE_BYTES) return await setAside();

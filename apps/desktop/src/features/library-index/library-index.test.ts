@@ -280,6 +280,17 @@ describe("main handlers (LIX-01)", () => {
     expect(await readFile(index, "utf8")).toBe("locked contents");
   });
 
+  it("writes the index again when a search and a rebuild both meet a corrupt cache (LIX-01)", async () => {
+    const { dir, handlers } = await setup();
+    const index = path.join(dir, "library-index", "index.v1.json");
+    await mkdir(path.dirname(index), { recursive: true });
+    await writeFile(index, "{ not json", "utf8");
+    const results = await Promise.all([handlers.search(event, { query: "山田" }), handlers.rebuild(event, {})]);
+    expect(results.map((result) => result.kind)).toEqual(["ok", "ok"]);
+    expect(parseLibraryIndex(await readFile(index, "utf8")).kind).toBe("ok");
+    expect(await readdir(path.dirname(index))).toHaveLength(2);
+  });
+
   it("does not overwrite an index from a newer build when the first action is a rebuild", async () => {
     const { dir, handlers } = await setup();
     const index = path.join(dir, "library-index", "index.v1.json");

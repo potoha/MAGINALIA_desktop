@@ -23,3 +23,10 @@ The test that reproduced the bug failed before the change and passes now.
 ## Recommendation
 
 Close the bug. Full-suite results for this batch are in specs/002-spec-code-traceability/handoff.md.
+
+## Follow-up (2027-01-01)
+
+| Check | Command / Action | Result | Notes |
+|-------|------------------|--------|-------|
+| Reproduction (pre-fix) | `npx vitest run src/features/library-index/library-index.test.ts`, 6 runs | fail in 3 of 6 | timing dependent |
+| Post-fix | the same, 6 runs | pass | 40 passed in each |

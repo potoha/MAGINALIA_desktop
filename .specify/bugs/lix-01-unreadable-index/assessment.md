@@ -37,3 +37,7 @@ The last `catch` of `loadCache` treats every error like a missing file; a failed
 ## Risks & Considerations
 
 - A real lock or permission on Windows: NOT VERIFIED (the failure is injected).
+
+## Follow-up (2027-01-01): concurrent first reads
+
+Two calls (search and rebuild) could both read a corrupt cache. The second found the file already set aside, its rename failed with ENOENT, and `keepInMemoryOnly` stopped the index from being saved until restart. Severity: low.

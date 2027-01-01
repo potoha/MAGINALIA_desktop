@@ -29,3 +29,8 @@ Only ENOENT counts as missing; any other failure sets the file aside (`setAside`
 ## Deviations from Assessment
 
 None.
+
+## Follow-up (2027-01-01)
+
+- Concurrent calls share one cache read (`loading`, the same shape as `building`).
+- Test: `library-index.test.ts` "writes the index again when a search and a rebuild both meet a corrupt cache (LIX-01)".
