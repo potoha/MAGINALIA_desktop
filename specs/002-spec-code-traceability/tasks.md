@@ -102,9 +102,9 @@
 
 **Goal**: ファイルかコマンド ID から要件が引ける。**Independent Test**: quickstart.md「逆引き」。
 
-- [ ] T061 [US3] 逆引きのテストを `apps/desktop/src/renderer/spec-command-coverage.test.ts` に追加する（ファイル指定、コマンド ID 指定、該当なし）
-- [ ] T062 [US3] `apps/desktop/scripts/spec-trace.mjs` に、引数がファイルかコマンド ID なら要件 ID を出す入口を足す（コマンドは `specs/commands.md`）
-- [ ] T063 [US3] `AGENTS.md` の Spec Kit の節に、直す前に逆引きする手順を 1 行足す
+- [x] T061 [US3] 逆引きのテストを `apps/desktop/src/renderer/spec-command-coverage.test.ts` に追加する（ファイル指定、コマンド ID 指定、該当なし）
+- [x] T062 [US3] `apps/desktop/scripts/spec-trace.mjs` に、引数がファイルかコマンド ID なら要件 ID を出す入口を足す（コマンドは `specs/commands.md`）
+- [x] T063 [US3] `AGENTS.md` の Spec Kit の節に、直す前に逆引きする手順を 1 行足す
 
 ## Phase 6: User Story 4 - 使い勝手は変わらない (P1)
 

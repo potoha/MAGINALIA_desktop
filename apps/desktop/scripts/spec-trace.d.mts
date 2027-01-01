@@ -18,5 +18,6 @@ export function resolvePath(reference: string, repoRoot?: string): string[];
 export function parseReferences(text: string): Reference[];
 export function parseSpec(spec: string, text: string): Map<string, Requirement>;
 export function readRequirements(repoRoot?: string): Requirement[];
+export function requirementsFor(query: string, repoRoot?: string): { id: string; spec: string }[];
 export function findLineReferences(text: string): string[];
 export function checkRequirement(requirement: Requirement, repoRoot?: string): string[];
