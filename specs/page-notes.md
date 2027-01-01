@@ -27,7 +27,7 @@
 - 設定：「頭注・脚注の書式を自分で決める」（既定オフ）、頭注の割合・脚注の割合（5〜40%、既定 20）、頭注・脚注の文字サイズ（5〜16pt、既定 8）、「注と本文の間に線を引く」（既定オン）。「注の置き場所」「まとめる見出しレベル」（SYN-12）もこの区分に置き、こちらはスイッチに関係なく効く。
 - 受け入れ条件：スイッチがオフの間、ほかの値を変えても仕上がりは変わらない。オンにすると PDF と印刷ビューに効く。範囲の外の値は断って元に戻す。書き出しプリセットにも入り、古いプリセットには既定値を補う。
 - 関連コード：`export-presentation-settings.ts`（`effectiveNoteFormat`、`createExportPresentationSettings`）、`renderer/export-settings-registration.ts`（`registerExportPresentationSettings`、`NOTE_FORMAT_CATEGORY`）、`features/export-presets/renderer/export-settings-port.ts`（`createRegistryExportSettingsPort`）
-- テスト：`export-presentation-settings.test.ts`、`renderer/export-panel-fields.test.ts`、`test/note-format-smoke.mjs`（2027-01-01 PASS）。NOT VERIFIED：書き出しプリセットに注の書式が入ること（今の実装は保存しない。findings の NTF-02 に記録）と、古いプリセットに注の既定値を補うこと、出来た PDF に効くこと
+- テスト：`export-presentation-settings.test.ts`、`renderer/export-panel-fields.test.ts`、`test/note-format-smoke.mjs`（2027-01-01 PASS）。NOT VERIFIED：古いプリセットに注の既定値を補うこと、出来た PDF に効くこと
 
 ### NTF-03 タブ
 - 受け入れ条件：natural の「書き出し」「注の書式設定」パネルで値を変えると、設定画面と同じ設定が変わり、印刷ビューに反映される。設定画面（classic・natural）には 2 つの区分として並ぶ。simple でも同じ欄を出す。

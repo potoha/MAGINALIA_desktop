@@ -116,7 +116,7 @@
 - 実装：`features/paragraph-indent/`。
 - 既知の制限：他の Markdown アプリでは `<<` が文字として見える（PO 了承の上で手で打てる記号を選んだ）。
 - 関連コード：`features/paragraph-indent/shared/no-indent.ts`（`toggleNoIndentAt`、`isBodyParagraphLine`、`stripNoIndent`）、`features/paragraph-indent/renderer/register.ts`（`registerParagraphIndent`）、`export-docx.ts`（`noIndentDocxParagraph`、`withParagraphStyle`）
-- テスト：`features/paragraph-indent/paragraph-indent.test.ts`、`features/cm6-editor/renderer/live-preview.test.ts`、`export-docx.test.ts`、`test/editor-cm6-render-smoke.mjs`。NOT VERIFIED：DOCX の「No Indent」が字下げ 0 になること（`export-docx.test.ts` のテストが今のコードで失敗する。食い違いの記録にある）。コマンドの付け外しが 1 回の元に戻すで戻ること（画面で操作する）（smoke は 2027-01-01 に PASS したが、これらは確かめていない）
+- テスト：`features/paragraph-indent/paragraph-indent.test.ts`、`features/cm6-editor/renderer/live-preview.test.ts`、`export-docx.test.ts`、`test/editor-cm6-render-smoke.mjs`。NOT VERIFIED：コマンドの付け外しが 1 回の元に戻すで戻ること（画面で操作する）（smoke は 2027-01-01 に PASS したが、これらは確かめていない）
 
 ### EDT-16 画像のドラッグと揃え（2026-12-21、PO 依頼）
 - 書く画面（Project を開いているとき）：画像の札ではなく画像そのものを、記法の大きさ（% は行の長さに対する割合、px は幅）で描く。右下の角（右揃えでは左下）をドラッグすると大きさが変わり、ドラッグ中は「N%」を出す。離すと記法の大きさを `|N%`（行の長さに対する整数 %、5〜100）に書き換える。1 回の元に戻すで戻る。中央揃えの画像は両側に広がるのでポインタの 2 倍で動く。画像をクリック（右クリックも）するとカーソルは画像の直後に移り、画像は見えたまま。記法はカーソルを記法の中に入れたときだけ見える。Project の外・ファイルが無い画像は従来の札（EDT-14）。
@@ -126,7 +126,7 @@
 - 実装：`features/image-size/shared/image-align.ts`（読み書き）、`features/cm6-editor/renderer/image-preview.ts`（画像の描画とドラッグ）、`media-preview.ts`（Project の画像の取得、`resolveProjectAsset`。画像ごとに 1 回）。
 - 既知の制限：DOCX では、揃えた画像の説明（alt）は図の説明の段落ではなく、同じ段落内の改行の下に斜体で出る。書く画面では front matter が原文のまま見える（以前から）。同じ画像を 2 回置くと、画像ごとの揃えは両方に効く（パスで持つため）。
 - 関連コード：`features/cm6-editor/renderer/image-preview.ts`（`ImageWidget`、`dragPercent`、`commitSize`）、`features/cm6-editor/renderer/media-preview.ts`（`MediaPreviewResolver`）、`features/image-size/shared/image-align.ts`（`readImageAlignment`、`imageAlignEdit`）、`export-docx.ts`（`imageAlignDocxParagraph`、`captionInImageParagraph`、`withParagraphStyle`）
-- テスト：`features/image-size/image-align.test.ts`、`export-docx.test.ts`、`test/image-drag-align-smoke.mjs`。NOT VERIFIED：DOCX の画像の段落が「Image Left / Center / Right」になること（`export-docx.test.ts` のテストが今のコードで失敗する。食い違いの記録にある）。px 指定の描画、右揃えの左下の角のドラッグ、中央揃えの 2 倍の動き、ファイルが無い画像の札（画面で操作する）（smoke は 2027-01-01 に PASS したが、これらは確かめていない）
+- テスト：`features/image-size/image-align.test.ts`、`export-docx.test.ts`、`test/image-drag-align-smoke.mjs`。NOT VERIFIED：px 指定の描画、右揃えの左下の角のドラッグ、中央揃えの 2 倍の動き、ファイルが無い画像の札（画面で操作する）（smoke は 2027-01-01 に PASS したが、これらは確かめていない）
 
 ### EDT-17 検索・置換の欄の見た目（2026-12-25、PO 依頼）
 - 受け入れ条件：Ctrl+F・Ctrl+H で開く欄が日本語で、ボタンは natural の原稿ツールバーと同じ大きさ・線の絵。次へ・前へ・閉じる・3 つの探し方は絵で、マウスを載せると名前とキーが出る。原稿を書き換える「置換」「すべて置換」は文字のボタン。探す欄の右に「3 / 12」「12 件」「見つかりません」「書き方の誤り」（正規表現）、すべて置換のあとは「2 件を置換」と出る（1,000 件まで数える）。いま選んでいる一致は枠で囲む。原稿の幅が 600px 以下なら、ボタンが探す欄の下に回る。色はテーマの色だけを使う。
