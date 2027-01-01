@@ -85,7 +85,7 @@
 - [x] T046 [US1] 対応づけ: `specs/settings-panel.md`
 - [x] T047 [US1] 対応づけ: `specs/theme.md`
 - [x] T048 [US1] 対応づけ: `specs/mod-manager.md`
-- [ ] T049 [US1] 対応づけ: `specs/installer.md`
+- [x] T049 [US1] 対応づけ: `specs/installer.md`
 - [ ] T050 [US1] 対応づけ: `specs/collector.md`
 - [ ] T051 [US1] 対応づけ: `specs/wizard.md`
 - [ ] T052 [US1] 対応づけ: `specs/license.md`

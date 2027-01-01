@@ -22,6 +22,7 @@ const macro = (source: string, name: string) => {
   return source.slice(start, source.indexOf("\n!macroend", start));
 };
 
+// INS-05: only the installer's own folders are deleted.
 describe("the downloading installer", () => {
   it("carries neither the app package nor NDLOCR-Lite", () => {
     expect(builder.win.target.map((entry) => entry.target)).toEqual(["nsis-web"]);

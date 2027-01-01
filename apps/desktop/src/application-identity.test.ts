@@ -83,6 +83,7 @@ describe("Electron application identity", () => {
     }
   });
 
+  // INS-01, INS-05
   it("pins the installer identity and staged manifest name that userData and upgrades derive from", () => {
     const desktopRoot = resolve(import.meta.dirname, "..");
     const builder = JSON.parse(readFileSync(join(desktopRoot, "packaging", "electron-builder.json"), "utf8")) as {
