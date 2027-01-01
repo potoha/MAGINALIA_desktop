@@ -1,4 +1,4 @@
-import { promises as fs, readFileSync } from "node:fs";
+import { promises as fs, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 import git from "isomorphic-git";
@@ -108,13 +108,25 @@ describe("GitTransport against the fake remote", () => {
     expect(await readMain(root)).toBe(local);
   });
 
-  it("has no force path: the push refspec is fixed and the contract takes no force option", () => {
+  it("has no force path: the push refspec is fixed and the contract takes no force option (SYNC-07)", () => {
     expect(PUSH_REFSPEC).toBe("refs/heads/main:refs/heads/main");
     expect(PUSH_REFSPEC.startsWith("+")).toBe(false);
     expect(transport.pushMain.length).toBe(3); // (rootReal, target, signal)
     const source = readFileSync(join(__dirname, "git-transport.ts"), "utf8");
     expect(source).toMatch(/force: false/);
     expect(source).not.toMatch(/force: true/);
+  });
+
+  it("fetches and pushes main only, even when the remote has another branch (SYNC-07)", async () => {
+    const root = await makeHistoryRoot(temp);
+    const { target, bare } = newRemote();
+    await transport.pushMain(root, target);
+    await git.writeRef({ fs: gitFs(), gitdir: bare, ref: "refs/heads/other", value: await readMain(root) });
+    await transport.fetchMain(root, target);
+    await checkpoint(root, "n.md", "n\n");
+    await transport.pushMain(root, target);
+    expect((await git.listRefs({ fs: gitFs(), dir: root, filepath: "refs" })).sort()).toEqual(["heads/main", "remotes/origin/main"]);
+    expect((await git.listRefs({ fs: gitFs(), gitdir: bare, filepath: "refs" })).sort()).toEqual(["heads/main", "heads/other"]);
   });
 
   it("never writes the remote URL or credentials to .git/config (SYNC-03, SEC-03)", async () => {
@@ -182,6 +194,17 @@ describe("GitTransport against the fake remote", () => {
   });
 });
 
+describe("nothing to install or set up (SYNC-18)", () => {
+  it("the backup code starts no other program: Git is bundled as a library", () => {
+    const folders = [__dirname, join(__dirname, "..", "features", "backup-sync")];
+    const sources = folders.flatMap((folder) => (readdirSync(folder, { recursive: true }) as string[])
+      .filter((name) => name.endsWith(".ts") && !/\.test(-helper)?\.ts$/u.test(name))
+      .map((name) => join(folder, name)));
+    expect(sources.length).toBeGreaterThan(20);
+    for (const file of sources) expect(readFileSync(file, "utf8"), file).not.toMatch(/child_process|utilityProcess/u);
+  });
+});
+
 describe("History stays valid alongside the Sync tracking ref (S7)", () => {
   it("snapshots, listing and inspection still work after a fetch created the tracking ref", async () => {
     const root = await makeHistoryRoot(temp);
@@ -196,7 +219,7 @@ describe("History stays valid alongside the Sync tracking ref (S7)", () => {
     expect(listing.entries.length).toBe(2);
   });
 
-  it("other refs are still rejected (autosave is allowed separately, #64)", async () => {
+  it("other refs are still rejected (SYNC-20; autosave is allowed separately, #64)", async () => {
     const root = await makeHistoryRoot(temp);
     await git.writeRef({ fs: gitFs(), dir: root, ref: "refs/heads/feature", value: await readMain(root) });
     await expect(createHistorySnapshot(root)).rejects.toMatchObject({ code: "unsupported-state" });
@@ -264,13 +287,17 @@ describe("History stays valid alongside the Sync tracking ref (S7)", () => {
     const order: string[] = [];
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
+    let started!: () => void;
+    const running = new Promise<void>((resolve) => { started = resolve; });
     const sync = withLocalHistoryOperation(root, "sync", async () => {
       order.push("sync-start");
+      started();
       await fs.access(join(root, ".git", "maginalia-operation.lock"));
       await gate;
       order.push("sync-end");
     });
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    // Taking the lock can take more than a few milliseconds on a busy machine.
+    await running;
     await writeFile(root, "queued.md", "q\n");
     const snapshot = createHistorySnapshot(root).then(() => order.push("snapshot"));
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -294,7 +321,7 @@ describe("History stays valid alongside the Sync tracking ref (S7)", () => {
     await expect(withLocalHistoryOperation(root, "sync", async () => { throw own; })).rejects.toBe(own);
   });
 
-  it("the tracking ref is never pushed: the remote only ever receives refs/heads/main", async () => {
+  it("the tracking ref is never pushed: the remote only ever receives refs/heads/main (SYNC-07, SYNC-20)", async () => {
     const root = await makeHistoryRoot(temp);
     const { target, bare } = newRemote();
     await transport.pushMain(root, target);

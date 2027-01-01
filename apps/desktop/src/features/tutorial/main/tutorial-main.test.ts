@@ -16,6 +16,7 @@ function setUp(options: Partial<TutorialMainOptions> = {}) {
   return { addSeed, call: (...args: unknown[]) => handler!({ sender: {} }, ...args) };
 }
 
+// TUT-06
 describe("the practice quotations", () => {
   it("are added to the open shelf, and the answer carries no path", async () => {
     const { addSeed, call } = setUp();

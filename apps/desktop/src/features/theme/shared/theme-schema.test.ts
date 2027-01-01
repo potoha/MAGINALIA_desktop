@@ -17,6 +17,7 @@ import {
 
 const userTheme = (id: string, name = "自作"): ThemeDefinition => ({ ...paperTheme(), id, name, css: ".x { color: red; }" });
 
+// THM-04, THM-06, THM-07, THM-08.
 describe("themes file (THM-08)", () => {
   it("round-trips through serialize / parse", () => {
     const file = { version: 1 as const, activeThemeId: "user.a1", themes: [userTheme("user.a1"), userTheme("user.b2", "二つ目")] };

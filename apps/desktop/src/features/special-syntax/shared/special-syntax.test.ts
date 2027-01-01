@@ -1,3 +1,4 @@
+// SYN-01, SYN-02, SYN-04, SYN-05, SYN-06: parsing, the export projections and the two commands.
 import { describe, expect, it } from "vitest";
 import {
   parseSpecialSyntax,

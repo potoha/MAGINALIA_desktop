@@ -1,3 +1,4 @@
+// NFL-01, NFL-02, NFL-03, NFL-04, NFL-05, NFL-06: the ファイル panel with the real mouse and keyboard.
 // Real Electron smoke for the ファイル panel of natural: the same points explorer-smoke.mjs checks in classic (S01-S18 of
 // PR #173), done here with the real mouse and keyboard, and what only natural has (its own window, the shared memory).
 // SHOTS=<folder> writes pictures. Usage: npm run build && node test/exo-natural-explorer-smoke.mjs

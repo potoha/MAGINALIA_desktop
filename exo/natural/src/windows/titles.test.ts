@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { panelWindowTitle, workWindowTitle } from "./titles";
 
+// NWN-11: the titles of child windows.
 describe("child window titles", () => {
   it("names a panel window after its panels", () => {
     expect(panelWindowTitle(["本棚", "注と引用"])).toBe("本棚・注と引用 — MAGINALIA");

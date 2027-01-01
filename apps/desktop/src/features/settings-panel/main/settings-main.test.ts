@@ -44,6 +44,7 @@ function handlers(resolved = true) {
   });
 }
 
+// SET-07, SET-08.
 describe("atomic-file", () => {
   it("replaces content without leaving temporary files and creates parents", async () => {
     const target = path.join(base, "a", "b", "file.json");

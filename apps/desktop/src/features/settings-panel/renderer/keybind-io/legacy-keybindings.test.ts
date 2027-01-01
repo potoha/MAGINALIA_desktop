@@ -20,6 +20,7 @@ function legacyJson(overrides: Record<string, string | null>, version = 1): stri
   return JSON.stringify({ version, overrides });
 }
 
+// SET-16.
 describe("legacy keybinding detection (SET-16): the 0.2.0 localStorage format", () => {
   it("reads the same key and format as KeybindingService (shared test constant)", () => {
     expect(LEGACY_KEYBINDINGS_STORAGE_KEY).toBe(STORAGE_KEY);

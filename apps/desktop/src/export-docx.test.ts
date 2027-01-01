@@ -134,6 +134,7 @@ describe("Pandoc DOCX adapter", () => {
     expect(source).toBe(original);
   });
 
+  // SYN-04, SYN-11, SYN-12: notes, 傍点 and the 注 section in Word.
   pandocIt("writes 傍点, notes and the no-indent mark as Word formatting, without any image", async () => {
     const { output } = await fixture();
     await writeDocxWithPandoc(output, model("本文の《《傍点》》^[_脚注の本文]と(note)^[集めた注]。\n\n<< 字下げなし\n"), createExportPresentationSettings(), pandoc!);
@@ -153,6 +154,7 @@ describe("Pandoc DOCX adapter", () => {
     expect(document).not.toMatch(/&lt;&lt;|《《/u);
   });
 
+  // NTB-07: the new marks in Word.
   pandocIt("writes strike, underline, highlight, check boxes and rules as Word formatting", async () => {
     const { output } = await fixture();
     await writeDocxWithPandoc(output, model("---\ntitle: 題\n---\n---\n\n~~消~~と<u>下線</u>と==**色**==、a == b と `==c==`\n\n---\n\n- [ ] まだ\n- [x] 済み\n"), createExportPresentationSettings(), pandoc!);

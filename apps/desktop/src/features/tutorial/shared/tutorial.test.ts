@@ -84,6 +84,7 @@ async function goUntil(app: ReturnType<typeof fakeApp>, stepId: string): Promise
   }
 }
 
+// TUT-02, TUT-04
 describe("the basics script", () => {
   it("goes from an open Project to the end by itself", async () => {
     const app = fakeApp({ inProject: true, projects: ["はじめてのレポート"] });
@@ -127,6 +128,7 @@ describe("the basics script", () => {
     expect(app.engine.view().stepId).toBe("heading");
   });
 
+  // TUT-07
   it("does not write in another document", async () => {
     const app = fakeApp();
     await app.engine.start();
@@ -154,6 +156,7 @@ describe("the basics script", () => {
     expect(app.now.text).toContain(REF);
   });
 
+  // TUT-08
   it("stays with a reason when there is no shelf, or the PDF was cancelled", async () => {
     const bare = fakeApp({ shelf: false });
     await bare.engine.start();
@@ -194,6 +197,7 @@ describe("the basics script", () => {
     expect(app.engine.view().stepId).toBe("project");
   });
 
+  // TUT-05
   it("has pictures with captions and descriptions, and a sentence on every page for every screen", () => {
     const app = fakeApp();
     for (const step of BASICS.steps) {
@@ -286,6 +290,7 @@ describe("the practice line", () => {
   });
 });
 
+// TUT-01
 it("keeps the card's own commands to an open tutorial", () => {
   for (const command of TUTORIAL_COMMANDS) {
     const always = command.id.endsWith(".open") || command.id.endsWith(".basics");

@@ -11,13 +11,13 @@ import type { FetchLike } from "./device-flow.js";
 import { IsomorphicGitTransport, type GitTransport } from "./git-transport.js";
 import { loopbackTestEndpoints } from "./hosting-endpoints.js";
 import { GitHubHostingProvider } from "./hosting-provider.js";
-import { backupRepositoryName, ensureBackupGitignore, isExcludedPath } from "./sync-data-boundary.js";
+import { backupRepositoryName, ensureBackupGitignore, isExcludedPath, reviewCauseFor, scanOutgoing } from "./sync-data-boundary.js";
 import { runSync, runSyncWithBudget, type SyncDeps } from "./sync-orchestrator.js";
-import { createSyncLogger } from "./sync-redaction.js";
+import { SyncFailure, createSyncLogger } from "./sync-redaction.js";
 import { SyncRemoteRegistry } from "./sync-remotes.js";
 import { readMain } from "./sync-repository.js";
 import { setupBackupDestination } from "./sync-setup.js";
-import { FIXTURE_IDS, TempDirs, bareHead, commitFromOtherDevice, makeHistoryRoot, writeFile } from "./sync-fixtures.test-helper.js";
+import { FIXTURE_IDS, TempDirs, bareHead, commitFromOtherDevice, gitCli, makeHistoryRoot, writeFile } from "./sync-fixtures.test-helper.js";
 
 const temp = new TempDirs();
 let host: FakeGitHost;
@@ -80,7 +80,7 @@ async function configured(kind: "project" | "shelf" | "workbench" = "project") {
 }
 
 describe("setup creates a private destination and sends the first backup (S5)", () => {
-  it("creates maginalia-<kind>-<uuid8>, private, and pushes History", async () => {
+  it("creates maginalia-<kind>-<uuid8>, private, and pushes History (SYNC-04, SYNC-05, SYNC-06)", async () => {
     const { root, repo, outcome, bare, owner } = await configured();
     expect(repo).toMatch(/^maginalia-project-[0-9a-f]{8}$/);
     expect(host.controls.repoRecord(owner, repo)?.private).toBe(true);
@@ -119,7 +119,7 @@ describe("setup creates a private destination and sends the first backup (S5)", 
     expect(host.controls.requests().some((r) => r.method === "POST" && r.path === "/user/repos")).toBe(false);
   });
 
-  it("files excluded from backup never enter the new History", async () => {
+  it("files excluded from backup never enter the new History (SYNC-29)", async () => {
     const deps = await makeDeps();
     const root = await makeHistoryRoot(temp, "project", "図版あり", uniqueId(), { withoutHistory: true });
     await writeFile(root, "assets/scan.png", Buffer.from([0x89, 0x50, 0x4e, 0x47]));
@@ -165,13 +165,13 @@ describe("setup creates a private destination and sends the first backup (S5)", 
     expect(log.some((entry) => entry.oid === headBefore)).toBe(true);
   });
 
-  it("repo names carry no private words", () => {
+  it("repo names carry no private words (SYNC-05)", () => {
     expect(backupRepositoryName("shelf", FIXTURE_IDS.shelf)).toBe("maginalia-shelf-7c9e6679");
     expect(backupRepositoryName("workbench", FIXTURE_IDS.workbench)).toBe("maginalia-workdesk-6ba7b810");
     expect(backupRepositoryName("project", FIXTURE_IDS.project, 2)).toBe("maginalia-project-550e8400-2");
   });
 
-  it("offers an existing same-name repository for re-linking instead of creating (SYNC-05)", async () => {
+  it("offers an existing same-name repository (empty, another description) for re-linking instead of creating (SYNC-05)", async () => {
     const deps = await makeDeps();
     const id = uniqueId();
     const root = await makeHistoryRoot(temp, "project", "x", id);
@@ -180,7 +180,67 @@ describe("setup creates a private destination and sends the first backup (S5)", 
     expect(outcome).toMatchObject({ kind: "existing-repository", repo: backupRepositoryName("project", id) });
   });
 
-  it("stops before creating anything when History already holds originals (F20)", async () => {
+  /** Deps whose hosting API goes through `alter`, which may rewrite a request's answer. */
+  async function withApi(alter: (url: string, init: Parameters<FetchLike>[1], answer: () => ReturnType<FetchLike>) => ReturnType<FetchLike>) {
+    const endpoints = loopbackTestEndpoints(host.url, host.clientId);
+    const real = fetch as unknown as FetchLike;
+    return makeDeps({ hosting: new GitHubHostingProvider(endpoints, (url, init) => alter(url, init, () => real(url, init))) });
+  }
+
+  it("asks for a private repository, and sends nothing when the answer says it is not (SYNC-04)", async () => {
+    const asked: unknown[] = [];
+    const deps = await withApi(async (url, init, answer) => {
+      const response = await answer();
+      if (init?.method !== "POST" || !url.endsWith("/user/repos")) return response;
+      asked.push(JSON.parse(init.body ?? "{}").private);
+      const body = JSON.stringify({ ...JSON.parse(await response.text()), private: false });
+      return { status: response.status, headers: response.headers, text: async () => body };
+    });
+    const id = uniqueId();
+    const root = await makeHistoryRoot(temp, "project", "公開の応答", id);
+    expect(await setupBackupDestination(root, deps)).toEqual({ kind: "failed", code: "repository-not-private" });
+    expect(asked).toEqual([true]);
+    expect(bareHead(host.controls.repoPath(host.login, backupRepositoryName("project", id)))).toBeNull();
+    expect(await deps.registry.resolveFolder(id, root)).toEqual({ kind: "unregistered" });
+  });
+
+  it("adds -2 to -5 while the name is refused (422), then gives up (SYNC-05)", async () => {
+    const names: string[] = [];
+    let refusals = 2;
+    const deps = await withApi(async (url, init, answer) => {
+      if (init?.method !== "POST" || !url.endsWith("/user/repos")) return answer();
+      names.push(JSON.parse(init.body ?? "{}").name);
+      if (refusals <= 0) return answer();
+      refusals -= 1;
+      return { status: 422, headers: { get: () => null }, text: async () => "{}" };
+    });
+    const id = uniqueId();
+    const base = backupRepositoryName("project", id);
+    const outcome = await setupBackupDestination(await makeHistoryRoot(temp, "project", "衝突", id), deps);
+    expect(outcome).toMatchObject({ kind: "created", repo: `${base}-3` });
+    expect(names).toEqual([base, `${base}-2`, `${base}-3`]);
+
+    names.length = 0;
+    refusals = 99;
+    const other = uniqueId();
+    const otherBase = backupRepositoryName("project", other);
+    expect(await setupBackupDestination(await makeHistoryRoot(temp, "project", "満杯", other), deps)).toEqual({ kind: "failed", code: "name-conflict" });
+    expect(names).toEqual([otherBase, ...[2, 3, 4, 5].map((n) => `${otherBase}-${n}`)]);
+  });
+
+  it("still sets up when delete_branch_on_merge cannot be turned on (SYNC-06)", async () => {
+    let patched = 0;
+    const deps = await withApi(async (_url, init, answer) => {
+      if (init?.method !== "PATCH") return answer();
+      patched += 1;
+      return { status: 500, headers: { get: () => null }, text: async () => "{}" };
+    });
+    const outcome = await setupBackupDestination(await makeHistoryRoot(temp, "project", "PATCH失敗", uniqueId()), deps);
+    expect(outcome).toMatchObject({ kind: "created", deleteBranchOnMerge: false, sync: { state: { state: "SYNCED" } } });
+    expect(patched).toBe(1);
+  });
+
+  it("stops before creating anything when History already holds originals (SYNC-31, F20)", async () => {
     const deps = await makeDeps();
     const id = uniqueId();
     const root = await makeHistoryRoot(temp, "shelf", "書架", id);
@@ -250,7 +310,7 @@ describe("setup creates a private destination and sends the first backup (S5)", 
     expect((await runSync(root, deps, { trigger: "explicit" })).state.state).toBe("SYNCED");
   });
 
-  it("a ref left by an earlier build neither blocks a snapshot nor is sent", async () => {
+  it("a ref left by an earlier build neither blocks a snapshot nor is sent (SYNC-20)", async () => {
     const { deps, root, bare } = await configured();
     const left = await git.resolveRef({ fs: gitFs(), dir: root, ref: "main" });
     await git.writeRef({ fs: gitFs(), dir: root, ref: "refs/maginalia/autosave", value: left });
@@ -269,7 +329,7 @@ describe("setup creates a private destination and sends the first backup (S5)", 
     expect(isExcludedPath("project", "assets/fig.webp")).toBe(true);
   });
 
-  it(".gitignore defaults are appended once and existing lines are kept", async () => {
+  it(".gitignore defaults are appended once and existing lines are kept (SYNC-29)", async () => {
     const root = await temp.make("maginalia-ignore-");
     await fs.writeFile(join(root, ".gitignore"), "my-own-rule\n");
     expect(await ensureBackupGitignore(root, "shelf")).toBe(true);
@@ -288,7 +348,7 @@ describe("runSync follows the decision table (S8)", () => {
     expect(run.action).toBe("none");
   });
 
-  it("saved but uncheckpointed changes are checkpointed and pushed", async () => {
+  it("saved but uncheckpointed changes are checkpointed and pushed (SYNC-21, SYNC-22)", async () => {
     const { deps, root, bare } = await configured();
     await writeFile(root, "notes/今日.md", "書いた\n");
     const run = await runSync(root, deps, { trigger: "periodic" });
@@ -299,7 +359,7 @@ describe("runSync follows the decision table (S8)", () => {
     expect(files).toContain("notes/今日.md");
   });
 
-  it("behind: fast-forwards when the tree is clean", async () => {
+  it("behind: fast-forwards when the tree is clean (SYNC-28)", async () => {
     const { deps, root, url } = await configured();
     const remote = await commitFromOtherDevice(temp, url, await tokenOf(deps), "notes/別端末.md", "別\n");
     const run = await runSync(root, deps, { trigger: "project-open" });
@@ -320,7 +380,7 @@ describe("runSync follows the decision table (S8)", () => {
     expect(await readMain(root)).toBe(before);
   });
 
-  it("behind with unsaved edits in the editor: waits, changes nothing", async () => {
+  it("behind with unsaved edits in the editor: waits, changes nothing (SYNC-28)", async () => {
     const { deps, root, url } = await configured();
     const before = await readMain(root);
     await commitFromOtherDevice(temp, url, await tokenOf(deps), "x.md", "x\n");
@@ -330,7 +390,7 @@ describe("runSync follows the decision table (S8)", () => {
     expect(await readMain(root)).toBe(before);
   });
 
-  it("diverged: keeps both histories, changes nothing, NEEDS_REVIEW (F4)", async () => {
+  it("diverged: keeps both histories, changes nothing, NEEDS_REVIEW (SYNC-26, SYNC-27, F4)", async () => {
     const { deps, root, url, bare } = await configured();
     const remote = await commitFromOtherDevice(temp, url, await tokenOf(deps), "remote.md", "r\n");
     await writeFile(root, "local.md", "l\n");
@@ -362,7 +422,7 @@ describe("runSync follows the decision table (S8)", () => {
     expect(bareHead(bare)).toBe(moved);
   });
 
-  it("offline, 503 and rate limit are PENDING; saving still works (F1, F3, F17, SYNC-24)", async () => {
+  it("offline, 503 and rate limit are PENDING; saving still works (SYNC-24, F1, F3, F17)", async () => {
     const { deps, root } = await configured();
     for (const fault of ["offline", "503"] as const) {
       host.controls.gitFault(fault);
@@ -380,7 +440,7 @@ describe("runSync follows the decision table (S8)", () => {
     expect((await runSync(root, deps, { trigger: "explicit" })).state.state).toBe("SYNCED");
   });
 
-  it("401 is RECONNECT (F2); unreadable credentials are RECONNECT (F21)", async () => {
+  it("401 is RECONNECT (SYNC-16, F2); unreadable credentials are RECONNECT (F21)", async () => {
     const { deps, root } = await configured();
     host.controls.gitFault("401");
     expect((await runSync(root, deps, { trigger: "explicit" })).state.state).toBe("RECONNECT");
@@ -389,7 +449,7 @@ describe("runSync follows the decision table (S8)", () => {
     expect((await runSync(root, deps, { trigger: "explicit" })).state.state).toBe("RECONNECT");
   });
 
-  it("another account is NEEDS_REVIEW and nothing is sent (F15)", async () => {
+  it("another account is NEEDS_REVIEW and nothing is sent (SYNC-16, F15)", async () => {
     const { deps, root, bare } = await configured();
     const before = bareHead(bare);
     const loaded = await deps.credentials.load();
@@ -400,7 +460,7 @@ describe("runSync follows the decision table (S8)", () => {
     expect(bareHead(bare)).toBe(before);
   });
 
-  it("a repository made public is not pushed to (F18, SEC-07)", async () => {
+  it("a repository made public is not pushed to (SYNC-04, F18, SEC-07)", async () => {
     const { deps, root, owner, repo, bare } = await configured();
     const before = bareHead(bare);
     host.controls.setPrivate(owner, repo, false);
@@ -411,7 +471,7 @@ describe("runSync follows the decision table (S8)", () => {
     host.controls.setPrivate(owner, repo, true);
   });
 
-  it("a deleted destination is NEEDS_REVIEW and is never re-created (F5)", async () => {
+  it("a deleted destination is NEEDS_REVIEW and is never re-created (SYNC-25, F5)", async () => {
     const { deps, root, owner, repo } = await configured();
     host.controls.forgetRepo(owner, repo);
     const run = await runSync(root, deps, { trigger: "explicit" });
@@ -420,6 +480,7 @@ describe("runSync follows the decision table (S8)", () => {
   });
 
   it("excluded content committed later blocks the push even without .gitignore (SYNC-30)", async () => {
+    logs.length = 0;
     const { deps, root, bare } = await configured();
     const before = bareHead(bare);
     await fs.writeFile(join(root, ".gitignore"), "", "utf8");
@@ -428,6 +489,7 @@ describe("runSync follows the decision table (S8)", () => {
     expect(run.state).toEqual({ state: "NEEDS_REVIEW", reviewCause: "excluded-content" });
     expect(run.findings.map((finding) => finding.path)).toContain("assets/figure.png");
     expect(bareHead(bare)).toBe(before);
+    expect(logs.join("\n")).not.toContain("figure");
   });
 
   it(".maginalia/knowledge/ committed later blocks the push even without .gitignore", async () => {
@@ -441,7 +503,7 @@ describe("runSync follows the decision table (S8)", () => {
     expect(bareHead(bare)).toBe(before);
   });
 
-  it("a persistent push rejection never turns into a force push (F6)", async () => {
+  it("a persistent push rejection never turns into a force push (SYNC-26, F6)", async () => {
     const { deps, root, bare } = await configured();
     const before = bareHead(bare);
     host.controls.gitFault("reject-push");
@@ -449,6 +511,81 @@ describe("runSync follows the decision table (S8)", () => {
     const run = await runSync(root, deps, { trigger: "explicit" });
     expect(run.state.state).toBe("PENDING");
     expect(bareHead(bare)).toBe(before);
+  });
+
+  it("a push rejected once is fetched and decided again, then sent without force (SYNC-26)", async () => {
+    const { deps, root, bare } = await configured();
+    let fetches = 0;
+    let pushes = 0;
+    const once: GitTransport = {
+      fetchMain: (r, t, s) => { fetches += 1; return deps.transport.fetchMain(r, t, s); },
+      remoteMain: (t, s) => deps.transport.remoteMain(t, s),
+      pushMain: (r, t, s) => {
+        pushes += 1;
+        return pushes === 1 ? Promise.reject(new SyncFailure("rejected")) : deps.transport.pushMain(r, t, s);
+      },
+      cloneMain: (d, t, s) => deps.transport.cloneMain(d, t, s),
+    };
+    await writeFile(root, "n.md", "n\n");
+    const run = await runSync(root, { ...deps, transport: once }, { trigger: "explicit" });
+    expect(run.state.state).toBe("SYNCED");
+    expect([fetches, pushes]).toEqual([2, 2]);
+    expect(bareHead(bare)).toBe(await readMain(root));
+  });
+
+  it("a secret in a file .gitignore leaves untracked is not read (SYNC-30)", async () => {
+    const { deps, root } = await configured();
+    await fs.appendFile(join(root, ".gitignore"), "private.txt\n");
+    await writeFile(root, "private.txt", "ghp_1234567890abcdefghij1234567890\n");
+    expect((await runSync(root, deps, { trigger: "explicit" })).state.state).toBe("SYNCED");
+  });
+
+  it("warns above 50 MiB and blocks above 100 MiB in what would be sent (SYNC-30)", async () => {
+    const root = await makeHistoryRoot(temp, "project", "大きいファイル", uniqueId());
+    const commit = async (name: string, mebibytes: number) => {
+      await writeFile(root, name, Buffer.alloc(mebibytes * 1024 * 1024 + 1, "a "));
+      await gitCli(["add", "--", name], root);
+      await gitCli(["-c", "user.name=u", "-c", "user.email=u@e.invalid", "commit", "-q", "-m", name], root);
+      return scanOutgoing(root, "project", await readMain(root), null);
+    };
+    const warned = await commit("large.bin", 50);
+    expect(warned.blocked).toBe(false);
+    expect(warned.warnings.map((finding) => finding.path)).toEqual(["large.bin"]);
+    const blocked = await commit("huge.bin", 100);
+    expect(blocked.findings).toMatchObject([{ kind: "too-large", path: "huge.bin" }]);
+    expect(reviewCauseFor(blocked)).toBe("file-too-large");
+  }, 120_000);
+
+  it("originals that were removed again still stop the setup (SYNC-31)", async () => {
+    const deps = await makeDeps();
+    const id = uniqueId();
+    const root = await makeHistoryRoot(temp, "shelf", "書架", id);
+    await writeFile(root, "sources/scan-001.jpg", Buffer.from([0xff, 0xd8, 0xff, 0xe0]));
+    await createHistorySnapshot(root);
+    await fs.rm(join(root, "sources", "scan-001.jpg"));
+    await createHistorySnapshot(root);
+    expect((await setupBackupDestination(root, deps)).kind).toBe("history-blocked");
+    expect(host.controls.repoRecord(host.login, backupRepositoryName("shelf", id))).toBeNull();
+  });
+
+  it("a secret in the contents of an ordinary file, removed again, still stops the setup (SYNC-30, SYNC-31)", async () => {
+    const deps = await makeDeps();
+    const id = uniqueId();
+    const root = await makeHistoryRoot(temp, "project", "消した秘密", id);
+    const commit = async (message: string) => {
+      await gitCli(["add", "--all"], root);
+      await gitCli(["-c", "user.name=u", "-c", "user.email=u@e.invalid", "commit", "-q", "-m", message], root);
+    };
+    await writeFile(root, "memo.md", "ghp_1234567890abcdefghij1234567890\n");
+    await commit("add memo");
+    await fs.rm(join(root, "memo.md"));
+    await commit("remove memo");
+
+    const report = await scanOutgoing(root, "project", await readMain(root), null);
+    expect(report.findings).toMatchObject([{ kind: "secret", path: "memo.md" }]);
+    expect(reviewCauseFor(report)).toBe("secret-detected");
+    expect((await setupBackupDestination(root, deps)).kind).toBe("history-blocked");
+    expect(host.controls.repoRecord(host.login, backupRepositoryName("project", id))).toBeNull();
   });
 
   it("unregistered folders are NOT_CONFIGURED; a copied folder is NEEDS_REVIEW with no remote (SYNC-03)", async () => {

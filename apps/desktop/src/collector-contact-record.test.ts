@@ -33,6 +33,7 @@ function clock(start: string): { now: () => Date; advance(ms: number): void } {
   return { now: () => new Date(time), advance: (ms) => { time += ms; } };
 }
 
+// COL-09
 describe("Collector contact record", () => {
   itOnWindows("writes exactly the five documented fields and leaves no temp file", async () => {
     const { current, file, folder } = await withIntegrationFolder();

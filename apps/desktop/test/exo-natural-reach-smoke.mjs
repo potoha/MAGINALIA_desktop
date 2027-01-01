@@ -1,3 +1,4 @@
+// NTB-08: the file buttons reached with the mouse.
 // Real Electron smoke for natural's reach (N6): what a person can do in natural with the mouse alone, and that the result
 // is on the screen. Files and folders, search, versions, the Workdesk, and the list of functions against the reach map.
 // SHOTS=<folder> writes pictures. Usage: npm run build && node test/exo-natural-reach-smoke.mjs

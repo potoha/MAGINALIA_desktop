@@ -245,6 +245,7 @@ describe("Vivliostyle process transaction", () => {
   });
 });
 
+// EXP-04: the bundled engine; a failed or timed-out layout leaves the destination alone.
 describe("Electron PDF adapter", () => {
   const directories: string[] = [];
   afterEach(async () => {
@@ -373,7 +374,7 @@ describe("Electron PDF adapter", () => {
 });
 
 describe("Export presentation CSS (0.2.4)", () => {
-  it("applies margins, font roles, size and line height to the typeset document (EXP-01..03)", () => {
+  it("applies margins, font roles, size and line height to the typeset document (EXP-01, EXP-02, EXP-03)", () => {
     const html = renderExportDocumentHtml(model("# 見出し\n\n本文\n"), createExportPresentationSettings({
       margins: { top: 30, right: 20, bottom: 28, left: 35 },
       bodyFont: "gothic",
@@ -414,7 +415,7 @@ describe("Export presentation CSS (0.2.4)", () => {
     expect(html).toMatch(/<td>とても長い/u);
     // Vertical tables are not forced back to horizontal: rows become columns.
     expect(html).not.toContain("table { writing-mode: horizontal-tb");
-    expect(html).toContain("writing-mode: horizontal-tb;"); // running headers only
+    expect(html).toContain("writing-mode: horizontal-tb;"); // running headers only (EXP-10)
   });
 
   it("keeps the pre-0.2.4 face available as the system sans-serif choice", () => {

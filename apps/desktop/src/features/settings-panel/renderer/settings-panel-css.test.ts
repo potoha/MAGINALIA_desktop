@@ -26,6 +26,7 @@ function stylesheetClasses(): string[] {
   return [...new Set([...withoutComments.matchAll(/\.([a-z][a-z0-9-]*)/gu)].map((match) => match[1] as string))].filter((name) => PREFIX.test(name));
 }
 
+// SET-11.
 describe("settings-panel.css", () => {
   it("only targets classes that a DOM builder creates", () => {
     const missing = stylesheetClasses().filter((name) => !new RegExp(`["'\`\s]${name}["'\`\s]`, "u").test(domSource));

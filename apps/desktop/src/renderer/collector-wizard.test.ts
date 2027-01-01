@@ -18,6 +18,7 @@ const state = (overrides: Partial<WizardState>): WizardState => ({ ...initialWiz
 const text = (view: WizardView) => view.blocks.map((block) => block.kind === "paragraph" ? block.text : block.kind === "steps" ? block.items.join("\n") : block.buttons.map((b) => b.label).join(" / ")).join("\n");
 const allButtons = (view: WizardView) => [...view.blocks.flatMap((block) => block.kind === "buttons" ? block.buttons : []), ...view.actions];
 
+// WIZ-01, WIZ-03, WIZ-04, WIZ-11, WIZ-12
 describe("Collector wizard view (3 steps)", () => {
   it("waits for the status, then explains an unusable start without steps", () => {
     expect(wizardView(initialWizardState()).title).toBe("Collector 連携の設定");
@@ -28,6 +29,7 @@ describe("Collector wizard view (3 steps)", () => {
     expect(dev.actions.map((b) => b.action)).toEqual(["close"]);
   });
 
+  // WIZ-07
   it("numbers the steps 1-3 and has no repair, remove or automatic check", () => {
     const titles = ([1, 2, 3] as const).map((step) => wizardView(state({ step })));
     expect(titles.map((view) => view.progress)).toEqual(["手順 1 / 3", "手順 2 / 3", "手順 3 / 3"]);
@@ -38,6 +40,7 @@ describe("Collector wizard view (3 steps)", () => {
     expect(titles[2]!.actions.map((b) => b.action)).toEqual(["back", "close"]);
   });
 
+  // COL-17
   it("step 2 follows the chosen browser's own words and offers the folder helpers", () => {
     const chrome = wizardView(state({ step: 2 }));
     expect(text(chrome)).toContain("chrome://extensions");
@@ -75,6 +78,7 @@ describe("Collector wizard view (3 steps)", () => {
     expect(formatContactTime("not a date")).toBe("not a date");
   });
 
+  // WIZ-10
   it("words every save-destination result", () => {
     for (const kind of ["configured", "already-configured"] as const) {
       expect(saveDestinationMessage({ kind, writesEnabled: true }).message).toContain("確認しました");
@@ -123,6 +127,7 @@ function setup(statuses: CollectorLinkStatus[] = [READY], configure: CollectorSa
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 const press = (action: WizardButton["action"], extra: Partial<WizardButton> = {}): WizardButton => ({ action, label: action, ...extra });
 
+// WIZ-01, WIZ-04, WIZ-07, WIZ-12, WIZ-13
 describe("Collector wizard controller", () => {
   it("reads the status once on open and moves through the steps with the heading focused", async () => {
     const { controller, panel, requests } = setup();
@@ -184,6 +189,7 @@ describe("Collector wizard controller", () => {
   });
 });
 
+// COL-14
 describe("Collector commands", () => {
   it("opens the wizard only when both preload calls exist", () => {
     const opened: unknown[] = [];

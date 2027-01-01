@@ -34,6 +34,7 @@ function setup(overrides: Partial<ManuscriptCountDeps> = {}) {
   return { state, deps, service: createManuscriptCountService(deps) };
 }
 
+// MSC-01, MSC-02, MSC-03: the footer's numbers.
 describe("the counter service", () => {
   beforeEach(() => { vi.useFakeTimers(); });
   afterEach(() => { vi.useRealTimers(); });

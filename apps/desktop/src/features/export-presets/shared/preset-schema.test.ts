@@ -11,7 +11,7 @@ import {
 
 const preset = (id: string, name: string, settings: object = DEFAULT_EXPORT_PRESENTATION_SETTINGS) => ({ id, name, settings });
 
-describe("export presets file (EXP-06)", () => {
+describe("export presets file (EXP-06, EXP-02, EXP-05)", () => {
   it("round-trips a file and keeps it portable (no machine paths)", () => {
     const file = validateExportPresetsFile({
       version: 1,

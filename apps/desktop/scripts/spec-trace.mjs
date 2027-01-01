@@ -1,6 +1,9 @@
 /**
  * Reads specs/*.md and returns, for every requirement, the code and tests it names.
  * The format is fixed in specs/002-spec-code-traceability/data-model.md.
+ *
+ * Run it to look requirements up before changing something:
+ *   node apps/desktop/scripts/spec-trace.mjs <file or command ID>
  */
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
@@ -142,4 +145,39 @@ export function checkRequirement(requirement, repoRoot = DEFAULT_REPO_ROOT) {
   }
   if (tests === 0 && !requirement.notVerified) problems.push(`${id}: neither a test nor NOT VERIFIED`);
   return problems;
+}
+
+/**
+ * The requirements that name a file (in 関連コード or テスト), or that specs/commands.md gives for a command ID.
+ * Withdrawn requirements and MPJ are left out, as they are from the checks.
+ */
+export function requirementsFor(query, repoRoot = DEFAULT_REPO_ROOT) {
+  const requirements = readRequirements(repoRoot);
+  const withdrawn = new Set([...read(repoRoot, "specs/index.md").matchAll(new RegExp(`^\\|\\s*(${ID})\\s*\\|.*\\|\\s*廃止\\s*\\|$`, "gmu"))].map((match) => match[1]));
+  const row = read(repoRoot, "specs/commands.md").split("\n").find((line) => line.startsWith(`| \`${query}\` |`));
+  let matches;
+  if (row) {
+    const ids = new Set(row.split("|")[3].split(",").map((id) => id.trim()));
+    matches = (requirement) => ids.has(requirement.id);
+  } else {
+    const slashed = query.replaceAll("\\", "/");
+    const relative = path.isAbsolute(slashed) ? path.relative(repoRoot, slashed).replaceAll("\\", "/") : slashed.replace(/^(?:\.\/)+/u, "");
+    const files = new Set(resolvePath(relative, repoRoot));
+    matches = (requirement) =>
+      [...(requirement.code ?? []), ...(requirement.tests ?? [])].some((reference) => resolvePath(reference.path, repoRoot).some((file) => files.has(file)));
+  }
+  return requirements
+    .filter((requirement) => !withdrawn.has(requirement.id) && !requirement.id.startsWith("MPJ-") && matches(requirement))
+    .map(({ id, spec }) => ({ id, spec: `specs/${spec}` }))
+    .sort((a, b) => a.id.localeCompare(b.id, "en"));
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const query = process.argv[2];
+  const found = query ? requirementsFor(query) : [];
+  for (const { id, spec } of found) console.log(`${id}\t${spec}`);
+  if (!found.length) {
+    console.error(query ? `No requirement names ${query}` : "Usage: node apps/desktop/scripts/spec-trace.mjs <file or command ID>");
+    process.exitCode = 1;
+  }
 }

@@ -1,3 +1,4 @@
+// INS-08, INS-09
 /*
  * Windows only: runs the installer's real download macros (packaging/web-install.nsh) against a
  * local server, in a temporary folder. Nothing is installed and no registry key is written.

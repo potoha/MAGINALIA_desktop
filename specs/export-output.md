@@ -28,4 +28,4 @@
 - テスト：`renderer/export-controller.test.ts`、`export-pdf.test.ts`、`export-docx.test.ts`
 
 ## 要確認
-- Word の実変換は、このコンテナの Pandoc が古いため NOT VERIFIED。
+- Word の実変換：2027-01-01 に Windows（Pandoc 3.9.0.2）で `export-docx.test.ts` を実行した。12 件中 10 件が PASS で、このうち Pandoc で実際に変換する検査は 9 件中 7 件が PASS。「`<<` の段落の字下げ 0」（EDT-15）と「画像だけの段落の揃え」（EDT-16）の 2 件は、このブランチでは FAIL（修正は別のブランチにあり、ここでは確認していない）。できた DOCX を Word で開く確認は NOT VERIFIED。

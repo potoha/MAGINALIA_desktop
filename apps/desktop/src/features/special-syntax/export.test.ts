@@ -8,12 +8,14 @@ const render = (markdown: string, vertical = false): string => renderExportDocum
   createExportPresentationSettings(vertical ? { writingMode: "vertical" } : {})
 );
 
+// SYN-03, SYN-11: ruby, notes, escaping and 傍点 in the PDF HTML.
 describe("special syntax in the PDF HTML", () => {
   it("renders group and mono ruby", () => {
     expect(render("(漢字)[かんじ]を読む\n")).toContain("<ruby>漢字<rt>かんじ</rt></ruby>を読む");
     expect(render("(漢字)[かん|じ]\n")).toContain("<ruby>漢<rt>かん</rt>字<rt>じ</rt></ruby>");
   });
 
+  // NTF-01: 頭注 and vertical 脚注 go to the bands.
   it("sets 頭注, and vertical 脚注, in bands numbered on their own (NTF)", () => {
     const source = "上^[\"頭の*注*]下^[_足の注]\n";
     const horizontal = render(source);
@@ -51,6 +53,7 @@ describe("special syntax in the PDF HTML", () => {
     expect(render("***両方*** と *斜**太**体*\n")).toContain("<strong><em>両方</em></strong> と <em>斜<strong>太</strong>体</em>");
   });
 
+  // NTB-07: the new marks in the PDF HTML.
   it("prints strike, underline, highlight, check boxes and rules; everything else stays text", () => {
     for (const vertical of [false, true]) {
       expect(render("~~消~~と<u>下(線)[せん]</u>と==**色**==\n", vertical)).toContain("<del>消</del>と<u>下<ruby>線<rt>せん</rt></ruby></u>と<mark><strong>色</strong></mark></p>");

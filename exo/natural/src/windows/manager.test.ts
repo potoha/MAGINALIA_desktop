@@ -22,6 +22,7 @@ function harness() {
 
 afterEach(() => { vi.useRealTimers(); });
 
+// NWN-03, NWN-04, NWN-06: one work window per kind, its position and disposal.
 describe("natural window manager", () => {
   it("opens one window per view, resolving once the child has mounted", async () => {
     const h = harness();

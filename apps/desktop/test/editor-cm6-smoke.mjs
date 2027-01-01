@@ -1,4 +1,6 @@
+// SYN-05, SYN-06, SYN-07: the retreat key, half-width and the marks on the real screen.
 // Real Electron smoke for the CodeMirror editor (0.2.5; the only engine since Monaco was removed, #72). Driven by Playwright's Electron support so that real
+// PRV-08: the editor still shows a quotation as a widget.
 // Requirements: EDT-01, EDT-03, EDT-04, EDT-05, EDT-06, EDT-07, EDT-09, EDT-12 (specs/cm6-editor.md).
 // keyboard events and Chromium IME composition (CDP Input.imeSetComposition) reach the editor.
 // Usage: npm run build && node test/editor-cm6-smoke.mjs [--shots <dir>] [--json <file>] [--keep]

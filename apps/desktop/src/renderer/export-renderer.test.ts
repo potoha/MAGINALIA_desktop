@@ -87,6 +87,7 @@ function success(
   return { kind: "resolved", sources, resolved: refs, unresolved: [] };
 }
 
+// PRV-08: export still works without the old preview.
 describe("resolved Markdown renderer", () => {
   it("renders one QuoteRef as a readable quote with minimal provenance and no internal IDs", () => {
     const quoteMarker = marker(ANNOTATION_A);
@@ -284,6 +285,7 @@ describe("resolved Markdown renderer", () => {
   });
 });
 
+// MOD-07: the export.quote hook.
 describe("MOD export.quote hook (0.2.17)", () => {
   it("hands over each quotation in reading order with the auto-completed citation, and applies overrides", () => {
     const first = marker(ANNOTATION_A);
@@ -315,6 +317,7 @@ describe("MOD export.quote hook (0.2.17)", () => {
   });
 });
 
+// PRV-03, PRV-04: the preview renders like the export and marks what would stop it.
 describe("preview mode (never blocks, marks what an export would stop on)", () => {
   const preview = { mode: "preview" as const };
 

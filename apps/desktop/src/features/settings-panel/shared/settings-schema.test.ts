@@ -36,6 +36,7 @@ const registryMetadata: readonly SettingMetadata[] = [
 ];
 const registryDefinitions: readonly SettingDefinitionLike[] = registryMetadata;
 
+// SET-08.
 describe("user settings parsing", () => {
   it("round-trips the documented shape with UTF-8 Japanese text", () => {
     const file = withUserValues(createEmptyUserSettings(), { "maginalia.test.project-name": "縦書き原稿" });

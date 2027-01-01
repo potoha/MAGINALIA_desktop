@@ -14,6 +14,7 @@ function ok(result: KeybindParseResult) {
   return result;
 }
 
+// SET-15.
 describe("keybind.json serialization (SET-15 format)", () => {
   it("writes version 1 and sorted overrides, UTF-8 text with a trailing newline", () => {
     const text = serializeKeybindFile({ "maginalia.b.cmd": "Mod+B", "maginalia.a.cmd": "Mod+Shift+P" });

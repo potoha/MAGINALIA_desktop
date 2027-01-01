@@ -1,3 +1,4 @@
+// PRE-01, PRE-02, PRE-03, PRE-04, PRE-05, PRE-06, PRE-07: what the check lists, its summary and its module.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -30,6 +31,7 @@ describe("pre-export check (0.2.9, #123)", () => {
     expect(issues.map((issue) => issue.kind)).toEqual(["note-empty", "note-unclosed"]);
   });
 
+  // SYN-09: an unwritten note body is warned about.
   it("warns about a prepared note body nobody has written", () => {
     const issues = collectPreflightIssues("本文[^1]。\n\n[^1]: \n", []);
     expect(issues.map((issue) => [issue.kind, issue.line])).toEqual([["note-empty", 3]]);

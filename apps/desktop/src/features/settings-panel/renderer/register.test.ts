@@ -164,6 +164,7 @@ function setup(options: RigOptions = {}) {
   };
 }
 
+// SET-01, SET-04, SET-05, SET-06, SET-07, SET-08, SET-09, SET-10, SET-15, SET-16.
 describe("registerSettingsPanel: commands (SET-10)", () => {
   it("registers every manifest command under the 設定 category, each runnable from the palette path", async () => {
     const rig = setup();

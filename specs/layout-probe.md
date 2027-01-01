@@ -20,27 +20,33 @@
 
 ### LAY-01 縦書き・横書きの判別
 - 受け入れ条件：`python -m marginalia_reviewer.layout_probe probe <画像>` が `orientation`（VERTICAL / HORIZONTAL / UNKNOWN）と `confidence`、根拠を JSON で出す。±10° 程度の傾き、手の影、台形のゆがみ、ぼけ、縮小に耐える。
-- テスト：`sidecars/reviewer/tests/test_layout_probe.py`
+- 関連コード：`layout_probe.py`（`probe`、`orientation_votes`、`estimate_skew`、`main`）
+- テスト：`sidecars/reviewer/tests/test_layout_probe.py`（合成画像の向き、傾き・影・台形、根拠）。NOT VERIFIED：ぼけと縮小への耐性、コマンドの JSON 出力（合成画像は日本語のフォントがある環境でだけ動く。`eval` と `probe` を手で実行する）
 
 ### LAY-02 段の数
 - 受け入れ条件：`columns` に段の数を出す。境目が斜めでも（写真の台形）、細い帯ごとにつなげて数える。柱・ノンブル・カメラの透かし文字を段に数えない（D-LAY-03）。
-- テスト：同上
+- 関連コード：`layout_probe.py`（`find_bands`）
+- テスト：`sidecars/reviewer/tests/test_layout_probe.py`。NOT VERIFIED：柱・ノンブル・カメラの透かし文字を段に数えないこと（写真のテストは `MAGINALIA_LAYOUT_PHOTO` があるときだけ動く。写真を指定して実行する）
 
 ### LAY-03 段ごとの切り出し
 - 受け入れ条件：`--out <フォルダー>` で、傾きを直した段ごとの画像を読み順の番号で書く（D-LAY-02）。斜めの境目の外は白く塗る。判別の様子を描いた `overlay.png` と `layout.json` も書く。
-- テスト：同上
+- 関連コード：`layout_probe.py`（`split_bands`、`draw_overlay`、`_cmd_probe`）
+- テスト：`sidecars/reviewer/tests/test_layout_probe.py`（段の画像の順と形）。NOT VERIFIED：`--out` の重ね描きの画像と判別結果のファイル、斜めの境目の外を白く塗ること（`probe --out` を実行して画像を見る）
 
 ### LAY-04 段ごとの OCR と連結
 - 受け入れ条件：`--ndlocr-config <ndlocr.json>`（MAGINALIA が作った設定。`NdlocrLiteAdapter` で起動）で段ごとの画像を NDLOCR-Lite にかけ、読み順につないだ `ocr.txt` と `ocr.json` を書く。`--compare-whole-page` で比較用にページ全体の結果 `ocr-whole-page.txt` も書く。開発用に `--ndlocr-command` で公式の `ocr.py` を直接使える。
-- テスト：同上（偽の OCR で連結の順番を確認）。本物の NDLOCR-Lite 1.3.1（公式ソース、Linux）でも確認（下の「確認の記録」）。
+- 関連コード：`layout_probe.py`（`recognize_by_band`、`command_recognizer`、`_cmd_probe`）
+- テスト：`sidecars/reviewer/tests/test_layout_probe.py`（偽の OCR で連結の順番）。NOT VERIFIED：`--ndlocr-config`・`--ndlocr-command`・`--compare-whole-page` の実行と出力ファイル（本物の NDLOCR-Lite で `probe` を実行する）
 
 ### LAY-05 精度を測る仕組み
 - 受け入れ条件：`tests/layout_testdata.py <フォルダー> [--photo <写真> --photo-label VERTICAL/4]` が正解ラベル付きの画像と `labels.json` を作り、`python -m marginalia_reviewer.layout_probe eval labels.json` が 1 枚ずつの正誤と、向き・段数・両方の正解率を出す。
-- テスト：同上
+- 関連コード：`tests/layout_testdata.py`；`layout_probe.py`（`evaluate`、`_cmd_eval`）
+- テスト：`sidecars/reviewer/tests/test_layout_probe.py`（正解率の計算）。NOT VERIFIED：テストデータの作成をコマンドとして実行して画像と正解ラベルが出ること
 
 ### LAY-06 Reviewer の OCR ボタンで段ごとに読む
 - 受け入れ条件：D-LAY-05 のとおり。4 段のページでも文字起こしが段の順になる（従来の幾何の並べ替えは 3 段まで）。領域を編集して保存しても `band` が残る。
-- テスト：`sidecars/reviewer/tests/test_layout_probe.py`（`test_reviewer_ocr_button_reads_one_dan_at_a_time` ほか 5 件）。本物の NDLOCR-Lite 1.3.1 で PO の写真を読み、144 行がページの正しい位置に戻り、文字起こしが段 1→4 の順になることを確認（コンテナ）。
+- 関連コード：`layout_probe.py`（`recognize_page`）；`columns.py`（`order_regions`）；`app.py`
+- テスト：`sidecars/reviewer/tests/test_layout_probe.py`（`test_reviewer_ocr_button_reads_one_dan_at_a_time`、`test_band_tags_order_four_dan_and_place_manual_lines`、`test_recognize_page_reads_each_dan_and_tags_lines`）
 
 ## 確認の記録（2026-12-08、コンテナ）
 

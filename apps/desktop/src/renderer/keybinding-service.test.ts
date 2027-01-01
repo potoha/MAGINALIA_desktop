@@ -23,6 +23,7 @@ function register(registry: CommandRegistry, id: string, when?: string, visibili
   registry.register({ id, title: id, ...(when === undefined ? {} : { when }), ...(visibility === undefined ? {} : { visibility }) }, () => undefined);
 }
 
+// SET-14: existing behaviour that the settings panel must keep.
 describe("KeybindingService", () => {
   it("preserves Ctrl+Shift+P for commands and routes Ctrl+P to file Quick Open", () => {
     const registry = new CommandRegistry();

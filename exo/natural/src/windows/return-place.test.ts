@@ -7,6 +7,7 @@ const frames = (over: Partial<PanelFrames> = {}): PanelFrames => {
 };
 const gone = (name: "left" | "right" | "bottom" | "float", section: number) => ({ frame: "old", pane: { name, section }, index: 2 });
 
+// NWN-07: where a panel goes back to.
 describe("return place of a panel window", () => {
   it("keeps the frame while it exists and names the pane once it is gone", () => {
     const place = { frame: "r1", pane: { name: "right", section: 0 }, index: 1 } as const;

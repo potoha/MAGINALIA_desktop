@@ -6,6 +6,7 @@ const spec = (vertical: boolean, rule = true): NoteBandSpec => ({
   head: { max: 49.4, fontSize: 8 }, foot: { max: 49.4, fontSize: 9 }, rule
 });
 
+// NTF-01: how notes are marked for the top and foot of a page.
 describe("note bands (NTF)", () => {
   it("leaves a text without such notes as it is", () => {
     expect(renderBandNotes("<p>本文</p>", spec(true), "serif")).toEqual({ body: "<p>本文</p>", attributes: "", style: "" });

@@ -33,6 +33,7 @@ def rand(n: int, seed: int) -> str:
     return "".join(rng.choice(POOL) for _ in range(n))
 
 
+# ORQ-03
 def test_normalize_drops_space_punctuation_and_brackets() -> None:
     assert normalize_text("あ い\nう、え。「お」（か）・き") == "あいうえおかき"
     assert normalize_text("ＡＢ１") == "AB1"  # NFKC
@@ -137,6 +138,7 @@ def test_extra_lines_are_flagged_and_summarised() -> None:
     assert "text" not in extras[0]
 
 
+# ORQ-04
 def test_neighbor_lines_are_counted_beyond_the_boundary_only() -> None:
     regions = [
         {"left": 0.10, "right": 0.14, "text": rand(8, 1)},  # centre 0.12, near side

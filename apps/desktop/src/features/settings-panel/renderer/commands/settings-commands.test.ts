@@ -97,6 +97,7 @@ function setup(options: { answer?: ConfirmDialogResult; project?: Partial<Projec
 
 const h = SETTINGS_COMMAND_IDS;
 
+// SET-01, SET-04, SET-05, SET-06, SET-07, SET-10.
 describe("command handler table", () => {
   it("only offers ids that exist in the manifest", () => {
     const manifestIds = new Set(SETTINGS_PANEL_COMMANDS.map((command) => command.id));

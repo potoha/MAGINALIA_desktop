@@ -128,6 +128,15 @@ describe("ShelfController", () => {
     expect(view.state.error).toBe("Open a manuscript before inserting a quotation.");
   });
 
+  it("does not insert when the manuscript changed after the quotation was selected (SLF-02)", async () => {
+    const { controller, writing } = makeHarness();
+    await controller.search("q");
+    controller.selectResult(quotation.annotationId);
+    writing.target = { documentId: "document-1", revision: 2, range: { start: 3, end: 3 } };
+    await controller.insertResult();
+    expect(writing.insertions).toHaveLength(0);
+  });
+
   it("rejects a stale insertion target", async () => {
     const { controller, view, writing } = makeHarness();
     await controller.search("q");

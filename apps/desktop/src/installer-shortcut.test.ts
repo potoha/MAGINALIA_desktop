@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 const repositoryRoot = path.resolve(import.meta.dirname, "../../..");
 const installerScriptPath = path.join(repositoryRoot, "apps/desktop/packaging/installer-shortcut.nsh");
 
+// INS-03
 describe("optional Desktop shortcut installer policy", () => {
   it("checks for same-name links and omits uninstall deletion from the NSIS hook", async () => {
     const source = await readFile(installerScriptPath, "utf8");

@@ -19,6 +19,7 @@ function mount() {
   return { ...rig, provider };
 }
 
+// SET-09.
 describe("cheat sheet category", () => {
   it("is its own category, separate from the editable shortcuts", () => {
     const rig = mount();

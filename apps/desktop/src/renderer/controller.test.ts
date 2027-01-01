@@ -1,3 +1,4 @@
+// 仕様: SLF-02
 import { describe, expect, it, vi } from "vitest";
 import {
   isDirty,
@@ -650,6 +651,8 @@ describe("WritingController", () => {
 
     expect(result.kind).toBe("inserted");
     expect(surface.appliedEdits).toHaveLength(1);
+    // SLF-02: the marker goes where the cursor is.
+    expect(surface.appliedEdits[0]).toMatchObject({ range: { start: 2, end: 2 } });
     expect(surface.text).toContain(
       '<!-- maginalia:quote-ref v1 {"quoteId":"reviewer-annotation-1","mode":"normal"} -->'
     );

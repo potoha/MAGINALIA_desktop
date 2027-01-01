@@ -134,6 +134,7 @@ const docLabel = (rig: Rig, name: string): HostFakeElement =>
 const docSelected = (rig: Rig, name: string): string | null => docLabel(rig, name).getAttribute("aria-selected");
 const isOpenAttr = (rig: Rig): boolean => rig.editorArea.hasAttribute("data-settings-open");
 
+// SET-01.
 describe("settings tab host: opening (SET-01)", () => {
   it("opens one tab that follows the existing tab contract, with its panel in the editor area", () => {
     const rig = setup();

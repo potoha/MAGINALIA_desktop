@@ -416,3 +416,4 @@ Spec Kit 1.5.1 is installed for Claude Code (`.specify/`, `.claude/skills/specki
 - New features: `/speckit-specify`, `/speckit-plan`, `/speckit-tasks`, `/speckit-implement`, `/speckit-converge`.
 - `specs/<feature>.md` and `specs/index.md` remain the maintained requirements. `specs/NNN-name/` directories written by Spec Kit are work records; carry accepted requirements back before finishing.
 - `specs/commands.md` maps every command to its requirement. Look the command up there before refactoring; update its row in the same change that adds, renames, or removes a command.
+- Before fixing or changing code, look up the requirements it serves with `node apps/desktop/scripts/spec-trace.mjs <file or command ID>` and check their acceptance criteria and tests.

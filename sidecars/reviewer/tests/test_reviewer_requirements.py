@@ -754,3 +754,40 @@ window.maginaliaReviewer={getShelfStatus(){},async requestShelfChange(){during={
     # While a change runs, neither the close button nor Esc closes the dialog.
     assert "if(!shelfBusy)closeShelfDialog()" in INDEX_HTML
     assert "'cancel',event=>{if(shelfBusy)event.preventDefault()}" in INDEX_HTML
+
+
+# ---------- REV-59 ----------
+
+@needs_node
+def test_rev_59_link_opens_the_quotation_asks_before_leaving_and_reports_a_missing_one(tmp_path: Path) -> None:
+    script = STUB_PAGE + """
+const id='123e4567-e89b-42d3-a456-426614174000';
+const calls=[],notices=[];
+let answer={pageId:'page-1'},dirty=false;
+const location={hash:'',pathname:'/'};
+const history={replaceState(){location.hash=''}};
+window.confirm=text=>{log.push('confirm '+text);return false};
+async function api(url){calls.push(url);if(answer instanceof Error)throw answer;return answer}
+function hasDirtyReview(){return dirty}
+function showNotice(kind,summary){notices.push([kind,summary])}
+function friendlyError(){return{summary:'other'}}
+async function openPage(pageId,annotationId){if(!confirmLeaveReview())return;calls.push('open '+pageId+' '+annotationId)}
+""" + page_functions("confirmLeaveReview", "openLinkedAnnotation") + """
+const run=async()=>{calls.length=0;notices.length=0;log.length=0;location.hash='#annotation='+id;await openLinkedAnnotation();
+  return{calls:[...calls],notices:[...notices],log:[...log],hash:location.hash}};
+(async()=>{
+  const found=await run();
+  dirty=true;const kept=await run();dirty=false;
+  answer=Object.assign(new Error('not found'),{status:404});const missing=await run();
+  console.log(JSON.stringify({found,kept,missing}));
+})();
+"""
+    result = run_node(tmp_path, script)
+    lookup = "/api/annotations/123e4567-e89b-42d3-a456-426614174000/page"
+    assert result["found"]["calls"] == [lookup, "open page-1 123e4567-e89b-42d3-a456-426614174000"]
+    assert result["found"]["hash"] == ""
+    assert result["kept"]["calls"] == [lookup] and result["kept"]["log"][0].startswith("confirm 保存していない変更")
+    kind, summary = result["missing"]["notices"][0]
+    assert kind == "error" and "見つかりません" in summary
+    # The real screen function asks before it leaves unsaved input.
+    assert page_functions("openPage").split("{", 1)[1].startswith("if(!confirmLeaveReview())return;")

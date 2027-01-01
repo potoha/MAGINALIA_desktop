@@ -40,7 +40,7 @@ function entry(overrides: Partial<Record<keyof SyncRemoteEntry, unknown>> = {}):
   };
 }
 
-describe("SyncRemoteRegistry: storage", () => {
+describe("SyncRemoteRegistry: storage (SYNC-01, SYNC-02)", () => {
   it("treats a missing file as an empty registry", async () => {
     const { registry } = await createRegistry();
     expect(await registry.load()).toEqual({ kind: "loaded", records: [] });
@@ -64,13 +64,23 @@ describe("SyncRemoteRegistry: storage", () => {
     );
   });
 
-  it("keeps \"also the child Projects\" for a Workdesk only", async () => {
+  it("keeps \"also the child Projects\" for a Workdesk only (SYNC-34)", async () => {
     const { registry, configDirectory } = await createRegistry();
     const root = path.join(configDirectory, "..", "研究");
     const stored = entry({ kind: "workdesk", includeProjects: true });
     expect(await registry.register(stored, root)).toEqual({ kind: "done" });
     expect(await new SyncRemoteRegistry(configDirectory).resolveFolder(FOLDER_ID, root)).toEqual({ kind: "registered", entry: stored });
     expect(await registry.register(entry({ kind: "project", includeProjects: true }), root)).toEqual({ kind: "invalid-input" });
+  });
+
+  it("stores when to send, one of the five choices (SYNC-21)", async () => {
+    const { registry } = await createRegistry();
+    const root = path.join(os.tmpdir(), "folder-a");
+    for (const send of ["manual", "every-10", "every-30", "every-60", "on-close"]) {
+      expect(await registry.register(entry({ send }), root)).toEqual({ kind: "done" });
+      expect(await registry.resolveFolder(FOLDER_ID, root)).toMatchObject({ entry: { send } });
+    }
+    expect(await registry.register(entry({ send: "daily" }), root)).toEqual({ kind: "invalid-input" });
   });
 
   it("updates the entry for the same folder instead of duplicating it", async () => {
@@ -112,7 +122,7 @@ describe("SyncRemoteRegistry: storage", () => {
   });
 });
 
-describe("SyncRemoteRegistry: input validation", () => {
+describe("SyncRemoteRegistry: input validation (SYNC-02)", () => {
   const invalid: readonly (readonly [string, unknown])[] = [
     ["a token field", { ...(entry() as object), token: "gho_secret" }],
     ["a missing field", (({ accountId: _removed, ...rest }) => rest)(entry() as Record<string, unknown>)],
@@ -140,7 +150,7 @@ describe("SyncRemoteRegistry: input validation", () => {
   });
 });
 
-describe("SyncRemoteRegistry: damaged files", () => {
+describe("SyncRemoteRegistry: damaged files (SYNC-02)", () => {
   const record = { ...(entry() as object), root: path.join(os.tmpdir(), "folder-a") };
   const damaged: readonly (readonly [string, string, string])[] = [
     ["not JSON", "{ nope", "corrupt"],
@@ -179,7 +189,7 @@ describe("SyncRemoteRegistry: damaged files", () => {
   });
 });
 
-describe("SyncRemoteRegistry: same UUID in another place (copied folder)", () => {
+describe("SyncRemoteRegistry: same UUID in another place (copied folder; SYNC-01, SYNC-02, SYNC-03)", () => {
   it("never hands the remote to a different location and reports where it is registered", async () => {
     const { registry, parent } = await createRegistry();
     const original = path.join(parent, "研究資料", "卒論");

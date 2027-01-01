@@ -50,6 +50,7 @@ function setup(initial?: Parameters<typeof fakeApi>[0]) {
   return { service, applied, notices, ...api };
 }
 
+// THM-03, THM-05, THM-07, THM-08, THM-09.
 describe("theme service (THM-03, THM-05, THM-08)", () => {
   it("loads, applies the stored active theme and lists built-in then user themes", async () => {
     const mine = { ...night, id: "user.mine", name: "私の夜" };

@@ -27,6 +27,7 @@ function importSpecifiers(file: string): string[] {
 const rendererLayer = (file: string): boolean => path.relative(moduleRoot, file).split(path.sep)[0] === "renderer";
 const FORBIDDEN_FOR_SHARED = /^(?:electron|node:|fs|path|os|child_process)(?:\/|$)/u;
 
+// SET-01, SET-10, SET-12.
 describe("settings-panel module boundary", () => {
   const files = sourceFiles(moduleRoot);
 

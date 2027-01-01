@@ -92,6 +92,7 @@ function setup() {
 
 afterEach(() => { vi.useRealTimers(); });
 
+// NWN-07, NWN-09: panels out and back, and the layout's windows.
 describe("panel windows", () => {
   it("takes one panel out and gives it back to its frame and tab index when the window is closed", () => {
     const t = setup();

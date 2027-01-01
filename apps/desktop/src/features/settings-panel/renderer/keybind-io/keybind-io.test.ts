@@ -66,6 +66,7 @@ function setup(options: { picked?: { name: string; text: string } | null; approv
   };
 }
 
+// SET-15.
 describe("keybind export (SET-15)", () => {
   it("writes the current overrides only, as keybind.json, never the defaults", async () => {
     const t = setup();

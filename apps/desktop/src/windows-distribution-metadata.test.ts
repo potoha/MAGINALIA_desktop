@@ -6,6 +6,7 @@ import { PRODUCT_NAME } from "./branding";
 const repositoryRoot = path.resolve(import.meta.dirname, "../../..");
 
 describe("Windows distribution metadata", () => {
+  // INS-01, INS-05
   it("keeps the app, workspace lock, and versioned installer artifact aligned", async () => {
     const app = JSON.parse(await readFile(path.join(repositoryRoot, "apps/desktop/package.json"), "utf8")) as {
       name: string;

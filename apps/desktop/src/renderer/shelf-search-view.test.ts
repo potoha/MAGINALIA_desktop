@@ -51,6 +51,19 @@ describe("canonical Shelf search presentation", () => {
     expect(filterCanonicalShelfResults([withUrl, withoutUrl], "5FAV", new Set(["title"]))).toEqual([withUrl]);
   });
 
+  it("narrows to each chosen field alone (SLF-01)", () => {
+    const record: CanonicalShelfSearchReference = {
+      ...withoutUrl, annotationId: "ann:fields", sourceId: "src", quote: "alpha", privateMemo: "bravo",
+      title: "charlie", authors: ["delta"], page: 77, url: "https://example.com/echo",
+    };
+    const terms = { quote: "alpha", privateMemo: "bravo", title: "charlie", authors: "delta", page: "77", url: "echo" } as const;
+    for (const field of DEFAULT_CANONICAL_SHELF_SEARCH_FIELDS) {
+      const others = new Set(DEFAULT_CANONICAL_SHELF_SEARCH_FIELDS.filter((other) => other !== field));
+      expect(filterCanonicalShelfResults([record], terms[field], new Set([field]))).toEqual([record]);
+      expect(filterCanonicalShelfResults([record], terms[field], others)).toEqual([]);
+    }
+  });
+
   it("renders an optional URL as text and omits it for records without provenance", () => {
     const span = { className: "", textContent: "" };
     const document = { createElement: vi.fn(() => span) } as unknown as Document;

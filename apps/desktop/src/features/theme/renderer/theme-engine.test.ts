@@ -5,6 +5,7 @@ import { MemoryStorage, createFakeDocument } from "./theme-test-support";
 
 const night = BUILTIN_THEMES.find((theme) => theme.id === "builtin.night")!;
 
+// THM-02, THM-03, THM-05, THM-06.
 describe("theme engine (THM-02, THM-05)", () => {
   it("a derived theme writes core colors, sets the derive attribute and the scheme", () => {
     const { doc, head, root } = createFakeDocument();

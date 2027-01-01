@@ -346,6 +346,7 @@ describe("MOD export hooks (0.2.17)", () => {
       writing: new FakeWriting({ documentId: "a", text: "# A\n" }),
       view,
       modHooks: {
+        // MOD-07: a failing hook does not stop the export.
         transformQuotes: async () => { throw new Error("no quotes expected"); },
         transformDocument: async (input) => ({ output: { ...input, text: `${input.text}<!-- mod -->\n` }, failures: [{ modId: "dev.example.bad", message: "boom" }] })
       }
@@ -397,6 +398,7 @@ describe("citation notation at export (CNT-01)", () => {
     }
   });
 
+  // SYN-02: retreated parts leave Markdown, PDF and DOCX before quotations are resolved.
   it.each(["exportMarkdown", "exportPdf", "exportDocx"] as const)("%s decides the notation on the composed text without retreated parts", async (method) => {
     const parent = "# 親\n<!-- maginalia:synced-block v1 {\"target\":\"child.md\"} -->\n";
     const composed = `# 親\n\n%%退避 ${marker("hidden")}\n\n${marker("q1")}\n\n${marker("q2")}\n`;

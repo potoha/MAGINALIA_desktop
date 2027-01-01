@@ -76,6 +76,7 @@ function harness(icon: string | null = "C:\\icon.ico") {
 
 afterEach(() => vi.useRealTimers());
 
+// NWN-01, NWN-03, NWN-11: what may open, what is left behind and the icon.
 describe("exo windows: opening", () => {
   it("allows the granted URL once, with a hardened window and the application icon", () => {
     const h = harness();

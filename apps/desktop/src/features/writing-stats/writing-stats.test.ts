@@ -13,6 +13,7 @@ function memory(): StorageLike & { data: Map<string, string> } {
   return { data, getItem: (key) => data.get(key) ?? null, setItem: (key, value) => { data.set(key, value); }, removeItem: (key) => { data.delete(key); } };
 }
 
+// STA-01
 describe("counting (STA-01)", () => {
   it("counts user-visible characters, not code units, and ignores line breaks", () => {
     expect(countCharacters("明治の新聞")).toBe(5);
@@ -31,6 +32,7 @@ describe("counting (STA-01)", () => {
   });
 });
 
+// STA-02, STA-04
 describe("summaries, calendar and titles (STA-02, STA-04)", () => {
   const stats = [
     ["2026-12-01", 500], ["2026-12-02", 1500], ["2026-12-03", 100], ["2026-12-05", 3500], ["2026-12-06", 10], ["2026-12-07", 20]
@@ -48,6 +50,7 @@ describe("summaries, calendar and titles (STA-02, STA-04)", () => {
     expect(longestStreak(withEvents)).toBe(3);
     expect([0, 1, 399, 400, 1199, 1200, 2999, 3000].map(heatLevel)).toEqual([0, 1, 1, 2, 2, 3, 3, 4]);
   });
+  // STA-07
   it("keeps pasted text apart, with its UTF-8 size, and counts hours for typing only", () => {
     let current = recordEdit(EMPTY_WRITING_STATS, "2026-12-07", { inserted: "新聞", deleted: "" }, 9);
     current = recordEdit(current, "2026-12-07", { inserted: "a", deleted: "" }, 21);
@@ -62,6 +65,7 @@ describe("summaries, calendar and titles (STA-02, STA-04)", () => {
     // Created / exported later keep the optional counters.
     expect(recordExported(current, "2026-12-07").days["2026-12-07"]).toEqual({ ...day, exported: 1 });
   });
+  // STA-06
   it("draws one bar per day, per month, or per year", () => {
     expect(buckets(withEvents, "7", "2026-12-07").map((bucket) => bucket.typed)).toEqual([500, 1500, 100, 0, 3500, 10, 20]);
     expect(buckets(withEvents, "30", "2026-12-07")).toHaveLength(30);
@@ -74,6 +78,7 @@ describe("summaries, calendar and titles (STA-02, STA-04)", () => {
   });
 });
 
+// STA-03, STA-08, STA-10
 describe("titles", () => {
   const day = (typed: number, extra: Partial<WritingStats["days"][string]> = {}) => ({ typed, deleted: 0, created: 0, exported: 0, ...extra });
   const of = (days: WritingStats["days"]): WritingStats => ({ version: 1, days, since: Object.keys(days).sort()[0] ?? null });
@@ -126,6 +131,7 @@ describe("titles", () => {
   });
 });
 
+// STA-04, STA-05, STA-09
 describe("storage (STA-03, STA-05)", () => {
   it("round-trips, batches writes, and sets a broken record aside", () => {
     const storage = memory();
@@ -184,6 +190,7 @@ describe("storage (STA-03, STA-05)", () => {
   });
 });
 
+// STA-02, STA-03, STA-08
 describe("manifest", () => {
   it("offers the commands in the palette", () => {
     expect(WRITING_STATS_COMMANDS.map((command) => command.id)).toEqual(["maginalia.writingStats.open", "maginalia.writingStats.openTitles", "maginalia.writingStats.toggle", "maginalia.writingStats.toggleTitles", "maginalia.writingStats.toggleNotices", "maginalia.writingStats.clear"]);

@@ -57,67 +57,67 @@
 
 ### 書架
 
-- [ ] T027 [US1] テスト追加つきの確認: `specs/shelf-panel.md` の NOT VERIFIED の要件で、自動で確かめられるものにテストを書く
-- [ ] T028 [US1] 対応づけ（テスト追加つき）: `specs/selection-capture.md`
-- [ ] T029 [US1] 対応づけ（テスト追加つき）: `specs/reviewer-supplement.md`
-- [ ] T030 [US1] 対応づけ（テスト追加つき）: `specs/library-index.md`（表型）
+- [x] T027 [US1] テスト追加つきの確認: `specs/shelf-panel.md` の NOT VERIFIED の要件で、自動で確かめられるものにテストを書く
+- [x] T028 [US1] 対応づけ（テスト追加つき）: `specs/selection-capture.md`
+- [x] T029 [US1] 対応づけ（テスト追加つき）: `specs/reviewer-supplement.md`
+- [x] T030 [US1] 対応づけ（テスト追加つき）: `specs/library-index.md`（表型）
 
 ### 同期
 
-- [ ] T031 [US1] 対応づけ（テスト追加つき）: `specs/git-sync.md` の SYNC-01〜12
-- [ ] T032 [US1] 対応づけ（テスト追加つき）: `specs/git-sync.md` の SYNC-13〜23
-- [ ] T033 [US1] 対応づけ（テスト追加つき）: `specs/git-sync.md` の SYNC-24〜34。最後の回で `TRACED_SPECS` に加える
+- [x] T031 [US1] 対応づけ（テスト追加つき）: `specs/git-sync.md` の SYNC-01〜12
+- [x] T032 [US1] 対応づけ（テスト追加つき）: `specs/git-sync.md` の SYNC-13〜23
+- [x] T033 [US1] 対応づけ（テスト追加つき）: `specs/git-sync.md` の SYNC-24〜34。最後の回で `TRACED_SPECS` に加える
 
 ### 残り
 
-- [ ] T034 [US1] 対応づけ: `specs/export-settings.md`
-- [ ] T035 [US1] 対応づけ: `specs/export-preview.md`
-- [ ] T036 [US1] 対応づけ: `specs/chapter-outline.md`
-- [ ] T037 [US1] 対応づけ: `specs/manuscript-count.md`
-- [ ] T038 [US1] 対応づけ: `specs/page-notes.md`
-- [ ] T039 [US1] 対応づけ: `specs/special-syntax.md`
-- [ ] T040 [US1] 対応づけ: `specs/number-notation.md`
-- [ ] T041 [US1] 対応づけ: `specs/preflight.md`
-- [ ] T042 [US1] 対応づけ: `specs/insertion-ui.md`
-- [ ] T043 [US1] 対応づけ: `specs/natural-files.md`
-- [ ] T044 [US1] 対応づけ: `specs/natural-toolbar.md`
-- [ ] T045 [US1] 対応づけ: `specs/natural-windows.md`
-- [ ] T046 [US1] 対応づけ: `specs/settings-panel.md`
-- [ ] T047 [US1] 対応づけ: `specs/theme.md`
-- [ ] T048 [US1] 対応づけ: `specs/mod-manager.md`
-- [ ] T049 [US1] 対応づけ: `specs/installer.md`
-- [ ] T050 [US1] 対応づけ: `specs/collector.md`
-- [ ] T051 [US1] 対応づけ: `specs/wizard.md`
-- [ ] T052 [US1] 対応づけ: `specs/license.md`
-- [ ] T053 [US1] 対応づけ: `specs/layout-probe.md`
-- [ ] T054 [US1] 対応づけ: `specs/ocr-reading-quality.md`
-- [ ] T055 [US1] 対応づけ: `specs/tutorial.md`
-- [ ] T056 [US1] 対応づけ: `specs/knowledge-importer.md`（表型）
-- [ ] T057 [US1] 対応づけ: `specs/writing-stats.md`（表型）
-- [ ] T058 [US1] 対応づけ: `specs/multi-project.md`（MPV だけ。MPJ は対象外）
-- [ ] T059 [US1] 対応づけ: `specs/export-output.md`（Phase 3 で残った NOT VERIFIED の確認）
-- [ ] T060 [US1] 対応づけ: `specs/workbench.md`（Phase 3 で残った NOT VERIFIED の確認）
+- [x] T034 [US1] 対応づけ: `specs/export-settings.md`
+- [x] T035 [US1] 対応づけ: `specs/export-preview.md`
+- [x] T036 [US1] 対応づけ: `specs/chapter-outline.md`
+- [x] T037 [US1] 対応づけ: `specs/manuscript-count.md`
+- [x] T038 [US1] 対応づけ: `specs/page-notes.md`
+- [x] T039 [US1] 対応づけ: `specs/special-syntax.md`
+- [x] T040 [US1] 対応づけ: `specs/number-notation.md`
+- [x] T041 [US1] 対応づけ: `specs/preflight.md`
+- [x] T042 [US1] 対応づけ: `specs/insertion-ui.md`
+- [x] T043 [US1] 対応づけ: `specs/natural-files.md`
+- [x] T044 [US1] 対応づけ: `specs/natural-toolbar.md`
+- [x] T045 [US1] 対応づけ: `specs/natural-windows.md`
+- [x] T046 [US1] 対応づけ: `specs/settings-panel.md`
+- [x] T047 [US1] 対応づけ: `specs/theme.md`
+- [x] T048 [US1] 対応づけ: `specs/mod-manager.md`
+- [x] T049 [US1] 対応づけ: `specs/installer.md`
+- [x] T050 [US1] 対応づけ: `specs/collector.md`
+- [x] T051 [US1] 対応づけ: `specs/wizard.md`
+- [x] T052 [US1] 対応づけ: `specs/license.md`
+- [x] T053 [US1] 対応づけ: `specs/layout-probe.md`
+- [x] T054 [US1] 対応づけ: `specs/ocr-reading-quality.md`
+- [x] T055 [US1] 対応づけ: `specs/tutorial.md`
+- [x] T056 [US1] 対応づけ: `specs/knowledge-importer.md`（表型）
+- [x] T057 [US1] 対応づけ: `specs/writing-stats.md`（表型）
+- [x] T058 [US1] 対応づけ: `specs/multi-project.md`（MPV だけ。MPJ は対象外）
+- [x] T059 [US1] 対応づけ: `specs/export-output.md`（Phase 3 で残った NOT VERIFIED の確認）
+- [x] T060 [US1] 対応づけ: `specs/workbench.md`（Phase 3 で残った NOT VERIFIED の確認）
 
 ## Phase 5: User Story 3 - コードから要件が分かる (P2)
 
 **Goal**: ファイルかコマンド ID から要件が引ける。**Independent Test**: quickstart.md「逆引き」。
 
-- [ ] T061 [US3] 逆引きのテストを `apps/desktop/src/renderer/spec-command-coverage.test.ts` に追加する（ファイル指定、コマンド ID 指定、該当なし）
-- [ ] T062 [US3] `apps/desktop/scripts/spec-trace.mjs` に、引数がファイルかコマンド ID なら要件 ID を出す入口を足す（コマンドは `specs/commands.md`）
-- [ ] T063 [US3] `AGENTS.md` の Spec Kit の節に、直す前に逆引きする手順を 1 行足す
+- [x] T061 [US3] 逆引きのテストを `apps/desktop/src/renderer/spec-command-coverage.test.ts` に追加する（ファイル指定、コマンド ID 指定、該当なし）
+- [x] T062 [US3] `apps/desktop/scripts/spec-trace.mjs` に、引数がファイルかコマンド ID なら要件 ID を出す入口を足す（コマンドは `specs/commands.md`）
+- [x] T063 [US3] `AGENTS.md` の Spec Kit の節に、直す前に逆引きする手順を 1 行足す
 
 ## Phase 6: User Story 4 - 使い勝手は変わらない (P1)
 
 **Goal**: 画面とコマンドに差が無い。**Independent Test**: quickstart.md「使い勝手が変わらないこと」。各段階の終わりにも同じ確認をする。
 
-- [ ] T064 [US4] `git diff --stat main` で、変更が仕様書、テスト、`apps/desktop/scripts/spec-trace.*`、`AGENTS.md` だけであることを確かめる
-- [ ] T065 [US4] 長い TEMP で全テストと pytest を実行し、specs/002-spec-code-traceability/research.md の R6 より失敗が増えていないことを確かめる
+- [x] T064 [US4] `git diff --stat main` で、変更が仕様書、テスト、`apps/desktop/scripts/spec-trace.*`、`AGENTS.md` だけであることを確かめる（2027-01-01：基準は `0de750b`。この 4 種類のほかは、テストだけが使う補助の `apps/desktop/src/renderer/fake-dialog-dom.ts` の 1 件）
+- [ ] T065 [US4] 長い TEMP で全テストと pytest を実行し、specs/002-spec-code-traceability/research.md の R6 より失敗が増えていないことを確かめる（未達。2027-01-01：型検査は成功。Desktop は 17 件失敗、pytest は 2 件失敗。この作業で足した失敗するテストが、直るまで残るため。内訳は handoff.md）
 
 ## Phase 7: Polish
 
-- [ ] T066 `spec-trace.mjs` の件数（コードあり、テストあり、NOT VERIFIED）を出し、SC-001〜SC-004 を PASS / FAIL で specs/002-spec-code-traceability/quickstart.md に追記する
-- [ ] T067 `specs/index.md` の冒頭の説明（版・基準・要確認）を今の状態に直す
-- [ ] T068 `/speckit-converge` で仕様とのずれを確認する
+- [x] T066 `spec-trace.mjs` の件数（コードあり、テストあり、NOT VERIFIED）を出し、SC-001〜SC-004 を PASS / FAIL で specs/002-spec-code-traceability/quickstart.md に追記する
+- [x] T067 `specs/index.md` の冒頭の説明（版・基準・要確認）を今の状態に直す
+- [x] T068 `/speckit-converge` で仕様とのずれを確認する
 
 ## Dependencies
 
@@ -130,3 +130,7 @@
 - 最小の成果（MVP）: Phase 1〜3 と「原稿の保存」。以後のずれが自動で分かり、いちばん大事な部分が管理できる。
 - 段階ごとに区切り、PR にする。マージは PO の承認後。
 - 担当: 洗い出しは scout、記入とテスト追加は implementer、実行は runner、段階ごとに reviewer が抜き取りで確認する。
+
+## Phase 8: Convergence
+
+- [ ] T069 ブランチ `fix/traceability-findings` → `refactor/spec-kit-baseline` → `refactor/spec-trace-shelf` の順に取り込み、残る不具合（SLF-03、LIX-01、LIX-08）を直したうえで全テストと pytest を実行し、research.md の R6 より失敗が増えていないことを確かめる per plan: 順番 0（基準） / US4 / T065 (partial)

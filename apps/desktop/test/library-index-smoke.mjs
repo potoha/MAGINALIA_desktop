@@ -3,6 +3,7 @@
 // search by field (author:, isbn: with hyphens, kind:), find where a quotation is used, open a document of the open
 // Project from a result, rebuild; then a corrupt index file is set aside and rebuilt on the next launch; a newer
 // version's index file is never overwritten.
+// Requirements: LIX-01, LIX-02, LIX-03, LIX-04, LIX-06, LIX-07, LIX-08 (specs/library-index.md).
 // Usage: npm run build && node test/library-index-smoke.mjs [--shots <dir>] [--json <file>] [--keep]
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";

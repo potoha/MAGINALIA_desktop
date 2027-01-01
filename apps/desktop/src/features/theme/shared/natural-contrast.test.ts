@@ -45,6 +45,7 @@ function resolve(name: string, colors: Readonly<Record<string, string>>, map: Re
   return value;
 }
 
+// THM-04.
 describe("natural contrast in the bundled themes", () => {
   const map = exoMappings();
 

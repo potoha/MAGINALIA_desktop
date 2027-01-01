@@ -1,6 +1,7 @@
 // Real Electron smoke for 0.2.10 「選んだ文を Shelf に追加」 (#71 A): palette and selection menu, the dialog shows the
 // selection read-only, refuses a source with neither URL nor title, Escape cancels, and a failed write (no Shelf mutex in this
 // container / no Shelf) is reported as an error, never as added, with the manuscript and the Shelf unchanged.
+// Requirements: SHC-01, SHC-02, SHC-04.
 // Usage: npm run build && node test/shelf-capture-smoke.mjs [--shots <dir>] [--json <file>] [--keep]
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";

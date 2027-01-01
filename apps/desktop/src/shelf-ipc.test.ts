@@ -1,3 +1,4 @@
+// 仕様: SLF-01
 import { describe, expect, it, vi } from "vitest";
 import {
   createShelfHandlers,
@@ -62,6 +63,27 @@ describe("canonical Private Shelf IPC", () => {
     expect(isSearchShelfRequest({ query: "日本語", root: "C:\\outside" })).toBe(false);
     expect(isSearchShelfRequest({ query: "x".repeat(MAX_SHELF_QUERY_CHARS + 1) })).toBe(false);
     expect(isSearchShelfRequest(null)).toBe(false);
+  });
+
+  it("passes a folder marker problem on with the readable results (SLF-01)", async () => {
+    const folderIdentityRecovery = { code: "marker-conflict", message: "Resolve the conflicting .magi markers." };
+    const handlers = createTestHandlers({
+      getActivePrivateShelf: async () => ({
+        kind: "private-shelf",
+        privateShelf: true,
+        library: { libraryId: LIBRARY_ID, displayName: "Research Shelf" },
+        canonicalRoot: "C:\\private\\shelf",
+        records: [{ annotationId: ANNOTATION_ID, sourceId: "isbn:9780306406157", quote: "quote", title: "Title", authors: [] }],
+        entities: { annotations: [], books: [] },
+        folderIdentityRecovery,
+      }),
+    });
+
+    await expect(handlers.searchShelf({ sender: {} }, { query: "" })).resolves.toMatchObject({
+      kind: "results",
+      total: 1,
+      folderIdentityRecovery,
+    });
   });
 
   it("searches the owner's active Private Shelf and exposes only canonical references", async () => {

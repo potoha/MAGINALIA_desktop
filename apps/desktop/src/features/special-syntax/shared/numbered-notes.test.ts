@@ -1,3 +1,4 @@
+// SYN-08, SYN-09, SYN-10, SYN-11: note numbers, the prepared body, moving bodies and 傍点.
 import { describe, expect, it } from "vitest";
 import { inlineNumberedNotes, numberNotes, parseNumberedNotes, planNumberedNote, planTypedNoteBody, type NoteEdit } from "./numbered-notes";
 import { parseSpecialSyntax, prepareSpecialSyntaxForPandoc, stripRetreatForExport, toggleBouten } from "./special-syntax";

@@ -91,6 +91,14 @@ describe("runShelfRefresh with an active query", () => {
   });
 });
 
+describe("runShelfRefresh count wording", () => {
+  it("gives only the count, with no change in number, while a query is active (SLF-03)", async () => {
+    const h = harness([1, 2], async () => refreshed, "term");
+    await h.controller.search("term");
+    expect((await h.run()).message).toBe("更新しました。表示中の検索結果 2 件");
+  });
+});
+
 describe("runShelfRefresh", () => {
   it("reports added quotations compared with the previous load", async () => {
     const h = harness([2, 5]);
