@@ -117,7 +117,7 @@
 
 - [x] T066 `spec-trace.mjs` の件数（コードあり、テストあり、NOT VERIFIED）を出し、SC-001〜SC-004 を PASS / FAIL で specs/002-spec-code-traceability/quickstart.md に追記する
 - [x] T067 `specs/index.md` の冒頭の説明（版・基準・要確認）を今の状態に直す
-- [ ] T068 `/speckit-converge` で仕様とのずれを確認する
+- [x] T068 `/speckit-converge` で仕様とのずれを確認する
 
 ## Dependencies
 
