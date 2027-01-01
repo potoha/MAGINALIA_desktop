@@ -22,7 +22,8 @@ import {
   scanOutgoing,
   type BoundaryFinding,
 } from "./sync-data-boundary.js";
-import { runSync, toFolderKind, type SyncDeps, type SyncRunResult } from "./sync-orchestrator.js";
+import { checkpointBlock, runSync, toFolderKind, type SyncDeps, type SyncRunResult } from "./sync-orchestrator.js";
+import type { NeedsReviewCause } from "./sync-state.js";
 import type { SyncSendMode } from "./sync-remotes-schema.js";
 import { SyncFailure, toSyncFailure, type SyncFailureCode } from "./sync-redaction.js";
 import { readMain } from "./sync-repository.js";
@@ -30,6 +31,8 @@ import { readMain } from "./sync-repository.js";
 export type SetupOutcome =
   | { readonly kind: "created"; readonly owner: string; readonly repo: string; readonly sync: SyncRunResult; readonly deleteBranchOnMerge: boolean }
   | { readonly kind: "history-blocked"; readonly findings: readonly BoundaryFinding[] }
+  /** The first version cannot be recorded until a file is changed; nothing was created. */
+  | { readonly kind: "checkpoint-blocked"; readonly cause: NeedsReviewCause; readonly findings: readonly BoundaryFinding[] }
   | { readonly kind: "existing-repository"; readonly owner: string; readonly repo: string }
   | { readonly kind: "already-registered" }
   | { readonly kind: "needs-review" }
@@ -64,16 +67,17 @@ export async function setupBackupDestination(
       throw new SyncFailure("local-history");
     }
     // 1. .gitignore defaults, captured in History so the remote gets them too.
-    const gitignoreChanged = await ensureBackupGitignore(root, identity.kind);
+    await ensureBackupGitignore(root, identity.kind);
     const historyOptions = await deps.historyOptions?.(root);
-    if (!hadHistory) {
-      await initializeExistingRepository(root, historyOptions).catch(() => {
-        throw new SyncFailure("local-history");
-      });
-    } else if (gitignoreChanged || includeProjects) {
-      await createHistorySnapshot(root, historyOptions).catch(() => {
-        throw new SyncFailure("local-history");
-      });
+    // Always recorded, also when nothing needs a new .gitignore line: a folder
+    // whose version cannot be made must not get a destination (SYNC-30).
+    try {
+      if (!hadHistory) await initializeExistingRepository(root, historyOptions);
+      else await createHistorySnapshot(root, historyOptions);
+    } catch (error) {
+      const blocked = checkpointBlock(error);
+      if (blocked) return { kind: "checkpoint-blocked", ...blocked };
+      throw new SyncFailure("local-history");
     }
 
     // 2. F20: the whole History is checked before anything is created.

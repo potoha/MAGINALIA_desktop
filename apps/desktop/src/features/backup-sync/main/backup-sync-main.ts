@@ -169,6 +169,10 @@ function setupMessage(outcome: SetupOutcome): { ok: boolean; message: string } {
         : { ok: true, message: "バックアップ先を作成しました。最初のバックアップは次の同期で送ります。" };
     case "history-blocked":
       return { ok: false, message: "過去の履歴にバックアップの対象にしない内容（取り込んだ資料・画像・PDF など）がすでに含まれているため、履歴を書き換えずに安全のためバックアップ先を作成しませんでした。" };
+    case "checkpoint-blocked":
+      return outcome.cause === "secret-detected"
+        ? { ok: false, message: "パスワードや鍵のような内容が含まれている可能性があるため、バックアップ先を作成しませんでした。該当する内容を取り除いてから、もう一度作成してください。" }
+        : { ok: false, message: "ファイルが大きすぎるか多すぎるため、バックアップ先を作成しませんでした。大きなファイルはバックアップに含まれないフォルダ（プロジェクトなら assets）へ移してから、もう一度作成してください。" };
     case "existing-repository":
       return { ok: false, message: "このフォルダのバックアップ先がすでにあります。「別の端末・以前のバックアップから復元」をお使いください。" };
     case "already-registered":
@@ -485,7 +489,9 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
             unsent = synced === null || await readMain(root) !== synced
               || await hasUnrecordedChanges(root, await zonesOf(root));
           } catch {
-            // Unreadable right now (for example mid-write): leave it to the state.
+            // It cannot be compared with History (an oversized file, or mid-write):
+            // never let the footer say it was sent.
+            unsent = true;
           }
           if (scheduler().isRunning(root)) derived = { state: "SYNCING", reviewCause: null };
         } else if (resolution.kind === "needs-review") {
@@ -589,7 +595,7 @@ export function registerBackupSyncMain(options: RegisterBackupSyncMainOptions): 
     const status = await statusFor(
       root,
       outcome.kind === "created" ? outcome.sync : null,
-      outcome.kind === "history-blocked" ? outcome.findings : undefined
+      outcome.kind === "history-blocked" || outcome.kind === "checkpoint-blocked" ? outcome.findings : undefined
     );
     if (outcome.kind === "created" && workdesk && outcome.sync.state.state === "SYNCED") {
       heldBy.delete(root);

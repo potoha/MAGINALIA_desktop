@@ -217,12 +217,18 @@
 - 備考：Workdesk の子プロジェクト（自分の `.git` を持つ）は、既存の `historyExcludedChildDirectories` で検証したうえで走査から外す（`SyncDeps.historyOptions`）。
 - 備考：フォルダ作成時（Project・Shelf の新規作成）の追記は未実施。保存先作成時だけ。
 
-### SYNC-30 push 前の検査（除外パターン、100 MiB 超、秘密情報）
-- 受け入れ条件：該当があれば push せず NEEDS_REVIEW。パス名は画面に出すがログに残さない。50 MiB 超は警告のみ。
+### SYNC-30 push 前の検査（除外パターン、大きすぎるファイル、秘密情報）
+- 受け入れ条件（PO 2027-01-01）：該当があれば push せず NEEDS_REVIEW。パス名は画面に出すがログに残さない。
+  - 1 ファイルは 16 MiB まで。超えるファイルがあるときは、原因 `file-too-large` でそのファイル名を画面に出し、バックアップに含まれないフォルダ（プロジェクトなら `assets/`）へ移すよう案内する。
+  - 合計 128 MiB、10,000 ファイルを超えるときも、同じ原因の NEEDS_REVIEW にする（再試行待ちの PENDING にしない）。原因の 1 ファイルは決まらないので、名前は出さない。
+  - 秘密情報があるときは、原因 `secret-detected` で最初に見つかったファイル名を出す（1 件で足りる）。
+  - 最初の版を記録できないときは、保存先を作らず、登録もしない（SYNC-31 と同じ）。
+  - フォルダを History と比べられないときは、未送信ありと数える（フッターに「同期しました」と出さない）。
+  - push 前の検査の 100 MiB 超の停止は、二段目の防御としてコードに残す（利用者向けの受け入れ条件にはしない）。
 - 秘密情報の規則は `secret-patterns.ts` の 1 か所（ローカル History・作業ツリー取得・push 前スキャンで `isSecretFileName` と `containsSecretMarker` を共通利用）。UTF-8/ASCII に加え UTF-16LE/BE（日本語などの非 ASCII 文字がトークンに隣接しても境界判定が壊れないようデコードして検査）と大きいファイル全体を調べる。`.gitignore` で無視していて追跡していないファイルは読まない。
 - 原因が未送信の履歴にだけ残っている（利用者がファイルを外した）場合は、未送信分を今のフォルダの 1 つの版にまとめて検査し直し、リモートの事前確認がすべて通ってから `main` を切り替えて送る（オフラインや競合時は未送信のローカル履歴を保持する）。送信済みの履歴は変えない。
-- 関連コード：`sync/sync-data-boundary.ts`（`scanOutgoing`、`reviewCauseFor`）、`secret-patterns.ts`（`isSecretFileName`、`containsSecretMarker`）、`sync/sync-repository.ts`（`writeSquashed`、`publishSquashed`）
-- テスト：`sync/sync-orchestrator.test.ts`（「excluded content committed later blocks the push」「warns above 50 MiB and blocks above 100 MiB」「a secret in a file .gitignore leaves untracked is not read」「a secret in the contents of an ordinary file, removed again」）、`sync/sync-review-fixes.test.ts`（「secrets in other encodings」「removing the offending file clears the block」）、`secret-patterns.test.ts`、`features/backup-sync/renderer/register.test.ts`（「files that stop a send」）、`features/backup-sync/main/backup-sync-main.test.ts`。FAIL（2027-01-01 に再現）：アプリの通常の操作（保存先の作成と「今すぐ同期」の IPC）では受け入れ条件を満たさない。同じテストファイルの「files that stop a send, through setup and Sync now (SYNC-30)」の 5 件が失敗する。秘密情報のファイル名が画面に出ない 2 件（bug `sync-30-secret-path-not-shown`）と、16 MiB 超で名前が出ない、100 MiB 超でも NEEDS_REVIEW にならない、未送信に数えない 3 件（bug `sync-30-large-file-stays-pending`）。「warns above 50 MiB and blocks above 100 MiB」は外から作った commit での確認で、通常の操作では History の 16 MiB の上限が先に効く。NOT VERIFIED：実アプリのフッターとダイアログ
+- 関連コード：`sync/sync-data-boundary.ts`（`scanOutgoing`、`reviewCauseFor`）、`sync/sync-orchestrator.ts`（`checkpointBlock`）、`sync/sync-setup.ts`（`setupBackupDestination`）、`repository-filesystem.ts`・`repository-local-history.ts`（エラーの `paths` と `oversize`）、`secret-patterns.ts`（`isSecretFileName`、`containsSecretMarker`）、`sync/sync-repository.ts`（`writeSquashed`、`publishSquashed`）
+- テスト：`sync/sync-orchestrator.test.ts`（「excluded content committed later blocks the push」「warns above 50 MiB and blocks above 100 MiB」「limit is NEEDS_REVIEW, not a retry」「a secret in a file .gitignore leaves untracked is not read」「a secret in the contents of an ordinary file, removed again」）、`sync/sync-review-fixes.test.ts`（「secrets in other encodings」「removing the offending file clears the block」）、`secret-patterns.test.ts`、`features/backup-sync/renderer/register.test.ts`（「files that stop a send」）、`features/backup-sync/main/backup-sync-main.test.ts`。アプリの通常の操作（保存先の作成と「今すぐ同期」の IPC）は、`features/backup-sync/main/backup-sync-main.test.ts` の「files that stop a send, through setup and Sync now (SYNC-30)」で確かめる。「warns above 50 MiB and blocks above 100 MiB」は外から作った commit での二段目の確認。外の Git ツールで commit 済みの秘密情報から戻る操作は無い（別の作業）。NOT VERIFIED：実アプリのフッターとダイアログ
 - 状態：実装済み
 
 ### SYNC-31 過去の History に入った原本にも効かせる

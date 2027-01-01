@@ -7,7 +7,7 @@
 
 ## 次の一手
 1. このブランチをレビューして取り込む。
-2. SYNC-30 の直し方を PO に確認する（`.specify/bugs/sync-30-*/assessment.md` の Open Questions）。
+2. SYNC-30 の後回し分（外の Git ツールで commit した秘密情報から戻る操作）を別の作業にする。
 
 ## PO 回答分（2027-01-01 に実装）
 - DOCX のキャプション（案 B）：`![[パス]]` はファイル名を印字しない（bug `docx-embed-file-name-caption`）。
@@ -17,9 +17,7 @@
 - SLF-02、SLF-05：要件の文を直した。
 
 ## 未実装
-- SYNC-30：2 件とも再現した。直し方は PO が決める（未修正）。
-  - 秘密情報のファイル名が画面に出ない（bug `sync-30-secret-path-not-shown`）。
-  - 16 MiB を超えるファイルでバックアップが進まず、名前も出ない（bug `sync-30-large-file-stays-pending`）。
+- SYNC-30 の 2 件は 2027-01-01 に直した（bug `sync-30-secret-path-not-shown`、`sync-30-large-file-stays-pending`）。残りは findings.md の後回し分と要確認。下の「テストの状態」の「SYNC-30 の再現 5 件」は直す前の記録。
 
 ## レビュー後の修正（2027-01-01）
 - DOCX：同じ段落に対になっていない `` ` `` があると `![[…]]` の画像が落ちる回帰（db29914 で混入）を直した。

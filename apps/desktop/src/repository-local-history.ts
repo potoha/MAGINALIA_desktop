@@ -112,8 +112,13 @@ export class LocalRepositoryError extends Error {
   public constructor(
     public readonly code: LocalRepositoryErrorCode,
     userMessage: string,
-    /** Files that stop an interrupted receive (`receive-blocked` only). */
+    /**
+     * Files that stop the operation (`receive-blocked`, `unsafe-secret`, an
+     * oversized file). For the screen only; never log them.
+     */
     public readonly paths: readonly string[] = [],
+    /** `limits-exceeded` because of file size, total size or file count. */
+    public readonly oversize: boolean = false,
   ) {
     super(userMessage);
     this.name = "LocalRepositoryError";
@@ -211,6 +216,10 @@ function fail(code: LocalRepositoryErrorCode, message: string): never {
   throw new LocalRepositoryError(code, message);
 }
 
+function failOversize(paths: readonly string[] = []): never {
+  throw new LocalRepositoryError("limits-exceeded", LIMIT_MESSAGE, paths, true);
+}
+
 function isNodeError(error: unknown, code: string): boolean {
   return typeof error === "object"
     && error !== null
@@ -254,7 +263,12 @@ function normalizeUnexpected(
   if (error instanceof LocalRepositoryError) return error;
   if (error instanceof RepositoryFilesystemError) {
     const code = mappedCode(error);
-    return new LocalRepositoryError(code, code === "incomplete-marker" ? INCOMPLETE_MESSAGE : error.userMessage);
+    return new LocalRepositoryError(
+      code,
+      code === "incomplete-marker" ? INCOMPLETE_MESSAGE : error.userMessage,
+      error.paths,
+      error.oversize,
+    );
   }
   return new LocalRepositoryError(fallback, IO_MESSAGE);
 }
@@ -714,7 +728,7 @@ function isSecretPath(pathValue: string): boolean {
 
 function checkSecret(pathValue: string, bytes: Uint8Array): void {
   if (isSecretPath(pathValue) || containsSecretMarker(bytes)) {
-    fail("unsafe-secret", UNSAFE_SECRET_MESSAGE);
+    throw new LocalRepositoryError("unsafe-secret", UNSAFE_SECRET_MESSAGE, [pathValue]);
   }
 }
 
@@ -781,12 +795,10 @@ async function readHeadTree(
       } catch {
         fail("unsafe-tree", UNSAFE_TREE_MESSAGE);
       }
-      if (blob.byteLength > limits.maxFileBytes) fail("limits-exceeded", LIMIT_MESSAGE);
+      if (blob.byteLength > limits.maxFileBytes) failOversize([pathValue]);
       totals.files += 1;
       totals.bytes += blob.byteLength;
-      if (totals.files > limits.maxFiles || totals.bytes > limits.maxTotalBytes) {
-        fail("limits-exceeded", LIMIT_MESSAGE);
-      }
+      if (totals.files > limits.maxFiles || totals.bytes > limits.maxTotalBytes) failOversize();
       checkSecret(pathValue, blob);
       files.push({
         path: pathValue,

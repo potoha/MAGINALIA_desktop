@@ -1,12 +1,14 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { inspect } from "node:util";
 
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { startFakeGitHost, type FakeGitHost } from "../../../../test/fake-git-host.mjs";
 import git from "isomorphic-git";
 import { TempDirs, makeHistoryRoot, writeFile, bareHead, commitFromOtherDevice } from "../../../sync/sync-fixtures.test-helper";
 import { createHistorySnapshot, gitFs } from "../../../repository-local-history";
+import { ensureBackupGitignore } from "../../../sync/sync-data-boundary";
 import { IsomorphicGitTransport } from "../../../sync/git-transport";
 import { loopbackTestEndpoints } from "../../../sync/hosting-endpoints";
 import { allSyncMessageStrings } from "../../../sync/sync-messages";
@@ -285,14 +287,14 @@ describe("backup IPC end to end against the local test host", () => {
   });
 });
 
-// Reproductions of .specify/bugs/sync-30-*: these fail until the product code changes.
+// Regression tests for .specify/bugs/sync-30-*.
 describe("files that stop a send, through setup and Sync now (SYNC-30)", () => {
   const trusted = {};
   const registrations: Array<ReturnType<typeof registerBackupSyncMain>> = [];
   afterAll(() => { for (const registration of registrations) registration.dispose(); });
 
   /** A signed-in app whose open Project is `root`. */
-  async function app(root: string) {
+  async function app(root: string, logged: string[] = []) {
     const ipc = fakeIpc();
     const userData = await temp.make("maginalia-userdata-");
     registrations.push(registerBackupSyncMain({
@@ -305,7 +307,7 @@ describe("files that stop a send, through setup and Sync now (SYNC-30)", () => {
       isTrustedSender: (sender) => sender === trusted,
       isPackaged: false,
       env: { MAGINALIA_TEST_SYNC_HOST: host.url, MAGINALIA_TEST_SYNC_CLIENT_ID: host.clientId },
-      log: () => undefined
+      log: (line) => { logged.push(line); }
     }));
     host.controls.device("pending");
     await ipc.invoke(trusted, BACKUP_SIGN_IN_BEGIN_CHANNEL);
@@ -342,6 +344,35 @@ describe("files that stop a send, through setup and Sync now (SYNC-30)", () => {
     const created = await (await app(root)).create();
     expect(host.controls.repoRecord(host.login, "maginalia-project-abcdef80")).toBeNull();
     expect(shown(created)).toMatchObject({ kind: "error", findings: ["notes/メモ.md"] });
+  }, 60_000);
+
+  it("the named path never reaches the log", async () => {
+    const root = await makeHistoryRoot(temp, "project", "ログ", "abcdefc0-2222-4333-8444-555555555555");
+    const logged: string[] = [];
+    const consoleSpies = (["log", "info", "warn", "error", "debug"] as const)
+      .map((method) => vi.spyOn(console, method).mockImplementation((...args) => { logged.push(inspect(args)); }));
+    try {
+      const t = await app(root, logged);
+      await t.create();
+      await writeFile(root, "notes/メモ.md", FAKE_SECRET);
+      expect((await t.syncNow()).status?.findings).toEqual(["notes/メモ.md"]);
+      expect(logged.join("\n")).toContain("checkpoint.blocked");
+      expect(logged.join("\n")).not.toContain("メモ");
+    } finally {
+      for (const spy of consoleSpies) spy.mockRestore();
+    }
+  }, 60_000);
+
+  it("creates nothing when History exists and .gitignore needs no new line", async () => {
+    const root = await makeHistoryRoot(temp, "project", "追記なし", "abcdefd0-2222-4333-8444-555555555555");
+    await ensureBackupGitignore(root, "project");
+    await createHistorySnapshot(root);
+    await writeFile(root, "資料/論文.pdf", Buffer.alloc(16 * 1024 * 1024 + 1, "a "));
+    const t = await app(root);
+    const created = await t.create();
+    expect(host.controls.repoRecord(host.login, "maginalia-project-abcdefd0")).toBeNull();
+    expect(shown(created)).toMatchObject({ kind: "error", state: "NOT_CONFIGURED", findings: ["資料/論文.pdf"] });
+    expect(created.message).toContain("assets");
   }, 60_000);
 
   it("a file over the History limit of 16 MiB is sent, or is named as the cause", async () => {

@@ -122,6 +122,21 @@ function failureFromHistory(error: unknown): SyncFailure {
   return toSyncFailure(error);
 }
 
+/**
+ * A checkpoint that cannot be made until the person changes a file (SYNC-30):
+ * why, and the file to name on screen. Null for every other failure. A total or
+ * count limit has no single file to blame, so it names none.
+ */
+export function checkpointBlock(error: unknown): { readonly cause: NeedsReviewCause; readonly findings: readonly BoundaryFinding[] } | null {
+  if (!(error instanceof LocalRepositoryError)) return null;
+  const secret = error.code === "unsafe-secret";
+  if (!secret && !(error.code === "limits-exceeded" && error.oversize)) return null;
+  return {
+    cause: secret ? "secret-detected" : "file-too-large",
+    findings: error.paths.map((path) => ({ kind: secret ? "secret" as const : "too-large" as const, path })),
+  };
+}
+
 const MAX_DECISION_ROUNDS = 3;
 /** Triggers that may move the working tree (behind → fast-forward). */
 export const FAST_FORWARD_TRIGGERS: ReadonlySet<SyncTrigger> = new Set(["explicit", "project-open", "startup", "setup"]);
@@ -210,7 +225,12 @@ export async function runSync(root: string, deps: SyncDeps, options: SyncRunOpti
           findings: error.paths.map((path) => ({ kind: "excluded" as const, path })),
         });
       }
-      if (error instanceof LocalRepositoryError && (error.code === "unsafe-secret" || error.code === "unsafe-path")) {
+      const blocked = checkpointBlock(error);
+      if (blocked) {
+        logger.log({ event: "checkpoint.blocked", fields: { findings: blocked.findings.length } });
+        return result(state("NEEDS_REVIEW", blocked.cause), "blocked", { findings: blocked.findings, recoveredReceive });
+      }
+      if (error instanceof LocalRepositoryError && error.code === "unsafe-path") {
         return result(state("NEEDS_REVIEW", "secret-detected"), "blocked", { code: "local-history", recoveredReceive });
       }
       const failure = failureFromHistory(error);
