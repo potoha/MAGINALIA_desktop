@@ -31,7 +31,7 @@
   - CRLF の既知の 3 件：`installer-shortcut.test.ts`。
   - 時間切れ 1 件：`project-service.test.ts` の SLF-04。単独の再実行では通った。
   - この作業ツリーだけの環境の 3 件：`renderer-notices.test.ts`、`exo/natural` の `icons.test.ts`、`shelf-native-mutex.test.ts`。作業ツリーの直下の `node_modules` に依存が入っておらず、native の addon もビルドしていないため。元のチェックアウトでの確認はしていない。
-- `fix/traceability-findings` で直した件（REV-04、REV-24、REV-26、CIT-02、FIX-02、EDT-16、EXP-06 など）は、このブランチには未反映。EDT-15 を含め、何が直ったかは取り込みのときに確かめる。
+- `fix/traceability-findings` には、REV-04、REV-24、REV-26、CIT-02、FIX-02、EDT-15、EDT-16、EXP-06 の修正コミットがある（`git log 0de750b..fix/traceability-findings`）。このブランチには未反映で、取り込み後の結果は未確認。
 
 ## smoke（2027-01-01）
 - 仕様書が名前を挙げる smoke のうち 44 本が PASS。`image-drag-align` と `exo-natural-window` は、他の処理と同時の 1 回目は失敗し、単独の再実行で PASS。
