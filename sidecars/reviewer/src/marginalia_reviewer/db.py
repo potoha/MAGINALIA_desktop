@@ -640,8 +640,7 @@ class Workspace:
                               status=?, error_summary=NULL, updated_at=?
                        WHERE id=? AND image_path=? AND status NOT IN ('APPROVED','RUNNING')
                          AND """ + live_page_sql("pages"),
-                    (str(new_path), width, height, json.dumps(mobile, ensure_ascii=False),
-                     None if is_rotated_copy(old_path) else str(old_path), status, now,
+                    (str(new_path), width, height, json.dumps(mobile, ensure_ascii=False), str(old_path), status, now,
                      page_id, page["image_path"]),
                 )
                 if result.rowcount != 1:
@@ -665,11 +664,14 @@ class Workspace:
             # Covers conflicts, SQL errors and a failing commit: the new file is never referenced.
             new_path.unlink(missing_ok=True)
             raise
-        if old_path != new_path and is_rotated_copy(old_path):
+        # A folder name alone does not prove we wrote a file. Only a page that already recorded its original
+        # is on a copy, and the original itself is never removed.
+        original = page["original_image_path"]
+        if original is not None and old_path != Path(str(original)) and is_rotated_copy(old_path):
             try:
-                old_path.unlink(missing_ok=True)  # only copies in the dedicated subdirectory are removed
-            except OSError:
-                LOGGER.warning("could not remove superseded rotated image %s", old_path, exc_info=True)
+                old_path.unlink(missing_ok=True)
+            except OSError as exc:  # no traceback: OS messages carry the absolute path
+                LOGGER.warning("could not remove superseded rotated image %s (%s)", old_path.name, type(exc).__name__)
         return {"width": width, "height": height, "status": status}
 
     def update_annotation(self, annotation_id: str, fields: dict[str, str]) -> bool:
@@ -1463,9 +1465,9 @@ class Workspace:
                 if resolved.is_file():
                     resolved.unlink()
                     removed += 1
-            except OSError:
+            except OSError as exc:  # no traceback: OS messages carry the absolute path
                 failed += 1
-                LOGGER.warning("could not remove %s", resolved.name, exc_info=True)
+                LOGGER.warning("could not remove %s (%s)", resolved.name, type(exc).__name__)
         return removed, failed
 
     @staticmethod
@@ -1532,8 +1534,8 @@ class Workspace:
                     target = orphaned / f"{entry.name}.{suffix}"
                     suffix += 1
                 resolved.rename(target)
-            except OSError:
-                LOGGER.warning("could not move orphan import directory %s", entry.name, exc_info=True)
+            except OSError as error:
+                LOGGER.warning("could not move orphan import directory %s (%s)", entry.name, type(error).__name__)
                 continue
             LOGGER.info("moved orphan import directory %s to %s/%s", entry.name, ORPHAN_DIRNAME, target.name)
             moved += 1

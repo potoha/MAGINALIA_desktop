@@ -8,7 +8,7 @@ import sharp from "sharp";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createExportPresentationSettings } from "./export-presentation-settings";
-import { validateDocxArtifactFile, writeDocxWithPandoc } from "./export-docx";
+import { captionInImageParagraph, validateDocxArtifactFile, writeDocxWithPandoc } from "./export-docx";
 import { createExportDocumentModel } from "./renderer/export-document-model";
 
 const model = (source: string) => createExportDocumentModel(source);
@@ -187,8 +187,10 @@ describe("Pandoc DOCX adapter", () => {
     const document = strFromU8(files["word/document.xml"]!);
     expect(document).toContain('<w:pStyle w:val="NoIndent"');
     expect(document).not.toContain("&lt;&lt;");
-    const style = /<w:style\b[^>]*w:styleId="NoIndent"[\s\S]*?<\/w:style>/u.exec(strFromU8(files["word/styles.xml"]!))?.[0];
-    expect(style).toContain('<w:ind w:firstLineChars="0"/>');
+    const styles = strFromU8(files["word/styles.xml"]!);
+    expect(styles.match(/w:styleId="NoIndent"/gu)).toHaveLength(1);
+    const style = /<w:style\b[^>]*w:styleId="NoIndent"[\s\S]*?<\/w:style>/u.exec(styles)?.[0];
+    expect(style).toMatch(/<w:ind w:firstLineChars="0"\s*\/>/u);
   });
 
   pandocIt("aligns an image paragraph with its own style (EDT-16)", async () => {
@@ -200,8 +202,51 @@ describe("Pandoc DOCX adapter", () => {
     const files = unzipSync(await readFile(output));
     expect(strFromU8(files["word/document.xml"]!)).toContain('<w:pStyle w:val="ImageRight"');
     const style = /<w:style\b[^>]*w:styleId="ImageRight"[\s\S]*?<\/w:style>/u.exec(strFromU8(files["word/styles.xml"]!))?.[0];
-    expect(style).toContain('<w:jc w:val="right"/>');
-    expect(style).toContain('<w:ind w:firstLineChars="0"/>');
+    expect(style).toMatch(/<w:jc w:val="right"\s*\/>/u);
+    expect(style).toMatch(/<w:ind w:firstLineChars="0"\s*\/>/u);
+  });
+
+  pandocIt("keeps the caption inside an aligned image paragraph and leaves other images as figures (EDT-16)", async () => {
+    const { output } = await fixture();
+    const png = await sharp({ create: { width: 40, height: 20, channels: 3, background: "#468" } }).png().toBuffer();
+    const image = { mimeType: "image/png" as const, dataUrl: `data:image/png;base64,${png.toString("base64")}` };
+    const images = new Map([["a.png", image], ["b.png", image]]);
+    const source = "---\nimage-align:\n  a.png: center\n---\n\n![1. 図](a.png)\n\n![](a.png)\n\n![素の図](b.png)\n";
+    await writeDocxWithPandoc(output, model(source), createExportPresentationSettings(), pandoc!, images);
+    const document = strFromU8(unzipSync(await readFile(output))["word/document.xml"]!);
+    const paragraphs = (document.match(/<w:p>[\s\S]*?<\/w:p>/gu) ?? []).map((paragraph) => ({
+      style: /<w:pStyle w:val="([^"]+)"/u.exec(paragraph)?.[1],
+      text: [...paragraph.matchAll(/<w:t[^>]*>([^<]*)<\/w:t>/gu)].map((match) => match[1]).join(""),
+      images: paragraph.match(/<w:drawing>/gu)?.length ?? 0,
+      breaks: paragraph.match(/<w:br\s*\/>/gu)?.length ?? 0
+    }));
+    expect(paragraphs).toEqual([
+      { style: "ImageCenter", text: "1. 図", images: 1, breaks: 1 },
+      { style: "ImageCenter", text: "", images: 1, breaks: 0 },
+      { style: "CaptionedFigure", text: "", images: 1, breaks: 0 },
+      { style: "ImageCaption", text: "素の図", images: 0, breaks: 0 }
+    ]);
+    expect(document).toMatch(/<w:rStyle w:val="ImageCaptionText"\s*\/>/u);
+  });
+
+  it("escapes alt characters that would pair across the two copies of an aligned image's caption (EDT-16)", () => {
+    const written = (alt: string) => captionInImageParagraph(`::: {custom-style="Image Left"}\n![${alt}](a.png){width=1in}\n:::\n`);
+    for (const [alt, escaped] of [["a`b", "a\\`b"], ["a$b", "a\\$b"], ["a[b", "a\\[b"], ["^a", "\\^a"], ["`x` と $y^2$", "`x` と $y^2$"], ["a\\`b", "a\\`b"]] as const) {
+      expect(written(alt), alt).toContain(`![${escaped}](a.png)`);
+      expect(written(alt), alt).toContain(`[${escaped}]{custom-style=`);
+    }
+  });
+
+  pandocIt("keeps an aligned image and its caption when the alt text holds special characters (EDT-16)", async () => {
+    const { output } = await fixture();
+    const png = await sharp({ create: { width: 40, height: 20, channels: 3, background: "#468" } }).png().toBuffer();
+    const images = new Map([["a.png", { mimeType: "image/png" as const, dataUrl: `data:image/png;base64,${png.toString("base64")}` }]]);
+    for (const alt of ["a`b", "a$b", "a[b", "^a"]) {
+      await writeDocxWithPandoc(output, model(`---\nimage-align: left\n---\n\n![${alt}](a.png)\n`), createExportPresentationSettings(), pandoc!, images);
+      const document = strFromU8(unzipSync(await readFile(output))["word/document.xml"]!);
+      expect(document.match(/<w:drawing>/gu) ?? [], alt).toHaveLength(1);
+      expect([...document.matchAll(/<w:t[^>]*>([^<]*)<\/w:t>/gu)].map((match) => match[1]).join(""), alt).toBe(alt);
+    }
   });
 
   pandocIt("maps every paper size to its intended dimensions and respects orientation", async () => {

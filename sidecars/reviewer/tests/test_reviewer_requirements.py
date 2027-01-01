@@ -159,6 +159,9 @@ def test_rev_04_original_in_a_folder_named_rotated_is_never_deleted(tmp_path: Pa
         db.execute("UPDATE pages SET image_path=?", (str(original),))
     assert rotate(client, headers, page_id, 90).status_code == 200
     assert original.is_file()
+    first_copy = image_file(client, page_id)
+    assert rotate(client, headers, page_id, 90).status_code == 200
+    assert original.is_file() and not first_copy.exists()
 
 
 def test_rev_06_unreadable_image_is_422_and_changes_nothing(tmp_path: Path) -> None:
@@ -537,6 +540,24 @@ def test_rev_24_failed_removal_is_logged_without_the_absolute_path(
     monkeypatch.undo()
     assert response.json()["filesFailed"] == 1
     assert "could not remove" in caplog.text
+    assert tmp_path.name not in caplog.text
+
+
+def test_rev_24_failed_removal_of_an_old_copy_is_logged_without_the_absolute_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    client, headers, page_id, _ = setup(tmp_path)
+    assert rotate(client, headers, page_id, 90).status_code == 200
+    old_copy = image_file(client, page_id)
+
+    def locked(self: Path, *args: object, **kwargs: object) -> None:
+        if self == old_copy:
+            raise PermissionError(13, "locked", str(self))
+
+    monkeypatch.setattr(Path, "unlink", locked)
+    with caplog.at_level(logging.INFO, logger="marginalia_reviewer"):
+        assert rotate(client, headers, page_id, 90).status_code == 200
+    assert "could not remove superseded" in caplog.text and old_copy.name in caplog.text
     assert tmp_path.name not in caplog.text
 
 

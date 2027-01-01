@@ -2,6 +2,7 @@
 """Trash (soft delete / restore / purge) for quotes, pages and imports."""
 from __future__ import annotations
 
+import logging
 import os
 import re
 import shutil
@@ -884,6 +885,24 @@ def test_sweep_moves_old_orphans_into_dot_orphaned_and_never_deletes(tmp_path: P
     assert not again.exists()
     assert (imports_dir / ".orphaned" / f"{name}.1" / "images" / "x.jpg").is_file()
     assert (moved / "images" / "x.jpg").is_file()
+
+
+def test_sweep_logs_a_failed_move_without_the_absolute_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    client, headers = make_client(tmp_path)
+    import_bundle(client, headers, tmp_path, [cap("c1", 12)])
+    orphan = _orphan(tmp_path / "workspace" / "imports")
+    _age(orphan)
+
+    def locked(self: Path, target: object) -> None:
+        raise PermissionError(13, "locked", str(self), None, str(target))  # the OS message names both full paths
+
+    monkeypatch.setattr(Path, "rename", locked)
+    with caplog.at_level(logging.INFO, logger="marginalia_reviewer"):
+        create_app(Settings(workspace=tmp_path / "workspace"))
+    assert orphan.name in caplog.text and "PermissionError" in caplog.text
+    assert tmp_path.name not in caplog.text
 
 
 def test_sweep_does_nothing_when_the_imports_table_is_empty(tmp_path: Path) -> None:

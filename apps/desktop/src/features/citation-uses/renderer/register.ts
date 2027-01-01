@@ -63,16 +63,16 @@ function place(use: CitationUse): CitationRow<CitationUse> {
 export function registerCitationUses(deps: RegisterCitationUsesDeps): () => void {
   let running = false;
 
-  async function reveal(project: CitationProjectPort, use: CitationUse): Promise<void> {
+  async function reveal(project: CitationProjectPort, use: CitationUse, documents: readonly CitationDocument[]): Promise<void> {
     const opened = await project.open(use.fileId).catch(() => false);
     if (!opened) {
       deps.reportStatus({ level: "error", message: `「${use.displayName}」を開けませんでした。引用の記録はそのままです。` });
       return;
     }
     const text = deps.writing.getDocumentState()?.currentText ?? "";
-    // The document may have changed since it was read: find the same marker again, nearest to where it was.
-    const marker = (await project.read({ fileId: use.fileId, displayName: use.displayName }).catch(() => ({ kind: "error" as const })));
-    const original = marker.kind === "ok" ? marker.text.slice(use.offset, use.offset + use.length) : "";
+    // The document may have changed since it was listed: find the same marker (as listed) again, nearest to where it was.
+    const listed = documents.find((document) => document.fileId === use.fileId)?.text ?? "";
+    const original = listed.slice(use.offset, use.offset + use.length);
     let offset = original.length > 0 && text.slice(use.offset, use.offset + use.length) === original ? use.offset : -1;
     if (offset < 0 && original.length > 0) {
       let best = -1;
@@ -116,7 +116,7 @@ export function registerCitationUses(deps: RegisterCitationUsesDeps): () => void
       sections: [{ heading, rows: uses.map(place) }],
       problems
     });
-    if (picked !== null) await reveal(project, picked);
+    if (picked !== null) await reveal(project, picked, documents);
   });
 
   const list = () => guarded(async () => {
@@ -154,7 +154,7 @@ export function registerCitationUses(deps: RegisterCitationUsesDeps): () => void
       })),
       problems
     });
-    if (picked !== null) await reveal(project, picked);
+    if (picked !== null) await reveal(project, picked, documents);
   });
 
   const handlers: Record<string, () => Promise<void>> = { "maginalia.citations.findUses": findUses, "maginalia.citations.list": list };

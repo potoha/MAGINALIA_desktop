@@ -113,26 +113,32 @@ function styleWithJustification(styleXml: string, styleId: string, jc: string): 
   return styleXml.replace(match[0], updated);
 }
 
+/** A custom paragraph style based on Body Text, unless the template already has it. */
+function withParagraphStyle(stylesXml: string, styleId: string, name: string): string {
+  if (stylesXml.includes(`w:styleId="${styleId}"`)) return stylesXml;
+  return stylesXml.replace("</w:styles>", `<w:style w:type="paragraph" w:customStyle="1" w:styleId="${styleId}"><w:name w:val="${name}"/><w:basedOn w:val="BodyText"/><w:qFormat/></w:style></w:styles>`);
+}
+
 function setParagraphIndent(stylesXml: string, enabled: boolean): string {
   // Pandoc emits ordinary Markdown prose as BodyText/FirstParagraph. Compact
   // is used for list and table content and must not inherit body indentation.
   let result = styleWithIndent(stylesXml, "BodyText", enabled ? "100" : null);
   result = styleWithIndent(result, "FirstParagraph", enabled ? "100" : null);
   result = styleWithIndent(result, "Compact", "0");
-  // EDT-15: Pandoc adds the custom style "No Indent" only when a paragraph uses it.
-  if (/w:styleId="NoIndent"/u.test(result)) result = styleWithIndent(result, "NoIndent", "0");
+  // EDT-15: Pandoc adds "No Indent" only to its output, too late for this tweak; it reuses a style of that name.
+  result = styleWithIndent(withParagraphStyle(result, "NoIndent", "No Indent"), "NoIndent", "0");
   // EDT-16: likewise the image alignment styles: no first-line indent, and the paragraph aligned.
   for (const style of Object.values(DOCX_IMAGE_ALIGN_STYLES)) {
-    if (new RegExp(`w:styleId="${style.id}"`, "u").test(result)) result = styleWithJustification(styleWithIndent(result, style.id, "0"), style.id, style.jc);
+    result = styleWithJustification(styleWithIndent(withParagraphStyle(result, style.id, style.name), style.id, "0"), style.id, style.jc);
   }
   return result;
 }
 
-/** Word character styles that Pandoc finds by name: 傍点 as Word's own 傍点 (#174), and the 注1 of a collected note (SYN-12). */
+/** Word character styles that Pandoc finds by name: 傍点 as Word's own 傍点 (#174), the 注1 of a collected note (SYN-12) and the caption of an aligned image (EDT-16). */
 function withCharacterStyles(stylesXml: string): string {
   const style = (id: string, name: string, format: string): string => stylesXml.includes(`w:styleId="${id}"`) ? ""
     : `<w:style w:type="character" w:customStyle="1" w:styleId="${id}"><w:name w:val="${name}"/><w:rPr>${format}</w:rPr></w:style>`;
-  return stylesXml.replace("</w:styles>", `${style("Bouten", "Bouten", '<w:em w:val="dot"/>')}${style("NoteCall", "Note Call", '<w:vertAlign w:val="superscript"/>')}</w:styles>`);
+  return stylesXml.replace("</w:styles>", `${style("Bouten", "Bouten", '<w:em w:val="dot"/>')}${style("NoteCall", "Note Call", '<w:vertAlign w:val="superscript"/>')}${style("ImageCaptionText", "Image Caption Text", "<w:i/>")}</w:styles>`);
 }
 
 function headerParagraph(settings: ExportPresentationSettings): string | null {
@@ -456,6 +462,33 @@ export function imageAlignDocxParagraph(markdown: string, alignment: ImageAlignm
   return align === null ? null : styledDocxParagraph(markdown, DOCX_IMAGE_ALIGN_STYLES[align].name);
 }
 
+/**
+ * EDT-16: the alt text is written twice in one paragraph, so an unpaired `` ` `` or `$` would pair with its own copy
+ * and swallow the image; `[` and a leading `^` break the caption span. Escapes those; closed code and math stay.
+ */
+function escapeRepeatedAlt(alt: string): string {
+  const escaped = alt.replace(
+    /\\.|(`+)(?:[^`]|(?!\1)`+)*?\1(?!`)|\$(?![\s$])(?:\\.|[^\\$])*?(?<![\s\\])\$(?!\d)|[`$[]/gu,
+    (token) => (token.length === 1 ? `\\${token}` : token)
+  );
+  return escaped.startsWith("^") ? `\\${escaped}` : escaped;
+}
+
+/**
+ * EDT-16: Pandoc turns a lone image with alt text into a figure, which drops the paragraph's style. In an aligned
+ * paragraph the caption therefore follows a line break inside the same paragraph.
+ */
+export function captionInImageParagraph(markdown: string): string {
+  return markdown.replace(
+    /^(:::[^\n]*\n\s*)!\[((?:\\.|[^\\\]])*)\](\([^\s)]+\)\{[^}\n]*\})[ \t]*(?=\r?\n:::)/u,
+    (whole, open: string, alt: string, target: string) => {
+      if (alt.trim().length === 0) return whole;
+      const caption = escapeRepeatedAlt(alt);
+      return `${open}![${caption}]${target}\`<w:r><w:br/></w:r>\`{=openxml}[${caption}]{custom-style="Image Caption Text"}`;
+    }
+  );
+}
+
 function markdownWithDocxImages(
   model: ExportDocumentModel,
   images: ExportImageAssets,
@@ -470,7 +503,7 @@ function markdownWithDocxImages(
     if (block.kind === "note") return noIndentDocxParagraph(`注${block.noteNumber}　${rewriteInlineImages(block.markdown, images, resources)}`);
     if (block.kind === "paragraph" && !startsWithNoIndent(block.markdown)) {
       const aligned = imageAlignDocxParagraph(block.markdown, alignment);
-      if (aligned !== null) return rewriteInlineImages(aligned, images, resources);
+      if (aligned !== null) return captionInImageParagraph(rewriteInlineImages(aligned, images, resources));
     }
     if (block.kind === "paragraph" && startsWithNoIndent(block.markdown)) return noIndentDocxParagraph(rewriteInlineImages(stripNoIndent(block.markdown), images, resources));
     const written = rewriteInlineImages(block.markdown, images, resources);
