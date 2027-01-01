@@ -1,6 +1,6 @@
 // 仕様: BED-06
 import { describe, expect, it, vi } from "vitest";
-import { importDroppedImageIntoDocument } from "./dropped-image";
+import { IMPORTABLE_IMAGE_TYPES, importDroppedImageIntoDocument, type DroppedImageWritingPort } from "./dropped-image";
 
 const target = {
   documentId: "11111111-1111-4111-8111-111111111111" as never,
@@ -44,5 +44,19 @@ describe("dropped image insertion", () => {
     expect(result).toMatchObject({ kind: "error", message: expect.any(String) });
     expect(importImage).not.toHaveBeenCalled();
     expect(insertMarkdownText).not.toHaveBeenCalled();
+  });
+
+  it("offers only what can be imported, and gives every reason in Japanese (BED-06)", async () => {
+    expect(IMPORTABLE_IMAGE_TYPES.split(",")).toEqual(["image/png", "image/jpeg", "image/webp"]);
+    const imported = { kind: "imported" as const, relativePath: "assets/figure.webp", mimeType: "image/webp" };
+    const run = (writing: Partial<DroppedImageWritingPort>, importImage: () => Promise<typeof imported> = async () => imported) =>
+      importDroppedImageIntoDocument({ writing: { captureInsertionTarget: () => target, isInsertionTargetCurrent: () => true, insertMarkdownText: () => true, ...writing }, importImage });
+    const refused = await Promise.all([
+      run({ captureInsertionTarget: () => null }),
+      run({ isInsertionTargetCurrent: () => false }),
+      run({ insertMarkdownText: () => false }),
+      run({}, async () => { throw new Error("EIO"); })
+    ]);
+    for (const result of refused) expect(result).toMatchObject({ kind: "error", message: expect.stringMatching(/[ぁ-ん].*。$/u) });
   });
 });

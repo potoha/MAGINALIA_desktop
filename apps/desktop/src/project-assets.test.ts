@@ -131,7 +131,7 @@ describe("ProjectAssetService", () => {
       const bytes = kind === "cut" ? (await image.png().toBuffer()).subarray(0, 60) : await image.toFormat(kind).toBuffer();
       await writeFile(source, bytes);
       const result = await assets.importDroppedImageForOwner(owner, projectId, source, true);
-      expect(result).toMatchObject({ kind: "error", message: expect.any(String) });
+      expect(result).toMatchObject({ kind: "error", message: expect.stringMatching(/[ぁ-ん]/u) });
       await expect(access(path.join(root, "assets"))).rejects.toMatchObject({ code: "ENOENT" });
       expect(await readFile(source)).toEqual(bytes);
     });

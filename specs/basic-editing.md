@@ -34,15 +34,11 @@
 - テスト：`renderer/markdown-commands.test.ts`
 
 ### BED-06 画像を入れる
-- 受け入れ条件：選ぶ窓、または原稿へのドラッグで、PNG・JPEG・WebP を Project の `assets/` に写し、原稿には Project の中の相対パスで入れる。ふだんは長い辺 1,600px までの WebP に縮め、撮影場所などの付加情報を落とす。設定で切ると元の形式のまま写す。元のファイルは変えない。同じ名前があれば別の名前にし、上書きしない。大きすぎるもの（25MB 超）、拡張子と中身が合わないもの、読めない形式では、ファイルも原稿も変えずに理由を出す。取り込みの間に原稿が変わったら、原稿には入れない。Project の文書を開いていないときは使えない。
-- 関連コード：`project-assets.ts`（`importDroppedImageForOwner`、`checkedSourceImage`、`writeCollisionSafeAsset`）、`renderer/dropped-image.ts`（`importDroppedImageIntoDocument`）
+- 受け入れ条件：選ぶ窓、または原稿へのドラッグで、PNG・JPEG・WebP を Project の `assets/` に写し、原稿には Project の中の相対パスで入れる。ふだんは長い辺 1,600px までの WebP に縮め、撮影場所などの付加情報を落とす。設定で切ると元の形式のまま写す。元のファイルは変えない。同じ名前があれば別の名前にし、上書きしない。大きすぎるもの（25MB 超）、拡張子と中身が合わないもの、読めない形式では、ファイルも原稿も変えずに、日本語で理由を出す。GIF は取り込まず、選ぶ窓にも出さない。取り込みの間に原稿が変わったら、原稿には入れない。Project の文書を開いていないときは使えない。
+- 関連コード：`project-assets.ts`（`importDroppedImageForOwner`、`checkedSourceImage`、`writeCollisionSafeAsset`）、`renderer/dropped-image.ts`（`importDroppedImageIntoDocument`、`IMPORTABLE_IMAGE_TYPES`）
 - テスト：`project-assets.test.ts`、`renderer/dropped-image.test.ts`。NOT VERIFIED：選ぶ窓とドラッグの操作、断った理由が画面に出ること（実アプリで、画像と 25MB を超える画像を 1 つずつ、両方の方法で入れる）
 
 ### BED-07 文書のプロパティ
 - 受け入れ条件：文書の先頭のプロパティ（front matter）の題名・種類・タグなどを、欄から直せる（classic。ほかの画面ではソースコードで直す）。書き換えるのは、値の変わった項目だけにする。ほかの項目、コメント、本文、改行の種類、BOM は 1 バイトも変えない（画像の揃えを変えたときは EDT-16）。先頭の見出し 1 が前の題名と同じときだけ、見出しも新しい題名にする。閉じていないプロパティや読めない YAML は書き換えない。ほかの項目に影響せずに直せない書き方（直す値を別の項目が参照している、全体を `{…}` で書いている、直す項目のキーと値の間にコメントがあるなど）では、何も変えずに、ソースコードで直すよう伝える。欄を直している間に原稿が変わったら、古い内容としてあつかい、別の文書や新しい内容の上には書かない。
 - 関連コード：`renderer/document-properties.ts`（`readDocumentProperties`、`applyDocumentProperties`）、`renderer/properties-target.ts`（`ownsCurrentPropertiesTarget`、`shouldPreserveUnappliedPropertiesForm`）
 - テスト：`renderer/document-properties.test.ts`、`renderer/properties-target.test.ts`
-
-## 要確認
-- 画像を選ぶ窓では GIF も選べるが、取り込みは GIF を断る（BED-06）。どちらに揃えるかは未決定。
-- 画像の取り込みを断るときの知らせは、英語のまま。
