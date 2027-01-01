@@ -66,3 +66,6 @@
 | SYN-05〜SYN-12 | `editor-cm6-smoke.mjs`、`notes-smoke.mjs` は、この PC に `playwright-core` が無く実行していない。`special-syntax-pdf.cjs` も実行していない。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認 | 2027-01-01 |
 | NUM-01, NUM-02, NUM-04〜NUM-06 | `number-notation-smoke.mjs` は、この PC に `playwright-core` が無く実行していない。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認 | 2027-01-01 |
 | PRE-01, PRE-02, PRE-05〜PRE-07 | `preflight-smoke.mjs`、`quote-length-smoke.mjs` は、この PC に `playwright-core` が無く実行していない。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認 | 2027-01-01 |
+| IUI-04 | 要件のテスト欄は「`renderer/command-registry` の単体テスト」を挙げていたが、挿入の検索語や `addKeywords` を確かめる単体テストは無い。対応表から外した | `renderer/command-registry.test.ts` |
+| IUI-01, IUI-02, IUI-05 | `insertion-ui.test.ts` の見出しとコメントは、インストーラーの略称 INS（INS-01〜05）を使っていて、IUI のつもりと読める。名前は変えず、IUI の ID のコメントを足した | `features/insertion-ui/insertion-ui.test.ts`、`features/insertion-ui/manifest.ts` |
+| IUI-01〜IUI-07 | `insertion-ui-smoke.mjs`、`preflight-smoke.mjs`、`manuscript-count-smoke.mjs` は、この PC に `playwright-core` が無く実行していない。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認 | 2027-01-01 |

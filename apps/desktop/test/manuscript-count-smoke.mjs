@@ -1,3 +1,4 @@
+// IUI-07: 見出し pressed again and again on the toolbar.
 // Real Electron smoke for the ribbon and the footer of the writing screen (PO 2026-12-25): 「見出し」 of
 // MSC-01, MSC-02, MSC-04: the footer, the pages and the breakdown on the real screen.
 // the toolbar pressed again and again, and the counter (characters, 原稿用紙, pages, the Project), whose

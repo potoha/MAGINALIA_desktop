@@ -6,6 +6,7 @@ function press(text: string, start: number, end = start): { text: string; start:
   return { text: text.slice(0, edit.range.start) + edit.replacement + text.slice(edit.range.end), ...edit.selection };
 }
 
+// IUI-07: the heading level cycles on each press.
 describe("cycleHeading", () => {
   it("goes body, 1 to 6, and back to the body, with the caret on the same character", () => {
     let state = press("前\nはじめに\n後", 4);

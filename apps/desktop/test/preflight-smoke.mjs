@@ -1,3 +1,4 @@
+// IUI-06: the editorial marks from the palette and the context menu.
 // PRE-01, PRE-02, PRE-05, PRE-06: the list and the jump on the real screen.
 // Real Electron smoke for 0.2.9 (#123): quoter's editorial marks (〔 〕, （ママ）, （傍点引用者）) and the
 // pre-export check (書き出し前のチェック) from the palette, with jump-to-issue.
