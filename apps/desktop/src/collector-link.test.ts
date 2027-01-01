@@ -83,6 +83,7 @@ describe("Collector link paths and parsing", () => {
     expect(parseCollectorContact(null)).toBeNull();
   });
 
+  // WIZ-12
   it("counts a contact as recent for ten minutes", () => {
     const now = Date.parse("2026-12-09T03:10:00.000Z");
     const contact = (at: string) => ({ contactedAt: at, extensionVersion: "0.3.0", hostVersion: "0.2.1" });
@@ -163,6 +164,7 @@ describe("Collector link helpers", () => {
     expect(await failing.handle({ intent: "openBrowserExtensions", browser: "chrome" })).toEqual({ kind: "browser-extensions", browser: "chrome", result: "failed" });
   });
 
+  // WIZ-11
   it("copies or reveals only the fixed folders, and the old folder only when it exists", async () => {
     const d = deps();
     const link = createCollectorLink(d);

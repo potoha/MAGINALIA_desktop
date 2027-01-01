@@ -79,3 +79,4 @@
 | MOD-01〜MOD-05, MOD-07, MOD-08 | `mod-manager-smoke.mjs` は、この PC に `playwright-core` が無く実行していない。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認 | 2027-01-01 |
 | INS-08, INS-09 | `web-install-smoke.mjs` は今回実行していない（画面を通す検査は実行しない指示。NDLOCR のパックも要る）。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認 | 2027-01-01 |
 | COL-13 | `collector-wizard-smoke.mjs` は今回実行していない（画面を通す検査は実行しない指示。`playwright-core` も無い）。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認 | 2027-01-01 |
+| WIZ-01, WIZ-03, WIZ-04, WIZ-11, WIZ-13 | `collector-wizard-smoke.mjs` は今回実行していない。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認 | 2027-01-01 |
