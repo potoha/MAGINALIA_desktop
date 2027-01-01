@@ -24,6 +24,7 @@ function input(registry: SettingsRegistry, overrides: Partial<PanelViewInput> = 
   return { settings: registry, query: "", selectedCategory: null, errors: new Map(), drafts: new Map(), ...overrides };
 }
 
+// SET-02, SET-03, SET-13.
 describe("buildPanelView: categories and sections (SET-02)", () => {
   it("lists every category as one nav item and one section, with the first category selected", () => {
     const view = buildPanelView(input(fixture()));

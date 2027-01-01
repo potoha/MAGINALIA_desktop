@@ -1,3 +1,4 @@
+// SET-14: the settings smoke on the new tab.
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";

@@ -82,7 +82,7 @@
 - [x] T043 [US1] 対応づけ: `specs/natural-files.md`
 - [x] T044 [US1] 対応づけ: `specs/natural-toolbar.md`
 - [x] T045 [US1] 対応づけ: `specs/natural-windows.md`
-- [ ] T046 [US1] 対応づけ: `specs/settings-panel.md`
+- [x] T046 [US1] 対応づけ: `specs/settings-panel.md`
 - [ ] T047 [US1] 対応づけ: `specs/theme.md`
 - [ ] T048 [US1] 対応づけ: `specs/mod-manager.md`
 - [ ] T049 [US1] 対応づけ: `specs/installer.md`

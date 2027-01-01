@@ -11,6 +11,7 @@ const rendererMainPath = path.join(path.dirname(fileURLToPath(import.meta.url)),
  * calling controllers directly. The composition root is DOM-bound, so this
  * checks the wiring text rather than executing it.
  */
+// SET-14: existing behaviour that the settings panel must keep.
 describe("renderer UI surfaces dispatch registered command IDs", () => {
   it("routes tab clicks, Shelf result buttons, search, and Project search insertion through commands", async () => {
     const source = await readFile(rendererMainPath, "utf8");

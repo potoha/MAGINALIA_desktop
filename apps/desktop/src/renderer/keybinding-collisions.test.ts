@@ -24,6 +24,7 @@ function registry(...ids: string[]): CommandRegistry {
   return commands;
 }
 
+// SET-14: existing behaviour that the settings panel must keep.
 describe("Keybinding collisions on load", () => {
   it("keeps the first persisted override for a chord, unbinds later duplicates, and reports it", () => {
     const commands = registry("maginalia.a.first", "maginalia.b.second", "maginalia.c.third");

@@ -4,6 +4,7 @@ import { looksLikeMachineAbsolutePath, parseProjectSettings, type SettingDefinit
 
 const user: SettingDefinitionLike = { id: "maginalia.test.user", scope: "user", type: "boolean", defaultValue: true };
 
+// SET-07.
 describe("buildProjectSettingsTemplate", () => {
   it("is empty while no project-scope setting is registered (0.2.1 state)", () => {
     expect(buildProjectSettingsTemplate([])).toEqual({ kind: "empty" });

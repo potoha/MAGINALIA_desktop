@@ -30,6 +30,7 @@ function setup() {
   return { doc, opener, dialog, dialogElement, button, press };
 }
 
+// SET-05, SET-11.
 describe("confirm dialog", () => {
   it("opens an alertdialog that is labelled, described and starts on the cancel button", () => {
     const rig = setup();

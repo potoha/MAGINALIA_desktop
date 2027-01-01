@@ -34,6 +34,7 @@ import { buildApplicationMenuSnapshot } from "./application-menu-snapshot";
 const ids = (registry: CommandRegistry, context: Record<string, boolean | string>) =>
   registry.list(context).map((command) => command.id);
 
+// SET-14: existing behaviour that the settings panel must keep.
 describe("Command Registry arguments", () => {
   it("passes a frozen copy of bounded string arguments to the handler", async () => {
     const registry = new CommandRegistry();

@@ -11,6 +11,7 @@ import {
 const SAVE = { commandId: "maginalia.document.save", title: "保存" };
 const OPEN = { commandId: "maginalia.document.openFile", title: "ファイルを開く" };
 
+// SET-09.
 describe("normalizeSearchText", () => {
   it("lower-cases, trims and applies NFKC", () => {
     expect(normalizeSearchText("  ＳＡｖｅ ")).toBe("save");

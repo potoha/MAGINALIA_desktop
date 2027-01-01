@@ -41,6 +41,7 @@ function dialogs(options: { open?: string | null; save?: string | null; openThro
   };
 }
 
+// SET-15.
 describe("keybind file contract constants", () => {
   it("matches the renderer parser's name and limit", () => {
     expect(SETTINGS_PANEL_KEYBIND_FILE_NAME).toBe(KEYBIND_FILE_NAME);

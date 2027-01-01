@@ -74,3 +74,5 @@
 | NWN-01〜NWN-13 | `exo-natural-window-smoke.mjs` は、この PC に `playwright-core` が無く実行していない。各要件の「状態：自動テストとスモーク PASS」は過去の記録で、今回は確かめていない | 2027-01-01 |
 | NWN-05 | テスト欄は「単体テスト」と書いていたが、専用作業ウィンドウの中の操作を確かめる単体テストは見つからなかった（ファイル名の指定も無かった）。NOT VERIFIED にした | `specs/natural-windows.md` |
 | NWN-13 | 要件は増えを「測って記録する」（目安 +30MB）とするが、記録した値は仕様にも索引にも無い。smoke は INFO 行に出すだけで、値では落ちない | `apps/desktop/test/exo-natural-window-smoke.mjs` |
+| SET-01, SET-08, SET-09, SET-14 | `settings-smoke`（`test/settings-smoke.mjs` と `settings-smoke.ts`）と `workbench-ui-smoke.mjs` は、今回の作業では実行していない（画面を通す検査は実行しない指示）。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認 | 2027-01-01 |
+| SET-11 | 状態は「検証済み」だが、コントラスト・実描画・24px 未満のクリック領域を確かめる自動テストは見つからなかった（仕様のテスト欄も「実測は未確認（U10）」）。状態は変えていない | `features/settings-panel/renderer/settings-panel-css.test.ts` |
