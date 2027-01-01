@@ -97,3 +97,75 @@ describe("SyncedChildWatch", () => {
     expect(t.hasTimer()).toBe(false);
   });
 });
+
+describe("SyncedChildWatch schedule and late results", () => {
+  const composed = (text: string) => ({ kind: "composed" as const, text });
+
+  it("checks one at a time, waiting ten times as long as the last check took, at least 2 s", async () => {
+    const delays: number[] = [];
+    let next: (() => void) | null = null;
+    let clock = 0;
+    let takes = 0;
+    const watch = new SyncedChildWatch({
+      compose: async (text) => { clock += takes; return composed(text); },
+      getDocument: () => ({ documentId: "d", currentText: "a" }),
+      isShown: () => true,
+      onChanged: () => {},
+      now: () => clock,
+      setTimer: (callback, ms) => { next = callback; delays.push(ms); return 1; }
+    });
+    await watch.compose("a", "d");
+    watch.start();
+    for (const duration of [500, 10]) {
+      takes = duration;
+      const callback: () => void = next!;
+      next = null;
+      callback();
+      expect(next).toBeNull();
+      await flush();
+    }
+    expect(delays).toEqual([2000, 5000, 2000]);
+  });
+
+  it("keeps the newest composition when an older one finishes later", async () => {
+    const pending: ((value: string) => void)[] = [];
+    let changed = 0;
+    let immediate: string | null = null;
+    const watch = new SyncedChildWatch({
+      compose: () => immediate === null
+        ? new Promise((resolve) => pending.push((value) => resolve(composed(value))))
+        : Promise.resolve(composed(immediate)),
+      getDocument: () => ({ documentId: "d", currentText: "a" }),
+      isShown: () => true,
+      onChanged: () => { changed += 1; }
+    });
+    const older = watch.compose("a", "d");
+    const newer = watch.compose("a", "d");
+    pending[1]!("new");
+    await newer;
+    pending[0]!("old");
+    await older;
+    immediate = "new";
+    await watch.check();
+    expect(changed).toBe(0);
+  });
+
+  it("asks for a rebuild after a composition failed", async () => {
+    let fails = false;
+    let changed = 0;
+    const watch = new SyncedChildWatch({
+      compose: async (text) => { if (fails) throw new Error("unreadable"); return composed(text); },
+      getDocument: () => ({ documentId: "d", currentText: "a" }),
+      isShown: () => true,
+      onChanged: () => { changed += 1; }
+    });
+    await watch.compose("a", "d");
+    fails = true;
+    await expect(watch.compose("a", "d")).rejects.toThrow("unreadable");
+    await watch.check();
+    expect(changed).toBe(0);
+    fails = false;
+    await watch.check();
+    expect(changed).toBe(1);
+  });
+});

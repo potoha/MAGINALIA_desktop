@@ -15,3 +15,9 @@
 | `specs/export-preview.md`, `specs/002-spec-code-traceability/findings.md` | requirement and finding |
 
 The 0.7 s debounce and "no rebuild while hidden" are unchanged.
+
+## Review follow-up (2027-01-01)
+
+The fixed interval became a self-scheduling check (max(2 s, 10 x last duration)), skipped while the window is hidden; each target
+is read once per composition; a build discarded by closing, a late older composition and a failed composition no longer lose a change.
+A child open in a tab is still read from its session.

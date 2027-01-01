@@ -1552,10 +1552,10 @@ const exportPreviewController = new ExportPreviewController({
 const syncedChildWatch = new SyncedChildWatch({
   compose: composeSyncedMarkdown,
   getDocument: () => controller.getDocumentState(),
-  isShown: () => exportPreviewController.getLayout() !== null,
+  isShown: () => exportPreviewController.getLayout() !== null && !document.hidden,
   onChanged: () => exportPreviewController.invalidate()
 });
-window.setInterval(() => void syncedChildWatch.check(), 2_000);
+syncedChildWatch.start();
 controller.onDocumentChange(() => exportPreviewController.invalidate());
 controller.onSessionChange(() => exportPreviewController.invalidate());
 quoteResolveListeners.add(() => exportPreviewController.invalidate());
