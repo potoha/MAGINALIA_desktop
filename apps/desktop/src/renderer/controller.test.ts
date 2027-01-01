@@ -463,7 +463,7 @@ describe("WritingController", () => {
     expect(view.status).toEqual({ kind: "modified", message: "Modified" });
   });
 
-  it("flushes a dirty tab before close without prompting after autosave succeeds", async () => {
+  it("flushes a dirty tab before close without prompting after autosave succeeds (PRJ-10)", async () => {
     const { controller, surface } = makeHarness();
     await openDefault(controller);
     surface.edit("autosaved");
@@ -482,7 +482,7 @@ describe("WritingController", () => {
     expect(controller.getDocumentState()).toBeNull();
   });
 
-  it("keeps a dirty tab open after autosave failure unless the user discards", async () => {
+  it("keeps a dirty tab open after autosave failure unless the user discards (PRJ-10)", async () => {
     const { controller, surface } = makeHarness();
     await openDefault(controller);
     surface.edit("still dirty");

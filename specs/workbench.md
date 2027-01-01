@@ -23,7 +23,7 @@
 - テスト：`renderer/quick-open-search.test.ts`、`renderer/keybinding-service.test.ts`
 
 ### WBN-04 機能の一覧とマウスで届くこと
-- 受け入れ条件：機能の一覧に、使えるコマンドが 1 回ずつ、メニューと同じ順で並ぶ（今使えないものは薄い）。MOD が足したものは MOD の分類に並ぶ。どの機能にも、マウスだけで 3 回以内に届く。
+- 受け入れ条件：機能の一覧に、使えるコマンドが 1 回ずつ並ぶ（今使えないものは薄い）。natural と simple はメニューと同じ順、classic は分類も項目も日本語の名前の順（漢字は読みどおりとは限らない）。MOD が足したものは MOD の分類に並ぶ。どの機能にも、マウスだけで 3 回以内に届く。
 - 関連コード：`packages/toolkit/src/functions.ts`（`functionGroups`、`placeOf`）、`exo/natural/scripts/build-access-map.mjs`（`buildAccessMap`）、`exo/classic/scripts/build-access-map.mjs`（`buildAccessMap`）、`exo/classic/src/function-index.ts`（`buildFunctionIndex`）
 - テスト：`packages/toolkit/src/functions.test.ts`、`exo/classic/src/function-index.test.ts`、`exo/classic/src/access-map.test.ts`、`renderer/exo-natural-access-map.test.ts`
 

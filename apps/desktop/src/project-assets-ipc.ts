@@ -40,7 +40,7 @@ export function createProjectAssetHandlers(dependencies: ProjectAssetDependencie
     async importDroppedImage(event, request, ...args) {
       if (args.length !== 0 || !importRequest(request)) return invalid;
       try { return await dependencies.importDroppedImage(event.sender, request.projectId, request.sourcePath, request.optimize); }
-      catch { return { kind: "error", code: "operation-failed", message: "The image could not be imported." }; }
+      catch { return { kind: "error", code: "operation-failed", message: "画像を取り込めませんでした。" }; }
     }
   };
 }

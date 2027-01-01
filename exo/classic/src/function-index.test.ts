@@ -45,6 +45,15 @@ describe("buildFunctionIndex", () => {
     expect(byLabel.get("その他")).toEqual(["maginalia.zzz.unknown"]);
   });
 
+  it("puts the groups, and the commands in each, in the order of their Japanese names, not of the menus (WBN-04)", () => {
+    const mixed = buildFunctionIndex(source([
+      { id: "maginalia.a.one", title: "さがす", category: "うえ" },
+      { id: "maginalia.a.two", title: "かえる", category: "うえ" },
+      { id: "maginalia.a.three", title: "ひらく", category: "あいだ" }
+    ]));
+    expect(mixed.map((group) => [group.label, ...group.items.map((item) => item.label)])).toEqual([["あいだ", "ひらく"], ["うえ", "かえる", "さがす"]]);
+  });
+
   it("falls back to the id when the title is empty and sorts stably", () => {
     expect(items.find((i) => i.id === "maginalia.document.untitled")?.label).toBe("maginalia.document.untitled");
     expect(buildFunctionIndex(source([...ALL].reverse(), ["maginalia.document.close"]))).toEqual(groups);

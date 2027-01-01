@@ -159,9 +159,9 @@ export class ProjectAssetService {
     optimize: boolean
   ): Promise<ProjectAssetImportResult> {
     const source = await checkedSourceImage(sourcePath);
-    if (source === null) return { kind: "error", code: "unsupported", message: "Drop a PNG, JPEG, or WebP image smaller than 25 MB." };
+    if (source === null) return { kind: "error", code: "unsupported", message: "取り込める画像は、25 MB までの PNG・JPEG・WebP です。拡張子と中身が違うファイルも取り込めません。" };
     const root = await this.workspace.resolveDocumentRoot(owner, projectId);
-    if (root.kind !== "resolved") return { kind: "error", code: "invalid", message: "Open a Project before importing an image." };
+    if (root.kind !== "resolved") return { kind: "error", code: "invalid", message: "画像を入れるには、先に Project を開いてください。" };
     const assetsDirectory = path.join(root.canonicalRoot, "assets");
     try {
       const extension = optimize ? ".webp" : path.extname(source.canonicalPath).toLowerCase();
@@ -181,7 +181,7 @@ export class ProjectAssetService {
       const name = await writeCollisionSafeAsset(assetsDirectory, fileStem(source.canonicalPath), extension, contents);
       return { kind: "imported", relativePath: `assets/${name}`, mimeType: optimize ? "image/webp" : source.mimeType };
     } catch {
-      return { kind: "error", code: "import-failed", message: "The image could not be imported into this Project." };
+      return { kind: "error", code: "import-failed", message: "画像を Project に取り込めませんでした。画像が壊れていないかと、Project のフォルダーに書き込めるかを確かめてください。" };
     }
   }
 }

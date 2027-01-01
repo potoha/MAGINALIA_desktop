@@ -53,7 +53,7 @@ import { buildExportPreview, summarizeExportSettings, type BuiltPreview } from "
 import { SyncedChildWatch } from "../features/export-preview/renderer/child-watch";
 import { ExportPreviewController, type PreviewDocumentSnapshot } from "../features/export-preview/renderer/controller";
 import { ExportPreviewView } from "../features/export-preview/renderer/view";
-import { importDroppedImageIntoDocument } from "./dropped-image";
+import { IMPORTABLE_IMAGE_TYPES, OPEN_DOCUMENT_BEFORE_IMAGE, importDroppedImageIntoDocument } from "./dropped-image";
 import { ContextKeyService } from "./command-context";
 import { COMMAND_READINGS } from "./command-readings";
 import { CommandRegistry, type CommandArgs } from "./command-registry";
@@ -3839,7 +3839,7 @@ async function importImageFileIntoCurrentDocument(droppedFile: File): Promise<vo
   const projectId = projectController?.getState().project?.projectId;
   if (projectId === undefined || typeof window.maginalia.importDroppedImageFile !== "function") {
     documentStatus.dataset.state = "error";
-    documentStatus.textContent = "Open a Project document before importing an image.";
+    documentStatus.textContent = OPEN_DOCUMENT_BEFORE_IMAGE;
     return;
   }
   const result = await importDroppedImageIntoDocument({
@@ -3861,7 +3861,7 @@ function chooseImageForImport(): Promise<void> {
   return new Promise((resolve) => {
     const input = document.createElement("input");
     input.type = "file";
-    input.accept = "image/png,image/jpeg,image/webp,image/gif";
+    input.accept = IMPORTABLE_IMAGE_TYPES;
     input.addEventListener("change", () => {
       const file = input.files?.item(0);
       if (file !== null && file !== undefined) {
@@ -3889,7 +3889,7 @@ editorContainer.addEventListener("drop", (event) => {
   if (event.dataTransfer.files.length) event.preventDefault();
   if (dropped === null) {
     documentStatus.dataset.state = "error";
-    documentStatus.textContent = "Open a Project document before dropping an image.";
+    documentStatus.textContent = OPEN_DOCUMENT_BEFORE_IMAGE;
     return;
   }
   void importImageFileIntoCurrentDocument(dropped);
