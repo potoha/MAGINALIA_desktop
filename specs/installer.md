@@ -30,7 +30,7 @@
   - 配布するインストーラ、アプリ本体、同梱の Host にコード署名を付けない。
   - 署名なしであるため、Windows の SmartScreen の警告が出ることは既知の制限として、リリースの案内に書く。
   - 実機: 未確認
-- 関連コード：packaging/electron-builder.json（署名の設定なし）；scripts/build-collector-host.mjs（`signing: unsigned (SmartScreen warning is a known limitation)`）
+- 関連コード：packaging/electron-builder.json（署名の設定なし）；scripts/build-collector-host.mjs（`writeNotice`。`signing: unsigned (SmartScreen warning is a known limitation)`）
 - テスト：NOT VERIFIED（署名が無いことを調べる自動テストは無い。ビルドした実行ファイルのプロパティで署名が無いことと、SmartScreen の案内がリリースの案内にあることを人が確かめる）
 - 状態：実装済み
 - 備考：「署名なし」は設定が無いことで成り立つ。引継ぎ v4 §9-5 はコード署名を「PO の承認が要る」未了項目に置く。利用者向けの未署名・SmartScreen の注意書きは README にある（要確認 #2 は、導入ガイドにも手順を書くかの判断だけが残る）。
@@ -62,7 +62,7 @@
 - 受け入れ条件：
   - アンインストールは、`%LOCALAPPDATA%\MAGINALIA`（binding、coordination、journal、recovery marker）、Shelf、Research Table、Projects、ブラウザーのプロフィールのデータ（Collector の保留中の引用を含む）、userData を削除しない。
   - `deleteAppDataOnUninstall` は false。
-- 関連コード：packaging/electron-builder.json；packaging/collector-install.nsh（消すのは INS-09 の部品のフォルダーだけ）
+- 関連コード：packaging/electron-builder.json（`deleteAppDataOnUninstall`）；packaging/collector-install.nsh（`customUnInstall`）；packaging/web-install.nsh（`MAGINALIA_RemoveComponents`。消すのは INS-09 の部品のフォルダーだけ）
 - テスト：`src/collector-install.test.ts`（unregisters on a real uninstall only…。Collector のスクリプトにファイルの削除が無いこと）；`src/windows-distribution-metadata.test.ts`、`src/application-identity.test.ts`（`deleteAppDataOnUninstall`）；`src/web-install.test.ts`（消すのは部品のフォルダーだけ）。NOT VERIFIED：アンインストールの後に本棚などが残ること（Windows の実機）
 - 状態：実装済み（2026-11-25 の実機では、本棚などが残ることを確認した。その後アンインストールの処理が変わったので、検証済みから戻した）
 
@@ -70,7 +70,7 @@
 - 受け入れ条件：
   - インストール先の `resources` に、`collector-host/`（Host 実行ファイル、manifest、`shelf_mutex.node`、LICENSE・NOTICE・NODE-LICENSE・PROVENANCE）と `collector-extension/` が入る。
   - Collector のためにインストール先の外へ書くのは、COL-02 の 2 つのレジストリの値だけ。
-- 関連コード：packaging/electron-builder.json；scripts/stage-collector-payload.mjs；scripts/verify-packaged-collector-payload.mjs
+- 関連コード：packaging/electron-builder.json（`extraResources`）；scripts/stage-collector-payload.mjs（`stageCollectorPayload`）；scripts/verify-packaged-collector-payload.mjs（`verifyCollectorResources`）；packaging/collector-install.nsh（`MAGINALIA_RegisterCollectorHost`）
 - テスト：`src/collector-install.test.ts`（ships the static manifest…）。NOT VERIFIED：`shelf_mutex.node` と LICENSE などがインストール先に入ること（ビルドして `verify:packaged-collector-payload` を実行する）
 - 状態：実装済み
 - 備考：中身の固定と検証は COL-16。
@@ -114,7 +114,7 @@
   - 届かないとき（オフライン、4 秒以内に返事が無い、証明書の誤りを含むエラー）は、同梱の HTML（`resources/manual/index.html`）を開く。サイトの URL が未設定の間も同じ。HTML を開けないときは PDF を開く。
   - 通信するのは、人が説明書を開いたときだけ。
   - HTML は通信せずに読め、目次・検索・画像がある。GitBook、PDF と同じ `manual/` から作り、原稿が変わったのに作り直していなければテストが失敗する。
-- 関連コード：src/user-guide.ts；src/main.ts；src/packaged-runtime-paths.ts；scripts/build-manual-html.mjs；packaging/electron-builder.json
+- 関連コード：src/user-guide.ts（`openUserGuide`、`USER_GUIDE_URL`）；src/main.ts（`openUserGuide`）；src/packaged-runtime-paths.ts（`resolvePackagedRuntimePaths`）；scripts/build-manual-html.mjs；packaging/electron-builder.json（`extraResources`）
 - テスト：`src/user-guide.test.ts`。NOT VERIFIED：HTML の目次と検索が使えること、実際のブラウザーが開くこと（アプリで操作する）
 - 実機：未確認
 - 状態：実装済み

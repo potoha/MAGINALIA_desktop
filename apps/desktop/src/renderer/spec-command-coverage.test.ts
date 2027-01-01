@@ -18,6 +18,8 @@ const read = (relative: string): string => readFileSync(path.join(REPO_ROOT, rel
  * Add a file when it has been mapped (specs/002-spec-code-traceability); never remove one.
  */
 const TRACED_SPECS = ["basic-editing", "bibliography", "chapter-outline", "citation-notation", "citation-uses", "cm6-editor", "collector", "document-history", "export-output", "export-preview", "export-settings", "files-and-projects", "git-sync", "insertion-ui", "installer", "knowledge-importer", "layout-probe", "library-index", "license", "links-and-synced-blocks", "manuscript-count", "mod-manager", "multi-project", "natural-files", "natural-toolbar", "natural-windows", "number-notation", "ocr-reading-quality", "page-notes", "preflight", "quote-insertion", "reviewer", "reviewer-supplement", "saved-versions", "selection-capture", "settings-panel", "shelf-panel", "special-syntax", "theme", "tutorial", "wizard", "workbench", "writing-stats"];
+/** Kept by documents (LICENSE, CONTRIBUTING.md, TRADEMARKS.md), not by code: they have no symbol to name. Add nothing else. */
+const DOCUMENT_ONLY = new Set(["LIC-01", "LIC-02", "LIC-03"]);
 const SPECS = readdirSync(path.join(REPO_ROOT, "specs")).filter((name) => name.endsWith(".md") && name !== "index.md" && name !== "commands.md");
 
 /** A requirement is a heading (`### ABC-01 …`) or the first cell of a table row (`| ABC-01 | …`). */
@@ -87,6 +89,15 @@ describe("requirements", () => {
     expect(requirements.length).toBeGreaterThan(0);
     const withdrawn = new Set([...read("specs/index.md").matchAll(/^\| ([A-Z]+-\d+) \|.*\| 廃止 \|$/gmu)].map((match) => match[1]!));
     expect(requirements.filter((requirement) => !withdrawn.has(requirement.id) && !requirement.id.startsWith("MPJ-")).flatMap((requirement) => checkRequirement(requirement, REPO_ROOT))).toEqual([]);
+  });
+
+  it("name at least one symbol, so that a renamed or removed function is noticed", () => {
+    const withdrawn = new Set([...read("specs/index.md").matchAll(/^\| ([A-Z]+-\d+) \|.*\| 廃止 \|$/gmu)].map((match) => match[1]!));
+    expect(specFiles(REPO_ROOT)
+      .flatMap((name) => [...parseSpec(name, read(`specs/${name}`)).values()])
+      .filter(({ id }) => !withdrawn.has(id) && !id.startsWith("MPJ-") && !DOCUMENT_ONLY.has(id))
+      .filter(({ code }) => !code?.some((reference) => reference.symbols.length > 0))
+      .map(({ id }) => id)).toEqual([]);
   });
 });
 

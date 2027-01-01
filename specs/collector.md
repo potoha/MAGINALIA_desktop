@@ -70,7 +70,7 @@
   - 値が変わらないときは 60 秒に 1 回まで。一時ファイルに書いて rename する。
   - 統合フォルダーの所有者・権限の確認に失敗したときは書かない。
   - `health` の `operations` 一覧に `host_info` がある。
-- 関連コード：src/collector-contact-record.ts；src/collector-native-host-product.ts；src/collector-native-host-core.ts
+- 関連コード：src/collector-contact-record.ts（`createCollectorContactRecorder`）；src/collector-native-host-product.ts（`handleCollectorProductRequest`）；src/collector-native-host-core.ts（`hostInfoResponse`、`healthResponse`）
 - テスト：`src/collector-contact-record.test.ts`；`src/collector-native-host-product.test.ts`（production Host host_info）
 - 状態：実装済み
 
@@ -121,7 +121,7 @@
   - Collector の ZIP は `runtime-versions.json` の `collectorExtension`（版 0.3.0、SHA-256、拡張機能 ID `blgmoddncpknfnikdfnjelmdmphfgknf`）に固定される。SHA-256、`manifest.version`、`manifest.key` から導いた ID のどれかが合わないとき、ビルドは失敗する。
   - ZIP の展開は、絶対パス・`..`・バックスラッシュ・重複・一覧外のエントリを拒否する。
   - `verify:packaged-collector-payload` が、`win-unpacked` の Host と拡張機能のファイルの過不足、manifest、版、ID、リンクが無いことを確かめる。
-- 関連コード：packaging/runtime-versions.json；scripts/collector-payload.mjs；scripts/stage-collector-payload.mjs；scripts/verify-packaged-collector-payload.mjs
+- 関連コード：packaging/runtime-versions.json（`collectorExtension`）；scripts/collector-payload.mjs（`readCollectorPin`、`verifyCollectorExtension`、`extractCollectorZip`）；scripts/stage-collector-payload.mjs（`stageCollectorPayload`）；scripts/verify-packaged-collector-payload.mjs（`verifyCollectorResources`）
 - テスト：NOT VERIFIED（固定と展開の拒否を確かめる単体テストは無い。版や SHA-256 を変えた ZIP でビルドが失敗することを人が確かめる）
 - 状態：実装済み
 

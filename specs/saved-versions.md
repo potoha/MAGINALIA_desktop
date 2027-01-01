@@ -9,7 +9,7 @@
 
 ### VER-01 保管場所を作る・開く・使う
 - 受け入れ条件：作るか開くかしたあと、「開いた保管場所を使う」で切り替わる。切り替えに失敗したら、そのことを出し、今の原稿と本棚には触れない。選ぶ窓でやめたときは、前の状態と版の一覧に戻る。作業中にもう一度押しても、2 つ目は始まらない。
-- 関連コード：`renderer/repository-controller.ts`、`repository-service.ts`
+- 関連コード：`renderer/repository-controller.ts`（`RepositoryController`、`activateRepository`）、`repository-service.ts`（`createForOwner`、`openForOwner`）
 - テスト：`renderer/repository-controller.test.ts`、`repository-ipc.test.ts`
 
 ### VER-02 版を残す
