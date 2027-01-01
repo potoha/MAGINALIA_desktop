@@ -3,8 +3,8 @@
 - 機能の略称：LIC（要件 ID の接頭辞）
 - 追加バージョン：v0.2.0
 - 状態：**下書き**。ユーザー確認前。「検証済み」は最終チェック後のみ付ける。
-- 基準：決定は `D:\python\MAGINALIA_IDE\plan\09_DECISION_LOG.md`（D073）。実装は Desktop PR #112 で、`codex/mb-s8-b4-wiring` にマージ済み（2026-11-25 時点の先頭 `a2a1824`。`LICENSE` は AGPL）。
-- 下の「関連コード」は、特記がない限り、リポジトリ直下（`codex/mb-s8-b4-wiring`）からのパス。
+- 基準：決定は `D:\python\MAGINALIA_IDE\plan\09_DECISION_LOG.md`（D073）。実装は Desktop PR #112 で、`main` まで取り込み済み（`LICENSE` は AGPL）。
+- 下の「関連コード」は、特記がない限り、リポジトリ直下からのパス。
 
 ## 実装方針
 - D073：0.2.x の Desktop のライセンスを AGPL-3.0-or-later とする。CLA（署名の仕組み）は 0.2.0 では導入しない。フォーク時のフォーク元の明記は依頼（強制ではない）、AGPL の著作権・ライセンス表示の保持は義務として区別する。ADR は未作成で、D073 は暫定。
@@ -22,8 +22,8 @@
   - 実機: 未確認
 - 関連コード：`apps/desktop/package.json`；`packages/format/package.json`；直下の LICENSE、LICENSE-MIT-0.1.txt、NOTICE；直下の README の License 節
 - テスト：NOT VERIFIED（文書とメタデータで、自動テストが無い。LICENSE の全文、各パッケージの `license` の値、README の License 節、NOTICE を読んで確かめる）
-- 状態：検証済み（2026-11-25 最終チェック。LICENSE・NOTICE・package.json の実物で確認（AGPL-3.0-or-later）。基準・状態の記述は PR #112 マージ前のもの）
-- 備考：基準ブランチでは `LICENSE` が MIT（`LICENSE:1`）、`NOTICE` が MIT（`NOTICE:6`）、`README.md` が MIT と書く。PR #112（Draft）がマージされるまで、この要件は基準ブランチでは満たされない。状態は基準ブランチの現状に合わせて「未着手」にした（PR #112 のブランチだけで見れば実装済み）。要確認 #1。
+- 状態：検証済み（2026-11-25 最終チェック。LICENSE・NOTICE・package.json の実物で確認（AGPL-3.0-or-later））
+- 備考：PR #112 はマージ済みで、`LICENSE`・`NOTICE`・`README.md` は 0.2.0 以降を AGPL-3.0-or-later とする。要確認 #1。
 
 ### LIC-02 貢献者同意（CLA 相当）を置く
 - 受け入れ条件：
@@ -49,7 +49,7 @@
 - 関連コード：`TRADEMARKS.md`；直下の README の License 節と NOTICE のリンク
 - テスト：NOT VERIFIED（自動テストが無い。TRADEMARKS.md の項目と、README・NOTICE からのリンクを読んで確かめる）
 - 状態：検証済み（2026-11-25 最終チェック。TRADEMARKS.md の実物で確認）
-- 備考：基準ブランチに `TRADEMARKS.md` は無い。基準ブランチの `NOTICE` は商標を MIT の対象外とする表現（`NOTICE:7-12`）。
+- 備考：`TRADEMARKS.md` は直下にあり、`NOTICE` は名称・ロゴを AGPL の許諾対象外と書いて `TRADEMARKS.md` を参照する。
 
 ### LIC-04 Collector（別リポジトリ）の MIT の扱い
 - 受け入れ条件：
@@ -59,7 +59,7 @@
 - 関連コード：直下の NOTICE の Collector の段落；`apps/desktop/packaging/electron-builder.json`（`extraResources`）
 - テスト：NOT VERIFIED（自動テストが無い。NOTICE の段落を読み、ビルドしたインストール先の `resources/collector-host` にライセンスの 3 ファイルがあることを確かめる）
 - 状態：実装済み（このリポジトリの分。Collector リポジトリの表記は未確認）
-- 備考：`NOTICE` の記述は PR #112 でこのブランチに入った。同梱ファイルの配置は基準ブランチで実装済み（INS-06）。
+- 備考：`NOTICE` の記述は PR #112 でこのブランチに入った。同梱ファイルの配置は実装済み（INS-06）。
 
 ## 要確認（コードと文書の食い違い・文書にない点。仕様には書いていない）
 1. 解決：PR #112 はこのブランチにマージ済み（`apps/desktop/package.json` も 0.2.0。2026-11-25 の最終チェックで実物を確認）。
