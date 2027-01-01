@@ -14,6 +14,7 @@ function deps(patch: Partial<PreviewBuildDeps> = {}): PreviewBuildDeps {
   return { resolveReferences: noResolution, resolveImage: noImages, ...patch };
 }
 
+// PRV-03, PRV-04: the same HTML as the export; what cannot be resolved is marked, not fatal.
 describe("buildExportPreview", () => {
   it("uses the export HTML and the export settings (vertical writing, font size, page rule)", async () => {
     const built = await buildExportPreview(input("# 題\n\n本文です。\n", { writingMode: "vertical", fontSize: 12 }), deps());
@@ -68,6 +69,7 @@ describe("buildExportPreview", () => {
   });
 });
 
+// PRV-01: the flow view.
 describe("flow layout", () => {
   it("limits the body to the paper width minus margins (horizontal) or height (vertical)", () => {
     const horizontal = createExportPresentationSettings({ paperSize: "A4", margins: { top: 20, right: 25, bottom: 20, left: 25 } });

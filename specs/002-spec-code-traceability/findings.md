@@ -56,3 +56,5 @@
 | EXP-09 | 要件は `renderer/main.ts` の追加を登録 1 行と `extraCategories` への追加と import だけとするが、今は設定パネルの登録に `exportCategory`（プリセットの区分を別の窓で作る）の行もある。`boundary.test.ts` はこの行を調べない | `renderer/main.ts` の `registerSettingsPanel` の呼び出し |
 | EXP-05 | `export-settings.md` の「未決事項」は D-EXP-02・D-EXP-03 を PO の確認待ちとするが、決定事項の表は 2026-12-07 に承認済みとする | `specs/export-settings.md` |
 | EXP-04 | `export-smoke.mjs` は今回の作業では実行していない（画面を通す検査は実行しない指示）。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認 | 2027-01-01 |
+| PRV-01〜PRV-08 | `export-preview-smoke.mjs`、`note-format-smoke.mjs`、`editor-cm6-smoke.mjs` は、この PC に `playwright-core` が無く実行していない。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認 | 2027-01-01 |
+| PRV-05 | 要確認（未再現）：プレビューを組み直すきっかけは、開いている文書と設定と引用の変化だけで、同期ブロックの子のファイルがアプリの外で変わった場合のきっかけは見つからなかった | `renderer/main.ts` の `exportPreviewController.invalidate` を呼ぶ箇所 |

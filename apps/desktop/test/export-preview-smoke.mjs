@@ -1,4 +1,5 @@
 // Real Electron smoke for the read-only export preview (プレビュー = 流す表示, 印刷ビュー = ページ表示).
+// PRV-01, PRV-02, PRV-03, PRV-04, PRV-06, PRV-07, PRV-08: the checks below.
 // Usage: npm run build && node test/export-preview-smoke.mjs [--shots <dir>]
 import { mkdtemp, rm, writeFile, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";

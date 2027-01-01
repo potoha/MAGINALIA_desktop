@@ -42,6 +42,7 @@ function setup(delay = 0) {
 
 const flush = async (): Promise<void> => { for (let index = 0; index < 5; index += 1) await Promise.resolve(); };
 
+// PRV-05: when the preview is built again.
 describe("ExportPreviewController", () => {
   it("builds nothing while the preview is hidden, only remembers the change", async () => {
     const t = setup();
