@@ -130,3 +130,7 @@
 - 最小の成果（MVP）: Phase 1〜3 と「原稿の保存」。以後のずれが自動で分かり、いちばん大事な部分が管理できる。
 - 段階ごとに区切り、PR にする。マージは PO の承認後。
 - 担当: 洗い出しは scout、記入とテスト追加は implementer、実行は runner、段階ごとに reviewer が抜き取りで確認する。
+
+## Phase 8: Convergence
+
+- [ ] T069 ブランチ `fix/traceability-findings` → `refactor/spec-kit-baseline` → `refactor/spec-trace-shelf` の順に取り込み、残る不具合（SLF-03、LIX-01、LIX-08）を直したうえで全テストと pytest を実行し、research.md の R6 より失敗が増えていないことを確かめる per plan: 順番 0（基準） / US4 / T065 (partial)
