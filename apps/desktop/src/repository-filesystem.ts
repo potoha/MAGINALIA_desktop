@@ -68,6 +68,10 @@ export class RepositoryFilesystemError extends Error {
   public constructor(
     public readonly code: RepositoryFilesystemErrorCode,
     userMessage: string,
+    /** The file that stopped a capture (a secret or an oversized file). Show it on screen; never log it. */
+    public readonly paths: readonly string[] = [],
+    /** `limits-exceeded` because of file size, total size or file count: retrying cannot help. */
+    public readonly oversize: boolean = false,
   ) {
     super(userMessage);
     this.name = "RepositoryFilesystemError";
@@ -172,6 +176,10 @@ const IO_MESSAGE = "The repository filesystem operation could not be completed s
 
 function fail(code: RepositoryFilesystemErrorCode, message: string): never {
   throw new RepositoryFilesystemError(code, message);
+}
+
+function failOversize(paths: readonly string[] = []): never {
+  throw new RepositoryFilesystemError("limits-exceeded", LIMIT_MESSAGE, paths, true);
 }
 
 function isNodeError(error: unknown, code: string): boolean {
@@ -286,7 +294,7 @@ function isSecretPath(pathValue: string): boolean {
 
 function checkSecret(pathValue: string, bytes: Uint8Array): void {
   if (isSecretPath(pathValue) || containsSecretMarker(bytes)) {
-    fail("unsafe-secret", UNSAFE_SECRET_MESSAGE);
+    throw new RepositoryFilesystemError("unsafe-secret", UNSAFE_SECRET_MESSAGE, [pathValue]);
   }
 }
 
@@ -296,17 +304,13 @@ function reserveSize(
   limits: RepositoryFilesystemLimits,
   totals: { files: number; bytes: number },
 ): void {
-  if (
-    size > limits.maxFileBytes
-    || Buffer.byteLength(pathValue, "utf8") > limits.maxPathBytes
-  ) {
+  if (Buffer.byteLength(pathValue, "utf8") > limits.maxPathBytes) {
     fail("limits-exceeded", LIMIT_MESSAGE);
   }
+  if (size > limits.maxFileBytes) failOversize([pathValue]);
   totals.files += 1;
   totals.bytes += size;
-  if (totals.files > limits.maxFiles || totals.bytes > limits.maxTotalBytes) {
-    fail("limits-exceeded", LIMIT_MESSAGE);
-  }
+  if (totals.files > limits.maxFiles || totals.bytes > limits.maxTotalBytes) failOversize();
 }
 
 function verifyReadSize(

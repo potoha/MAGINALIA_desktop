@@ -401,7 +401,7 @@
 | SYNC-27 | diverged では両方の履歴を保ち、何も変更しない | specs/git-sync.md | 実装済み |
 | SYNC-28 | fast-forward のみで進める | specs/git-sync.md | 実装済み |
 | SYNC-29 | .gitignore の既定を冪等に追記する | specs/git-sync.md | 実装済み |
-| SYNC-30 | push 前の検査（除外パターン、100 MiB 超、秘密情報） | specs/git-sync.md | 実装済み |
+| SYNC-30 | push 前の検査（除外パターン、大きすぎるファイル、秘密情報） | specs/git-sync.md | 実装済み |
 | SYNC-31 | 過去の History に入った原本にも効かせる | specs/git-sync.md | 実装済み |
 | SYNC-32 | 将来拡張（Shelf から Project へ貼った画像） | specs/git-sync.md | 廃止 |
 | SYNC-33 | 同期の状態と自動同期の設定をフッターに常に出す | specs/git-sync.md | 実装済み |

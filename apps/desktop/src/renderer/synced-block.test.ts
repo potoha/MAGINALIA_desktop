@@ -132,6 +132,16 @@ describe("Synced Block source projection", () => {
 });
 
 describe("Synced Block composition", () => {
+  it("reads a target used in several blocks once per composition (PRV-05)", async () => {
+    const sources = new Map([["a.md", `${marker("c.md")}\n\n本文`], ["c.md", "C"]]);
+    const read: string[] = [];
+    await resolveProjectComposition(`${marker("a.md")}\n\n${marker("c.md")}`, {
+      rootTarget: "parent.md",
+      resolve: async (target) => { read.push(target); return { kind: "resolved", target, fileId: target, displayName: target, text: sources.get(target)! }; },
+    });
+    expect(read).toEqual(["a.md", "c.md"]);
+  });
+
   it("linearizes resolved children recursively without retaining their derived reference lists", async () => {
     const childReferences = "## 参考文献\n\n<!-- maginalia:reference-list-start v1 -->\n- stale child reference\n<!-- maginalia:reference-list-end v1 -->\n";
     const sources = new Map<string, string>([

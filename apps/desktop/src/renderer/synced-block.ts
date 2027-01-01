@@ -209,6 +209,13 @@ export async function resolveProjectComposition(source: string, options: Project
   const maxNodes = options.maxNodes ?? DEFAULT_SYNCED_BLOCK_MAX_NODES;
   let resolvedCount = 0;
   let visitedBlockCount = 0;
+  // A target used twice is read once: both blocks show the same text, and the disk is read once per composition.
+  const reads = new Map<string, Promise<SyncedBlockResolveResult>>();
+  const read = (target: string): Promise<SyncedBlockResolveResult> => {
+    let result = reads.get(target);
+    if (result === undefined) reads.set(target, result = options.resolve(target));
+    return result;
+  };
   const visit = async (
     text: string,
     ancestors: readonly string[],
@@ -233,7 +240,7 @@ export async function resolveProjectComposition(source: string, options: Project
         blocks.set(occurrence.marker, { kind: "unresolved", marker: occurrence.marker, target: occurrence.target, message: "Synced Block cannot be composed because it creates a cycle." });
         continue;
       }
-      const resolved = await options.resolve(occurrence.target);
+      const resolved = await read(occurrence.target);
       if (resolved.kind !== "resolved") {
         blocks.set(occurrence.marker, { kind: "unresolved", marker: occurrence.marker, target: occurrence.target, message: resolved.message });
         continue;

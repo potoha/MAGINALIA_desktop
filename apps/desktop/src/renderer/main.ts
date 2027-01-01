@@ -50,6 +50,7 @@ import { bindExportSettingControls, EXPORT_SETTING_IDS, registerExportPresentati
 import { resolveSyncedBlocksForPreview } from "./synced-preview";
 import { imageAlignEdit, isImageAlign, readImageAlignment, singleSourceEdit, type ImageAlign } from "../features/image-size/shared/image-align";
 import { buildExportPreview, summarizeExportSettings, type BuiltPreview } from "../features/export-preview/shared/build-preview";
+import { SyncedChildWatch } from "../features/export-preview/renderer/child-watch";
 import { ExportPreviewController, type PreviewDocumentSnapshot } from "../features/export-preview/renderer/controller";
 import { ExportPreviewView } from "../features/export-preview/renderer/view";
 import { importDroppedImageIntoDocument } from "./dropped-image";
@@ -1519,10 +1520,10 @@ const exportPreviewView = new ExportPreviewView({
   }
 });
 /** The one way to an export HTML outside the export itself: プレビュー, 印刷ビュー and the page counter. */
-const buildPreview = (snapshot: PreviewDocumentSnapshot, settings: ExportPresentationSettings): Promise<BuiltPreview> => {
+const buildPreview = (snapshot: PreviewDocumentSnapshot, settings: ExportPresentationSettings, compose = composeSyncedMarkdown): Promise<BuiltPreview> => {
   const projectId = projectController?.getState().project?.projectId ?? null;
   return buildExportPreview({ ...snapshot, settings }, {
-    compose: composeSyncedMarkdown,
+    compose,
     resolveReferences: previewApi === null
       ? async () => ({ kind: "error", code: "reviewer-unavailable", message: "Reviewer に接続できません" }) as never
       : (request) => previewApi.resolveReferences(request) as never,
@@ -1545,8 +1546,16 @@ const exportPreviewController = new ExportPreviewController({
       : { documentId: state.documentId, revision: state.revision, currentText: state.currentText };
   },
   getSettings: () => currentExportPresentationSettings,
-  build: buildPreview
+  build: (snapshot, settings) => buildPreview(snapshot, settings, syncedChildWatch.compose)
 });
+// PRV-05: a child rewritten outside the app raises no event, so a shown preview looks again.
+const syncedChildWatch = new SyncedChildWatch({
+  compose: composeSyncedMarkdown,
+  getDocument: () => controller.getDocumentState(),
+  isShown: () => exportPreviewController.getLayout() !== null && !document.hidden,
+  onChanged: () => exportPreviewController.invalidate()
+});
+syncedChildWatch.start();
 controller.onDocumentChange(() => exportPreviewController.invalidate());
 controller.onSessionChange(() => exportPreviewController.invalidate());
 quoteResolveListeners.add(() => exportPreviewController.invalidate());

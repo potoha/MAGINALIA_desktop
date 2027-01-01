@@ -12,6 +12,7 @@ import { captionInImageParagraph, validateDocxArtifactFile, writeDocxWithPandoc 
 import { createExportDocumentModel } from "./renderer/export-document-model";
 
 const model = (source: string) => createExportDocumentModel(source);
+const QUOTED_BACKTICKS = "> 文 ` 一\n>\n> 書き方は `![[a.png]]` です。\n";
 const installedPandoc = "C:\\Program Files\\Pandoc\\pandoc.exe";
 function findPandoc(): string | null {
   if (process.env.MAGINALIA_PANDOC_BIN !== undefined && existsSync(process.env.MAGINALIA_PANDOC_BIN)) {
@@ -229,6 +230,111 @@ describe("Pandoc DOCX adapter", () => {
       { style: "ImageCaption", text: "素の図", images: 0, breaks: 0 }
     ]);
     expect(document).toMatch(/<w:rStyle w:val="ImageCaptionText"\s*\/>/u);
+  });
+
+  pandocIt("prints no file name for `![[…]]` embeds, aligned or not, and keeps written descriptions (EDT-16)", async () => {
+    const { output } = await fixture();
+    const png = await sharp({ create: { width: 40, height: 20, channels: 3, background: "#468" } }).png().toBuffer();
+    const image = { mimeType: "image/png" as const, dataUrl: `data:image/png;base64,${png.toString("base64")}` };
+    const images = new Map([["a.png", image], ["b.png", image]]);
+    const source = "---\nimage-align:\n  b.png: right\n---\n\n![[a.png]]\n\n![[b.png]]\n\n![素の図](a.png)\n\n![右の図](b.png)\n\n文中の ![[a.png]] と。\n";
+    await writeDocxWithPandoc(output, model(source), createExportPresentationSettings({ paragraphIndent: true }), pandoc!, images);
+    const document = strFromU8(unzipSync(await readFile(output))["word/document.xml"]!);
+    const paragraphs = (document.match(/<w:p>[\s\S]*?<\/w:p>/gu) ?? []).map((paragraph) => ({
+      style: /<w:pStyle w:val="([^"]+)"/u.exec(paragraph)?.[1],
+      text: [...paragraph.matchAll(/<w:t[^>]*>([^<]*)<\/w:t>/gu)].map((match) => match[1]).join(""),
+      images: paragraph.match(/<w:drawing>/gu)?.length ?? 0
+    }));
+    expect(paragraphs).toEqual([
+      { style: "Figure", text: "", images: 1 },
+      { style: "ImageRight", text: "", images: 1 },
+      { style: "CaptionedFigure", text: "", images: 1 },
+      { style: "ImageCaption", text: "素の図", images: 0 },
+      { style: "ImageRight", text: "右の図", images: 1 },
+      { style: expect.stringMatching(/^(BodyText|FirstParagraph)$/u), text: "文中の  と。", images: 1 }
+    ]);
+  });
+
+  pandocIt("keeps every `![[…]]` embed beside an unpaired backtick, in the text or in a file name (EDT-16)", async () => {
+    const png = await sharp({ create: { width: 40, height: 20, channels: 3, background: "#468" } }).png().toBuffer();
+    const image = { mimeType: "image/png" as const, dataUrl: `data:image/png;base64,${png.toString("base64")}` };
+    const images = new Map([["a.png", image], ["c`d.png", image], ["e`f.png", image]]);
+    const cases: ReadonlyArray<readonly [string, string, number]> = [
+      ["unclosed comment", "前 <!-- と ![[a.png]] 後\n", 1],
+      ["unclosed bracket and span", "前 [ と <span> と ![[a.png]] 後 ]\n", 1],
+      ["backtick before", "前 ` と ![[a.png]] 後\n", 1],
+      ["backtick after", "![[a.png]] と ` 後\n", 1],
+      ["backtick in name", "![[c`d.png]]\n", 1],
+      ["backtick in name, inline", "文 ![[c`d.png]] 後\n", 1],
+      ["two embeds with backticks in names", "![[c`d.png]] と ![[e`f.png]]\n", 2],
+      ["two embeds and a backtick", "` ![[a.png]] と ![[a.png]]\n", 2],
+      ["table cell", "| A | B |\n| --- | --- |\n| ` と ![[a.png]] | ![[a.png]] |\n", 2],
+      ["list item", "- ` と ![[a.png]]\n- ![[a.png]]\n", 2],
+      ["list item, backtick in name", "- ![[c`d.png]]\n", 1],
+      ["table cell, backtick in name", "| A | B |\n| --- | --- |\n| ![[c`d.png]] | x |\n", 1],
+      ["note", "本文(note)^[注の ` と ![[a.png]]]。\n", 1]
+    ];
+    for (const [label, source, count] of cases) {
+      const { output } = await fixture();
+      await writeDocxWithPandoc(output, model(source), createExportPresentationSettings(), pandoc!, images);
+      const document = strFromU8(unzipSync(await readFile(output))["word/document.xml"]!);
+      const text = [...document.matchAll(/<w:t[^>]*>([^<]*)<\/w:t>/gu)].map((match) => match[1]).join("");
+      expect({ label, images: document.match(/<w:drawing>/gu)?.length ?? 0 }).toEqual({ label, images: count });
+      expect(text, label).not.toMatch(/png|openxml|<!--|-->|w:r/u);
+    }
+  });
+
+  const pairingCases = async (cases: ReadonlyArray<readonly [string, string]>, expected: (label: string, text: string, drawings: number) => void) => {
+    const png = await sharp({ create: { width: 40, height: 20, channels: 3, background: "#468" } }).png().toBuffer();
+    const images = new Map([["a.png", { mimeType: "image/png" as const, dataUrl: `data:image/png;base64,${png.toString("base64")}` }]]);
+    for (const [label, source] of cases) {
+      const { output } = await fixture();
+      await writeDocxWithPandoc(output, model(source), createExportPresentationSettings(), pandoc!, images);
+      const document = strFromU8(unzipSync(await readFile(output))["word/document.xml"]!);
+      const text = [...document.matchAll(/<w:t[^>]*>([^<]*)<\/w:t>/gu)].map((match) => match[1]).join("");
+      expected(label, text, document.match(/<w:drawing>/gu)?.length ?? 0);
+    }
+  };
+
+  pandocIt("pairs inline code within one block only, as Pandoc does (EDT-16)", async () => {
+    await pairingCases([
+      ["next list item", "- ` 一\n- ![[a.png]] と ` 二\n"],
+      ["next quoted paragraph", "> ` 一\n>\n> ![[a.png]] と ` 二\n"],
+      ["after a table", "| A | B |\n| --- | --- |\n| ` 一 | x |\n\n![[a.png]] `\n"],
+      ["escaped backtick", "\\` ![[a.png]] ` 一\n"],
+      ["unmatched double run", "`` ` 一 ![[a.png]]\n"]
+    ], (label, text, drawings) => {
+      expect({ label, drawings }).toEqual({ label, drawings: 1 });
+      expect(text, label).not.toContain("assets/");
+    });
+  });
+
+  // The embed after the code makes the picture known, so a rewrite that reaches into the code would show its path.
+  pandocIt("leaves `![[…]]` inside code as written (EDT-16)", async () => {
+    await pairingCases(([
+      // Pandoc reads these two rows as one code span.
+      ["table rows paired by Pandoc", "| A | B |\n| --- | --- |\n| ` 一 | x |\n| ![[a.png]] | ` |\n"],
+      ["soft line break", "` 一\n![[a.png]] `\n"],
+      ["two backticks around one", "``一 ` ![[a.png]]``\n"],
+      ["unmatched double run before code", "一 `` ![[a.png]] ` 二\n"],
+      ["unmatched triple run before code", "一 ``` ![[a.png]] `` 二\n"],
+      ["fence with a blank line in a quote", "> ```\n> ![[a.png]]\n>\n> x\n> ```\n"],
+      ["fence in a quote under text", "> 文\n> ```\n> ![[a.png]]\n>\n> x\n> ```\n"],
+      ["longer closing fence under text", "> 文\n> ```\n> ![[a.png]]\n> ````\n"],
+      ["fence under a quoted list item", "> - 項\n>   ```\n>   ![[a.png]]\n>\n>   x\n>   ````\n"],
+      ["tilde fence in a quote", "> ~~~\n> ![[a.png]]\n> ~~~\n"]
+    ] as const).map(([label, source]) => [label, `${source}\n![[a.png]]\n`] as const), (label, text, drawings) => {
+      expect({ label, drawings }).toEqual({ label, drawings: 1 });
+      expect(text, label).toContain("![[a.png]]");
+      expect(text, label).not.toContain("assets/");
+    });
+  });
+
+  pandocIt("exports a quotation whose paragraphs hold a lone backtick and an embed in code (EDT-16)", async () => {
+    const { output } = await fixture();
+    await writeDocxWithPandoc(output, model(QUOTED_BACKTICKS), createExportPresentationSettings(), pandoc!);
+    const document = strFromU8(unzipSync(await readFile(output))["word/document.xml"]!);
+    expect([...document.matchAll(/<w:t[^>]*>([^<]*)<\/w:t>/gu)].map((match) => match[1]).join("")).toContain("![[a.png]]");
   });
 
   it("escapes alt characters that would pair across the two copies of an aligned image's caption (EDT-16)", () => {

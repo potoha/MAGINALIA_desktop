@@ -540,6 +540,30 @@ describe("runSync follows the decision table (S8)", () => {
     expect((await runSync(root, deps, { trigger: "explicit" })).state.state).toBe("SYNCED");
   });
 
+  it.each([
+    ["total size", { maxTotalBytes: 1024 }],
+    ["file count", { maxFiles: 2 }],
+  ])("the %s limit is NEEDS_REVIEW, not a retry, and blames no single file (SYNC-30)", async (_name, limits) => {
+    const { deps, root } = await configured();
+    for (const name of ["a.md", "b.md", "c.md"]) await writeFile(root, `notes/${name}`, "x".repeat(1024));
+    const run = await runSync(root, { ...deps, historyOptions: async () => ({ limits }) }, { trigger: "explicit" });
+    expect(run.state).toEqual({ state: "NEEDS_REVIEW", reviewCause: "file-too-large" });
+    expect(run.findings).toEqual([]);
+  });
+
+  it.each([
+    ["total size", { maxTotalBytes: 1024 }],
+    ["file count", { maxFiles: 2 }],
+  ])("setup over the %s limit creates nothing and blames no single file (SYNC-30)", async (_name, limits) => {
+    const deps = await makeDeps({ historyOptions: async () => ({ limits }) });
+    const id = uniqueId();
+    const root = await makeHistoryRoot(temp, "project", "上限の作成", id);
+    for (const name of ["a.md", "b.md", "c.md"]) await writeFile(root, `notes/${name}`, "x".repeat(1024));
+    const outcome = await setupBackupDestination(root, deps);
+    expect(outcome).toEqual({ kind: "checkpoint-blocked", cause: "file-too-large", findings: [] });
+    expect(host.controls.repoRecord(host.login, backupRepositoryName("project", id))).toBeNull();
+  });
+
   it("warns above 50 MiB and blocks above 100 MiB in what would be sent (SYNC-30)", async () => {
     const root = await makeHistoryRoot(temp, "project", "大きいファイル", uniqueId());
     const commit = async (name: string, mebibytes: number) => {

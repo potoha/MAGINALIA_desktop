@@ -36,7 +36,7 @@ const REVIEW_CAUSE_SENTENCES: Readonly<Record<NeedsReviewCause, string>> = Objec
   "remote-missing": "バックアップ先が見つかりません。",
   "account-mismatch": "バックアップ先を作成したときとは別のアカウントで接続されています。",
   "excluded-content": "バックアップの対象にしない内容（取り込んだ資料・画像・PDF など）が過去の履歴にすでに含まれているため、履歴を書き換えずに安全のため止めています。",
-  "file-too-large": "サイズが大きすぎるファイルがあり、バックアップできません。",
+  "file-too-large": "ファイルが大きすぎるか多すぎてバックアップできないため、大きなファイルはバックアップに含まれないフォルダ（プロジェクトなら assets）へ移してから、もう一度同期してください。",
   "secret-detected": "パスワードや鍵のような内容が含まれている可能性があります。",
   "remote-public": "バックアップ先が非公開ではなくなっています。",
   "interrupted-receive": "受け取りが途中で止まったあとに変更されたファイルがあります。そのファイルを別の場所へ移してから、もう一度同期してください。",

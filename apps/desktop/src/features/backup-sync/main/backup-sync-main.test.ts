@@ -1,12 +1,14 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { inspect } from "node:util";
 
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { startFakeGitHost, type FakeGitHost } from "../../../../test/fake-git-host.mjs";
 import git from "isomorphic-git";
 import { TempDirs, makeHistoryRoot, writeFile, bareHead, commitFromOtherDevice } from "../../../sync/sync-fixtures.test-helper";
 import { createHistorySnapshot, gitFs } from "../../../repository-local-history";
+import { ensureBackupGitignore } from "../../../sync/sync-data-boundary";
 import { IsomorphicGitTransport } from "../../../sync/git-transport";
 import { loopbackTestEndpoints } from "../../../sync/hosting-endpoints";
 import { allSyncMessageStrings } from "../../../sync/sync-messages";
@@ -283,6 +285,136 @@ describe("backup IPC end to end against the local test host", () => {
     expect(blocked.status?.findings).toContain(".maginalia/knowledge/doc-1/document.json");
     registration.dispose();
   });
+});
+
+// Regression tests for .specify/bugs/sync-30-*.
+describe("files that stop a send, through setup and Sync now (SYNC-30)", () => {
+  const trusted = {};
+  const registrations: Array<ReturnType<typeof registerBackupSyncMain>> = [];
+  afterAll(() => { for (const registration of registrations) registration.dispose(); });
+
+  /** A signed-in app whose open Project is `root`. */
+  async function app(root: string, logged: string[] = []) {
+    const ipc = fakeIpc();
+    const userData = await temp.make("maginalia-userdata-");
+    registrations.push(registerBackupSyncMain({
+      ipcMain: ipc,
+      getUserDataPath: () => userData,
+      safeStorage: backend,
+      openExternal: async () => undefined,
+      chooseEmptyFolder: async () => null,
+      resolveProjectRoot: async () => ({ kind: "resolved", canonicalRoot: root }),
+      isTrustedSender: (sender) => sender === trusted,
+      isPackaged: false,
+      env: { MAGINALIA_TEST_SYNC_HOST: host.url, MAGINALIA_TEST_SYNC_CLIENT_ID: host.clientId },
+      log: (line) => { logged.push(line); }
+    }));
+    host.controls.device("pending");
+    await ipc.invoke(trusted, BACKUP_SIGN_IN_BEGIN_CHANNEL);
+    host.controls.device("approved");
+    await ipc.invoke(trusted, BACKUP_SIGN_IN_WAIT_CHANNEL);
+    return {
+      create: () => ipc.invoke<BackupActionResult>(trusted, BACKUP_CREATE_DESTINATION_CHANNEL, { projectId: "p1", send: "manual" }),
+      syncNow: () => ipc.invoke<BackupActionResult>(trusted, BACKUP_SYNC_NOW_CHANNEL, { projectId: "p1", unsaved: false }),
+      status: () => ipc.invoke<BackupStatusView>(trusted, BACKUP_STATUS_CHANNEL, { projectId: "p1" })
+    };
+  }
+
+  const shown = (result: BackupActionResult) => ({
+    kind: result.kind, message: result.message, state: result.status?.state, findings: result.status?.findings
+  });
+
+  // Not a real credential: only the shape the secret rules look for.
+  const FAKE_SECRET = "ghp_1234567890abcdefghij1234567890\n";
+
+  it("Sync now names the file that holds a secret", async () => {
+    const root = await makeHistoryRoot(temp, "project", "秘密の同期", "abcdef70-2222-4333-8444-555555555555");
+    const t = await app(root);
+    expect((await t.create()).status?.state).toBe("SYNCED");
+    const sent = await readMain(root);
+    await writeFile(root, "notes/メモ.md", FAKE_SECRET);
+    const synced = await t.syncNow();
+    expect(bareHead(host.controls.repoPath(host.login, "maginalia-project-abcdef70"))).toBe(sent);
+    expect(shown(synced)).toMatchObject({ state: "NEEDS_REVIEW", findings: ["notes/メモ.md"] });
+  }, 60_000);
+
+  it("creating a destination names the file that holds a secret", async () => {
+    const root = await makeHistoryRoot(temp, "project", "秘密の作成", "abcdef80-2222-4333-8444-555555555555", { withoutHistory: true });
+    await writeFile(root, "notes/メモ.md", FAKE_SECRET);
+    const created = await (await app(root)).create();
+    expect(host.controls.repoRecord(host.login, "maginalia-project-abcdef80")).toBeNull();
+    expect(shown(created)).toMatchObject({ kind: "error", findings: ["notes/メモ.md"] });
+  }, 60_000);
+
+  it("Sync now names a secret that another Git tool committed", async () => {
+    const root = await makeHistoryRoot(temp, "project", "外のコミット", "abcdefe0-2222-4333-8444-555555555555");
+    const t = await app(root);
+    expect((await t.create()).status?.state).toBe("SYNCED");
+    const sent = await readMain(root);
+    await writeFile(root, "notes/メモ.md", FAKE_SECRET);
+    await git.add({ fs: gitFs(), dir: root, filepath: "notes/メモ.md" });
+    await git.commit({ fs: gitFs(), dir: root, message: "external", author: { name: "u", email: "u@e.invalid" } });
+    const synced = await t.syncNow();
+    expect(bareHead(host.controls.repoPath(host.login, "maginalia-project-abcdefe0"))).toBe(sent);
+    expect(shown(synced)).toMatchObject({ state: "NEEDS_REVIEW", findings: ["notes/メモ.md"] });
+  }, 60_000);
+
+  it("the named path never reaches the log", async () => {
+    const root = await makeHistoryRoot(temp, "project", "ログ", "abcdefc0-2222-4333-8444-555555555555");
+    const logged: string[] = [];
+    const consoleSpies = (["log", "info", "warn", "error", "debug"] as const)
+      .map((method) => vi.spyOn(console, method).mockImplementation((...args) => { logged.push(inspect(args)); }));
+    try {
+      const t = await app(root, logged);
+      await t.create();
+      await writeFile(root, "notes/メモ.md", FAKE_SECRET);
+      expect((await t.syncNow()).status?.findings).toEqual(["notes/メモ.md"]);
+      expect(logged.join("\n")).toContain("checkpoint.blocked");
+      expect(logged.join("\n")).not.toContain("メモ");
+    } finally {
+      for (const spy of consoleSpies) spy.mockRestore();
+    }
+  }, 60_000);
+
+  it("creates nothing when History exists and .gitignore needs no new line", async () => {
+    const root = await makeHistoryRoot(temp, "project", "追記なし", "abcdefd0-2222-4333-8444-555555555555");
+    await ensureBackupGitignore(root, "project");
+    await createHistorySnapshot(root);
+    await writeFile(root, "資料/論文.pdf", Buffer.alloc(16 * 1024 * 1024 + 1, "a "));
+    const t = await app(root);
+    const created = await t.create();
+    expect(host.controls.repoRecord(host.login, "maginalia-project-abcdefd0")).toBeNull();
+    expect(shown(created)).toMatchObject({ kind: "error", state: "NOT_CONFIGURED", findings: ["資料/論文.pdf"] });
+    expect(created.message).toContain("assets");
+  }, 60_000);
+
+  it("a file over the History limit of 16 MiB is sent, or is named as the cause", async () => {
+    const root = await makeHistoryRoot(temp, "project", "16MiB", "abcdef90-2222-4333-8444-555555555555");
+    const t = await app(root);
+    expect((await t.create()).status?.state).toBe("SYNCED");
+    await writeFile(root, "資料/論文.pdf", Buffer.alloc(16 * 1024 * 1024 + 1, "a "));
+    const synced = shown(await t.syncNow());
+    expect(synced.state === "SYNCED" || synced.findings?.includes("資料/論文.pdf"), JSON.stringify(synced)).toBe(true);
+  }, 60_000);
+
+  it("a file that stops the checkpoint is still counted as unsent", async () => {
+    const root = await makeHistoryRoot(temp, "project", "未送信", "abcdefb0-2222-4333-8444-555555555555");
+    const t = await app(root);
+    expect((await t.create()).status?.state).toBe("SYNCED");
+    await writeFile(root, "資料/論文.pdf", Buffer.alloc(16 * 1024 * 1024 + 1, "a "));
+    await t.syncNow();
+    // With `unsent: false` the footer reads "HH:MM 同期しました".
+    const status = await t.status();
+    expect(status.state === "SYNCED" || status.unsent, JSON.stringify({ state: status.state, unsent: status.unsent })).toBe(true);
+  }, 60_000);
+
+  it("a file over 100 MiB is NEEDS_REVIEW and is named", async () => {
+    const root = await makeHistoryRoot(temp, "project", "100MiB", "abcdefa0-2222-4333-8444-555555555555");
+    const t = await app(root);
+    expect((await t.create()).status?.state).toBe("SYNCED");
+    await writeFile(root, "資料/録音.wav", Buffer.alloc(100 * 1024 * 1024 + 1, "a "));
+    expect(shown(await t.syncNow())).toMatchObject({ state: "NEEDS_REVIEW", findings: ["資料/録音.wav"] });
+  }, 120_000);
 });
 
 describe("request validation (SYNC-15)", () => {

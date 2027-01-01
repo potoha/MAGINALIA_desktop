@@ -128,16 +128,24 @@ describe("ShelfController", () => {
     expect(view.state.error).toBe("Open a manuscript before inserting a quotation.");
   });
 
-  it("does not insert when the manuscript changed after the quotation was selected (SLF-02)", async () => {
+  it("inserts into the manuscript as it is when Insert is pressed, not as it was at selection (SLF-02)", async () => {
     const { controller, writing } = makeHarness();
     await controller.search("q");
     controller.selectResult(quotation.annotationId);
     writing.target = { documentId: "document-1", revision: 2, range: { start: 3, end: 3 } };
     await controller.insertResult();
-    expect(writing.insertions).toHaveLength(0);
+    expect(writing.insertions.map((insertion) => insertion.target)).toEqual([writing.target]);
   });
 
-  it("rejects a stale insertion target", async () => {
+  it("gives the reason when Writing finds the manuscript changed after Insert was pressed (SLF-02)", async () => {
+    const { controller, view, writing } = makeHarness();
+    await controller.search("q");
+    vi.spyOn(writing, "insertQuoteRef").mockReturnValue({ kind: "error", code: "stale-target", message: "stale" });
+    await controller.insertResult(quotation.annotationId);
+    expect(view.state.error).toBe("The writing target changed before insertion. Select Insert again.");
+  });
+
+  it("rejects a stale insertion target (SLF-02)", async () => {
     const { controller, view, writing } = makeHarness();
     await controller.search("q");
     writing.targetCurrent = false;

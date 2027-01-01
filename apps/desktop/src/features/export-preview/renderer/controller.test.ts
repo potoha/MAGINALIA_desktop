@@ -111,6 +111,28 @@ describe("ExportPreviewController", () => {
     expect(t.build).not.toHaveBeenCalled();
   });
 
+  it("builds again when reopened after a build was discarded by closing", async () => {
+    const t = setup(1);
+    t.controller.setLayout("flow");
+    await flush();
+    t.release();
+    await flush();
+    t.setDocument({ documentId: "d", revision: 2, currentText: "b" });
+    t.controller.invalidate();
+    t.fireTimer();
+    await flush();
+    t.controller.setLayout(null);
+    t.release();
+    await flush();
+    t.controller.setLayout("flow");
+    t.fireTimer();
+    await flush();
+    t.release();
+    await flush();
+    expect(t.build).toHaveBeenCalledTimes(3);
+    expect(t.shown.at(-1)?.html).toBe("<p>b</p>");
+  });
+
   it("stops building and discards an in-flight result when hidden", async () => {
     const t = setup(1);
     t.controller.setLayout("flow");
