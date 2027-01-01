@@ -28,7 +28,7 @@
 - テスト：`project-service.test.ts`、`project-search-ipc.test.ts`、`renderer/unified-search.test.ts`、`renderer/command-coverage.test.ts`。NOT VERIFIED：全部の件数が画面に出ること、classic の画面で結果を開いたあとに原稿を直すと挿入が断られること（実アプリで 101 件以上の Project を探し、結果を開いて原稿を直してから挿入する）
 
 ### SLF-05 注と引用を読み直す
-- 受け入れ条件：原稿の引用を本棚から読み直し、画面の引用文と文献の一覧を今の内容にする。原稿は変えない。参考文献の直し（BIB-02）も当たる。
+- 受け入れ条件：原稿の引用を本棚から読み直し、画面の引用文と文献の一覧を今の内容にする。生成する参考文献の一覧（目印の間。目印が無ければ末尾に足す）を除き、原稿は変えない。参考文献の直し（BIB-02）も当たる。
 - 関連コード：`renderer/core-commands.ts`（`refreshReferences`）、`renderer/main.ts`（`requestQuoteResolve`）、`renderer/references-controller.ts`（`refresh`）
 - テスト：`renderer/core-commands.test.ts`、`renderer/references-controller.test.ts`、`features/bibliography/bibliography.test.ts`。NOT VERIFIED：画面の引用文が本棚の今の内容になること、BIB-02 の直しが実アプリで当たること（本棚の引用文を直してから「注と引用を読み直す」を実行して見る）
 
