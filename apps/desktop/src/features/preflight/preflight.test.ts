@@ -1,3 +1,4 @@
+// PRE-01, PRE-02, PRE-03, PRE-04, PRE-05, PRE-06, PRE-07: what the check lists, its summary and its module.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
