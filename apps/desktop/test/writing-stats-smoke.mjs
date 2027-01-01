@@ -1,3 +1,4 @@
+// STA-01, STA-02, STA-04, STA-05, STA-06, STA-07, STA-08, STA-09, STA-10
 // Real Electron smoke for 0.2.14 「執筆の記録」 (#76): type ASCII and an IME composition in a Project document,
 // delete one character, undo, export; the record counts typed 5 / deleted 1 / exported 1 (undo and the IME preedit
 // are not counted), nothing while off, survives a restart, and can be cleared. The manuscript is never touched.

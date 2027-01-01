@@ -93,7 +93,7 @@
 - [x] T054 [US1] 対応づけ: `specs/ocr-reading-quality.md`
 - [x] T055 [US1] 対応づけ: `specs/tutorial.md`
 - [x] T056 [US1] 対応づけ: `specs/knowledge-importer.md`（表型）
-- [ ] T057 [US1] 対応づけ: `specs/writing-stats.md`（表型）
+- [x] T057 [US1] 対応づけ: `specs/writing-stats.md`（表型）
 - [ ] T058 [US1] 対応づけ: `specs/multi-project.md`（MPV だけ。MPJ は対象外）
 - [ ] T059 [US1] 対応づけ: `specs/export-output.md`（Phase 3 で残った NOT VERIFIED の確認）
 - [ ] T060 [US1] 対応づけ: `specs/workbench.md`（Phase 3 で残った NOT VERIFIED の確認）
