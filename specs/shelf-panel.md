@@ -13,7 +13,7 @@
 - テスト：`library-search.test.ts`、`shelf-ipc.test.ts`、`renderer/shelf-controller.test.ts`、`renderer/shelf-search-view.test.ts`。NOT VERIFIED：画面の欄の選択で一覧がしぼれること、目印の壊れた本棚の知らせが画面に出ること（実アプリで欄のチェックを外して確かめ、`.magi` を 2 つ食い違わせた本棚を開く）
 
 ### SLF-02 選んだ引用を入れる
-- 受け入れ条件：選んだ引用を、カーソルの所に引用の印として入れる。印に入るのは引用の ID だけで、引用文は書き込まない。文書を開いていないときは何もしない。選んだあとで原稿が変わっていたら入れず、理由を出す。
+- 受け入れ条件：選んだ引用を、カーソルの所に引用の印として入れる。印に入るのは引用の ID だけで、引用文は書き込まない。文書を開いていないときは何もしない。入れる先は「挿入」を押した時点の原稿とカーソル（選んでから押すまでに直した分は、直した原稿に入れる）。「挿入」を押したあと、入れるまでの間に原稿が変わっていたら入れず、理由を出す。
 - 関連コード：`renderer/shelf-controller.ts`（`insertResult`）、`renderer/library-controller.ts`（`insertReference`）
 - テスト：`renderer/shelf-controller.test.ts`、`renderer/library-controller.test.ts`、`renderer/controller.test.ts`。NOT VERIFIED：入れない理由が画面に出ること（実アプリで確かめる）
 
