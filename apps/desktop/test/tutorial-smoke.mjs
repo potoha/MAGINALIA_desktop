@@ -1,3 +1,4 @@
+// TUT-01, TUT-02, TUT-03, TUT-04, TUT-05, TUT-07, TUT-08
 // Real Electron smoke for チュートリアル（基礎）, from an empty profile to a PDF on disk, in every screen: once with
 // 「代わりにやる」 only (auto), and once by pressing with the mouse whatever the ring points at (hand).
 // SHOTS=<folder> writes pictures. Usage: npm run build && node test/tutorial-smoke.mjs [classic|natural|simple] [auto|hand]
