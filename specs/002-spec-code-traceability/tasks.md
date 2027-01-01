@@ -110,13 +110,13 @@
 
 **Goal**: 画面とコマンドに差が無い。**Independent Test**: quickstart.md「使い勝手が変わらないこと」。各段階の終わりにも同じ確認をする。
 
-- [ ] T064 [US4] `git diff --stat main` で、変更が仕様書、テスト、`apps/desktop/scripts/spec-trace.*`、`AGENTS.md` だけであることを確かめる
-- [ ] T065 [US4] 長い TEMP で全テストと pytest を実行し、specs/002-spec-code-traceability/research.md の R6 より失敗が増えていないことを確かめる
+- [x] T064 [US4] `git diff --stat main` で、変更が仕様書、テスト、`apps/desktop/scripts/spec-trace.*`、`AGENTS.md` だけであることを確かめる（2027-01-01：基準は `0de750b`。この 4 種類のほかは、テストだけが使う補助の `apps/desktop/src/renderer/fake-dialog-dom.ts` の 1 件）
+- [ ] T065 [US4] 長い TEMP で全テストと pytest を実行し、specs/002-spec-code-traceability/research.md の R6 より失敗が増えていないことを確かめる（未達。2027-01-01：型検査は成功。Desktop は 17 件失敗、pytest は 2 件失敗。この作業で足した失敗するテストが、直るまで残るため。内訳は handoff.md）
 
 ## Phase 7: Polish
 
-- [ ] T066 `spec-trace.mjs` の件数（コードあり、テストあり、NOT VERIFIED）を出し、SC-001〜SC-004 を PASS / FAIL で specs/002-spec-code-traceability/quickstart.md に追記する
-- [ ] T067 `specs/index.md` の冒頭の説明（版・基準・要確認）を今の状態に直す
+- [x] T066 `spec-trace.mjs` の件数（コードあり、テストあり、NOT VERIFIED）を出し、SC-001〜SC-004 を PASS / FAIL で specs/002-spec-code-traceability/quickstart.md に追記する
+- [x] T067 `specs/index.md` の冒頭の説明（版・基準・要確認）を今の状態に直す
 - [ ] T068 `/speckit-converge` で仕様とのずれを確認する
 
 ## Dependencies
