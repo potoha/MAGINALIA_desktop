@@ -33,4 +33,16 @@ describe("dropped image insertion", () => {
     expect(stale.kind).toBe("error");
     expect(insertMarkdownText).not.toHaveBeenCalled();
   });
+
+  it("imports nothing while no Project document is open (BED-06)", async () => {
+    const importImage = vi.fn(async () => ({ kind: "imported" as const, relativePath: "assets/figure.webp", mimeType: "image/webp" }));
+    const insertMarkdownText = vi.fn(() => true);
+    const result = await importDroppedImageIntoDocument({
+      writing: { captureInsertionTarget: () => null, isInsertionTargetCurrent: () => false, insertMarkdownText },
+      importImage
+    });
+    expect(result).toMatchObject({ kind: "error", message: expect.any(String) });
+    expect(importImage).not.toHaveBeenCalled();
+    expect(insertMarkdownText).not.toHaveBeenCalled();
+  });
 });

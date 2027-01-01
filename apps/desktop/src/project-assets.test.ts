@@ -1,5 +1,5 @@
 // 仕様: BED-06
-import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readFile, rm, stat, truncate, writeFile } from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import sharp from "sharp";
@@ -104,6 +104,48 @@ describe("ProjectAssetService", () => {
       const result = await assets.importDroppedImageForOwner(owner, projectId, source, true);
       expect(result.kind).toBe("error");
       await expect(access(path.join(root, "assets", "not-an-image.webp"))).rejects.toMatchObject({ code: "ENOENT" });
+    });
+  });
+
+  it("refuses an image over 25 MB and accepts one of exactly 25 MB (BED-06)", async () => {
+    await withProject(async ({ root, sourceDirectory, owner, projectId, assets }) => {
+      const limit = 25 * 1024 * 1024;
+      const source = path.join(sourceDirectory, "large.png");
+      const image = await sharp({ create: { width: 2, height: 2, channels: 3, background: "#ff0000" } }).png().toBuffer();
+      await writeFile(source, Buffer.concat([image, Buffer.alloc(limit + 1 - image.length)]));
+      for (const optimize of [true, false]) {
+        expect(await assets.importDroppedImageForOwner(owner, projectId, source, optimize)).toMatchObject({ kind: "error", code: "unsupported", message: expect.stringContaining("25 MB") });
+      }
+      await expect(access(path.join(root, "assets"))).rejects.toMatchObject({ code: "ENOENT" });
+      expect((await stat(source)).size).toBe(limit + 1);
+
+      await truncate(source, limit);
+      expect((await assets.importDroppedImageForOwner(owner, projectId, source, false)).kind).toBe("imported");
+    });
+  });
+
+  it.each([["a JPEG named .png", "photo.png", "jpeg"], ["a format that is not taken", "photo.gif", "gif"], ["a PNG cut short", "cut.png", "cut"]] as const)("writes nothing for %s (BED-06)", async (_name, fileName, kind) => {
+    await withProject(async ({ root, sourceDirectory, owner, projectId, assets }) => {
+      const source = path.join(sourceDirectory, fileName);
+      const image = sharp({ create: { width: 64, height: 64, channels: 3, background: "#123456" } });
+      const bytes = kind === "cut" ? (await image.png().toBuffer()).subarray(0, 60) : await image.toFormat(kind).toBuffer();
+      await writeFile(source, bytes);
+      const result = await assets.importDroppedImageForOwner(owner, projectId, source, true);
+      expect(result).toMatchObject({ kind: "error", message: expect.any(String) });
+      await expect(access(path.join(root, "assets"))).rejects.toMatchObject({ code: "ENOENT" });
+      expect(await readFile(source)).toEqual(bytes);
+    });
+  });
+
+  it("drops the metadata of the original when it makes a WebP (BED-06)", async () => {
+    await withProject(async ({ root, sourceDirectory, owner, projectId, assets }) => {
+      const source = path.join(sourceDirectory, "place.jpg");
+      await sharp({ create: { width: 8, height: 8, channels: 3, background: "#ffffff" } }).jpeg()
+        .withExif({ IFD0: { Copyright: "someone" }, IFD3: { GPSLatitudeRef: "N", GPSLatitude: "35/1 0/1 0/1" } }).toFile(source);
+      expect((await sharp(await readFile(source)).metadata()).exif).toBeDefined();
+      const result = await assets.importDroppedImageForOwner(owner, projectId, source, true);
+      if (result.kind !== "imported") throw new Error(result.message);
+      expect((await sharp(await readFile(path.join(root, ...result.relativePath.split("/")))).metadata()).exif).toBeUndefined();
     });
   });
 });
