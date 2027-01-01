@@ -384,11 +384,15 @@ async function materializeDocxImages(
   return resources;
 }
 
-/** EDT-16: an empty run after an image. Pandoc then makes no figure, so a `![[…]]` embed prints no file name. */
-const NO_FIGURE = "`<w:r/>`{=openxml}";
+/**
+ * EDT-16: an empty span after an image. Pandoc then makes no figure, so a `![[…]]` embed prints no file name.
+ * It is closed in itself: a backtick run or a `<!-- -->` would pair with an unpaired one in the paragraph and swallow the image.
+ */
+const NO_FIGURE = "[]{.no-figure}";
 
 function escapeMarkdownImageAlt(value: string): string {
-  return value.replace(/\\/gu, "\\\\").replace(/\]/gu, "\\]");
+  // A file name is plain text: a backtick, `$` or bracket in it must not pair with anything around it.
+  return value.replace(/[\\`$[\]]/gu, "\\$&");
 }
 
 function rewriteInlineImages(

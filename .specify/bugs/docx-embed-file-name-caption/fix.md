@@ -28,3 +28,11 @@ Append an empty Word run after a rewritten embed so Pandoc makes no figure; the 
 ## Deviations from Assessment
 
 None.
+
+## Follow-up (2027-01-01)
+
+- The appended marker is now `[]{.no-figure}`, an empty span closed in itself. `<!-- -->` was tried first: an unclosed `<!--` earlier in the paragraph paired with it and still swallowed the image.
+- The file name used as alt text now escapes `\`, `` ` ``, `$`, `[` and `]`.
+- Test: `export-docx.test.ts` "keeps every `![[…]]` embed beside an unpaired backtick, in the text or in a file name (EDT-16)".
+
+Not changed (older than db29914): `rewriteInlineImages` reads from one backtick to the next across table cells and list items, so a lone `` ` `` in one and a file name holding a backtick in a later one leave the embeds between them unrewritten.

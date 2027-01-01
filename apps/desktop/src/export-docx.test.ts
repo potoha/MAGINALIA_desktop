@@ -254,6 +254,35 @@ describe("Pandoc DOCX adapter", () => {
     ]);
   });
 
+  pandocIt("keeps every `![[…]]` embed beside an unpaired backtick, in the text or in a file name (EDT-16)", async () => {
+    const png = await sharp({ create: { width: 40, height: 20, channels: 3, background: "#468" } }).png().toBuffer();
+    const image = { mimeType: "image/png" as const, dataUrl: `data:image/png;base64,${png.toString("base64")}` };
+    const images = new Map([["a.png", image], ["c`d.png", image], ["e`f.png", image]]);
+    const cases: ReadonlyArray<readonly [string, string, number]> = [
+      ["unclosed comment", "前 <!-- と ![[a.png]] 後\n", 1],
+      ["unclosed bracket and span", "前 [ と <span> と ![[a.png]] 後 ]\n", 1],
+      ["backtick before", "前 ` と ![[a.png]] 後\n", 1],
+      ["backtick after", "![[a.png]] と ` 後\n", 1],
+      ["backtick in name", "![[c`d.png]]\n", 1],
+      ["backtick in name, inline", "文 ![[c`d.png]] 後\n", 1],
+      ["two embeds with backticks in names", "![[c`d.png]] と ![[e`f.png]]\n", 2],
+      ["two embeds and a backtick", "` ![[a.png]] と ![[a.png]]\n", 2],
+      ["table cell", "| A | B |\n| --- | --- |\n| ` と ![[a.png]] | ![[a.png]] |\n", 2],
+      ["list item", "- ` と ![[a.png]]\n- ![[a.png]]\n", 2],
+      ["list item, backtick in name", "- ![[c`d.png]]\n", 1],
+      ["table cell, backtick in name", "| A | B |\n| --- | --- |\n| ![[c`d.png]] | x |\n", 1],
+      ["note", "本文(note)^[注の ` と ![[a.png]]]。\n", 1]
+    ];
+    for (const [label, source, count] of cases) {
+      const { output } = await fixture();
+      await writeDocxWithPandoc(output, model(source), createExportPresentationSettings(), pandoc!, images);
+      const document = strFromU8(unzipSync(await readFile(output))["word/document.xml"]!);
+      const text = [...document.matchAll(/<w:t[^>]*>([^<]*)<\/w:t>/gu)].map((match) => match[1]).join("");
+      expect({ label, images: document.match(/<w:drawing>/gu)?.length ?? 0 }).toEqual({ label, images: count });
+      expect(text, label).not.toMatch(/png|openxml|<!--|-->|w:r/u);
+    }
+  });
+
   it("escapes alt characters that would pair across the two copies of an aligned image's caption (EDT-16)", () => {
     const written = (alt: string) => captionInImageParagraph(`::: {custom-style="Image Left"}\n![${alt}](a.png){width=1in}\n:::\n`);
     for (const [alt, escaped] of [["a`b", "a\\`b"], ["a$b", "a\\$b"], ["a[b", "a\\[b"], ["^a", "\\^a"], ["`x` と $y^2$", "`x` と $y^2$"], ["a\\`b", "a\\`b"]] as const) {

@@ -36,3 +36,7 @@ DOCX prints the file name of a `![[path]]` embed as a caption (aligned or not); 
 ## Risks & Considerations
 
 - How the page looks in Word or LibreOffice: NOT VERIFIED.
+
+## Follow-up (2027-01-01): regression from the first fix
+
+The first fix (db29914) appended `` `<w:r/>`{=openxml} `` after each embed. Its backtick paired with an unpaired `` ` `` in the same paragraph (in the text or in a file name), and the `![[...]]` image was dropped from the DOCX. Reproduced with real Pandoc. Severity: high (content is lost).

@@ -23,3 +23,10 @@ The test that reproduced the bug failed before the change and passes now.
 ## Recommendation
 
 Close the bug. Full-suite results for this batch are in specs/002-spec-code-traceability/handoff.md.
+
+## Follow-up (2027-01-01)
+
+| Check | Command / Action | Result | Notes |
+|-------|------------------|--------|-------|
+| Regression reproduction (pre-fix) | `npx vitest run src/export-docx.test.ts -t "unpaired backtick"` | fail | 0 images of 1, real Pandoc |
+| Post-fix | `npx vitest run src/export-docx.test.ts` | pass | 17 passed, real Pandoc |
