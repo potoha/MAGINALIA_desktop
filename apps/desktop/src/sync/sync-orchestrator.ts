@@ -114,7 +114,7 @@ export function stateForFailure(code: SyncFailureCode): DerivedSyncState {
   }
 }
 
-function failureFromHistory(error: unknown): SyncFailure {
+export function failureFromHistory(error: unknown): SyncFailure {
   if (error instanceof LocalRepositoryError) {
     if (error.code === "lock-held" || error.code === "changed") return new SyncFailure("lock-held");
     return new SyncFailure("local-history");

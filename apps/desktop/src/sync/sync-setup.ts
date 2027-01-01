@@ -11,7 +11,7 @@
  *   5. register it machine-locally, then run the first Sync (initial push).
  */
 
-import { INCOMPLETE_MARKER, createHistorySnapshot, initializeExistingRepository, isUnfinishedHistory, readIdentity } from "../repository-local-history.js";
+import { INCOMPLETE_MARKER, LocalRepositoryError, createHistorySnapshot, initializeExistingRepository, isUnfinishedHistory, readIdentity } from "../repository-local-history.js";
 import { promises as fs } from "node:fs";
 import { join } from "node:path";
 import type { CredentialStore } from "./credential-store.js";
@@ -22,7 +22,7 @@ import {
   scanOutgoing,
   type BoundaryFinding,
 } from "./sync-data-boundary.js";
-import { checkpointBlock, runSync, toFolderKind, type SyncDeps, type SyncRunResult } from "./sync-orchestrator.js";
+import { checkpointBlock, failureFromHistory, runSync, toFolderKind, type SyncDeps, type SyncRunResult } from "./sync-orchestrator.js";
 import type { NeedsReviewCause } from "./sync-state.js";
 import type { SyncSendMode } from "./sync-remotes-schema.js";
 import { SyncFailure, toSyncFailure, type SyncFailureCode } from "./sync-redaction.js";
@@ -77,7 +77,8 @@ export async function setupBackupDestination(
     } catch (error) {
       const blocked = checkpointBlock(error);
       if (blocked) return { kind: "checkpoint-blocked", ...blocked };
-      throw new SyncFailure("local-history");
+      // A busy History is "try again", as in Sync now, not a broken one.
+      throw error instanceof LocalRepositoryError ? failureFromHistory(error) : new SyncFailure("local-history");
     }
 
     // 2. F20: the whole History is checked before anything is created.

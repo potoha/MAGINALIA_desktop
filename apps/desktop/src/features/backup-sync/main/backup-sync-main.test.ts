@@ -346,6 +346,19 @@ describe("files that stop a send, through setup and Sync now (SYNC-30)", () => {
     expect(shown(created)).toMatchObject({ kind: "error", findings: ["notes/メモ.md"] });
   }, 60_000);
 
+  it("Sync now names a secret that another Git tool committed", async () => {
+    const root = await makeHistoryRoot(temp, "project", "外のコミット", "abcdefe0-2222-4333-8444-555555555555");
+    const t = await app(root);
+    expect((await t.create()).status?.state).toBe("SYNCED");
+    const sent = await readMain(root);
+    await writeFile(root, "notes/メモ.md", FAKE_SECRET);
+    await git.add({ fs: gitFs(), dir: root, filepath: "notes/メモ.md" });
+    await git.commit({ fs: gitFs(), dir: root, message: "external", author: { name: "u", email: "u@e.invalid" } });
+    const synced = await t.syncNow();
+    expect(bareHead(host.controls.repoPath(host.login, "maginalia-project-abcdefe0"))).toBe(sent);
+    expect(shown(synced)).toMatchObject({ state: "NEEDS_REVIEW", findings: ["notes/メモ.md"] });
+  }, 60_000);
+
   it("the named path never reaches the log", async () => {
     const root = await makeHistoryRoot(temp, "project", "ログ", "abcdefc0-2222-4333-8444-555555555555");
     const logged: string[] = [];

@@ -53,6 +53,7 @@
 | SYNC-30 | 不具合（再現した、2027-01-01）：16 MiB を超えるファイルが 1 つあると、同期は毎回「同期待ち」になり、ファイル名が出ず、未送信にも数えない。PO の決定（上限は保ち、原因のファイル名を示して NEEDS_REVIEW）で直した。合計・件数の上限も NEEDS_REVIEW。**修正済み／解決（2027-01-01）**（bug `sync-30-large-file-stays-pending`） | `backup-sync-main.test.ts` の「files that stop a send, through setup and Sync now」、`sync-orchestrator.test.ts`「limit is NEEDS_REVIEW, not a retry」 |
 | SYNC-30 | 不具合（再現した、2027-01-01）：作業フォルダに秘密情報があると、ファイル名が画面に出ず、`.gitignore` の追記が要らないフォルダでは空の保存先が作られた。PO の決定（History の検査が原因のパスを返し、記録できないときは何も作らない）で直した。**修正済み／解決（2027-01-01）**（bug `sync-30-secret-path-not-shown`） | 同じ describe |
 | SYNC-30 | 後回し（別の作業、PO 2027-01-01）：外の Git ツールで commit した秘密情報は、最新の commit に含まれる間、ファイル名は出るが、作業フォルダから消してもアプリでは版を記録できず止まったままになる。戻す操作は未設計 | `repository-local-history.ts` の `readHeadTree` |
+| SYNC-30 | 後回し（上の秘密情報と同じ別の作業）：外の Git ツールで commit 済みの 16 MiB を超えるファイル（合計・件数の超過も）は、最新の commit の検査でも止まり続ける | `repository-local-history.ts` の `readHeadTree` |
 | SYNC-30 | 要確認（未再現、コードを読んだ結果）：シンボリックリンクやハードリンク（`unsafe-path`）があると、「パスワードや鍵のような内容」と説明され、ファイル名は出ない。直すには原因の種類を増やす必要があるので、変えていない | `sync/sync-orchestrator.ts` の `unsafe-path` の分岐 |
 | SYNC-30 | 要確認（未再現、コードを読んだ結果）：パスの長さ（320 バイト）、階層の深さ（64）、項目数（100,000）の上限は、今も「同期待ち」になる（再試行しても直らない） | `repository-filesystem.ts` の `captureWorkingTreeInternal` |
 | SYNC-33, SYNC-34 | `backup-sync-electron-probe.mjs` は、この PC に `playwright` が無く実行していない。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認 | 2026-12-31 の `require.resolve("playwright")` が `MODULE_NOT_FOUND` |
