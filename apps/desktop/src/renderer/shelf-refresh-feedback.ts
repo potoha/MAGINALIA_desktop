@@ -18,23 +18,19 @@ export type ShelfRefreshCountScope = "library" | "search";
 /**
  * Builds the success message from the real post-refresh count and, when
  * known, the count before this refresh. With an active query the count is for
- * the displayed search results only, and the text says so.
+ * the displayed search results only: the text says so and gives no change.
  */
 export function shelfRefreshSuccessMessage(
   total: number,
   previousTotal: number | null,
   scope: ShelfRefreshCountScope = "library"
 ): string {
-  const label = scope === "search" ? "表示中の検索結果" : "引用";
-  if (previousTotal === null) return `更新しました。${label} ${total} 件`;
+  if (scope === "search") return `更新しました。表示中の検索結果 ${total} 件`;
+  if (previousTotal === null) return `更新しました。引用 ${total} 件`;
   const added = total - previousTotal;
-  if (added > 0) return `更新しました。${label} ${total} 件（前回から ${added} 件追加）`;
-  if (added === 0) {
-    return scope === "search"
-      ? `更新しました。表示中の検索結果に変更はありません（${total} 件）`
-      : `更新しました。変更はありません（引用 ${total} 件）`;
-  }
-  return `更新しました。${label} ${total} 件（前回から ${-added} 件減少）`;
+  if (added > 0) return `更新しました。引用 ${total} 件（前回から ${added} 件追加）`;
+  if (added === 0) return `更新しました。変更はありません（引用 ${total} 件）`;
+  return `更新しました。引用 ${total} 件（前回から ${-added} 件減少）`;
 }
 
 export interface ShelfRefreshRunner {
