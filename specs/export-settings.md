@@ -70,7 +70,7 @@ apps/desktop/src/features/export-presets/
 ### EXP-04 PDF のエンジンは Vivliostyle に一本化されている
 - 受け入れ条件：開発時もパッケージ版も、PDF は同梱の Vivliostyle.js で組版される（D-EXP-01）。組版の失敗・時間切れでは保存先のファイルを変えず、一時ファイルを残さない。
 - 関連コード：`export-pdf.ts`（`writePdfWithVivliostyleEngine`、`renderVivliostyleHostHtml`）、`features/export-pdf/page/vivliostyle-page.ts`（`typesetPages`）、`main.ts`（`writePdf`、`writePdfWithVivliostyleEngine`）、`vite.config.mts`（`vivliostyle`）
-- テスト：`export-pdf.test.ts`、`test/export-smoke.mjs`（Electron で PDF を実際に作り、画像の埋め込みを確認。今回は未実行）。NOT VERIFIED：パッケージ版での組版、OS の一時フォルダに一時ファイルが残らないこと
+- テスト：`export-pdf.test.ts`、`test/export-smoke.mjs`（Electron で PDF を実際に作り、画像の埋め込みを確認。2027-01-01 PASS）。NOT VERIFIED：パッケージ版での組版、OS の一時フォルダに一時ファイルが残らないこと
 - 状態：検証済み（Windows 実機ノート 2026-12-07、ビルド 1037d58：自動 16 項目 PASS、PDF の見た目は Product Owner が OK。手元のファイルでの手動の通し確認は未実施）
 
 ### EXP-05 既定値で読みやすい出力になる

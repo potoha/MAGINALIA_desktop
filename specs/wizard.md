@@ -19,7 +19,7 @@
   - Windows 以外と、インストーラで入れていない起動では、使えない理由だけを出し、手順は出さない。
   - 閉じても何も書かない。
 - 関連コード：src/renderer/collector-commands.ts（`createCollectorWizardOpener`）；src/renderer/collector-wizard.ts（`openCollectorWizard`）；src/renderer/collector-wizard-steps.ts
-- テスト：`src/renderer/collector-wizard.test.ts`；`test/collector-wizard-smoke.mjs`（今回は未実行）。NOT VERIFIED：preload に機能が無いときの「Collector 連携はこの環境では使えません。」の表示（`main.ts` は単体テストの対象外）
+- テスト：`src/renderer/collector-wizard.test.ts`；`test/collector-wizard-smoke.mjs`（2027-01-01 PASS）。NOT VERIFIED：preload に機能が無いときの「Collector 連携はこの環境では使えません。」の表示（`main.ts` は単体テストの対象外）
 - 状態：実装済み
 
 ### WIZ-02 初回セットアップ完了画面からの任意の案内
@@ -39,7 +39,7 @@
   - 「次へ」は、その手順の操作をしていなくても押せる。
   - Chrome と Edge のどちらのキーも `ours` でないとき（COL-07）は、どの手順でも、インストーラをもう一度実行するよう案内する。アプリからは直さない。
 - 関連コード：src/renderer/collector-wizard-steps.ts（`WIZARD_STEP_COUNT`、`wizardView`）；src/collector-link-ipc.ts（`isCollectorHostRegistered`）
-- テスト：`src/renderer/collector-wizard.test.ts`（numbers the steps 1-3…、asks for a reinstall…）；`test/collector-wizard-smoke.mjs`（今回は未実行）
+- テスト：`src/renderer/collector-wizard.test.ts`（numbers the steps 1-3…、asks for a reinstall…）；`test/collector-wizard-smoke.mjs`（2027-01-01 PASS）
 - 状態：実装済み
 
 ### WIZ-04 ブラウザーの選択（手順 2）
@@ -48,7 +48,7 @@
   - 選ぶと、手順の文にある画面の場所とボタンの呼び名が、そのブラウザーのものに変わる。
   - 入っていないブラウザーも並ぶ。拡張機能の画面を開こうとしたときに、見つからなかったと伝える。
 - 関連コード：src/renderer/collector-wizard-steps.ts；src/collector-link-ipc.ts（`COLLECTOR_BROWSERS`）
-- テスト：`src/renderer/collector-wizard.test.ts`（step 2 follows…）；`test/collector-wizard-smoke.mjs`（今回は未実行）。NOT VERIFIED：3 つの並び順と、はじめに Chrome が選ばれた表示（アプリで手順 2 を開く）
+- テスト：`src/renderer/collector-wizard.test.ts`（step 2 follows…）；`test/collector-wizard-smoke.mjs`（2027-01-01 PASS）。NOT VERIFIED：3 つの並び順と、はじめに Chrome が選ばれた表示（アプリで手順 2 を開く）
 - 状態：実装済み（2026-11-25 の検証は、作りを変える前のもの）
 
 ### WIZ-05 おすすめと初期選択（廃止）
@@ -92,7 +92,7 @@
   - 前の版で読み込んだ人にも同じ手順を案内し、拡張機能を先に削除しなくてよいこと（削除すると、送信待ちの引用も消える）を書く。
   - K1 より前のフォルダーが残っているときだけ、「以前のフォルダーを開く」を出し、新しいフォルダーを読み込んだ後なら消してよいと書く。アプリは消さない。
 - 関連コード：src/renderer/collector-wizard-steps.ts；src/collector-link.ts（`createCollectorLink`）
-- テスト：`src/renderer/collector-wizard.test.ts`；`src/collector-link.test.ts`（copies or reveals only the fixed folders…）；`test/collector-wizard-smoke.mjs`（今回は未実行）。NOT VERIFIED：手順が 5 つ出ることと、画面にフォルダーのパスが出ないこと（アプリで手順 2 を見る）
+- テスト：`src/renderer/collector-wizard.test.ts`；`src/collector-link.test.ts`（copies or reveals only the fixed folders…）；`test/collector-wizard-smoke.mjs`（2027-01-01 PASS）。NOT VERIFIED：手順が 5 つ出ることと、画面にフォルダーのパスが出ないこと（アプリで手順 2 を見る）
 - 状態：実装済み
 
 ### WIZ-12 接続の確認（手順 3）
@@ -112,5 +112,5 @@
   - すべての操作は文字ラベルのついた `<button>`。選んだブラウザーは `aria-pressed` で伝える。
   - Esc で閉じる。済んだ設定は取り消さない。
 - 関連コード：src/renderer/collector-wizard.ts（`createDomWizardPanel`）
-- テスト：`test/collector-wizard-smoke.mjs`（今回は未実行）（見出しのフォーカス、結果の読み上げ欄、Esc）；`src/renderer/collector-wizard.test.ts`。NOT VERIFIED：閉じたあとのフォーカスの戻り先と、`role="alert"` の読み上げ（スクリーンリーダーつきでアプリを操作する）
+- テスト：`test/collector-wizard-smoke.mjs`（2027-01-01 PASS）（見出しのフォーカス、結果の読み上げ欄、Esc）；`src/renderer/collector-wizard.test.ts`。NOT VERIFIED：閉じたあとのフォーカスの戻り先と、`role="alert"` の読み上げ（スクリーンリーダーつきでアプリを操作する）
 - 状態：実装済み

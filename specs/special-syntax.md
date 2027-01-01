@@ -72,44 +72,44 @@
 - コマンド ID：`maginalia.authoring.toggleRetreat`。既定キー Ctrl+Shift+5（キーの値は `%` なので内部表記は `Mod+Shift+%`、US・JIS 配列とも Shift+5 が `%`）。エディタのコンテキストメニュー（カーソル・選択範囲）とコマンドパレットからも同じコマンド。
 - 受け入れ条件：カーソルだけ、または行全体の選択では、触れた段落ごとに段落頭の `%%` を付け外しする。1 行の中の範囲選択では `%%…%%` を付け外しする。1 回の元に戻すで戻る。WritingController の `applyCommandEdit` を通る。
 - 関連コード：`features/special-syntax/shared/special-syntax.ts`（`toggleRetreat`）、`features/special-syntax/renderer/register.ts`（`registerSpecialSyntax`）、`features/special-syntax/manifest.ts`（`SPECIAL_SYNTAX_MENU`）、`renderer/keybinding-service.ts`（`DEFAULT_KEYBINDINGS`）
-- テスト：`features/special-syntax/shared/special-syntax.test.ts`、`features/cm6-editor/boundary.test.ts`、`test/editor-cm6-smoke.mjs`（今回は未実行）。NOT VERIFIED：右クリックからの実行、1 回の元に戻すで戻ること、Windows の JIS キーボードでの Ctrl+Shift+5（実機で操作する）
+- テスト：`features/special-syntax/shared/special-syntax.test.ts`、`features/cm6-editor/boundary.test.ts`、`test/editor-cm6-smoke.mjs`（2027-01-01 PASS）。NOT VERIFIED：右クリックからの実行、1 回の元に戻すで戻ること、Windows の JIS キーボードでの Ctrl+Shift+5（実機で操作する）
 - 実機: 未確認（Windows の JIS キーボードでの Ctrl+Shift+5）
 
 ### SYN-06 半角化コマンド
 - コマンド ID：`maginalia.authoring.toHalfWidth`（既定キーなし。選択範囲があるときだけ有効）。コンテキストメニュー（選択範囲）とパレット。
 - 受け入れ条件：U+FF01〜FF5E を半角にし、`「」` を `[]` にする。`。` `、` 全角スペース、置き換え先の無い文字は変えない。1 回の元に戻すで戻る。
 - 関連コード：`features/text-format/shared/toolbox.ts`（`toHalfWidthSelection`）、`features/special-syntax/shared/special-syntax.ts`（`toHalfWidth`）、`features/special-syntax/renderer/register.ts`（`planSpecialSyntaxEdit`）
-- テスト：`features/special-syntax/shared/special-syntax.test.ts`、`features/special-syntax/register.test.ts`、`test/editor-cm6-smoke.mjs`（今回は未実行）。NOT VERIFIED：1 回の元に戻すで戻ること、右クリックからの実行（実機で操作する）
+- テスト：`features/special-syntax/shared/special-syntax.test.ts`、`features/special-syntax/register.test.ts`、`test/editor-cm6-smoke.mjs`（2027-01-01 PASS）。NOT VERIFIED：1 回の元に戻すで戻ること、右クリックからの実行（実機で操作する）
 
 ### SYN-07 エディタでの表示
 - CodeMirror のライブプレビューで、退避した段落を薄く、メモを淡い背景で、注の本文に点線、注の頭を「注／頭注／脚注」の小さな印、ルビをルビとして表示する。カーソルを置いた記法は元の記号に戻る。仕様は `specs/cm6-editor.md`（EDT-04）。
 - 関連コード：`features/cm6-editor/renderer/live-preview.ts`（`buildSpecial`、`RubyWidget`、`NoteCallWidget`）
-- テスト：`test/editor-cm6-smoke.mjs`（今回は未実行）。NOT VERIFIED：メモの背景と注の本文の点線の見た目、カーソルを置いたルビ・退避・メモが元の記号に戻ること（アプリで目で見る）
+- テスト：`test/editor-cm6-smoke.mjs`（2027-01-01 PASS）。NOT VERIFIED：メモの背景と注の本文の点線の見た目、カーソルを置いたルビ・退避・メモが元の記号に戻ること（アプリで目で見る）
 
 ### SYN-08 エディタで注の番号を見せる（#174）
 - 受け入れ条件：`^[…]` は「注1」「頭注1」「脚注2」、`[^id]` は「注N」と出る。番号は文書の頭からの通しで、注・頭注・脚注をそれぞれ 1 から数える（置き場所が「ページの下」のときは、注と脚注で 1 つの通し）。PDF・印刷ビューの注番号と一致する。退避・メモの中と、本文のない `[^id]` は数えない。本文側のラベル `[^id]:` にも同じ番号を出す。本文が空なら「本文がまだありません」と出す。カーソルを置くと元の記号に戻る。
 - 既知の制限：同期ブロックの中の注は数えない（組み込んで書き出すと番号がずれる）。`[^id]:` の本文の中に書いた `^[…]` には番号を出さない。
 - 関連コード：`features/special-syntax/shared/numbered-notes.ts`（`numberNotes`）、`features/cm6-editor/renderer/live-preview.ts`（`buildNumberedNotes`）
-- テスト：`features/special-syntax/shared/numbered-notes.test.ts`、`features/cm6-editor/renderer/live-preview.test.ts`、`test/notes-smoke.mjs`（今回は未実行）。NOT VERIFIED：PDF・印刷ビューの注番号との一致（smoke を実行するか、印刷ビューと並べて見る）
+- テスト：`features/special-syntax/shared/numbered-notes.test.ts`、`features/cm6-editor/renderer/live-preview.test.ts`、`test/notes-smoke.mjs`（2027-01-01 PASS）。NOT VERIFIED：PDF・印刷ビューの注番号との一致（印刷ビューと並べて見る）
 
 ### SYN-09 注番号と本文欄（#174）
 - コマンド ID：`maginalia.authoring.insertNumberedNote`（パレット、右クリック）。カーソル（選択の後ろ）に `[^N]` を入れ、次の見出しの手前（無ければ文書の終わり）に `[^N]: ` を作り、そこへカーソルを移す。N は今ある番号の次。1 回の元に戻すで両方戻る。コードや別の注の本文の中では何もせず理由を出す。
 - 手で `[^1]` と打ったときは、`]` を打った時点で本文欄だけを足し、カーソルは動かさない。元に戻す 1 回で本文欄だけが消える。すでに本文があれば足さない。CodeMirror だけ。
 - 書き出し前のチェックは、本文が空の注を警告する。
 - 関連コード：`features/insertion-ui/renderer/register.ts`（`planNumberedNote`）、`features/special-syntax/shared/numbered-notes.ts`（`planNumberedNote`、`planTypedNoteBody`）、`features/cm6-editor/renderer/numbered-note-typing.ts`（`numberedNoteTyping`）、`features/preflight/shared/preflight.ts`（`parseNumberedNotes`）
-- テスト：`features/special-syntax/shared/numbered-notes.test.ts`、`features/preflight/preflight.test.ts`、`test/notes-smoke.mjs`（今回は未実行）。NOT VERIFIED：手で打ったときの本文欄と元に戻すの回数、右クリックからの実行（smoke を実行するか、アプリで操作する）
+- テスト：`features/special-syntax/shared/numbered-notes.test.ts`、`features/preflight/preflight.test.ts`、`test/notes-smoke.mjs`（2027-01-01 PASS）。NOT VERIFIED：右クリックからの実行（アプリで操作する）
 
 ### SYN-10 `[^id]` の書き出し（#174）
 - 受け入れ条件：PDF・プレビュー・印刷ビュー・DOCX で、本文のある `[^id]` は `^[…]` と同じ注になる（以前は PDF などに記号のまま出ていた）。引用の解決より先に参照の位置へ移すので、注の中の引用も読む順に数える。Markdown の書き出しは書いたまま残す。
 - 記号のまま残すもの：本文の無い番号、角括弧の対応が崩れた本文、表の中の参照で本文に `|` があるもの、使われない本文。複数行・複数段落の本文は 1 行につなぐ。
 - 関連コード：`features/special-syntax/shared/numbered-notes.ts`（`inlineNumberedNotes`）、`renderer/export-controller.ts`（`inlineNumberedNotes`）、`features/export-preview/shared/build-preview.ts`（`inlineNumberedNotes`）
-- テスト：`features/special-syntax/shared/numbered-notes.test.ts`、`test/notes-smoke.mjs`（今回は未実行）。NOT VERIFIED：DOCX で `[^id]` が注になること、注の中の引用が読む順に数えられること、Markdown の書き出しが書いたまま残ること（3 つの形式で書き出して比べる）
+- テスト：`features/special-syntax/shared/numbered-notes.test.ts`、`test/notes-smoke.mjs`（2027-01-01 PASS）。NOT VERIFIED：DOCX で `[^id]` が注になること、注の中の引用が読む順に数えられること、Markdown の書き出しが書いたまま残ること（3 つの形式で書き出して比べる）
 
 ### SYN-11 傍点（#174）
 - コマンド ID：`maginalia.authoring.toggleBouten`（選択があるとき。パレット、選択中の右クリック）。選んだ文字を `《《…》》` で囲み、もう一度で外す。一行の中だけ、中に《 》は書けない。
 - 受け入れ条件：エディタ・プレビュー・PDF で傍点になる（横書きは黒丸、縦書きはゴマ）。DOCX は文字スタイル「Bouten」（Word の傍点「・」）。
 - 関連コード：`features/special-syntax/shared/special-syntax.ts`（`toggleBouten`）、`features/export-pdf/shared/export-html.ts`（`renderExportDocumentHtml`）、`export-docx.ts`（`writeDocxWithPandoc`）、`features/special-syntax/renderer/register.ts`（`registerSpecialSyntax`）
-- テスト：`features/special-syntax/shared/numbered-notes.test.ts`、`features/special-syntax/export.test.ts`、`export-docx.test.ts`（Pandoc がある PC だけ実行）、`features/cm6-editor/renderer/live-preview.test.ts`、`test/notes-smoke.mjs`（今回は未実行）。NOT VERIFIED：エディタ・PDF・Word の傍点の見た目（目で見る）
+- テスト：`features/special-syntax/shared/numbered-notes.test.ts`、`features/special-syntax/export.test.ts`、`export-docx.test.ts`（Pandoc がある PC だけ実行）、`features/cm6-editor/renderer/live-preview.test.ts`、`test/notes-smoke.mjs`（2027-01-01 PASS）。NOT VERIFIED：エディタ・PDF・Word の傍点の見た目（目で見る）
 
 ### SYN-12 注の書式設定と、自動の「注」セクション（PO 2026-12-25）
 - 設定（「注の書式設定」。2026-12-25 に「書き出し」から分けた）：`maginalia.export.note-placement`「注の置き場所」＝ 文書の最後にまとめる（既定）／セクションごとにまとめる／ページの下（脚注、以前の出方）。`maginalia.export.note-section-level`「まとめる見出しレベル」＝ 見出し1〜6ごと（既定は 2）。書き出しプリセットにも入る。古いプリセットには既定値を補う。
@@ -122,7 +122,7 @@
   - 「注」「註」「注釈」「Notes」などの見出しを自分で書いてあれば（「6. 注」「第四節　注」も可）、新しく作らず、その節の終わりに足す。
   - 表・リスト・引用・見出しの中の注と、注の中の注も集める。
 - 関連コード：`features/special-syntax/shared/note-section.ts`（`collectNotes`、`fillNoteCalls`）、`features/export-pdf/shared/export-html.ts`（`renderExportDocumentHtml`）、`export-docx.ts`（`writeDocxWithPandoc`）、`export-presentation-settings.ts`（`notePlacement`、`noteSectionLevel`）
-- テスト：`features/special-syntax/shared/note-section.test.ts`、`export-docx.test.ts`（Pandoc がある PC だけ実行）、`export-presentation-settings.test.ts`、`test/notes-smoke.mjs`（今回は未実行）、`test/special-syntax-pdf.cjs`（目視。今回は未実行）。NOT VERIFIED：書き出しプリセットに 2 項目が入って戻ること、Markdown の書き出しと原稿が変わらないこと（プリセットを保存・適用し、書き出して比べる）
+- テスト：`features/special-syntax/shared/note-section.test.ts`、`export-docx.test.ts`（Pandoc がある PC だけ実行）、`export-presentation-settings.test.ts`、`test/notes-smoke.mjs`（2027-01-01 PASS）、`test/special-syntax-pdf.cjs`（目視。今回は未実行）。NOT VERIFIED：書き出しプリセットに 2 項目が入って戻ること、Markdown の書き出しと原稿が変わらないこと（プリセットを保存・適用し、書き出して比べる）
 - 既知の制限：DOCX の「注1」と一覧は Word の脚注機能ではなくただの文字（文字スタイル「Note Call」）なので、Word で注を足しても番号は振り直されない。番号から注の文へのリンクは付けない（付けると PDF の中に、書き出したパソコンの一時フォルダの場所が残るため）。
 
 SYN-08〜12 の状態：実装済み。Windows 実機は NOT VERIFIED。

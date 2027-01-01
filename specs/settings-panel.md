@@ -97,7 +97,7 @@ reviewer は U2、U3、U5、U7、U9 の後に入れる。
 ### SET-01 中央ペインのタブとして開く
 - 受け入れ条件：コマンド `maginalia.settings.open` を実行すると、中央ペインに「設定」タブが開く（モーダルではない）。すでに開いているときは新しいタブを作らず、既存のタブを選択する。閉じる操作でタブが閉じ、開く前にフォーカスしていた場所（無ければ現在の文書タブ）にフォーカスが戻る。
 - 関連コード：`features/settings-panel/renderer/host/settings-tab-host.ts`、`features/settings-panel/renderer/host/central-tab-host.ts`、`features/settings-panel/renderer/register.ts`（`closeIfSelected`、`claimCloseChord`）、`features/settings-panel/renderer/commands/settings-commands.ts`（`openSettings`、`suspendServiceView`、`resumeServiceView`）、`renderer/main.ts`（`suspendReviewerServiceView`、`resumeReviewerServiceView`）
-- テスト：`features/settings-panel/renderer/host/settings-tab-host.test.ts`、`features/settings-panel/renderer/register.test.ts`、`features/settings-panel/renderer/commands/settings-commands.test.ts`、`features/settings-panel/boundary.test.ts`、`settings-smoke.ts`（今回は未実行）、`test/workbench-ui-smoke.mjs`（今回は未実行）。NOT VERIFIED：Reviewer を開いた状態の警告と退避、Ctrl+W の実機の動き（実機で操作する）
+- テスト：`features/settings-panel/renderer/host/settings-tab-host.test.ts`、`features/settings-panel/renderer/register.test.ts`、`features/settings-panel/renderer/commands/settings-commands.test.ts`、`features/settings-panel/boundary.test.ts`、`settings-smoke.ts`（2027-01-01 PASS）、`test/workbench-ui-smoke.mjs`（2027-01-01 PASS）。NOT VERIFIED：Reviewer を開いた状態の警告と退避、Ctrl+W の実機の動き（実機で操作する）
 - 状態：検証済み
 - 備考：既存のコマンド ID を維持する。`maginalia.settings.shortcuts` と `maginalia.help.cheatSheet` も、同じタブの該当カテゴリを開く。
 - 既知の制限（0.2.2、U5 レビュー R2）：設定タブが前面のとき、すでにアクティブな文書をエクスプローラから開き直しても、設定が前面のまま切り替わらない（アクティブな viewId が変わらず、案 A では検知できない）。文書タブのクリック、別文書の選択、Ctrl+Tab では切り替わる。解消は 0.3.0 のシェル再構築で扱う。
@@ -158,7 +158,7 @@ reviewer は U2、U3、U5、U7、U9 の後に入れる。
 ### SET-08 設定の永続化
 - 受け入れ条件：ユーザー設定を変更してアプリを再起動しても、変更が保持されている。0.2.0 までの localStorage の値（`maginalia.renderer.preferences.v1`）は、初回起動時に新しい保存先へ移行され、失われない。
 - 関連コード：`features/settings-panel/shared/settings-schema.ts`、`features/settings-panel/main/settings-file-store.ts`、`features/settings-panel/main/settings-ipc-handlers.ts`、`features/settings-panel/main/register-main.ts`（`registerSettingsPanelMain`）、`features/settings-panel/shared/preload-api.ts`、`features/settings-panel/renderer/user-settings-sync.ts`、`features/settings-panel/renderer/value-sync.ts`、`features/settings-panel/renderer/register.ts`（`registerSettingsPanel`）、`renderer/renderer-preferences.ts`、`main.ts`（`registerSettingsPanelMain`）、`preload-api.ts`（`settingsPanel`）
-- テスト：`features/settings-panel/shared/settings-schema.test.ts`、`features/settings-panel/main/settings-main.test.ts`、`features/settings-panel/renderer/settings-sync.test.ts`、`features/settings-panel/renderer/register.test.ts`、`preload-api.test.ts`、`settings-smoke.ts`（今回は未実行）。NOT VERIFIED：再起動後も保持されること（実機で再起動する。過去に PO が確認）
+- テスト：`features/settings-panel/shared/settings-schema.test.ts`、`features/settings-panel/main/settings-main.test.ts`、`features/settings-panel/renderer/settings-sync.test.ts`、`features/settings-panel/renderer/register.test.ts`、`preload-api.test.ts`、`settings-smoke.ts`（2027-01-01 PASS）。NOT VERIFIED：再起動後も保持されること（実機で再起動する。過去に PO が確認）
 - 状態：検証済み
 - 備考：実機での再起動確認が必要（モックでは検証済みにしない）。登録設定でない `optimizeDroppedImages` と `version` は移行対象外で、localStorage（`maginalia.renderer.preferences.v1`）に残る。
 - 例外（AGENTS.md の不変条件による）：機械固有の絶対パス風の値（ドライブレター、UNC、`file://` など）は、移行・保存の対象にしない。拒否された値はそのセッション中だけ有効で、再起動後は既定値に戻り、通知される。
@@ -167,7 +167,7 @@ reviewer は U2、U3、U5、U7、U9 の後に入れる。
 ### SET-09 ショートカットの登録と機能検索
 - 受け入れ条件：「ショートカット」カテゴリで、(a) コマンドの一覧が表示され、(b) 検索ボックスにコマンド名、コマンド ID、または現在のキー（表示形式・正規化形式）の一部を入力すると、一致するコマンドだけが表示され、(c) コマンドの入力欄にフォーカスして実際にキーを押すと、そのキーの組み合わせが登録され、(d) ほかのコマンドと衝突するときは衝突先が表示され、(e) 記録中に Esc を押すとキャンセルされ、(f) 登録した組み合わせは再起動後も有効で、(g) コマンドごとに既定値へ戻せる。
 - 関連コード：`features/settings-panel/renderer/shortcuts/shortcuts-category.ts`（`mountShortcuts`）、`features/settings-panel/renderer/shortcuts/shortcuts-model.ts`、`features/settings-panel/renderer/shortcuts/cheatsheet-category.ts`、`features/settings-panel/renderer/register.ts`（`registerSettingsPanel`）、`renderer/main.ts`（`submitProjectCreation`）
-- テスト：`features/settings-panel/renderer/shortcuts/shortcuts-category.test.ts`、`features/settings-panel/renderer/shortcuts/shortcuts-model.test.ts`、`features/settings-panel/renderer/shortcuts/cheatsheet-category.test.ts`、`features/settings-panel/renderer/shortcuts/shortcuts-toolbar.test.ts`、`features/settings-panel/renderer/register.test.ts`、`settings-smoke.ts`（今回は未実行）。NOT VERIFIED：OS の実際のキー入力での記録（settings-smoke を実行する）
+- テスト：`features/settings-panel/renderer/shortcuts/shortcuts-category.test.ts`、`features/settings-panel/renderer/shortcuts/shortcuts-model.test.ts`、`features/settings-panel/renderer/shortcuts/cheatsheet-category.test.ts`、`features/settings-panel/renderer/shortcuts/shortcuts-toolbar.test.ts`、`features/settings-panel/renderer/register.test.ts`、`settings-smoke.ts`（2027-01-01 PASS）。NOT VERIFIED：OS の実際のキー入力での記録（`settings-smoke` はアプリ内の入力の送出で確かめる）
 - 状態：検証済み
 - 備考：完成の関門。現行の SettingsCenter の Shortcuts タブ（`shortcut-recorder`、衝突通知）の挙動を引き継ぐ。「ショートカット一覧」（cheatsheet）は、別カテゴリとして残す。
 
@@ -227,7 +227,7 @@ reviewer は U2、U3、U5、U7、U9 の後に入れる。
 ### SET-14 既存の挙動の維持
 - 受け入れ条件：既存の `settings-smoke` と設定まわりの単体テストが、0.2.2 の変更後も通る（モーダル前提のセレクタは、新しい契約に合わせて更新してよいが、検証する挙動は減らさない）。
 - 関連コード：`settings-smoke.ts`（`exerciseRuntimeUnboundDefault`、`exerciseSettingsFileFailure`）、`h-smoke.ts`
-- テスト：`renderer/keybinding-service.test.ts`、`renderer/keybinding-collisions.test.ts`、`renderer/command-coverage.test.ts`、`renderer/command-surface-dispatch.test.ts`、`test/settings-smoke.mjs`（今回は未実行）、`test/workbench-ui-smoke.mjs`（今回は未実行）。NOT VERIFIED：smoke が今の版で通ること（`npm run smoke:settings`、`npm run smoke:h` を実行する）
+- テスト：`renderer/keybinding-service.test.ts`、`renderer/keybinding-collisions.test.ts`、`renderer/command-coverage.test.ts`、`renderer/command-surface-dispatch.test.ts`、`test/settings-smoke.mjs`（2027-01-01 PASS）、`test/workbench-ui-smoke.mjs`（2027-01-01 PASS）。NOT VERIFIED：`smoke:h` が今の版で通ること（`settings-smoke` と `workbench-ui-smoke` は 2027-01-01 に PASS）
 - 状態：検証済み
 - 備考：単体テストは通る（U9）。`settings-smoke` と `workbench-ui-smoke` は新しい契約（タブ、`#settings-panel-host`、`input[data-shortcut-recorder]`）に更新した。実行結果（runner、2026-12-01）：`npm run smoke:settings`、`npm run smoke:h`、`npm run build && node test/workbench-ui-smoke.mjs`、`npm run typecheck` はすべて終了コード 0。実機での人間による確認（SET-16）は 2026-12-07 に PASS（SET-16 の備考）。
 - 解消済み（コミット 71126b0。0.2.0 の挙動のうち、新しい仕様では同じ形で検証できなくなったものを、SET-08 に合う別の形で復活した）：(1) 解除状態のグローバルキー処理は、`settings-smoke.ts` の `exerciseRuntimeUnboundDefault` が、実行時にだけ Save を解除状態にして（保存しない）Ctrl+S のグローバルキー処理を検証する。(2) ショートカット保存失敗の表示は、`exerciseSettingsFileFailure` が `user-settings.json` の場所にディレクトリを置いて本物の保存失敗を起こし、通知 `user:write-failed` と `#document-status` を検証し、復旧後の再保存も検証する。(3) 純粋な解除状態（誰も持たない状態）の Quick Open 退避は、`workbench-ui-smoke.mjs` の `checkQuickOpenNativeFallback` が、`toggleBold` を実キーで `Ctrl+Shift+F9` に記録して `Mod+P` を持つ者をなくし、Quick Open の退避を検証する。ショートカット一覧（cheatsheet）をキーの組み合わせ（`Ctrl+Shift+F9`）で検索する挙動は、決定済み（Product Owner、2026-11-29）：0.2.0 の挙動を引き継ぎ、検索対象に現在のキー文字列を加えた（表示形式 `Ctrl+Shift+F9` と正規化形式 `Mod+Shift+F9` の両方で一致。既定のキーは対象外）。「ショートカット」カテゴリの検索にも同じ規則を適用した（一貫させるため）。smoke はキー文字列での検索に戻した。

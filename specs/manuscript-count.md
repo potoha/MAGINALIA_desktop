@@ -20,12 +20,12 @@
 ### MSC-01 このファイルの文字数と原稿用紙
 - 受け入れ条件：打ち終わって 0.3 秒で変わる。引用は印か本棚が変わったときだけ調べ直す。同期ブロックは展開して数える。書き出しの HTML の字数と一致する。
 - 関連コード：`features/manuscript-count/shared/count.ts`（`countManuscriptText`、`addQuotes`、`genkoSheets`）、`features/manuscript-count/renderer/service.ts`（`createManuscriptCountService`）、`renderer/main.ts`（`registerManuscriptCount`）
-- テスト：`features/manuscript-count/count.test.ts`、`features/manuscript-count/service.test.ts`、`test/manuscript-count-smoke.mjs`（今回は未実行）。NOT VERIFIED：実物の同期ブロックを展開して数えること（自動テストは展開の代役を使う）
+- テスト：`features/manuscript-count/count.test.ts`、`features/manuscript-count/service.test.ts`、`test/manuscript-count-smoke.mjs`（2027-01-01 PASS）。NOT VERIFIED：実物の同期ブロックを展開して数えること（自動テストは展開の代役を使う）
 
 ### MSC-02 ページ数
 - 受け入れ条件：印刷ビューを開いたとき、PDF を書き出したとき、「ページ数を数える」（`maginalia.manuscriptCount.countPages`、フッターのページ数を押す）のときだけ分かる。印刷ビューと同じ数になる。原稿・書き出し設定・引用・同期ブロックの子が変わったら薄く出す。数え終わったら組版用の枠を捨てる。
 - 関連コード：`features/manuscript-count/renderer/service.ts`（`countPages`、`pagesKnown`）、`features/manuscript-count/renderer/measure-pages.ts`（`measurePages`）、`features/manuscript-count/manifest.ts`（`MANUSCRIPT_COUNT_PAGES`）、`renderer/main.ts`（`pagesKnown`、`reportExportedPages`）
-- テスト：`features/manuscript-count/service.test.ts`、`test/manuscript-count-smoke.mjs`（今回は未実行）。NOT VERIFIED：PDF を書き出したときにページ数が分かること、引用だけが変わったときに薄くなること
+- テスト：`features/manuscript-count/service.test.ts`、`test/manuscript-count-smoke.mjs`（2027-01-01 PASS）。NOT VERIFIED：PDF を書き出したときにページ数が分かること、引用だけが変わったときに薄くなること
 
 ### MSC-03 プロジェクトの合計
 - 受け入れ条件：main が数え、パスは renderer に渡さない。変わっていないファイルは読み直さない。開いているファイルは今の内容で数える。引用を調べられないときは本文だけ数え、そのことを内訳に出す。
@@ -35,7 +35,7 @@
 ### MSC-04 内訳
 - 受け入れ条件：「文字数の内訳を見る」（`maginalia.manuscriptCount.open`、フッターの数字を押す）で、本文・引用・注・原稿用紙の行・ページ・種類ごとの字数が出る。
 - 関連コード：`features/manuscript-count/renderer/count-dialog.ts`（`openCountDialog`）、`features/manuscript-count/renderer/register.ts`（`registerManuscriptCount`）、`features/manuscript-count/shared/snapshot.ts`（`countParts`）
-- テスト：`test/manuscript-count-smoke.mjs`（今回は未実行）。NOT VERIFIED：実機の画面で内訳の全項目（原稿用紙の行、種類ごとの字数）が出ること
+- テスト：`test/manuscript-count-smoke.mjs`（2027-01-01 PASS）。NOT VERIFIED：実機の画面で内訳の全項目（原稿用紙の行、種類ごとの字数）が出ること
 
 ## 確認
 

@@ -100,7 +100,7 @@
   - 受け付けるのは、本体の窓からの要求だけ。
   - 開く URL、実行ファイル名、フォルダーは main だけが決める。パスは描画側へ渡さない。
 - 関連コード：src/collector-link-ipc.ts（`isCollectorLinkRequest`）；src/collector-link.ts；src/main.ts（`handleCollectorLinkRequest`）
-- テスト：`src/collector-link.test.ts`（rejects anything but the enumerated intents、never carries a path to the renderer）；`test/collector-wizard-smoke.mjs`（今回は未実行）。NOT VERIFIED：本体の窓以外からの要求を断ること（自動テストが無い）
+- テスト：`src/collector-link.test.ts`（rejects anything but the enumerated intents、never carries a path to the renderer）；`test/collector-wizard-smoke.mjs`（2027-01-01 PASS）。NOT VERIFIED：本体の窓以外からの要求を断ること（自動テストが無い）
 - 状態：実装済み（2026-11-25 の検証は、作りを変える前のもの）
 
 ### COL-14 コマンドとメニュー

@@ -122,32 +122,32 @@
 ### MPV-01 マウスで選んで開く
 - 受け入れ条件：「別の Project の文書を見る…」（コマンド・メニュー・natural の「ファイル」パネル）で、Project、文書の順に選ぶと、原稿の横に出る。原稿のタブ・カーソル・取り消しの手順は変わらない。「本棚と Project をまとめて探す」で見つけた別の Project の文書からも「見るだけで開く」を選べる。
 - 関連コード：`features/reference-view/manifest.ts`（`REFERENCE_VIEW_COMMANDS`）；`features/reference-view/renderer/picker.ts`（`openReferencePicker`）；`features/reference-view/renderer/register.ts`（`registerReferenceView`）
-- テスト：`features/library-index/library-index.test.ts`（まとめて探すの結果から「見るだけで開く」）；`test/reference-view-smoke.mjs`（今回は未実行）。NOT VERIFIED：メニューと natural の「ファイル」パネルからの選択、取り消しの手順が変わらないこと（アプリで操作する）
+- テスト：`features/library-index/library-index.test.ts`（まとめて探すの結果から「見るだけで開く」）；`test/reference-view-smoke.mjs`（2027-01-01 PASS）。NOT VERIFIED：メニューと natural の「ファイル」パネルからの選択、取り消しの手順が変わらないこと（アプリで操作する）
 
 ### MPV-02 見るだけだと分かる
 - 受け入れ条件：枠の上に、Project の名前・文書の名前・「見るだけ」がいつも出る。文字を打っても、貼っても、落としても、何も変わらない。打ったときは、書けないことと切り替え方を 1 行で出す。
 - 関連コード：`features/reference-view/renderer/view.ts`（`createReferenceFrame`）；`features/reference-view/shared/words.ts`（`NOT_EDITABLE`、`isWritingKey`）
-- テスト：`features/reference-view/reference-view.test.ts`（打つ操作と読む操作の区別）；`test/reference-view-smoke.mjs`（今回は未実行）。NOT VERIFIED：枠の見出しがいつも出ること（smoke を実行する）
+- テスト：`features/reference-view/reference-view.test.ts`（打つ操作と読む操作の区別）；`test/reference-view-smoke.mjs`（2027-01-01 PASS）
 
 ### MPV-03 正しい Project から読む
 - 受け入れ条件：画像・同期ブロック・`[[リンク]]` は、見ている文書の Project から読む。今の Project に同じ名前のものがあっても混ざらない。リンクを押すと、同じ枠で見るだけで開く。
 - 関連コード：`features/reference-view/main/reference-view-main.ts`（`ReferenceViewService`）
-- テスト：`features/reference-view/reference-view.test.ts`；`test/reference-view-smoke.mjs`（今回は未実行）
+- テスト：`features/reference-view/reference-view.test.ts`；`test/reference-view-smoke.mjs`（2027-01-01 PASS）
 
 ### MPV-04 書く道が無い
 - 受け入れ条件：見ている文書には、保存に使う控え（`MarkdownSession`）を作らない。main の窓口は一覧と読み取りだけ。見ている間に全部の機能を使っても、その Project のフォルダーは 1 バイトも変わらない。画面にパスは渡さない。
 - 関連コード：`features/reference-view/main/reference-view-main.ts`（`ReferenceViewService`、`registerReferenceViewMain`）；`features/reference-view/shared/ipc-contract.ts`（`REFERENCE_VIEW_CHANNELS`）
-- テスト：`features/reference-view/reference-view.test.ts`；`test/reference-view-smoke.mjs`（今回は未実行）
+- テスト：`features/reference-view/reference-view.test.ts`；`test/reference-view-smoke.mjs`（2027-01-01 PASS）
 
 ### MPV-05 今の Project を壊さない
 - 受け入れ条件：見ている Project に切り替えても、見ている文書を閉じても、両方が正しく動く。main が Project を持ち主ごとに覚えるようにし、§1.2 の 3・4 行目も起きなくする。
 - 関連コード：`document-workspace.ts`（`DocumentWorkspaceService`）；`features/reference-view/main/reference-view-main.ts`（`registerReferenceViewMain`）
-- テスト：`features/reference-view/reference-view.test.ts`；`test/reference-view-smoke.mjs`（今回は未実行）
+- テスト：`features/reference-view/reference-view.test.ts`；`test/reference-view-smoke.mjs`（2027-01-01 PASS）
 
 ### MPV-06 無くなったとき
 - 受け入れ条件：ファイルや Project が見つからないとき、大きすぎるときは、枠の中に理由と次にできることを出す。原稿には影響しない。
 - 関連コード：`features/reference-view/shared/words.ts`（`failureWords`）；`features/reference-view/renderer/view.ts`（`createReferenceFrame`）
-- テスト：`features/reference-view/reference-view.test.ts`（読めない理由と文言）；`test/reference-view-smoke.mjs`（今回は未実行）。NOT VERIFIED：枠に理由が出て原稿に影響しないこと（smoke を実行する）
+- テスト：`features/reference-view/reference-view.test.ts`（読めない理由と文言）；`test/reference-view-smoke.mjs`（2027-01-01 PASS）
 
 ## 4. 作った順番（案 1）
 

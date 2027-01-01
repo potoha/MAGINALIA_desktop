@@ -21,18 +21,18 @@
 - 受け入れ条件：PDF と印刷ビューで、注は番号のあるページに置かれ、並びは D-NTF-01 のとおり。横書き・縦書き・段組で同じ。上限に入らない注は次のページの同じ場所へ続き、どの注も必ずどこかに全部出る（最後に残れば、ページを足す）。プレビュー（流す表示）では、頭注を本文の前に、縦書きの脚注を本文の後に並べる。
 - 仕組み：横書きの脚注は Vivliostyle の脚注のまま。頭注と縦書きの脚注は、本文を組む → 番号のあるページを探す → 注の高さを計算してそのページの余白を増やす → 組み直す、を全ページが合うまで繰り返し、最後に注を置く。
 - 関連コード：`features/export-pdf/shared/note-bands.ts`（`renderBandNotes`、`bandNoteMark`）、`features/export-pdf/page/typeset-pages.ts`（`typesetPages`）、`features/export-pdf/shared/export-html.ts`（`renderExportDocumentHtml`）
-- テスト：`features/export-pdf/shared/note-bands.test.ts`、`features/special-syntax/export.test.ts`、`test/note-format-smoke.mjs`（今回は未実行）、`test/note-pages-pdf.cjs`（PDF を作って目で見る。今回は未実行）。NOT VERIFIED：注が番号のあるページに置かれること、上限に入らない注が次のページへ続いてすべて出ること、段組で同じ並びになること（自動テストは HTML の組み立てと 1 ページ目の並びまで）
+- テスト：`features/export-pdf/shared/note-bands.test.ts`、`features/special-syntax/export.test.ts`、`test/note-format-smoke.mjs`（2027-01-01 PASS）、`test/note-pages-pdf.cjs`（PDF を作って目で見る。今回は未実行）。NOT VERIFIED：注が番号のあるページに置かれること、上限に入らない注が次のページへ続いてすべて出ること、段組で同じ並びになること（自動テストは HTML の組み立てと 1 ページ目の並びまで）
 
 ### NTF-02 注の書式設定
 - 設定：「頭注・脚注の書式を自分で決める」（既定オフ）、頭注の割合・脚注の割合（5〜40%、既定 20）、頭注・脚注の文字サイズ（5〜16pt、既定 8）、「注と本文の間に線を引く」（既定オン）。「注の置き場所」「まとめる見出しレベル」（SYN-12）もこの区分に置き、こちらはスイッチに関係なく効く。
 - 受け入れ条件：スイッチがオフの間、ほかの値を変えても仕上がりは変わらない。オンにすると PDF と印刷ビューに効く。範囲の外の値は断って元に戻す。書き出しプリセットにも入り、古いプリセットには既定値を補う。
 - 関連コード：`export-presentation-settings.ts`（`effectiveNoteFormat`、`createExportPresentationSettings`）、`renderer/export-settings-registration.ts`（`registerExportPresentationSettings`、`NOTE_FORMAT_CATEGORY`）、`features/export-presets/renderer/export-settings-port.ts`（`createRegistryExportSettingsPort`）
-- テスト：`export-presentation-settings.test.ts`、`renderer/export-panel-fields.test.ts`、`test/note-format-smoke.mjs`（今回は未実行）。NOT VERIFIED：書き出しプリセットに注の書式が入ること（今の実装は保存しない。findings の NTF-02 に記録）と、古いプリセットに注の既定値を補うこと、出来た PDF に効くこと
+- テスト：`export-presentation-settings.test.ts`、`renderer/export-panel-fields.test.ts`、`test/note-format-smoke.mjs`（2027-01-01 PASS）。NOT VERIFIED：書き出しプリセットに注の書式が入ること（今の実装は保存しない。findings の NTF-02 に記録）と、古いプリセットに注の既定値を補うこと、出来た PDF に効くこと
 
 ### NTF-03 タブ
 - 受け入れ条件：natural の「書き出し」「注の書式設定」パネルで値を変えると、設定画面と同じ設定が変わり、印刷ビューに反映される。設定画面（classic・natural）には 2 つの区分として並ぶ。simple でも同じ欄を出す。
 - 関連コード：`renderer/export-panel-fields.ts`（`exportPanelFields`、`setExportPanelField`）、`renderer/exo-ui-state.ts`（`exportFields`）、`packages/toolkit/src/fields.ts`（`createFieldList`）、`packages/exo-protocol/src/index.ts`（`ExoPanelContent`）、`exo/natural/src/panels.ts`（`createFieldList`）、`exo/simple/src/panel-view.ts`（`createFieldList`）
-- テスト：`renderer/export-panel-fields.test.ts`、`test/note-format-smoke.mjs`（今回は未実行）。NOT VERIFIED：設定画面に 2 つの区分として並ぶこと、simple で同じ欄が出ること
+- テスト：`renderer/export-panel-fields.test.ts`、`test/note-format-smoke.mjs`（2027-01-01 PASS）。NOT VERIFIED：設定画面に 2 つの区分として並ぶこと、simple で同じ欄が出ること
 
 ## 既知の制限
 - Word（DOCX）には頭注が無い。頭注も Word の脚注になり、割合・文字の大きさ・線は効かない。

@@ -22,7 +22,7 @@
 - 設定（「書き出し」）：`maginalia.export.heading-numbers`「章番号を付ける」、`maginalia.export.heading-number-separator`「章番号の区切り」。書き出しのプリセットにも入る。
 - コマンド：`maginalia.editor.toggleHeadingNumbers`、`maginalia.editor.cycleHeadingNumberSeparator`、`maginalia.editor.toggleHeadingUnnumbered`（見出しの右クリックにも出る）。
 - 関連コード：`features/chapter-outline/shared/numbering.ts`（`headingNumbers`、`headingLines`、`parseHeadingMark`）、`features/chapter-outline/shared/export-numbering.ts`（`numberExportHeadings`）、`features/export-pdf/shared/export-html.ts`（`renderExportDocumentHtml`）、`export-docx.ts`（`numberExportHeadings`）、`features/cm6-editor/renderer/live-preview.ts`（`ChapterNumberWidget`）、`renderer/exo-ui-state.ts`（`headingsOf`）、`features/chapter-outline/renderer/register.ts`（`registerChapterOutline`）、`features/chapter-outline/manifest.ts`（`CHAPTER_OUTLINE_COMMANDS`、`CHAPTER_OUTLINE_MENU`）
-- テスト：`features/chapter-outline/chapter-outline.test.ts`、`test/chapter-outline-smoke.mjs`（今回は未実行）。NOT VERIFIED：DOCX に同じ番号が出ること、章番号を文字数に数えないこと、ソースコードモードとライブプレビューのオフで原文のままになること、書き出しのプリセットに章番号の設定が入ること
+- テスト：`features/chapter-outline/chapter-outline.test.ts`、`test/chapter-outline-smoke.mjs`（2027-01-01 PASS）。NOT VERIFIED：DOCX に同じ番号が出ること、章番号を文字数に数えないこと、ソースコードモードとライブプレビューのオフで原文のままになること、書き出しのプリセットに章番号の設定が入ること
 
 ### CHO-02 子ごと選んで移す
 - 受け入れ条件（マウス）：書く画面でまとまりにマウスを載せると、左の余白につまみ `⠿` が出る。押すと下の階層ごと選ぶ。ドラッグすると行き先に線が出て、離すと移る。Esc でやめる。窓の上下の端に寄せると原稿が送られる。元に戻す 1 回で戻る。
@@ -30,7 +30,7 @@
 - コマンド：`maginalia.editor.selectOutlineUnit`、`moveOutlineUnitUp`、`moveOutlineUnitDown`（カーソル位置のまとまりを、同じ親の中で 1 つ入れ替える）。右クリックにも出る。
 - 守り：表を含むまとまりを移しても、表は崩れない。
 - 関連コード：`features/chapter-outline/shared/outline-units.ts`（`outlineUnits`、`dropPlaces`、`moveUnit`、`moveUnitBy`）、`features/cm6-editor/renderer/outline-drag.ts`（`outlineDrag`、`selectOutlineUnit`、`moveOutlineUnit`）、`features/chapter-outline/renderer/register.ts`（`registerChapterOutline`）
-- テスト：`features/chapter-outline/chapter-outline.test.ts`、`test/chapter-outline-smoke.mjs`（今回は未実行）。NOT VERIFIED：Esc でやめること、窓の上下の端で原稿が送られること、移動と選択のコマンドが右クリックに出ること
+- テスト：`features/chapter-outline/chapter-outline.test.ts`、`test/chapter-outline-smoke.mjs`（2027-01-01 PASS）。NOT VERIFIED：Esc でやめること、窓の上下の端で原稿が送られること、移動と選択のコマンドが右クリックに出ること
 
 ## 既知の制限
 - 同期ブロックの中の見出しは、書く画面の番号に数えない（書き出しでは本文として数える）。そのため、同期ブロックに見出しがあると、書く画面と仕上がりの番号がずれる。
