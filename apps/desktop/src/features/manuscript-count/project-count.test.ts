@@ -23,6 +23,7 @@ function disk(texts: Record<string, { text: string; mtimeMs: number }>) {
 }
 const list = (texts: object) => async () => Object.keys(texts).map((path) => ({ manuscriptId: `id-${path}`, displayName: path, canonicalPath: path }));
 
+// MSC-03: the total is counted in main.
 describe("counting a Project", () => {
   const texts = {
     "a.md": { text: `---\ntitle: a\ntype: body\n---\n本文です${MARKER}`, mtimeMs: 1 },

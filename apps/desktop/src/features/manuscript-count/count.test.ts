@@ -13,6 +13,7 @@ const file = (text: string) => addQuotes(countManuscriptText(text), (marker) => 
 const body = (text: string) => file(text).body;
 const lines = (text: string) => file(text).lines;
 
+// MSC-01: what is counted, manuscript paper and the agreement with the export.
 describe("what is one character", () => {
   it("is the writing record's unit, without white space", () => {
     for (const text of ["が", "👨‍👩‍👧と家族", "葛󠄀城", "abc123", "ﾊﾟﾝ", "吾輩は猫である。"]) expect(countVisible(text), text).toBe(countCharacters(text));
