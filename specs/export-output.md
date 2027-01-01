@@ -25,7 +25,7 @@
 ### OUT-04 形式ごとの違い
 - 受け入れ条件：Markdown では注番号 `[^1]` を記法のまま残し、PDF と Word では注として組む。PDF は Vivliostyle で作り、原稿の文字が HTML として働くことはない。Word は Pandoc で作る。
 - 関連コード：`renderer/export-controller.ts`（`exportMarkdown`、`exportPdf`、`exportDocx`）、`export-pdf.ts`（`writePdfWithVivliostyle`）、`export-docx.ts`
-- テスト：`renderer/export-controller.test.ts`、`export-pdf.test.ts`、`export-docx.test.ts`
+- テスト：`renderer/export-controller.test.ts`、`export-pdf.test.ts`、`export-docx.test.ts`。Word では、画像の前後のバッククォートは同じ段落・箇条書きの項目・表の中だけで組にする（表のセルや行をまたぐ組は Pandoc がそう読むので残す。2027-01-01）
 
 ## 要確認
 - Word の実変換：2027-01-01 に Windows（Pandoc 3.9.0.2）で `export-docx.test.ts` を実行した。当時の 15 件がすべて PASS、`![[…]]` のテストを足した後は 16 件がすべて PASS（Pandoc の実変換を含み、「`<<` の段落の字下げ 0」（EDT-15）と「画像だけの段落の揃え」（EDT-16）も PASS）。できた DOCX を Word で開く確認は NOT VERIFIED。

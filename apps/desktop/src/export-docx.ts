@@ -395,6 +395,70 @@ function escapeMarkdownImageAlt(value: string): string {
   return value.replace(/[\\`$[\]]/gu, "\\$&");
 }
 
+const BLOCK_PREFIX = /^(?:[ \t]*>)*[ \t]?/u;
+const LIST_ITEM_LINE = /^[ \t]*(?:[-+*]|\d{1,9}[.)])[ \t]/u;
+const FENCE_LINE = /^(?:[ \t]*>)*[ \t]*(?:(?:[-+*]|\d{1,9}[.)])[ \t]+)?(?:(`{3,})[^`]*|(~{3,}).*)$/u;
+
+function isBlankLine(line: string): boolean {
+  return line.replace(BLOCK_PREFIX, "").trim().length === 0;
+}
+
+/** The line holding `at`: [start, end), without its line break. */
+function lineAt(source: string, at: number): readonly [number, number] {
+  const end = source.indexOf("\n", at);
+  return [source.lastIndexOf("\n", at - 1) + 1, end < 0 ? source.length : end];
+}
+
+/**
+ * Where inline code opened at `at` must close, as Pandoc reads it: within its paragraph (soft line breaks included),
+ * its list item, or its table. Pandoc pairs across the cells and rows of a pipe table, so they are not blocks here.
+ */
+function inlineBlockEnd(source: string, at: number): number {
+  let [start, end] = lineAt(source, at);
+  let first = source.slice(start, end);
+  while (start > 0) {
+    const [previousStart, previousEnd] = lineAt(source, start - 1);
+    const previous = source.slice(previousStart, previousEnd);
+    if (isBlankLine(previous)) break;
+    first = previous;
+    start = previousStart;
+  }
+  const body = first.replace(BLOCK_PREFIX, "");
+  const inList = LIST_ITEM_LINE.test(body) || /^[ \t]/u.test(body);
+  while (end < source.length) {
+    const [nextStart, nextEnd] = lineAt(source, end + 1);
+    const next = source.slice(nextStart, nextEnd);
+    if (isBlankLine(next) || (inList && LIST_ITEM_LINE.test(next.replace(BLOCK_PREFIX, "")))) break;
+    end = nextEnd;
+  }
+  return end;
+}
+
+/** The end of a closed fenced block starting at the line start `at`, or null. Its blank lines do not end it. */
+function fencedBlockEnd(source: string, at: number): number | null {
+  if (at > 0 && !isBlankLine(source.slice(...lineAt(source, at - 1)))) return null;
+  let [, end] = lineAt(source, at);
+  const opening = FENCE_LINE.exec(source.slice(at, end).replace(/\r$/u, ""));
+  if (opening === null) return null;
+  const fence = opening[1] ?? opening[2]!;
+  const closing = new RegExp(`^(?:[ \\t]*>)*[ \\t]*${fence[0]}{${fence.length},}[ \\t\\r]*$`, "u");
+  while (end < source.length) {
+    const [nextStart, nextEnd] = lineAt(source, end + 1);
+    end = nextEnd;
+    if (closing.test(source.slice(nextStart, nextEnd))) return end;
+  }
+  return null;
+}
+
+/** The end of the inline code span opening at `at`: the next run of as many backticks in the same block, or null. */
+function codeSpanEnd(source: string, at: number, length: number): number | null {
+  const end = inlineBlockEnd(source, at);
+  for (const run of source.slice(at + length, end).matchAll(/`+/gu)) {
+    if (run[0].length === length) return at + length + run.index + length;
+  }
+  return null;
+}
+
 function rewriteInlineImages(
   source: string,
   images: ExportImageAssets,
@@ -403,13 +467,26 @@ function rewriteInlineImages(
   let output = "";
   let cursor = 0;
   while (cursor < source.length) {
-    if (source[cursor] === "`") {
-      const end = source.indexOf("`", cursor + 1);
-      if (end > cursor + 1) {
-        output += source.slice(cursor, end + 1);
-        cursor = end + 1;
+    if (cursor === 0 || source[cursor - 1] === "\n") {
+      const end = fencedBlockEnd(source, cursor);
+      if (end !== null) {
+        output += source.slice(cursor, end);
+        cursor = end;
         continue;
       }
+    }
+    if (source[cursor] === "\\" && (source[cursor + 1] === "`" || source[cursor + 1] === "\\")) {
+      output += source.slice(cursor, cursor + 2);
+      cursor += 2;
+      continue;
+    }
+    if (source[cursor] === "`") {
+      let length = 1;
+      while (source[cursor + length] === "`") length += 1;
+      const end = codeSpanEnd(source, cursor, length) ?? cursor + length;
+      output += source.slice(cursor, end);
+      cursor = end;
+      continue;
     }
     if (source.startsWith("![[", cursor)) {
       const close = source.indexOf("]]", cursor + 3);

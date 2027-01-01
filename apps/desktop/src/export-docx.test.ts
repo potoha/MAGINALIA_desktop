@@ -283,6 +283,30 @@ describe("Pandoc DOCX adapter", () => {
     }
   });
 
+  pandocIt("pairs inline code within one block only, as Pandoc does (EDT-16)", async () => {
+    const png = await sharp({ create: { width: 40, height: 20, channels: 3, background: "#468" } }).png().toBuffer();
+    const images = new Map([["a.png", { mimeType: "image/png" as const, dataUrl: `data:image/png;base64,${png.toString("base64")}` }]]);
+    const cases: ReadonlyArray<readonly [string, string, number]> = [
+      ["next list item", "- ` 一\n- ![[a.png]] と ` 二\n", 1],
+      ["next quoted paragraph", "> ` 一\n>\n> ![[a.png]] と ` 二\n", 1],
+      ["after a table", "| A | B |\n| --- | --- |\n| ` 一 | x |\n\n![[a.png]] `\n", 1],
+      // Pandoc reads these two rows as one code span, so the embed stays as written.
+      ["table rows paired by Pandoc", "| A | B |\n| --- | --- |\n| ` 一 | x |\n| ![[a.png]] | ` |\n", 0],
+      ["escaped backtick", "\\` ![[a.png]] ` 一\n", 1],
+      ["soft line break", "` 一\n![[a.png]] `\n", 0],
+      ["soft line break in a list item", "- ` 一\n  ![[a.png]] `\n", 0],
+      ["two backticks around one", "``一 ` ![[a.png]]``\n", 0],
+      ["fence with a blank line in a quote", "> ```\n> ![[a.png]]\n>\n> ![[a.png]]\n> ```\n", 0],
+      ["tilde fence in a quote", "> ~~~\n> ![[a.png]]\n> ~~~\n", 0]
+    ];
+    for (const [label, source, count] of cases) {
+      const { output } = await fixture();
+      await writeDocxWithPandoc(output, model(source), createExportPresentationSettings(), pandoc!, images);
+      const document = strFromU8(unzipSync(await readFile(output))["word/document.xml"]!);
+      expect({ label, images: document.match(/<w:drawing>/gu)?.length ?? 0 }).toEqual({ label, images: count });
+    }
+  });
+
   it("escapes alt characters that would pair across the two copies of an aligned image's caption (EDT-16)", () => {
     const written = (alt: string) => captionInImageParagraph(`::: {custom-style="Image Left"}\n![${alt}](a.png){width=1in}\n:::\n`);
     for (const [alt, escaped] of [["a`b", "a\\`b"], ["a$b", "a\\$b"], ["a[b", "a\\[b"], ["^a", "\\^a"], ["`x` と $y^2$", "`x` と $y^2$"], ["a\\`b", "a\\`b"]] as const) {
