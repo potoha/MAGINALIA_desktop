@@ -36,6 +36,7 @@ describe("native application menu contract", () => {
     expect(APPLICATION_MENU_COMMAND_IDS).toContain("maginalia.collector.clearSaveDestination");
   });
 
+  // COL-14
   it("lists the Collector items with the exact Japanese labels, in the File menu (no repair or remove since the installer registers)", () => {
     const file = APPLICATION_MENU_MANIFEST.find(({ label }) => label === "ファイル");
     const collector = (file?.items ?? []).filter((item) => item.kind === "command" && item.id.startsWith("maginalia.collector."));

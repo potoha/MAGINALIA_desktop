@@ -34,6 +34,7 @@ describe("Collector Host registration in the installer", () => {
     expect(shortcut).toContain("customPageAfterChangeDir");
   });
 
+  // COL-01, COL-02
   it("registers Chrome and Edge (HKCU) to the manifest inside this installation, from customInstall", () => {
     const register = macro("MAGINALIA_RegisterCollectorHost");
     expect(register).toContain('${If} $installMode == "CurrentUser"');
@@ -80,6 +81,7 @@ describe("Collector Host registration in the installer", () => {
   });
 
   // INS-06
+  // COL-01
   it("ships the static manifest next to the Host, with a relative path and the single allowed origin", () => {
     const manifest = JSON.parse(read(`packaging/collector-host/${COLLECTOR_MANIFEST_FILE_NAME}`)) as Record<string, unknown>;
     const hostSource = read("src/collector-native-host-product.ts");

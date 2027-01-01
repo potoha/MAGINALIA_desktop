@@ -38,6 +38,7 @@ function deps(overrides: Partial<CollectorLinkDependencies> = {}): CollectorLink
   };
 }
 
+// COL-01, COL-07
 describe("Collector link paths and parsing", () => {
   it("derives the manifest and extension folder from this installation's resources only", () => {
     expect(collectorManifestPath(RESOURCES)).toBe(MANIFEST);
@@ -133,6 +134,7 @@ describe("Collector link status", () => {
     expect(isCollectorHostRegistered(status)).toBe(false);
   });
 
+  // COL-13
   it("never carries a path to the renderer", async () => {
     const response = await createCollectorLink(deps({ directoryExists: async () => true })).handle({ intent: "status" });
     expect(JSON.stringify(response)).not.toContain("C:\\");
@@ -140,6 +142,7 @@ describe("Collector link status", () => {
   });
 });
 
+// COL-13, COL-17
 describe("Collector link helpers", () => {
   it("rejects anything but the enumerated intents", async () => {
     const link = createCollectorLink(deps());

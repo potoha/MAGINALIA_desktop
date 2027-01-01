@@ -19,7 +19,7 @@
   - manifest は決まった 1 つのファイルで、`name`=`org.maginalia.collector`、`type`=`stdio`、`path`=`MAGINALIA-Collector-Host.exe`（相対）、`allowed_origins`=`["chrome-extension://blgmoddncpknfnikdfnjelmdmphfgknf/"]` の 1 件だけ。インストール時にもアプリの中でも作らない。
   - 登録先は HKCU の `Software\Google\Chrome\NativeMessagingHosts\org.maginalia.collector` と `Software\Microsoft\Edge\NativeMessagingHosts\org.maginalia.collector` の既定値。値は、インストール先の `resources\collector-host\org.maginalia.collector.json`。ほかのキーと HKLM には書かない。
 - 関連コード：packaging/collector-host/org.maginalia.collector.json；packaging/collector-install.nsh；src/collector-link.ts（`COLLECTOR_REGISTRY_KEYS`、`collectorManifestPath`）
-- テスト：src/collector-install.test.ts（ships the static manifest…、registers Chrome and Edge…）；src/collector-link.test.ts
+- テスト：`src/collector-install.test.ts`（ships the static manifest…、registers Chrome and Edge…）；`src/collector-link.test.ts`
 - 状態：実装済み
 
 ### COL-02 登録（インストーラ）
@@ -28,7 +28,7 @@
   - Host をほかの場所へ写さない。
   - 本棚・引用データ・Research Table・保存先の設定には触れない。
 - 関連コード：packaging/collector-install.nsh（`MAGINALIA_RegisterCollectorHost`）；packaging/installer-shortcut.nsh（`customInstall`）
-- テスト：src/collector-install.test.ts（registers Chrome and Edge…。スクリプトの静的検査）
+- テスト：`src/collector-install.test.ts`（registers Chrome and Edge…。スクリプトの静的検査）。NOT VERIFIED：実際のレジストリへの書き込みと置き換え（Windows の実機。2026-12-13 の実機ノートでは PASS）
 - 実機：2026-12-13 の実機ノートで PASS
 - 状態：実装済み
 
@@ -56,7 +56,7 @@
   - Windows 以外では `not-windows`、インストーラで入れていない起動では `not-installed` と答え、何も読まない。
   - 結果にパス・本棚の UUID・本棚名を含めない。
 - 関連コード：src/collector-link.ts（`createCollectorLink`、`classifyRegistration`、`parseRegExportDefault`）；src/collector-link-windows.ts（`readRegistryDefault`）；src/collector-link-ipc.ts（`CollectorLinkStatus`）
-- テスト：src/collector-link.test.ts
+- テスト：`src/collector-link.test.ts`。NOT VERIFIED：Windows の実物のレジストリを読むこと（実機）
 - 状態：実装済み
 
 ### COL-08 自己確認（廃止）
@@ -71,7 +71,7 @@
   - 統合フォルダーの所有者・権限の確認に失敗したときは書かない。
   - `health` の `operations` 一覧に `host_info` がある。
 - 関連コード：src/collector-contact-record.ts；src/collector-native-host-product.ts；src/collector-native-host-core.ts
-- テスト：src/collector-contact-record.test.ts；src/collector-native-host-product.test.ts（production Host host_info）
+- テスト：`src/collector-contact-record.test.ts`；`src/collector-native-host-product.test.ts`（production Host host_info）
 - 状態：実装済み
 
 ### COL-10 保存先の設定と解除
@@ -82,7 +82,7 @@
   - 同時に 2 つは動かない（`busy`）。
   - 画面側へ返す結果に、本棚名・パス・UUID を含めない。
 - 関連コード：src/collector-save-destination.ts；src/collector-save-destination-ipc.ts；src/collector-shelf-configuration.ts；src/main.ts（`runCollectorSaveDestinationCommand`）
-- テスト：src/collector-save-destination.test.ts；src/collector-shelf-configuration.test.ts
+- テスト：`src/collector-save-destination.test.ts`；`src/collector-shelf-configuration.test.ts`。NOT VERIFIED：同時に 2 つ動かしたときの `busy`（自動テストが無い。確認ダイアログを開いたまま、もう一度コマンドを実行する）
 - 状態：実装済み
 - 備考：binding の詳細は `docs/collector-host-binding.md`。
 
@@ -100,7 +100,7 @@
   - 受け付けるのは、本体の窓からの要求だけ。
   - 開く URL、実行ファイル名、フォルダーは main だけが決める。パスは描画側へ渡さない。
 - 関連コード：src/collector-link-ipc.ts（`isCollectorLinkRequest`）；src/collector-link.ts；src/main.ts（`handleCollectorLinkRequest`）
-- テスト：src/collector-link.test.ts（rejects anything but the enumerated intents、never carries a path to the renderer）；test/collector-wizard-smoke.mjs
+- テスト：`src/collector-link.test.ts`（rejects anything but the enumerated intents、never carries a path to the renderer）；`test/collector-wizard-smoke.mjs`（今回は未実行）。NOT VERIFIED：本体の窓以外からの要求を断ること（自動テストが無い）
 - 状態：実装済み（2026-11-25 の検証は、作りを変える前のもの）
 
 ### COL-14 コマンドとメニュー
@@ -109,7 +109,7 @@
   - メニュー（ファイル）の表示は「Collector 連携を設定…」「Collector の保存先を設定…」「Collector の保存先を解除…」。
   - `openBrowserExtensions` は Chrome の拡張機能の画面を開く。開けなければ、アドレス欄に入れる文字を伝える。
 - 関連コード：src/renderer/collector-commands.ts（`registerCollectorCommands`）；src/application-menu-contract.ts；src/renderer/main.ts
-- テスト：src/renderer/collector-wizard.test.ts（Collector commands）；src/application-menu.test.ts
+- テスト：`src/renderer/collector-wizard.test.ts`（Collector commands）；`src/application-menu.test.ts`
 - 状態：実装済み
 
 ### COL-15 ブラウザーの組織ポリシー（廃止）
@@ -122,7 +122,7 @@
   - ZIP の展開は、絶対パス・`..`・バックスラッシュ・重複・一覧外のエントリを拒否する。
   - `verify:packaged-collector-payload` が、`win-unpacked` の Host と拡張機能のファイルの過不足、manifest、版、ID、リンクが無いことを確かめる。
 - 関連コード：packaging/runtime-versions.json；scripts/collector-payload.mjs；scripts/stage-collector-payload.mjs；scripts/verify-packaged-collector-payload.mjs
-- テスト：単体テストなし（ビルドのときの検査だけ）
+- テスト：NOT VERIFIED（固定と展開の拒否を確かめる単体テストは無い。版や SHA-256 を変えた ZIP でビルドが失敗することを人が確かめる）
 - 状態：実装済み
 
 ### COL-17 ブラウザー表（Chrome・Edge・Vivaldi）
@@ -131,7 +131,7 @@
   - 拡張機能の画面は、決まった実行ファイル名と URL の組で開く。そのブラウザーが Windows の App Paths に無ければ `browser-not-found` と答える。
   - 既定ブラウザーは調べず、どれもすすめない。
 - 関連コード：src/collector-link-ipc.ts（`COLLECTOR_BROWSERS`）；src/collector-link.ts（`COLLECTOR_BROWSER_LAUNCHERS`）；src/collector-link-windows.ts（`browserRegistered`、`launchBrowser`）
-- テスト：src/collector-link.test.ts（opens a browser's extensions page…）；src/renderer/collector-wizard.test.ts（step 2 follows…）
+- テスト：`src/collector-link.test.ts`（opens a browser's extensions page…）；`src/renderer/collector-wizard.test.ts`（step 2 follows…）。NOT VERIFIED：Windows の App Paths を読んで実物のブラウザーを開くこと（実機）
 - 状態：実装済み
 
 ## 要確認

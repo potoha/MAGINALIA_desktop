@@ -38,6 +38,7 @@ describe("Collector wizard view (3 steps)", () => {
     expect(titles[2]!.actions.map((b) => b.action)).toEqual(["back", "close"]);
   });
 
+  // COL-17
   it("step 2 follows the chosen browser's own words and offers the folder helpers", () => {
     const chrome = wizardView(state({ step: 2 }));
     expect(text(chrome)).toContain("chrome://extensions");
@@ -184,6 +185,7 @@ describe("Collector wizard controller", () => {
   });
 });
 
+// COL-14
 describe("Collector commands", () => {
   it("opens the wizard only when both preload calls exist", () => {
     const opened: unknown[] = [];

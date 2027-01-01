@@ -91,6 +91,7 @@ function collector020AcceptsHealth(envelope: Record<string, unknown>): boolean {
   return new Set(operations).size === operations.length;
 }
 
+// COL-09
 describe("production Host host_info", () => {
   const hostInfo = { protocol, operation: "host_info", extensionVersion: "0.3.0" };
 
