@@ -82,3 +82,6 @@
 | WIZ-01, WIZ-03, WIZ-04, WIZ-11, WIZ-13 | `collector-wizard-smoke.mjs` は今回実行していない。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認 | 2027-01-01 |
 | ORQ-04 | 要件の「関連コード」は `_crease_valley` を挙げていたが、今のコードに無い。対応表は `detect_neighbor`・`_crease_scores`・`_crease_shading` にした | `sidecars/reviewer/src/marginalia_reviewer/layout_probe.py` |
 | TUT-01〜TUT-05, TUT-07, TUT-08 | `tutorial-smoke.mjs` は今回実行していない。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認 | 2027-01-01 |
+| KNW-08 | 要件は IPC を 4 本（import / list / search / get）とするが、0.2.11 で OCR が加わり 5 本。要件の文は変えていない | `features/knowledge/main/knowledge-main.test.ts` の「registers exactly the five channels」 |
+| OCR-03, OCR-09 | 偽の NDLOCR-Lite を起動するテストは `describe.skipIf(process.platform === "win32")` で、対象の Windows では走らない | `features/knowledge/main/ocr/ocr.test.ts` |
+| OCR-01, OCR-04〜OCR-07 | `knowledge-ocr-smoke.mjs` は今回実行していない。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認 | 2027-01-01 |

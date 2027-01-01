@@ -21,6 +21,7 @@ function valid(): Record<string, unknown> {
   };
 }
 
+// KNW-01
 describe("Normalized Document v1 contract (KNW-01)", () => {
   it("accepts a valid document", () => {
     expect(validateNormalizedDocument(valid())).toMatchObject({ ok: true });

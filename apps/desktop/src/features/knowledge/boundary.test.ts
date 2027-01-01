@@ -14,6 +14,7 @@ function files(dir: string): string[] {
   }).filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts") && !file.endsWith(".test-helper.ts"));
 }
 
+// KNW-08, OCR-08
 describe("knowledge module boundary", () => {
   it("never imports Electron; shared code imports no DOM/Node modules; renderer imports no Node", () => {
     for (const file of files(moduleRoot)) {

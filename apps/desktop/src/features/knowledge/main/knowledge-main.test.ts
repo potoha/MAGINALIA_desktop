@@ -28,6 +28,7 @@ async function setup(overrides: Partial<KnowledgeMainOptions> = {}) {
   return { handlers, base, file };
 }
 
+// KNW-06, KNW-08, OCR-06
 describe("knowledge IPC handlers (KNW-08)", () => {
   it("imports through the main-side picker and serves list, search and get", async () => {
     const { handlers } = await setup();

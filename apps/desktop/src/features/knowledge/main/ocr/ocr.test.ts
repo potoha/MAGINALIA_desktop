@@ -28,6 +28,7 @@ const fixedEngine = (texts: readonly string[]): OcrEngine => ({
 const failingEngine: OcrEngine = { recognize: async () => ({ kind: "failed", message: "壊れた。" }) };
 const throwingEngine: OcrEngine = { recognize: async () => { throw new Error("boom"); } };
 
+// OCR-01
 describe("imageInfo (OCR-02)", () => {
   it("reads PNG and JPEG sizes and refuses other bytes", () => {
     expect(imageInfo(pngHeader(300, 400))).toEqual({ mediaType: "image/png", width: 300, height: 400 });
@@ -52,6 +53,7 @@ describe("ocrLinesToParagraphs (OCR-04)", () => {
   });
 });
 
+// OCR-03
 describe("parseNdlocrOutput (OCR-03)", () => {
   it("reads regions in the formats the Reviewer accepts and normalises the boxes", () => {
     const lines = parseNdlocrOutput({ imginfo: { img_width: 100, img_height: 200 }, contents: [[{ boundingBox: [[10, 20], [90, 20], [90, 40], [10, 40]], text: "本文" }]] }, 100, 200);
@@ -82,6 +84,7 @@ describe("parsePageReaderOutput (OCR-09)", () => {
   });
 });
 
+// OCR-01, OCR-02, OCR-04, OCR-05
 describe("image and scanned-PDF adapters (OCR-01, OCR-02, OCR-05)", () => {
   it("keeps the image as a figure and asset, and adds OCR paragraphs with their provenance", async () => {
     const output = await adaptImage(pngHeader(400, 600), { ocr: fixedEngine(["見出し。", "本文の一行目で", "終わる。"]) });
@@ -111,6 +114,7 @@ describe("image and scanned-PDF adapters (OCR-01, OCR-02, OCR-05)", () => {
   });
 });
 
+// OCR-06, OCR-07
 describe("knowledge store with OCR (OCR-06, OCR-07)", () => {
   async function setup(): Promise<{ root: string; file: string }> {
     const base = await tempDir("maginalia-knowledge-ocr-store-");
@@ -157,6 +161,7 @@ describe("knowledge store with OCR (OCR-06, OCR-07)", () => {
   });
 });
 
+// OCR-03, OCR-09
 describe.skipIf(process.platform === "win32")("NDLOCR-Lite engine with a fake runtime (OCR-03)", () => {
   const FAKE = `#!/usr/bin/env node
 const fs = require("node:fs"); const path = require("node:path");
