@@ -1,8 +1,10 @@
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { promisify } from "node:util";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { buildScanPdf, pngHeader } from "../../fixtures.test-helper";
 import { KNOWLEDGE_RELATIVE_ROOT, validateNormalizedDocument } from "../../shared/normalized-document";
 import { adaptImage } from "../adapters/image-adapter";
@@ -161,8 +163,50 @@ describe("knowledge store with OCR (OCR-06, OCR-07)", () => {
   });
 });
 
+/**
+ * Windows cannot start a script as `.exe` without a shell, so there the fake runtime is a real executable, compiled
+ * once with the C# compiler that ships with Windows (.NET Framework 4). It behaves like the script used elsewhere.
+ */
+const WINDOWS_FAKE_SOURCE = String.raw`using System;
+using System.IO;
+class FakeNdlocr {
+  static int Main(string[] args) {
+    string input = args[Array.IndexOf(args, "--sourceimg") + 1];
+    string output = args[Array.IndexOf(args, "--output") + 1];
+    string mode = File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "mode.txt")).Trim();
+    if (mode == "crash") return 3;
+    byte[] b = File.ReadAllBytes(input);
+    int w = (b[16] << 24) | (b[17] << 16) | (b[18] << 8) | b[19];
+    int h = (b[20] << 24) | (b[21] << 16) | (b[22] << 8) | b[23];
+    string result = mode == "garbage" ? "not json" : String.Format(
+      "{{\"imginfo\":{{\"img_width\":{0},\"img_height\":{1}}},\"contents\":[[{{\"boundingBox\":[[0,0],[{0},0],[{0},10],[0,10]],\"text\":\"\u507d\u306e\u8a8d\u8b58\u7d50\u679c\u3002\"}}]]}}", w, h);
+    File.WriteAllText(Path.Combine(output, "result.json"), result);
+    return 0;
+  }
+}
+`;
+
+let windowsFake: Buffer | undefined;
+async function compileWindowsFake(): Promise<Buffer> {
+  const base = await mkdtemp(path.join(os.tmpdir(), "maginalia-ocr-test-"));
+  try {
+    const source = path.join(base, "fake.cs");
+    const executable = path.join(base, "fake.exe");
+    await writeFile(source, WINDOWS_FAKE_SOURCE);
+    const framework = path.join(process.env.SystemRoot ?? "C:\\Windows", "Microsoft.NET", process.arch === "ia32" ? "Framework" : "Framework64", "v4.0.30319");
+    await promisify(execFile)(path.join(framework, "csc.exe"), ["/nologo", `/out:${executable}`, source], { windowsHide: true });
+    return await readFile(executable);
+  } finally {
+    await rm(base, { recursive: true, force: true });
+  }
+}
+
 // OCR-03, OCR-09
-describe.skipIf(process.platform === "win32")("NDLOCR-Lite engine with a fake runtime (OCR-03)", () => {
+describe("NDLOCR-Lite engine with a fake runtime (OCR-03)", () => {
+  beforeAll(async () => {
+    if (process.platform === "win32") windowsFake = await compileWindowsFake();
+  }, 60_000);
+
   const FAKE = `#!/usr/bin/env node
 const fs = require("node:fs"); const path = require("node:path");
 const args = process.argv.slice(2); const input = args[args.indexOf("--sourceimg") + 1]; const out = args[args.indexOf("--output") + 1];
@@ -178,7 +222,7 @@ fs.writeFileSync(path.join(out, "result.json"), result);
     const distribution = path.join(base, "dist");
     await mkdir(path.join(distribution, "ndlocr-lite"), { recursive: true });
     const executable = path.join(distribution, "ndlocr-lite", "ndlocr-lite.exe");
-    await writeFile(executable, FAKE);
+    await writeFile(executable, windowsFake ?? FAKE);
     await chmod(executable, 0o755);
     await writeFile(path.join(distribution, "ndlocr-lite", "mode.txt"), "ok");
     const executableBytes = await readFile(executable);
@@ -192,7 +236,7 @@ fs.writeFileSync(path.join(out, "result.json"), result);
       manifestPath, distributionSha256: createHash("sha256").update(manifest).digest("hex"), executableSha256,
       command: [executable, "--sourceimg", "{input}", "--output", "{outputDir}", "--json-only", "--device", "cpu"]
     }));
-    if (options.tamper === "executable") await writeFile(executable, `${FAKE}\n// changed\n`);
+    if (options.tamper === "executable") await writeFile(executable, Buffer.concat([executableBytes, Buffer.from("\n// changed\n")]));
     if (options.tamper === "manifest") await writeFile(manifestPath, `${manifest} `);
     return { configPath, setMode: (mode) => writeFile(path.join(distribution, "ndlocr-lite", "mode.txt"), mode) };
   }
@@ -200,11 +244,14 @@ fs.writeFileSync(path.join(out, "result.json"), result);
 
   it("runs a verified runtime and reads its lines", async () => {
     const { configPath } = await runtime();
+    // Only the engine's own folders (`mkdtemp` suffix without a dash), and only the ones this run left behind.
+    const engineFolders = async (): Promise<string[]> => (await readdir(os.tmpdir())).filter((name) => /^maginalia-knowledge-ocr-[^-]{6}$/u.test(name));
+    const before = new Set(await engineFolders());
     const result = await createNdlocrEngine({ configPath, now: () => new Date("2026-12-07T03:00:00.000Z") }).recognize(image);
     expect(result).toMatchObject({ kind: "ok", info: { engine: NDLOCR_ENGINE, version: NDLOCR_VERSION, commit: NDLOCR_COMMIT }, executedAt: "2026-12-07T03:00:00.000Z" });
     expect(result.kind === "ok" ? result.lines.map((item) => item.text) : []).toEqual(["偽の認識結果。"]);
     // Its own temporary folder is gone.
-    expect((await readdir(os.tmpdir())).filter((name) => name.startsWith("maginalia-knowledge-ocr-") && !name.includes("store"))).toEqual([]);
+    expect((await engineFolders()).filter((name) => !before.has(name))).toEqual([]);
   });
 
   it("answers unavailable when the configuration is missing or anything does not match, and never runs it", async () => {

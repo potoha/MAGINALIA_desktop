@@ -83,7 +83,7 @@
 | ORQ-04 | 要件の「関連コード」は `_crease_valley` を挙げていたが、今のコードに無い。対応表は `detect_neighbor`・`_crease_scores`・`_crease_shading` にした | `sidecars/reviewer/src/marginalia_reviewer/layout_probe.py` |
 | TUT-01〜TUT-05, TUT-07, TUT-08 | `tutorial-smoke.mjs` は今回実行していない。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認 | 2027-01-01 |
 | KNW-08 | 要件は IPC を 4 本（import / list / search / get）とするが、0.2.11 で OCR が加わり 5 本。要件の文は変えていない **解決**（2027-01-01、PO の指示） | `features/knowledge/main/knowledge-main.test.ts` の「registers exactly the five channels」 |
-| OCR-03, OCR-09 | 偽の NDLOCR-Lite を起動するテストは `describe.skipIf(process.platform === "win32")` で、対象の Windows では走らない | `features/knowledge/main/ocr/ocr.test.ts` |
+| OCR-03, OCR-09 | 偽の NDLOCR-Lite を起動するテストは `describe.skipIf(process.platform === "win32")` で、対象の Windows では走らない **解決**（2027-01-01、PO の指示） | `features/knowledge/main/ocr/ocr.test.ts` |
 | OCR-01, OCR-04〜OCR-07 | `knowledge-ocr-smoke.mjs` は今回実行していない。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認 | 2027-01-01 |
 | STA-01〜STA-02, STA-04〜STA-10 | `writing-stats-smoke.mjs` は今回実行していない。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認 | 2027-01-01 |
 | STA-02〜STA-05 | `writing-stats.test.ts` の見出しの ID は今の要件とずれている（保存の describe が「STA-03, STA-05」、まとめの describe が「STA-02, STA-04」）。名前は変えず、コメントで今の ID を足した | `features/writing-stats/writing-stats.test.ts` |
