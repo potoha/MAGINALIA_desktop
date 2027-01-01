@@ -13,6 +13,7 @@ function files(dir: string): string[] {
   }).filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts"));
 }
 
+// THM-10.
 describe("theme module boundary (THM-10)", () => {
   it("never imports Electron; shared code imports no DOM/Node/Electron modules", () => {
     for (const file of files(moduleRoot)) {

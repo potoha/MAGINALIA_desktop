@@ -145,6 +145,7 @@ describe("preload boundary", () => {
       "useRepositoryShelf",
       "onAutosaveFlushRequest",
       "settingsPanel",
+      // THM-10.
       "theme",
       "backup",
       "exportPresets",
