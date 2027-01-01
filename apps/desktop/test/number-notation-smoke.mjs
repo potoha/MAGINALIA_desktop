@@ -1,3 +1,4 @@
+// NUM-01, NUM-02, NUM-04, NUM-05, NUM-06: the review, the dictionary, the era menu and the widths on the real screen.
 // Real Electron smoke for 0.2.18: number notation — 漢数字⇔算用数字 one by one (dictionary, ask), 漢数字の書き方,
 // 半角・全角 (n = 2), 和暦⇔西暦 from the context menu (one place), and the dictionary editor.
 // Usage: npm run build && node test/number-notation-smoke.mjs [--shots <dir>] [--json <file>] [--keep]

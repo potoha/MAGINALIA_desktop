@@ -64,3 +64,4 @@
 | NTF-01〜NTF-03 | `note-format-smoke.mjs` は、この PC に `playwright-core` が無く実行していない。`note-pages-pdf.cjs` も実行していない。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認 | 2027-01-01 |
 | SYN-02 | `build-preview.test.ts` の「uses the composed text and leaves retreated paragraphs out」は、退避を含まない文で確かめていて、名前の「退避を除く」を確かめていない。テストには要件 ID を付けていない。プレビューで退避が出ないことの自動テストは無い | `features/export-preview/shared/build-preview.test.ts` |
 | SYN-05〜SYN-12 | `editor-cm6-smoke.mjs`、`notes-smoke.mjs` は、この PC に `playwright-core` が無く実行していない。`special-syntax-pdf.cjs` も実行していない。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認 | 2027-01-01 |
+| NUM-01, NUM-02, NUM-04〜NUM-06 | `number-notation-smoke.mjs` は、この PC に `playwright-core` が無く実行していない。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認 | 2027-01-01 |

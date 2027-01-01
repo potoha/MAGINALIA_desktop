@@ -17,7 +17,7 @@ const read = (relative: string): string => readFileSync(path.join(REPO_ROOT, rel
  * Specs whose every requirement names code and tests that hold, and whose tests name it back.
  * Add a file when it has been mapped (specs/002-spec-code-traceability); never remove one.
  */
-const TRACED_SPECS = ["basic-editing", "bibliography", "chapter-outline", "citation-notation", "citation-uses", "cm6-editor", "document-history", "export-output", "export-preview", "export-settings", "files-and-projects", "git-sync", "library-index", "links-and-synced-blocks", "manuscript-count", "page-notes", "quote-insertion", "reviewer", "reviewer-supplement", "saved-versions", "selection-capture", "shelf-panel", "special-syntax", "workbench"];
+const TRACED_SPECS = ["basic-editing", "bibliography", "chapter-outline", "citation-notation", "citation-uses", "cm6-editor", "document-history", "export-output", "export-preview", "export-settings", "files-and-projects", "git-sync", "library-index", "links-and-synced-blocks", "manuscript-count", "number-notation", "page-notes", "quote-insertion", "reviewer", "reviewer-supplement", "saved-versions", "selection-capture", "shelf-panel", "special-syntax", "workbench"];
 const SPECS = readdirSync(path.join(REPO_ROOT, "specs")).filter((name) => name.endsWith(".md") && name !== "index.md" && name !== "commands.md");
 
 /** A requirement is a heading (`### ABC-01 …`) or the first cell of a table row (`| ABC-01 | …`). */
