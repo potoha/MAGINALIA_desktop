@@ -70,7 +70,7 @@
 
 ### 残り
 
-- [ ] T034 [US1] 対応づけ: `specs/export-settings.md`
+- [x] T034 [US1] 対応づけ: `specs/export-settings.md`
 - [ ] T035 [US1] 対応づけ: `specs/export-preview.md`
 - [ ] T036 [US1] 対応づけ: `specs/chapter-outline.md`
 - [ ] T037 [US1] 対応づけ: `specs/manuscript-count.md`

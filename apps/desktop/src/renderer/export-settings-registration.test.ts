@@ -95,7 +95,7 @@ describe("Export presentation settings single writer", () => {
     expect(current().orientation).toBe(DEFAULT_EXPORT_PRESENTATION_SETTINGS.orientation);
   });
 
-  it("edits margins, fonts, size and line height through the registry and rejects out-of-range values (EXP-01..03)", () => {
+  it("edits margins, fonts, size and line height through the registry and rejects out-of-range values (EXP-01, EXP-02, EXP-03)", () => {
     const { registry, current } = setup();
     expect(registry.setValue(EXPORT_SETTING_IDS.marginLeft, 30)).toMatchObject({ kind: "updated" });
     expect(current().margins).toEqual({ ...DEFAULT_EXPORT_PRESENTATION_SETTINGS.margins, left: 30 });
