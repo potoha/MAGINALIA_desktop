@@ -58,3 +58,4 @@
 | EXP-04 | `export-smoke.mjs` は今回の作業では実行していない（画面を通す検査は実行しない指示）。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認 | 2027-01-01 |
 | PRV-01〜PRV-08 | `export-preview-smoke.mjs`、`note-format-smoke.mjs`、`editor-cm6-smoke.mjs` は、この PC に `playwright-core` が無く実行していない。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認 | 2027-01-01 |
 | PRV-05 | 要確認（未再現）：プレビューを組み直すきっかけは、開いている文書と設定と引用の変化だけで、同期ブロックの子のファイルがアプリの外で変わった場合のきっかけは見つからなかった | `renderer/main.ts` の `exportPreviewController.invalidate` を呼ぶ箇所 |
+| CHO-01, CHO-02 | `chapter-outline-smoke.mjs` は、この PC に `playwright-core` が無く実行していない。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認。索引の 19/19 は過去の記録 | 2027-01-01 |

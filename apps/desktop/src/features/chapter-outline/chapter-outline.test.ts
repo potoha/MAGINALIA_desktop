@@ -15,6 +15,7 @@ import { toggleUnnumbered } from "./shared/text-edit";
 const numbersOf = (text: string, separator: HeadingNumberSeparator = "-"): (string | null)[] =>
   headingNumbers(headingLines(text.split("\n")), { enabled: true, separator });
 
+// CHO-01: the numbers in the export, the outline list and the editor.
 describe("chapter numbers", () => {
   it("leaves the title alone and numbers the outline under it", () => {
     expect(numbersOf("# 題\n## a\n### b\n#### c\n### d\n## e\n### f")).toEqual([null, "1", "1-1", "1-1-1", "1-2", "2", "2-1"]);
@@ -80,6 +81,7 @@ describe("chapter numbers", () => {
 const lines = (text: string): string[] => text.split("\n");
 const sample = "# 題\n\n## A\n\n本文A\n\n### A1\n\n本文A1\n\n## B\n\n本文B\n";
 
+// CHO-02: what is taken together and where it can go.
 describe("moving by the outline", () => {
   it("takes a heading with everything under it", () => {
     const units = outlineUnits(lines(sample));
@@ -156,6 +158,7 @@ describe("moving by the outline", () => {
   });
 });
 
+// CHO-01: the command on a heading's right-click menu.
 describe("the heading's right-click item", () => {
   it("shows with the caret in a heading and not elsewhere", () => {
     const item = CHAPTER_OUTLINE_MENU.find((entry) => entry.command === "maginalia.editor.toggleHeadingUnnumbered")!;

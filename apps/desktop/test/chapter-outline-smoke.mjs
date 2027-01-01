@@ -1,4 +1,5 @@
 // Real Electron smoke for chapter numbers and moving by the outline: the numbers are drawn and never written, the
+// CHO-01, CHO-02: numbers, the margin handle, dragging and the commands.
 // commands number, escape and move, and the margin handle drags a section, a list item and a paragraph.
 // Usage: npm run build && node test/chapter-outline-smoke.mjs [--shots <dir>]
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";

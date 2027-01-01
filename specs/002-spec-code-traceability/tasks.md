@@ -72,7 +72,7 @@
 
 - [x] T034 [US1] 対応づけ: `specs/export-settings.md`
 - [x] T035 [US1] 対応づけ: `specs/export-preview.md`
-- [ ] T036 [US1] 対応づけ: `specs/chapter-outline.md`
+- [x] T036 [US1] 対応づけ: `specs/chapter-outline.md`
 - [ ] T037 [US1] 対応づけ: `specs/manuscript-count.md`
 - [ ] T038 [US1] 対応づけ: `specs/page-notes.md`
 - [ ] T039 [US1] 対応づけ: `specs/special-syntax.md`
