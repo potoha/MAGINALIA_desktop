@@ -384,6 +384,9 @@ async function materializeDocxImages(
   return resources;
 }
 
+/** EDT-16: an empty run after an image. Pandoc then makes no figure, so a `![[…]]` embed prints no file name. */
+const NO_FIGURE = "`<w:r/>`{=openxml}";
+
 function escapeMarkdownImageAlt(value: string): string {
   return value.replace(/\\/gu, "\\\\").replace(/\]/gu, "\\]");
 }
@@ -412,7 +415,7 @@ function rewriteInlineImages(
         const resolved = images.get(target);
         if (resource !== undefined && resolved !== undefined) {
           const alt = target.split("/").at(-1) ?? "image";
-          output += `![${escapeMarkdownImageAlt(alt)}](${resource.relativePath}){width=${docxImageWidth(resource, size).toFixed(2)}in}`;
+          output += `![${escapeMarkdownImageAlt(alt)}](${resource.relativePath}){width=${docxImageWidth(resource, size).toFixed(2)}in}${NO_FIGURE}`;
           cursor = close + 2;
           continue;
         }
@@ -462,6 +465,12 @@ export function imageAlignDocxParagraph(markdown: string, alignment: ImageAlignm
   return align === null ? null : styledDocxParagraph(markdown, DOCX_IMAGE_ALIGN_STYLES[align].name);
 }
 
+/** A paragraph that is one `![[…]]` embed: Pandoc's "Figure" style keeps it free of the body text indent. */
+function isLoneEmbed(markdown: string): boolean {
+  const references = findMediaReferences(markdown);
+  return references.length === 1 && references[0]!.form === "wiki" && imageOnlyTargets(markdown, references) !== null;
+}
+
 /**
  * EDT-16: the alt text is written twice in one paragraph, so an unpaired `` ` `` or `$` would pair with its own copy
  * and swallow the image; `[` and a leading `^` break the caption span. Escapes those; closed code and math stay.
@@ -504,6 +513,7 @@ function markdownWithDocxImages(
     if (block.kind === "paragraph" && !startsWithNoIndent(block.markdown)) {
       const aligned = imageAlignDocxParagraph(block.markdown, alignment);
       if (aligned !== null) return captionInImageParagraph(rewriteInlineImages(aligned, images, resources));
+      if (isLoneEmbed(block.markdown)) return styledDocxParagraph(rewriteInlineImages(block.markdown, images, resources), "Figure");
     }
     if (block.kind === "paragraph" && startsWithNoIndent(block.markdown)) return noIndentDocxParagraph(rewriteInlineImages(stripNoIndent(block.markdown), images, resources));
     const written = rewriteInlineImages(block.markdown, images, resources);

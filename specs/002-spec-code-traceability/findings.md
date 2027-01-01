@@ -89,3 +89,4 @@
 | MPV-01〜MPV-06 | `reference-view-smoke.mjs` は 2027-01-01 に実行して PASS（以前の記録では未実行だった）。smoke が確かめていない条件は、仕様書に NOT VERIFIED として残した **解決**（smoke の実行） | 2027-01-01 の `npm run build` の後の実行（playwright-core 1.66.1 を `--save` なしで置き、`node_modules/electron` への一時ジャンクションを使用） |
 | OUT-04 | `export-output.md` の「要確認」は、Word の実変換を NOT VERIFIED とするが、この PC（Pandoc 3.9.0.2）では `export-docx.test.ts` の実変換が走る。EDT-15、EDT-16 の修正を取り込んだ後は `export-docx.test.ts` の 15 件がすべて PASS。「要確認」の文は直した **解決**（2027-01-01、PO の指示） | 2027-01-01 の `npm test -- export-docx` |
 | LIC-01, LIC-03 | `license.md` の備考は、基準ブランチが MIT で `TRADEMARKS.md` が無く、状態を「未着手」にしたと書くが、今のブランチは AGPL で `TRADEMARKS.md` があり、状態の行は「検証済み」。文は変えていない **解決**（2027-01-01、PO の指示） | `specs/license.md` の備考と、直下の LICENSE・TRADEMARKS.md |
+| EDT-16 | DOCX は `![[パス]]` の埋め込みでファイル名を図の説明として印字していた（PDF とプレビューは印字しない）。PO は案 B（`![説明](パス)` の説明だけ印字する）を選んだ。**修正済み／解決（2027-01-01）**（bug `docx-embed-file-name-caption`） | `export-docx.ts` の `rewriteInlineImages` |

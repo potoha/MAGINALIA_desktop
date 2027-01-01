@@ -231,6 +231,29 @@ describe("Pandoc DOCX adapter", () => {
     expect(document).toMatch(/<w:rStyle w:val="ImageCaptionText"\s*\/>/u);
   });
 
+  pandocIt("prints no file name for `![[…]]` embeds, aligned or not, and keeps written descriptions (EDT-16)", async () => {
+    const { output } = await fixture();
+    const png = await sharp({ create: { width: 40, height: 20, channels: 3, background: "#468" } }).png().toBuffer();
+    const image = { mimeType: "image/png" as const, dataUrl: `data:image/png;base64,${png.toString("base64")}` };
+    const images = new Map([["a.png", image], ["b.png", image]]);
+    const source = "---\nimage-align:\n  b.png: right\n---\n\n![[a.png]]\n\n![[b.png]]\n\n![素の図](a.png)\n\n![右の図](b.png)\n\n文中の ![[a.png]] と。\n";
+    await writeDocxWithPandoc(output, model(source), createExportPresentationSettings({ paragraphIndent: true }), pandoc!, images);
+    const document = strFromU8(unzipSync(await readFile(output))["word/document.xml"]!);
+    const paragraphs = (document.match(/<w:p>[\s\S]*?<\/w:p>/gu) ?? []).map((paragraph) => ({
+      style: /<w:pStyle w:val="([^"]+)"/u.exec(paragraph)?.[1],
+      text: [...paragraph.matchAll(/<w:t[^>]*>([^<]*)<\/w:t>/gu)].map((match) => match[1]).join(""),
+      images: paragraph.match(/<w:drawing>/gu)?.length ?? 0
+    }));
+    expect(paragraphs).toEqual([
+      { style: "Figure", text: "", images: 1 },
+      { style: "ImageRight", text: "", images: 1 },
+      { style: "CaptionedFigure", text: "", images: 1 },
+      { style: "ImageCaption", text: "素の図", images: 0 },
+      { style: "ImageRight", text: "右の図", images: 1 },
+      { style: expect.stringMatching(/^(BodyText|FirstParagraph)$/u), text: "文中の  と。", images: 1 }
+    ]);
+  });
+
   it("escapes alt characters that would pair across the two copies of an aligned image's caption (EDT-16)", () => {
     const written = (alt: string) => captionInImageParagraph(`::: {custom-style="Image Left"}\n![${alt}](a.png){width=1in}\n:::\n`);
     for (const [alt, escaped] of [["a`b", "a\\`b"], ["a$b", "a\\$b"], ["a[b", "a\\[b"], ["^a", "\\^a"], ["`x` と $y^2$", "`x` と $y^2$"], ["a\\`b", "a\\`b"]] as const) {
