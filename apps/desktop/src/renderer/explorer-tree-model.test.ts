@@ -32,6 +32,7 @@ const entries: ExplorerTreeEntry[] = [
 
 const names = (rows: ReturnType<typeof buildExplorerRows>) => rows.map((row) => `${row.level}:${row.entry.displayName}`);
 
+// NFL-01, NFL-03, NFL-05: order and visibility, the keys and what may be moved.
 describe("explorer tree model", () => {
   it("lists folders first, natural order, collapsed by default, openable files only", () => {
     expect(names(buildExplorerRows(entries, { expanded: new Set(), showAll: false })))

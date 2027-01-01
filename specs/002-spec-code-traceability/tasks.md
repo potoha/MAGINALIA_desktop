@@ -79,7 +79,7 @@
 - [x] T040 [US1] 対応づけ: `specs/number-notation.md`
 - [x] T041 [US1] 対応づけ: `specs/preflight.md`
 - [x] T042 [US1] 対応づけ: `specs/insertion-ui.md`
-- [ ] T043 [US1] 対応づけ: `specs/natural-files.md`
+- [x] T043 [US1] 対応づけ: `specs/natural-files.md`
 - [ ] T044 [US1] 対応づけ: `specs/natural-toolbar.md`
 - [ ] T045 [US1] 対応づけ: `specs/natural-windows.md`
 - [ ] T046 [US1] 対応づけ: `specs/settings-panel.md`

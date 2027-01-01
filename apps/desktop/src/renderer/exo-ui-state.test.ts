@@ -15,6 +15,7 @@ const panel = (id: string, changes: Partial<ExoUiSources>) => createExoUiState(s
 const commands = (actions: readonly { readonly command: string }[] | undefined) => (actions ?? []).map((action) => action.command);
 
 describe("what core tells an exo about its panels", () => {
+  // NFL-01, NFL-02, NFL-04, NFL-06: folders, the way back and sections, names in the list and the right-click actions.
   it("files: folders open and close, documents open, and every row has its right-click actions", () => {
     const { rows, actions } = panel("workspace", {
       selectedFileId: () => "f1",
