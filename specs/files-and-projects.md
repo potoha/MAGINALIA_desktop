@@ -53,9 +53,9 @@
 - テスト：`autosave-shutdown.test.ts`
 
 ### PRJ-10 タブ
-- 受け入れ条件：同じ文書は 1 つのタブで開き、もう一度開くとそのタブへ移る。次・前のタブは端で反対の端へ回り、タブが 2 つ以上あるときだけ使える。タブを替えても、それぞれの書きかけは残る。保存していないタブを閉じるときは聞き、「やめる」を選べば何も変わらない（設定のタブは SET-01）。Project を替えるときは、先にすべてのタブを保存し、次の Project が開けてから前のタブを閉じる。
+- 受け入れ条件：同じ文書は 1 つのタブで開き、もう一度開くとそのタブへ移る。次・前のタブは端で反対の端へ回り、タブが 2 つ以上あるときだけ使える。タブを替えても、それぞれの書きかけは残る。保存していないタブを閉じるときは、先に自動保存し、できれば聞かずに閉じる。保存できないときだけ聞き、「やめる」を選べば何も変わらない（設定のタブは SET-01）。Project を替えるときは、先にすべてのタブを保存し、次の Project が開けてから前のタブを閉じる。
 - 関連コード：`renderer/document-tab-commands.ts`（`adjacentTabDocumentId`、`registerDocumentTabCommands`）、`renderer/project-controller.ts`（`ProjectNavigationController`）、`renderer/document-sessions.ts`（`DocumentSessionStore`）、`renderer/controller.ts`（`closeDocumentView`）
-- テスト：`renderer/command-coverage.test.ts`、`renderer/project-controller.test.ts`、`renderer/document-sessions.test.ts`
+- テスト：`renderer/command-coverage.test.ts`、`renderer/controller.test.ts`、`renderer/project-controller.test.ts`、`renderer/document-sessions.test.ts`
 
 ## 要確認
 - Research Table と Project のいくつかの知らせは、英語のまま。
