@@ -172,7 +172,11 @@ export function createLibraryIndexHandlers(options: Omit<RegisterLibraryIndexMai
 
   async function obtain(owner: object, projectId: string | null, force: boolean): Promise<{ file: LibraryIndexFile; origin: LibraryIndexSummary["origin"]; openKey?: string }> {
     const { openKey } = await projectList(owner, projectId);
-    if (force) return { file: await build(owner, projectId), origin: "built", ...(openKey === undefined ? {} : { openKey }) };
+    if (force) {
+      // The cache is looked at before it is first written: a newer or unreadable file is never written over.
+      if (memory === null) await loadCache();
+      return { file: await build(owner, projectId), origin: "built", ...(openKey === undefined ? {} : { openKey }) };
+    }
     let origin: LibraryIndexSummary["origin"] = "memory";
     if (memory === null) {
       const cached = await loadCache();
