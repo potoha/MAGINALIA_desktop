@@ -64,79 +64,80 @@ toolkit.mountServiceView(id, host): ExoDisposer;                     // 動く�
 
 ### NWN-01 許した URL の窓だけが開く
 - 受け入れ条件：許可を取った `exo/<id>/window.html` は開く。許可なし・違う名前・違う exo・ほかの URL・同じ許可の 2 回目は拒まれる。子に `window.maginalia` は無い。
-- 関連コード：`features/exo-windows/main/`
-- テスト：`exo-windows-main.test.ts`、N5 スモーク
+- 関連コード：`features/exo-windows/main/exo-windows-main.ts`（`createExoWindows`）
+- テスト：`features/exo-windows/main/exo-windows-main.test.ts`、`test/exo-natural-window-smoke.mjs`（N5 スモーク。今回は未実行）。NOT VERIFIED：実物の子に `window.maginalia` が無いこと（smoke を実行する）
 - 状態：実装済み（自動テストとスモーク PASS。実機は NOT VERIFIED）
 
 ### NWN-02 窓は必ず見える所に出る
 - 受け入れ条件：画面の外・外した画面の上・大きすぎる・小さすぎる位置を渡すと、どれかの画面の作業領域に収まる値になる。負の座標の画面（左に置いた 2 枚目）はそのまま使える。
-- 関連コード：`features/exo-windows/main/clamp-bounds.ts`
-- テスト：`clamp-bounds.test.ts`
+- 関連コード：`features/exo-windows/main/clamp-bounds.ts`（`clampBounds`）
+- テスト：`features/exo-windows/main/clamp-bounds.test.ts`、`test/exo-natural-window-smoke.mjs`（N5 スモーク。今回は未実行）。NOT VERIFIED：実機の 2 枚の画面で見える所に出ること（画面を外して開き直す）
 - 状態：実装済み（自動テストとスモーク PASS。実機は NOT VERIFIED）
 
 ### NWN-03 本体の後始末で子が残らない
 - 受け入れ条件：本体を閉じる・読み直す・画面の形を切り替えると、子はすべて閉じ、アプリは終了できる。
-- 関連コード：`features/exo-windows/main/`、`exo/natural/src/windows/manager.ts`
-- テスト：N5 スモーク
+- 関連コード：`features/exo-windows/main/exo-windows-main.ts`（`createExoWindows`）、`exo/natural/src/windows/manager.ts`（`createWindowManager`）
+- テスト：`features/exo-windows/main/exo-windows-main.test.ts`、`exo/natural/src/windows/manager.test.ts`、`test/exo-natural-window-smoke.mjs`（N5 スモーク。今回は未実行）。NOT VERIFIED：実物のアプリが終了できること（smoke を実行する）
 - 状態：実装済み（自動テストとスモーク PASS。実機は NOT VERIFIED）
 
 ### NWN-04 専用作業ウィンドウは種類ごとに 1 枚
 - 受け入れ条件：書き出しの設定・設定・レビュワー・MOD 管理の各コマンドで専用の窓が 1 枚開く。同じコマンドをもう一度呼んでも増えず、前に出る。natural の本体の中央ペインには出ない。
-- 関連コード：`exo/natural/src/windows/manager.ts`、`renderer/service-views.ts`
-- テスト：`manager.test.ts`、N5 スモーク
+- 関連コード：`exo/natural/src/windows/manager.ts`（`createWindowManager`）、`renderer/service-views.ts`（`createServiceViews`）
+- テスト：`exo/natural/src/windows/manager.test.ts`、`test/exo-natural-window-smoke.mjs`（N5 スモーク。今回は未実行）。NOT VERIFIED：本体の中央ペインに出ないこと（smoke を実行するか、画面で見る）
 - 状態：実装済み（自動テストとスモーク PASS。実機は NOT VERIFIED）
 
 ### NWN-05 専用作業ウィンドウの中で操作できる
 - 受け入れ条件：設定の窓で値を変えると保存され、本体にすぐ効く。設定のカテゴリ指定（ショートカット・テーマ・書き出しプリセット）も効く。書き出しの窓に書き出しの設定とプリセットが出る。MOD 管理の窓に一覧と導入のボタンが出る。レビュワーの窓に Reviewer が窓いっぱいに出て、動かせないときは理由と「もう一度」が出る。確認ダイアログは操作した窓に出る。設定の中身の幅が 0 にならない。
-- 関連コード：`renderer/service-views.ts`、`features/settings-panel/renderer/`、`features/mod-manager/renderer/`、`reviewer-view-controller.ts`
-- テスト：単体テスト、N5 スモーク
+- 関連コード：`renderer/service-views.ts`（`createServiceViews`）、`reviewer-view-controller.ts`
+- テスト：`test/exo-natural-window-smoke.mjs`（N5 スモーク。今回は未実行）。NOT VERIFIED：設定・書き出し・MOD 管理・レビュワーの窓の中の操作（自動の単体テストでは確かめていない。smoke を実行するか、画面で操作する）
 - 状態：実装済み（自動テストとスモーク PASS。実機は NOT VERIFIED）
 
 ### NWN-06 専用作業ウィンドウの位置を覚える
 - 受け入れ条件：動かして閉じ、もう一度開くと同じ位置と大きさで開く。アプリを開き直しても、別の Project でも同じ。
-- 関連コード：`exo/natural/src/windows/manager.ts`
-- テスト：`manager.test.ts`、N5 スモーク
+- 関連コード：`exo/natural/src/windows/manager.ts`（`createWindowManager`、`BOUNDS_KEY`）
+- テスト：`exo/natural/src/windows/manager.test.ts`、`test/exo-natural-window-smoke.mjs`（N5 スモーク。今回は未実行）。NOT VERIFIED：アプリを開き直しても同じ位置になること（実機で開き直す）
 - 状態：実装済み（自動テストとスモーク PASS。実機は NOT VERIFIED）
 
 ### NWN-07 パネルを別ウィンドウにして戻せる
 - 受け入れ条件：パネルの「操作」とコマンド `natural.panel.openInWindow` で、枠ごと・このパネルだけのどちらでも開ける。子を閉じる・「メインのウィンドウに戻す」・`natural.window.returnAll` のどれでも、元の枠の元の順番に戻る。原稿には出ない。「表示」メニューで、窓にあるパネルは開いている扱いになる。
-- 関連コード：`exo/natural/src/windows/`、`dock.ts`、`commands.ts`
-- テスト：`return-place.test.ts`、`manager.test.ts`、N5 スモーク
+- 関連コード：`exo/natural/src/windows/manager.ts`（`createWindowManager`）、`exo/natural/src/windows/return-place.ts`（`destination`）、`exo/natural/src/commands.ts`
+- テスト：`exo/natural/src/windows/return-place.test.ts`、`exo/natural/src/windows/panel-windows.test.ts`、`test/exo-natural-window-smoke.mjs`（N5 スモーク。今回は未実行）。NOT VERIFIED：「表示」メニューの扱いと原稿に出ないこと（画面で操作する）
 - 状態：実装済み（自動テストとスモーク PASS。実機は NOT VERIFIED）
 
 ### NWN-08 別ウィンドウのパネルが働く
 - 受け入れ条件：子の本棚の検索欄に文字を入れて Enter で本棚を引ける。本体の状態が変わると子の表示も変わる。子から引用の挿入コマンドを呼ぶと、本体の原稿に入る。
-- 関連コード：`exo/natural/src/windows/host.ts`
-- テスト：N5 スモーク。日本語 IME は実機
+- 関連コード：`exo/natural/src/windows/host.ts`（`mountChild`）
+- テスト：`test/exo-natural-window-smoke.mjs`（N5 スモーク。今回は未実行）。NOT VERIFIED：子の本棚の検索、表示の追随、引用の挿入、日本語 IME（実機で操作する）
 - 状態：実装済み（自動テストとスモーク PASS。実機は NOT VERIFIED）
 
 ### NWN-09 別ウィンドウの配置を保存・復元する
 - 受け入れ条件：別ウィンドウのパネル・前のタブ・位置・戻し先が `layout.json` の `windows` に入り、Project を開き直すと同じ窓が開く。Project や配置を切り替えると、窓も入れ替わる。無くなったパネルは飛ばして 1 回だけ知らせる。同じパネルが本体と窓の両方に出ることはない。終了のときに窓の記録が消えない。
-- 関連コード：`exo/natural/src/layout/persistence.ts`、`format.ts`
-- テスト：`persistence.test.ts`、N5 スモーク
+- 関連コード：`exo/natural/src/layout/persistence.ts`（`createLayoutPersistence`）、`exo/natural/src/layout/format.ts`
+- テスト：`exo/natural/src/layout/persistence.test.ts`、`exo/natural/src/windows/panel-windows.test.ts`、`test/exo-natural-window-smoke.mjs`（N5 スモーク。今回は未実行）。NOT VERIFIED：実物の Project の開き直しと終了時の記録（smoke を実行する）
 - 状態：実装済み（自動テストとスモーク PASS。実機は NOT VERIFIED）
 
 ### NWN-10 子の見た目とキーが本体と同じ
 - 受け入れ条件：テーマと「文字とボタンの大きさ」を変えると、開いている子も変わる。Spectrum の部品は子でも正しい見た目になる。子でパレットのショートカット（既定は Ctrl+Shift+P）を押すと、本体が前に出てパレットが開く。子の入力欄で打った文字はショートカットに取られない。子の Ctrl+W は子を閉じ、原稿は閉じない。
-- 関連コード：`renderer/exo-windows.ts`
-- テスト：`exo-windows.test.ts`、N5 スモーク
+- 関連コード：`renderer/exo-windows.ts`（`createRendererExoWindows`）
+- テスト：`renderer/exo-windows.test.ts`、`test/exo-natural-window-smoke.mjs`（N5 スモーク。今回は未実行）。NOT VERIFIED：テーマと大きさが子でも変わる見た目、Ctrl+Shift+P（画面で操作する）
 - 状態：実装済み（自動テストとスモーク PASS。実機は NOT VERIFIED）
 
 ### NWN-11 アイコン・題・タスクバー
 - 受け入れ条件：子の窓にメインと同じ `.ico` が付く。題は「本棚・注と引用 — MAGINALIA」「書き出し：<文書名> — MAGINALIA」「レビュワー — MAGINALIA」「設定 — MAGINALIA」「MOD 管理 — MAGINALIA」。中身や文書が変わると題も変わる。子の中にロゴは無い。アプリの AppUserModelID は electron-builder の `appId` と同じ。
-- 関連コード：`exo/natural/src/windows/titles.ts`、`features/exo-windows/main/`、`main.ts`
-- テスト：`titles.test.ts`、`exo-windows-main.test.ts`。タスクバーは実機
+- 関連コード：`exo/natural/src/windows/titles.ts`（`panelWindowTitle`、`workWindowTitle`）、`features/exo-windows/main/exo-windows-main.ts`（`createExoWindows`）、`main.ts`（`setAppUserModelId`、`MAGINALIA_APP_USER_MODEL_ID`）
+- テスト：`exo/natural/src/windows/titles.test.ts`、`features/exo-windows/main/exo-windows-main.test.ts`、`test/exo-natural-window-smoke.mjs`（N5 スモーク。今回は未実行）。NOT VERIFIED：タスクバーのアイコン、子の中にロゴが無いこと（Windows の実機で見る）
 - 状態：実装済み（自動テストとスモーク PASS。実機は NOT VERIFIED）
 
 ### NWN-12 natural の上の帯がタイトルバーを兼ねる
 - 受け入れ条件：natural では OS のタイトルバーが無く、帯の空き所で窓を動かせ、右上の — ☐ ✕ が効き、帯のボタンと重ならない。テーマを変えると ボタンの色も変わる。classic の枠とメニューは今までどおり。画面の形を切り替えると、その場で正しい枠になる。
-- 関連コード：`main.ts`、`features/exo-windows/main/window-frame.ts`、`exo/natural/src/chrome.ts`
-- テスト：`window-frame.test.ts`、N5 スモーク。ドラッグと Alt+Space は実機
+- 関連コード：`main.ts`、`features/exo-windows/main/window-frame.ts`（`mainFrameKind`、`mainFrameOptions`、`createFrameRestarter`）、`exo/natural/src/chrome.ts`
+- テスト：`features/exo-windows/main/window-frame.test.ts`、`test/exo-natural-window-smoke.mjs`（N5 スモーク。今回は未実行）。NOT VERIFIED：帯のドラッグ、右上の 3 つのボタン、Alt+Space（Windows の実機で操作する）
 - 状態：実装済み（自動テストとスモーク PASS。実機は NOT VERIFIED）
 
 ### NWN-13 メモリの増えが小さい
 - 受け入れ条件：子を 3 枚開いたときの `app.getAppMetrics()` の合計の増えを測って記録する（目安 +30MB 以内）。レンダラーの処理は増えない。
-- テスト：N5 スモーク
+- 関連コード：`features/exo-windows/main/exo-windows-main.ts`（`createExoWindows`）
+- テスト：`test/exo-natural-window-smoke.mjs`（N5 スモーク。今回は未実行）。NOT VERIFIED：メモリの増え（smoke の INFO 行の値を記録する）とレンダラーの処理が増えないこと
 - 状態：実装済み（自動テストとスモーク PASS。実機は NOT VERIFIED）
 
 ## 決めてほしいこと（推薦の案で進めている）
