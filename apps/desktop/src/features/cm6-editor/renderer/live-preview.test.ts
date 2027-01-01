@@ -91,6 +91,7 @@ describe("live preview: note numbers and 傍点 (#174)", () => {
       for (const cursor of [2, undefined]) expect(() => livePreviewDecorationsForTest(stateOf(`${doc}\n\n末尾`, cursor)), doc).not.toThrow();
     }
   });
+  // NTB-07: the new marks in the writing view.
   it("shows strike, underline, highlight, check boxes and rules, and the raw marks under the cursor", () => {
     const doc = "~~消~~<u>線</u>==色== a == b `==c==`\n\n- [ ] まだ\n- [x] 済み\n\n---\n\n末尾";
     const found = (cursor?: number) => list(livePreviewDecorationsForTest(stateOf(doc, cursor)));

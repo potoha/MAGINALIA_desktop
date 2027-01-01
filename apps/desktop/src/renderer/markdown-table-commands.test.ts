@@ -115,6 +115,7 @@ describe("Markdown table authoring transforms", () => {
   });
 });
 
+// NTB-05: an empty table of a chosen size.
 describe("an empty table of a chosen size", () => {
   const put = (text: string, offset: number, size: { columns: number; rows: number }) => {
     const made = insertEmptyTable(text, offset, size);
@@ -147,6 +148,7 @@ describe("an empty table of a chosen size", () => {
   });
 });
 
+// NTB-06: editing a table in place (EDT-18).
 describe("table operations (EDT-18)", () => {
   it("are all commands", () => {
     const main = readFileSync(path.join(__dirname, "main.ts"), "utf8");

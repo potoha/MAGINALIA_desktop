@@ -1,3 +1,4 @@
+// NTB-01: the bar keeps its place after a resize.
 // Real Electron smoke for natural's native windows (N5). Unit 1: the core foundation, driven through
 // `window.maginalia.exoWindows` and `window.open`: which windows may open, what a child can reach, its events, and
 // that no child outlives the main window; then natural's dedicated work windows. SHOTS=<folder> writes pictures.

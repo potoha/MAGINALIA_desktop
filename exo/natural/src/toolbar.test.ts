@@ -3,6 +3,7 @@ import { GLYPH_NAMES } from "./glyphs";
 import { MAX_COLUMNS, MAX_ROWS, moveOnGrid, readTableSize } from "./table-size";
 import { MORE_ENTRIES, TOOL_COMMANDS, TOOL_GROUPS, TOOL_ICONS, barMode, overflowFrom } from "./toolbar-items";
 
+// NTB-01, NTB-05: the order and contents of the bar, and the size of a table.
 describe("the manuscript toolbar", () => {
   it("stands in the agreed order", () => {
     expect(TOOL_GROUPS.map((group) => group.map((item) => item.label.replace(/[（…].*$/u, "")))).toEqual([

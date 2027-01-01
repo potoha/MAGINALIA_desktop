@@ -13,6 +13,7 @@ function run(marked: string, plan: (text: string, selection: { start: number; en
   return `${next.slice(0, made.selection.start)}«${next.slice(made.selection.start, made.selection.end)}»${next.slice(made.selection.end)}`;
 }
 
+// NTB-03, NTB-04: the new marks, clearing, checklist, rule and the toolbox.
 describe("strike, underline and highlight", () => {
   for (const [mark, open, close] of [["strike", "~~", "~~"], ["underline", "<u>", "</u>"], ["highlight", "==", "=="]] as const) {
     it(`${mark}: on, and off again with the same words selected`, () => {

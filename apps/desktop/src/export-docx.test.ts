@@ -154,6 +154,7 @@ describe("Pandoc DOCX adapter", () => {
     expect(document).not.toMatch(/&lt;&lt;|《《/u);
   });
 
+  // NTB-07: the new marks in Word.
   pandocIt("writes strike, underline, highlight, check boxes and rules as Word formatting", async () => {
     const { output } = await fixture();
     await writeDocxWithPandoc(output, model("---\ntitle: 題\n---\n---\n\n~~消~~と<u>下線</u>と==**色**==、a == b と `==c==`\n\n---\n\n- [ ] まだ\n- [x] 済み\n"), createExportPresentationSettings(), pandoc!);

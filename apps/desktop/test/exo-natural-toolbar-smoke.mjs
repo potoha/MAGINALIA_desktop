@@ -1,3 +1,4 @@
+// NTB-01, NTB-02, NTB-03, NTB-04, NTB-05, NTB-08: the bar, the table window and the file buttons.
 // Real Electron smoke for natural's manuscript toolbar (specs/natural-toolbar.md, NTB-01, 02, 05) and the file buttons.
 // SHOTS=<folder> writes pictures. Usage: npm run build && node test/exo-natural-toolbar-smoke.mjs
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";

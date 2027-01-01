@@ -91,6 +91,7 @@ describe("against what is really exported", () => {
   const manuscripts = {
     "text, notes, ruby and comments": "---\ntitle: 本稿\n---\n\n# 本稿\n\n　夏目漱石は(明治)[めいじ]を描いた^[その場の注。]。**強く**言う。[^1]\n次の行。\n\n%%退避\n\n<<続く%%覚え%%文。《《傍点》》も。\n\n[^1]: 後ろの注。\n",
     "tables, lists and code": "## 表\n\n| 年 | 出来事 |\n|---|---|\n| 1868 | 明治(改元)[かいげん] |\n\n- 一つ\n- [二つ](https://example.com)\n\n```\na < b\n```\n\n> 自分で書いた\n> 引用\n",
+    // NTB-07: check boxes and rules are not counted.
     "marks, check boxes and rules": "~~消す~~と<u>下線</u>と==**色**==、a == b。\n\n---\n\n- [ ] まだ\n- [x] 済み\n\n| ==甲== | <b> |\n|---|---|\n| ~~乙~~ | `==c==` |\n",
     "quotations": `# 節\n\n彼は${inline}と言う。\n\n${block}\n\n結び。\n`
   };

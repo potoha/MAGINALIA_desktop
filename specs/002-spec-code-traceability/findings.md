@@ -70,3 +70,4 @@
 | IUI-01, IUI-02, IUI-05 | `insertion-ui.test.ts` の見出しとコメントは、インストーラーの略称 INS（INS-01〜05）を使っていて、IUI のつもりと読める。名前は変えず、IUI の ID のコメントを足した | `features/insertion-ui/insertion-ui.test.ts`、`features/insertion-ui/manifest.ts` |
 | IUI-01〜IUI-07 | `insertion-ui-smoke.mjs`、`preflight-smoke.mjs`、`manuscript-count-smoke.mjs` は、この PC に `playwright-core` が無く実行していない。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認 | 2027-01-01 |
 | NFL-01〜NFL-06 | `exo-natural-explorer-smoke.mjs` は、この PC に `playwright-core` が無く実行していない。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認 | 2027-01-01 |
+| NTB-01〜NTB-06, NTB-08 | `exo-natural-toolbar-smoke.mjs`、`exo-natural-dock-smoke.mjs`、`exo-natural-window-smoke.mjs`、`exo-natural-reach-smoke.mjs`、`editor-table-smoke.mjs` は、この PC に `playwright-core` が無く実行していない。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認 | 2027-01-01 |

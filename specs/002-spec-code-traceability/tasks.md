@@ -80,7 +80,7 @@
 - [x] T041 [US1] 対応づけ: `specs/preflight.md`
 - [x] T042 [US1] 対応づけ: `specs/insertion-ui.md`
 - [x] T043 [US1] 対応づけ: `specs/natural-files.md`
-- [ ] T044 [US1] 対応づけ: `specs/natural-toolbar.md`
+- [x] T044 [US1] 対応づけ: `specs/natural-toolbar.md`
 - [ ] T045 [US1] 対応づけ: `specs/natural-windows.md`
 - [ ] T046 [US1] 対応づけ: `specs/settings-panel.md`
 - [ ] T047 [US1] 対応づけ: `specs/theme.md`

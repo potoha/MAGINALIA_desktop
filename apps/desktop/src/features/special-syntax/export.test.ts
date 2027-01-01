@@ -53,6 +53,7 @@ describe("special syntax in the PDF HTML", () => {
     expect(render("***両方*** と *斜**太**体*\n")).toContain("<strong><em>両方</em></strong> と <em>斜<strong>太</strong>体</em>");
   });
 
+  // NTB-07: the new marks in the PDF HTML.
   it("prints strike, underline, highlight, check boxes and rules; everything else stays text", () => {
     for (const vertical of [false, true]) {
       expect(render("~~消~~と<u>下(線)[せん]</u>と==**色**==\n", vertical)).toContain("<del>消</del>と<u>下<ruby>線<rt>せん</rt></ruby></u>と<mark><strong>色</strong></mark></p>");
