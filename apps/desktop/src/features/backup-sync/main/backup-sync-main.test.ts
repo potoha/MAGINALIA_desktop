@@ -285,6 +285,94 @@ describe("backup IPC end to end against the local test host", () => {
   });
 });
 
+// Reproductions of .specify/bugs/sync-30-*: these fail until the product code changes.
+describe("files that stop a send, through setup and Sync now (SYNC-30)", () => {
+  const trusted = {};
+  const registrations: Array<ReturnType<typeof registerBackupSyncMain>> = [];
+  afterAll(() => { for (const registration of registrations) registration.dispose(); });
+
+  /** A signed-in app whose open Project is `root`. */
+  async function app(root: string) {
+    const ipc = fakeIpc();
+    const userData = await temp.make("maginalia-userdata-");
+    registrations.push(registerBackupSyncMain({
+      ipcMain: ipc,
+      getUserDataPath: () => userData,
+      safeStorage: backend,
+      openExternal: async () => undefined,
+      chooseEmptyFolder: async () => null,
+      resolveProjectRoot: async () => ({ kind: "resolved", canonicalRoot: root }),
+      isTrustedSender: (sender) => sender === trusted,
+      isPackaged: false,
+      env: { MAGINALIA_TEST_SYNC_HOST: host.url, MAGINALIA_TEST_SYNC_CLIENT_ID: host.clientId },
+      log: () => undefined
+    }));
+    host.controls.device("pending");
+    await ipc.invoke(trusted, BACKUP_SIGN_IN_BEGIN_CHANNEL);
+    host.controls.device("approved");
+    await ipc.invoke(trusted, BACKUP_SIGN_IN_WAIT_CHANNEL);
+    return {
+      create: () => ipc.invoke<BackupActionResult>(trusted, BACKUP_CREATE_DESTINATION_CHANNEL, { projectId: "p1", send: "manual" }),
+      syncNow: () => ipc.invoke<BackupActionResult>(trusted, BACKUP_SYNC_NOW_CHANNEL, { projectId: "p1", unsaved: false }),
+      status: () => ipc.invoke<BackupStatusView>(trusted, BACKUP_STATUS_CHANNEL, { projectId: "p1" })
+    };
+  }
+
+  const shown = (result: BackupActionResult) => ({
+    kind: result.kind, message: result.message, state: result.status?.state, findings: result.status?.findings
+  });
+
+  // Not a real credential: only the shape the secret rules look for.
+  const FAKE_SECRET = "ghp_1234567890abcdefghij1234567890\n";
+
+  it("Sync now names the file that holds a secret", async () => {
+    const root = await makeHistoryRoot(temp, "project", "秘密の同期", "abcdef70-2222-4333-8444-555555555555");
+    const t = await app(root);
+    expect((await t.create()).status?.state).toBe("SYNCED");
+    const sent = await readMain(root);
+    await writeFile(root, "notes/メモ.md", FAKE_SECRET);
+    const synced = await t.syncNow();
+    expect(bareHead(host.controls.repoPath(host.login, "maginalia-project-abcdef70"))).toBe(sent);
+    expect(shown(synced)).toMatchObject({ state: "NEEDS_REVIEW", findings: ["notes/メモ.md"] });
+  }, 60_000);
+
+  it("creating a destination names the file that holds a secret", async () => {
+    const root = await makeHistoryRoot(temp, "project", "秘密の作成", "abcdef80-2222-4333-8444-555555555555", { withoutHistory: true });
+    await writeFile(root, "notes/メモ.md", FAKE_SECRET);
+    const created = await (await app(root)).create();
+    expect(host.controls.repoRecord(host.login, "maginalia-project-abcdef80")).toBeNull();
+    expect(shown(created)).toMatchObject({ kind: "error", findings: ["notes/メモ.md"] });
+  }, 60_000);
+
+  it("a file over the History limit of 16 MiB is sent, or is named as the cause", async () => {
+    const root = await makeHistoryRoot(temp, "project", "16MiB", "abcdef90-2222-4333-8444-555555555555");
+    const t = await app(root);
+    expect((await t.create()).status?.state).toBe("SYNCED");
+    await writeFile(root, "資料/論文.pdf", Buffer.alloc(16 * 1024 * 1024 + 1, "a "));
+    const synced = shown(await t.syncNow());
+    expect(synced.state === "SYNCED" || synced.findings?.includes("資料/論文.pdf"), JSON.stringify(synced)).toBe(true);
+  }, 60_000);
+
+  it("a file that stops the checkpoint is still counted as unsent", async () => {
+    const root = await makeHistoryRoot(temp, "project", "未送信", "abcdefb0-2222-4333-8444-555555555555");
+    const t = await app(root);
+    expect((await t.create()).status?.state).toBe("SYNCED");
+    await writeFile(root, "資料/論文.pdf", Buffer.alloc(16 * 1024 * 1024 + 1, "a "));
+    await t.syncNow();
+    // With `unsent: false` the footer reads "HH:MM 同期しました".
+    const status = await t.status();
+    expect(status.state === "SYNCED" || status.unsent, JSON.stringify({ state: status.state, unsent: status.unsent })).toBe(true);
+  }, 60_000);
+
+  it("a file over 100 MiB is NEEDS_REVIEW and is named", async () => {
+    const root = await makeHistoryRoot(temp, "project", "100MiB", "abcdefa0-2222-4333-8444-555555555555");
+    const t = await app(root);
+    expect((await t.create()).status?.state).toBe("SYNCED");
+    await writeFile(root, "資料/録音.wav", Buffer.alloc(100 * 1024 * 1024 + 1, "a "));
+    expect(shown(await t.syncNow())).toMatchObject({ state: "NEEDS_REVIEW", findings: ["資料/録音.wav"] });
+  }, 120_000);
+});
+
 describe("request validation (SYNC-15)", () => {
   it("accepts only the contract's fields", () => {
     expect(isBackupProjectRequest({ projectId: "p1" })).toBe(true);
