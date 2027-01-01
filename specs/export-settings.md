@@ -98,7 +98,7 @@ apps/desktop/src/features/export-presets/
 - 状態：検証済み（Windows 実機ノート 2026-12-07、ビルド 1037d58：自動 16 項目 PASS、PDF の見た目は Product Owner が OK。手元のファイルでの手動の通し確認は未実施）
 
 ### EXP-09 独立モジュール
-- 受け入れ条件：プリセットは `features/export-presets/` にまとまり、`renderer/main.ts` は登録 1 行（と `extraCategories` への追加、import）、`src/main.ts` は登録 1 行（と import）、`preload-api.ts` は公開 1 行と型 1 行。
+- 受け入れ条件：プリセットは `features/export-presets/` にまとまり、`renderer/main.ts` は登録 1 行（と、設定パネルの登録への `extraCategories` の追加と `exportCategory` の 1 行、import）、`src/main.ts` は登録 1 行（と import）、`preload-api.ts` は公開 1 行と型 1 行。
 - 備考：設定値そのものの拡張（EXP-01〜03・10・11）は既存の書き出しコードの変更で、`renderer/main.ts` の `updateExportPresentationSettings` に余白の合成 1 行を足した。
 - 関連コード：`features/export-presets/renderer/register.ts`（`registerExportPresets`）、`features/export-presets/main/export-presets-main.ts`（`registerExportPresetsMain`）、`features/export-presets/shared/preload-api.ts`（`createExportPresetsPreloadApi`）、`renderer/main.ts`（`registerExportPresets`）、`main.ts`（`registerExportPresetsMain`）、`preload-api.ts`（`createExportPresetsPreloadApi`）
 - テスト：`features/export-presets/boundary.test.ts`
@@ -129,4 +129,4 @@ apps/desktop/src/features/export-presets/
 4. クラウドの Linux には游明朝が無いため、縦書きの漢字の見え方はフォールバック書体のもの。Windows 実機で確認する。
 
 ## 未決事項
-1. D-EXP-02・D-EXP-03（保存先と既定値）は PO の確認待ち。
+なし（D-EXP-02・D-EXP-03 は 2026-12-07 に PO が承認した）。
