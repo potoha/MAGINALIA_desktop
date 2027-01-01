@@ -74,6 +74,7 @@ describe("live preview: 字下げなし `<<` (EDT-15)", () => {
   });
 });
 
+// SYN-08, SYN-11: numbers and 傍点 in the editor.
 describe("live preview: note numbers and 傍点 (#174)", () => {
   const chips = (doc: string, cursor?: number): string[] => list(livePreviewDecorationsForTest(stateOf(doc, cursor)))
     .map((item) => (item.decoration.spec.widget as { label?: string } | undefined)?.label).filter((label): label is string => label !== undefined);

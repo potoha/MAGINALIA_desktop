@@ -30,6 +30,7 @@ describe("pre-export check (0.2.9, #123)", () => {
     expect(issues.map((issue) => issue.kind)).toEqual(["note-empty", "note-unclosed"]);
   });
 
+  // SYN-09: an unwritten note body is warned about.
   it("warns about a prepared note body nobody has written", () => {
     const issues = collectPreflightIssues("本文[^1]。\n\n[^1]: \n", []);
     expect(issues.map((issue) => [issue.kind, issue.line])).toEqual([["note-empty", 3]]);

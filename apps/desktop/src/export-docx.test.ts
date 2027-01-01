@@ -134,6 +134,7 @@ describe("Pandoc DOCX adapter", () => {
     expect(source).toBe(original);
   });
 
+  // SYN-04, SYN-11, SYN-12: notes, 傍点 and the 注 section in Word.
   pandocIt("writes 傍点, notes and the no-indent mark as Word formatting, without any image", async () => {
     const { output } = await fixture();
     await writeDocxWithPandoc(output, model("本文の《《傍点》》^[_脚注の本文]と(note)^[集めた注]。\n\n<< 字下げなし\n"), createExportPresentationSettings(), pandoc!);

@@ -13,6 +13,7 @@ function printed(markdown: string, input: ExportPresentationSettingsInput = {}):
 }
 const section = (noteSectionLevel: number): ExportPresentationSettingsInput => ({ notePlacement: "section", noteSectionLevel });
 
+// SYN-12: where the notes are collected and numbered.
 describe("collected notes (SYN-12)", () => {
   it("lists the notes at the end of the document, one level below its title", () => {
     expect(printed("# 題\n\n## 一\n\nあ^[甲]。\n\n## 二\n\nい^[乙]。")).toEqual(["# 題", "## 一", "あ〔1〕。", "## 二", "い〔2〕。", "## 注", "1=甲", "2=乙"]);

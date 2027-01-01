@@ -34,6 +34,7 @@ describe("0.2.5 editor modules boundary (EDT-08)", () => {
     expect(main).toContain('target.closest(".maginalia-cm6")');
   });
 
+  // SYN-05: the default key of the retreat command.
   it("command ids are namespaced and unique; the retreat default key is in the central table", () => {
     const ids = [...CM6_EDITOR_COMMANDS, ...SPECIAL_SYNTAX_COMMANDS].map((command) => command.id);
     expect(new Set(ids).size).toBe(ids.length);

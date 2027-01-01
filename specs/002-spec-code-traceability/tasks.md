@@ -75,7 +75,7 @@
 - [x] T036 [US1] 対応づけ: `specs/chapter-outline.md`
 - [x] T037 [US1] 対応づけ: `specs/manuscript-count.md`
 - [x] T038 [US1] 対応づけ: `specs/page-notes.md`
-- [ ] T039 [US1] 対応づけ: `specs/special-syntax.md`
+- [x] T039 [US1] 対応づけ: `specs/special-syntax.md`
 - [ ] T040 [US1] 対応づけ: `specs/number-notation.md`
 - [ ] T041 [US1] 対応づけ: `specs/preflight.md`
 - [ ] T042 [US1] 対応づけ: `specs/insertion-ui.md`

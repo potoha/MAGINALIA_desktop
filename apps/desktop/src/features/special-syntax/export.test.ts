@@ -8,6 +8,7 @@ const render = (markdown: string, vertical = false): string => renderExportDocum
   createExportPresentationSettings(vertical ? { writingMode: "vertical" } : {})
 );
 
+// SYN-03, SYN-11: ruby, notes, escaping and 傍点 in the PDF HTML.
 describe("special syntax in the PDF HTML", () => {
   it("renders group and mono ruby", () => {
     expect(render("(漢字)[かんじ]を読む\n")).toContain("<ruby>漢字<rt>かんじ</rt></ruby>を読む");

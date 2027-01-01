@@ -1,3 +1,4 @@
+// SYN-08, SYN-09, SYN-10, SYN-11, SYN-12: numbers, the body, 傍点 and the print view on the real screen.
 // Real Electron smoke for #174: note numbers in the editor, the body prepared for `[^1]` (command and typing),
 // 傍点, and the same notes in the print view.
 // Usage: npm run build && node test/notes-smoke.mjs [--shots <dir>]

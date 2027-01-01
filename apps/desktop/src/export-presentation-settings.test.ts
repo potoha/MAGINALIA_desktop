@@ -52,6 +52,7 @@ describe("ExportPresentationSettings", () => {
     expect(() => createExportPresentationSettings({ noteFormat: "true" })).toThrow(TypeError);
   });
 
+  // SYN-12: the accepted places and heading levels.
   it("accepts the three places of the notes and heading levels 1 to 6 (SYN-12)", () => {
     expect(createExportPresentationSettings({ notePlacement: "section", noteSectionLevel: 6 })).toMatchObject({ notePlacement: "section", noteSectionLevel: 6 });
     expect(() => createExportPresentationSettings({ notePlacement: "margin" })).toThrow(RangeError);

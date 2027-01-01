@@ -62,3 +62,5 @@
 | MSC-01, MSC-02, MSC-04 | `manuscript-count-smoke.mjs` は、この PC に `playwright-core` が無く実行していない。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認 | 2027-01-01 |
 | NTF-02 | 要件は「書き出しプリセットにも入り」とするが、プリセットの保存は注の書式の 6 項目を読まず、既定値になる（上の CNT-06、EXP-06 の行と同じ原因）。このブランチには未修正 | `features/export-presets/renderer/export-settings-port.ts` の `read` |
 | NTF-01〜NTF-03 | `note-format-smoke.mjs` は、この PC に `playwright-core` が無く実行していない。`note-pages-pdf.cjs` も実行していない。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認 | 2027-01-01 |
+| SYN-02 | `build-preview.test.ts` の「uses the composed text and leaves retreated paragraphs out」は、退避を含まない文で確かめていて、名前の「退避を除く」を確かめていない。テストには要件 ID を付けていない。プレビューで退避が出ないことの自動テストは無い | `features/export-preview/shared/build-preview.test.ts` |
+| SYN-05〜SYN-12 | `editor-cm6-smoke.mjs`、`notes-smoke.mjs` は、この PC に `playwright-core` が無く実行していない。`special-syntax-pdf.cjs` も実行していない。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認 | 2027-01-01 |
