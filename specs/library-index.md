@@ -10,7 +10,7 @@
 
 | 項目 | 決定 | 日付 |
 | --- | --- | --- |
-| D-LIX-01 控えの置き場所 | 索引は正本ではなく作り直せる控え。この PC のアプリの保存領域 `userData/library-index/index.v1.json` に置く。Project・Research Table・Shelf には書かない（バックアップの対象外）。原子的に書き、読めない・壊れたファイルは `index.v1.json.corrupt-<日時>` に退避して作り直す。新しい版のファイルは上書きせず、その回は索引をメモリだけに持つ | 2026-12-07（エージェント案を PO が承認 2026-12-08、実機ノート d1） |
+| D-LIX-01 控えの置き場所 | 索引は正本ではなく作り直せる控え。この PC のアプリの保存領域 `userData/library-index/index.v1.json` に置く。Project・Research Table・Shelf には書かない（バックアップの対象外）。原子的に書き、読めない・壊れたファイルは `index.v1.json.corrupt-<日時>` に退避して作り直す（退避できないときは上書きせず、その回は索引をメモリだけに持つ）。新しい版のファイルは上書きせず、その回は索引をメモリだけに持つ | 2026-12-07（エージェント案を PO が承認 2026-12-08、実機ノート d1） |
 | D-LIX-02 対象 | 本棚（Private Shelf）の本と引用、Research Table に登録した Project と開いている Project の Markdown（隠しフォルダ・node_modules・リンクは読まない）、引用の使用箇所（行番号つき）、`.maginalia/bibliography.json` の手入力の参考文献、`.maginalia/knowledge/*` の取り込んだ資料。Research Table の Web クリップは今のコードに保存先が無いので対象外。ネットには出ない | 2026-12-07（エージェント案を PO が承認 2026-12-08、実機ノート d2） |
 | D-LIX-03 読めない元 | 読めない元（本棚が未設定、Project のフォルダが無いなど）は「読めなかった」と理由を記録して飛ばし、残りを索引する。検索画面の上に表示する | 2026-12-07（エージェント案を PO が承認 2026-12-08、実機ノート d3） |
 | D-LIX-04 変化の見つけ方 | 検索のたびに（2 秒に 1 回まで）、本棚の中身と各 Project の Markdown・参考文献・資料の名前・大きさ・更新時刻だけを見て、索引を作ったときと違えば作り直す。中身は読まない | 2026-12-10（エージェント案、h4 の対策） |
@@ -47,7 +47,7 @@
 
 | ID | 関連コード | テスト |
 | --- | --- | --- |
-| LIX-01 | `apps/desktop/src/features/library-index/shared/model.ts`（`parseLibraryIndex`、`MAX_INDEX_FILE_BYTES`、`MAX_INDEX_ENTRIES`）、`apps/desktop/src/features/library-index/main/library-index-main.ts`（`createLibraryIndexHandlers`、`quarantine`、`loadCache`） | `apps/desktop/src/features/library-index/library-index.test.ts`、`apps/desktop/test/library-index-smoke.mjs`。読めないファイルの退避と、最初の操作が作り直しのときの新しい版の保持は、テストが失敗する（対応管理の記録に残した）。NOT VERIFIED：書き込みの途中で止まった場合の原子性。確認方法は実機で書き込み中に終了させる |
+| LIX-01 | `apps/desktop/src/features/library-index/shared/model.ts`（`parseLibraryIndex`、`MAX_INDEX_FILE_BYTES`、`MAX_INDEX_ENTRIES`）、`apps/desktop/src/features/library-index/main/library-index-main.ts`（`createLibraryIndexHandlers`、`quarantine`、`loadCache`） | `apps/desktop/src/features/library-index/library-index.test.ts`、`apps/desktop/test/library-index-smoke.mjs`。最初の操作が作り直しのときの新しい版の保持は、テストが失敗する（対応管理の記録に残した）。NOT VERIFIED：書き込みの途中で止まった場合の原子性。確認方法は実機で書き込み中に終了させる |
 | LIX-02 | `apps/desktop/src/features/library-index/main/builder.ts`（`buildLibraryIndex`、`shelfEntries`、`markdownEntries`、`listMarkdown`、`linkCitations`、`withRecordMemos`）、`apps/desktop/src/features/library-index/main/library-index-main.ts`（`projectList`）、`apps/desktop/src/features/library-index/renderer/register.ts`（`describeSummary`） | `apps/desktop/src/features/library-index/library-index.test.ts`、`apps/desktop/src/features/library-index/renderer/register.test.ts`、`apps/desktop/test/library-index-smoke.mjs` |
 | LIX-03 | `apps/desktop/src/features/library-index/shared/model.ts`（`parseQuery`、`searchIndex`、`foldText`、`QUERY_FIELD_ALIASES`、`MAX_SEARCH_RESULTS`） | `apps/desktop/src/features/library-index/library-index.test.ts`、`apps/desktop/test/library-index-smoke.mjs` |
 | LIX-04 | `apps/desktop/src/features/library-index/manifest.ts`（`LIBRARY_INDEX_COMMANDS`）、`apps/desktop/src/features/library-index/renderer/register.ts`（`registerLibraryIndex`）、`apps/desktop/src/renderer/main.ts`（`registerLibraryIndex`、`revealRange`） | `apps/desktop/src/features/library-index/renderer/register.test.ts`、`apps/desktop/test/library-index-smoke.mjs`。NOT VERIFIED：実際のエディタでカーソルが行へ移ること（偽の DOM は行番号の受け渡しまで）。確認方法は実機で「その行を開く」を押す |

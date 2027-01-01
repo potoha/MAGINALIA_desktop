@@ -14,14 +14,17 @@ import { actionsOf, EMPTY_FORM, formFromQuery, highlight, queryFromForm, sortRes
 import { createLibraryIndexPreloadApi } from "./shared/preload-api";
 
 // Only one file can be made unreadable (as a lock or a permission would); everything else is the real file system.
-const unreadable = vi.hoisted(() => ({ path: "" }));
+const unreadable = vi.hoisted(() => ({ path: "", rename: false }));
 vi.mock("node:fs/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs/promises")>();
   return {
     ...actual,
     readFile: ((target: unknown, ...rest: unknown[]) => target === unreadable.path
       ? Promise.reject(Object.assign(new Error("locked"), { code: "EACCES" }))
-      : (actual.readFile as (...args: unknown[]) => unknown)(target, ...rest)) as typeof actual.readFile
+      : (actual.readFile as (...args: unknown[]) => unknown)(target, ...rest)) as typeof actual.readFile,
+    rename: ((from: string, to: string) => from === unreadable.path && unreadable.rename
+      ? Promise.reject(Object.assign(new Error("locked"), { code: "EBUSY" }))
+      : actual.rename(from, to)) as typeof actual.rename
   };
 });
 
@@ -263,6 +266,18 @@ describe("main handlers (LIX-01)", () => {
     unreadable.path = index;
     try { await handlers.search(event, { query: "山田" }); } finally { unreadable.path = ""; }
     expect(await readdir(path.dirname(index))).toContain("index.v1.json.corrupt-20261207T010203Z");
+  });
+
+  it("keeps an unreadable file it cannot set aside (LIX-01)", async () => {
+    const { dir, handlers } = await setup();
+    const index = path.join(dir, "library-index", "index.v1.json");
+    await mkdir(path.dirname(index), { recursive: true });
+    await writeFile(index, "locked contents", "utf8");
+    unreadable.path = index;
+    unreadable.rename = true;
+    try { expect((await handlers.search(event, { query: "山田" })).kind).toBe("ok"); }
+    finally { unreadable.path = ""; unreadable.rename = false; }
+    expect(await readFile(index, "utf8")).toBe("locked contents");
   });
 
   it("does not overwrite an index from a newer build when the first action is a rebuild", async () => {
