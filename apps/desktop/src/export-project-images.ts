@@ -1,8 +1,7 @@
 import type { ProjectAssetResult } from "./project-assets";
 import { parseMarkdownInlines, type MarkdownInline } from "./renderer/markdown-inline";
 import type { ExportDocumentBlock, ExportDocumentModel } from "./renderer/export-document-model";
-import { isMarkdownFenceClosing, openingMarkdownFence } from "./renderer/markdown-fence";
-import { parseMarkdownHeading, parseMarkdownListItem } from "./renderer/markdown-structure";
+import { parseMarkdownHeading, parseMarkdownListItem, quoteParagraphs } from "./renderer/markdown-structure";
 
 export type ExportImageMimeType = "image/png" | "image/jpeg" | "image/webp";
 
@@ -25,22 +24,6 @@ const MAX_EMBEDDED_IMAGE_DATA_URL_CHARS = 128 * 1024 * 1024;
 const UNSUPPORTED_IMAGE_SYNTAX = /!\s*\[|<\s*\/?\s*(?:img|picture|svg|image|source)\b/iu;
 const SAFE_IMAGE_DATA_URL = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]+={0,2})$/u;
 
-/** The paragraphs of a quotation: inline code does not pair across them. A fenced block keeps its blank lines. */
-function quoteParagraphs(content: string): readonly string[] {
-  const paragraphs: string[][] = [[]];
-  let fence: ReturnType<typeof openingMarkdownFence> = null;
-  for (const line of content.split(/\r?\n/u).map((quoted) => quoted.replace(/^>\s?/u, ""))) {
-    if (fence !== null) {
-      if (isMarkdownFenceClosing(line, fence)) fence = null;
-    } else {
-      fence = openingMarkdownFence(line);
-      if (fence === null && /^[\s>]*$/u.test(line)) { paragraphs.push([]); continue; }
-    }
-    paragraphs.at(-1)!.push(line);
-  }
-  return paragraphs.map((lines) => lines.join("\n"));
-}
-
 function inlineSourceForBlock(block: ExportDocumentBlock): readonly string[] {
   if (block.kind === "metadata" || block.kind === "raw" || block.kind === "code" || block.kind === "rule") return [];
   const content = block.markdown.replace(/\r?\n$/u, "");
@@ -49,7 +32,7 @@ function inlineSourceForBlock(block: ExportDocumentBlock): readonly string[] {
     return [parseMarkdownHeading(line)?.content ?? line];
   }
   if (block.kind === "blockquote") {
-    return quoteParagraphs(content);
+    return quoteParagraphs(content.split(/\r?\n/u));
   }
   if (block.kind === "list") {
     return content.split(/\r?\n/u).map((line) => parseMarkdownListItem(line)?.content ?? line);

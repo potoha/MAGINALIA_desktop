@@ -13,7 +13,7 @@ import { sharp } from "./lazy-modules";
 import { commitStagedArtifact } from "./export-artifact-transaction";
 import type { ExportPresentationSettings, ExportPaperSize } from "./export-presentation-settings";
 import { CELL_BREAK_NOTATION, parseMarkdownInlines, safeExternalHref, type MarkdownInline } from "./renderer/markdown-inline";
-import { parseMarkdownHeading, parseMarkdownListItem } from "./renderer/markdown-structure";
+import { parseMarkdownHeading, parseMarkdownListItem, quoteParagraphs } from "./renderer/markdown-structure";
 import { collectNotes, fillNoteCalls } from "./features/special-syntax/shared/note-section";
 import { prepareSpecialSyntaxForPandoc } from "./features/special-syntax/shared/special-syntax";
 import type { ExportDocumentBlock, ExportDocumentModel } from "./renderer/export-document-model";
@@ -288,7 +288,8 @@ function assertBlockExportable(block: ExportDocumentBlock, images: ExportImageAs
   if (block.kind === "heading") {
     text = parseMarkdownHeading(text)?.content ?? text;
   } else if (block.kind === "blockquote") {
-    text = text.split(/\r?\n/gu).map((line) => line.replace(/^>\s?/u, "")).join("\n");
+    for (const paragraph of quoteParagraphs(text.split(/\r?\n/gu))) assertInlineExportable(paragraph, images);
+    return;
   } else if (block.kind === "list") {
     for (const line of text.split(/\r?\n/gu)) assertInlineExportable(parseMarkdownListItem(line)?.content ?? line, images);
     return;
@@ -436,11 +437,12 @@ function inlineBlockEnd(source: string, at: number): number {
 
 /** The end of a closed fenced block starting at the line start `at`, or null. Its blank lines do not end it. */
 function fencedBlockEnd(source: string, at: number): number | null {
-  if (at > 0 && !isBlankLine(source.slice(...lineAt(source, at - 1)))) return null;
   let [, end] = lineAt(source, at);
   const opening = FENCE_LINE.exec(source.slice(at, end).replace(/\r$/u, ""));
   if (opening === null) return null;
   const fence = opening[1] ?? opening[2]!;
+  // Pandoc lets a backtick fence interrupt a paragraph, a quotation or a list item; a tilde fence needs a blank line.
+  if (fence[0] === "~" && at > 0 && !isBlankLine(source.slice(...lineAt(source, at - 1)))) return null;
   const closing = new RegExp(`^(?:[ \\t]*>)*[ \\t]*${fence[0]}{${fence.length},}[ \\t\\r]*$`, "u");
   while (end < source.length) {
     const [nextStart, nextEnd] = lineAt(source, end + 1);
@@ -483,7 +485,8 @@ function rewriteInlineImages(
     if (source[cursor] === "`") {
       let length = 1;
       while (source[cursor + length] === "`") length += 1;
-      const end = codeSpanEnd(source, cursor, length) ?? cursor + length;
+      // Without a closing run, Pandoc takes one backtick as text and tries again with the rest.
+      const end = codeSpanEnd(source, cursor, length) ?? cursor + 1;
       output += source.slice(cursor, end);
       cursor = end;
       continue;

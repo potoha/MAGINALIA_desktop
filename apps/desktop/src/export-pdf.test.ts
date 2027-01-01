@@ -73,6 +73,11 @@ describe("Vivliostyle PDF adapter", () => {
       .toContain("515mm 364mm");
   });
 
+  it("reads a quotation's inline code paragraph by paragraph (EDT-16)", () => {
+    const html = renderExportDocumentHtml(model("> 文 ` 一\n>\n> 書き方は `![[a.png]]` です。\n"), createExportPresentationSettings({}));
+    expect(html).toContain("<code>![[a.png]]</code>");
+  });
+
   it("keeps authored headers, links, and code from injecting HTML or corrupting attributes", () => {
     const html = renderExportDocumentHtml(model('[A & B](https://example.test/?a=1&b=2) `*literal* <unsafe>`\n'),
       createExportPresentationSettings({ header: { left: '</style><script>alert("x")</script>', center: "", right: "" } }));
