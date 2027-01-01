@@ -20,8 +20,8 @@
   - README の License 節は、0.2.0 以降が AGPL-3.0-or-later、0.1.x 以前が MIT（`LICENSE-MIT-0.1.txt`）であることを書く。
   - `NOTICE` は、0.2.0 以降が AGPL-3.0-or-later であること、0.1.x が MIT のままであること、名称・ロゴが許諾対象外であること、利用者のデータの所有権を主張しないことを書く。
   - 実機: 未確認
-- 関連コード：LICENSE:1-3；LICENSE-MIT-0.1.txt；README.md；NOTICE:6-25；apps/desktop/package.json；packages/format/package.json
-- テスト：テストなし
+- 関連コード：`apps/desktop/package.json`；`packages/format/package.json`；直下の LICENSE、LICENSE-MIT-0.1.txt、NOTICE；直下の README の License 節
+- テスト：NOT VERIFIED（文書とメタデータで、自動テストが無い。LICENSE の全文、各パッケージの `license` の値、README の License 節、NOTICE を読んで確かめる）
 - 状態：検証済み（2026-11-25 最終チェック。LICENSE・NOTICE・package.json の実物で確認（AGPL-3.0-or-later）。基準・状態の記述は PR #112 マージ前のもの）
 - 備考：基準ブランチでは `LICENSE` が MIT（`LICENSE:1`）、`NOTICE` が MIT（`NOTICE:6`）、`README.md` が MIT と書く。PR #112（Draft）がマージされるまで、この要件は基準ブランチでは満たされない。状態は基準ブランチの現状に合わせて「未着手」にした（PR #112 のブランチだけで見れば実装済み）。要確認 #1。
 
@@ -31,8 +31,8 @@
   - `.github/PULL_REQUEST_TEMPLATE.md` に同意のチェックボックスがある。
   - CLA を自動で集めるツール（CLA Assistant などのワークフロー）は使わない（0.2.0）。
   - 実機: 未確認
-- 関連コード：CONTRIBUTING.md；`.github/workflows`（無い）；`.github/PULL_REQUEST_TEMPLATE.md`
-- テスト：テストなし
+- 関連コード：`CONTRIBUTING.md`；`.github/PULL_REQUEST_TEMPLATE.md`
+- テスト：NOT VERIFIED（自動テストが無い。2 つの文書の同意文とチェックボックスを読み、CLA を集めるワークフローが無いことを `.github` で確かめる）
 - 状態：検証済み（2026-11-25 最終チェック。CONTRIBUTING.md と PR テンプレートの実物で確認）
 - 備考：PO 判断（2026-11-25、D075）で、D073 の「CLA なし」を改め、CONTRIBUTING の同意文とチェックボックスを CLA 相当として採用する。同意文の法的な有効性は未確認で、外部のコード貢献を受ける前に専門家の確認を推奨する（ADR 0020）。ブランチの履歴では CLA の自動化（`41f535f`）が追加され、後に外された（`d25e59d`）。
 
@@ -46,8 +46,8 @@
   - 問い合わせ先は GitHub Issues。
   - README と `NOTICE` が `TRADEMARKS.md` へリンクする。
   - 実機: 未確認
-- 関連コード：TRADEMARKS.md（日本語） 以降（English）；README.md；NOTICE:11-15
-- テスト：テストなし
+- 関連コード：`TRADEMARKS.md`；直下の README の License 節と NOTICE のリンク
+- テスト：NOT VERIFIED（自動テストが無い。TRADEMARKS.md の項目と、README・NOTICE からのリンクを読んで確かめる）
 - 状態：検証済み（2026-11-25 最終チェック。TRADEMARKS.md の実物で確認）
 - 備考：基準ブランチに `TRADEMARKS.md` は無い。基準ブランチの `NOTICE` は商標を MIT の対象外とする表現（`NOTICE:7-12`）。
 
@@ -56,8 +56,8 @@
   - `NOTICE` は、MAGINALIA Collector（別リポジトリ `potoha/MAGINALIA-Collector`）が MIT License であり、MAGINALIA に同梱された Collector の複製もそのライセンスを保つ、と書く。
   - 同梱の Collector の拡張機能と Host のライセンス表記（`LICENSE.txt`・`NOTICE.txt`・`NODE-LICENSE.txt`）が、`resources/collector-host/` に入る。
   - 実機: 未確認
-- 関連コード：NOTICE:17-19；apps/desktop/packaging/electron-builder.json（基準ブランチ）
-- テスト：テストなし
+- 関連コード：直下の NOTICE の Collector の段落；`apps/desktop/packaging/electron-builder.json`（`extraResources`）
+- テスト：NOT VERIFIED（自動テストが無い。NOTICE の段落を読み、ビルドしたインストール先の `resources/collector-host` にライセンスの 3 ファイルがあることを確かめる）
 - 状態：実装済み（このリポジトリの分。Collector リポジトリの表記は未確認）
 - 備考：`NOTICE` の記述は PR #112 でこのブランチに入った。同梱ファイルの配置は基準ブランチで実装済み（INS-06）。
 

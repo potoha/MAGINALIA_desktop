@@ -88,7 +88,7 @@
 - [x] T049 [US1] 対応づけ: `specs/installer.md`
 - [x] T050 [US1] 対応づけ: `specs/collector.md`
 - [x] T051 [US1] 対応づけ: `specs/wizard.md`
-- [ ] T052 [US1] 対応づけ: `specs/license.md`
+- [x] T052 [US1] 対応づけ: `specs/license.md`
 - [ ] T053 [US1] 対応づけ: `specs/layout-probe.md`
 - [ ] T054 [US1] 対応づけ: `specs/ocr-reading-quality.md`
 - [ ] T055 [US1] 対応づけ: `specs/tutorial.md`
