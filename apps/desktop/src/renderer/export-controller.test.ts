@@ -346,6 +346,7 @@ describe("MOD export hooks (0.2.17)", () => {
       writing: new FakeWriting({ documentId: "a", text: "# A\n" }),
       view,
       modHooks: {
+        // MOD-07: a failing hook does not stop the export.
         transformQuotes: async () => { throw new Error("no quotes expected"); },
         transformDocument: async (input) => ({ output: { ...input, text: `${input.text}<!-- mod -->\n` }, failures: [{ modId: "dev.example.bad", message: "boom" }] })
       }

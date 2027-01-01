@@ -84,7 +84,7 @@
 - [x] T045 [US1] 対応づけ: `specs/natural-windows.md`
 - [x] T046 [US1] 対応づけ: `specs/settings-panel.md`
 - [x] T047 [US1] 対応づけ: `specs/theme.md`
-- [ ] T048 [US1] 対応づけ: `specs/mod-manager.md`
+- [x] T048 [US1] 対応づけ: `specs/mod-manager.md`
 - [ ] T049 [US1] 対応づけ: `specs/installer.md`
 - [ ] T050 [US1] 対応づけ: `specs/collector.md`
 - [ ] T051 [US1] 対応づけ: `specs/wizard.md`

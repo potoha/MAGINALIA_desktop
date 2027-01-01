@@ -59,6 +59,7 @@ function scriptedUi(picked: string | null, answers: { install?: boolean; remove?
 
 const EVENT = { sender: {} };
 
+// MOD-01, MOD-02, MOD-03, MOD-04: state, staging, install and removal.
 describe("MOD package staging", () => {
   it("accepts only safe relative package paths", () => {
     expect(safePackagePath("dist/index.js")).toEqual(["dist", "index.js"]);

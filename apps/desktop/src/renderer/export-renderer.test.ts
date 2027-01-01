@@ -285,6 +285,7 @@ describe("resolved Markdown renderer", () => {
   });
 });
 
+// MOD-07: the export.quote hook.
 describe("MOD export.quote hook (0.2.17)", () => {
   it("hands over each quotation in reading order with the auto-completed citation, and applies overrides", () => {
     const first = marker(ANNOTATION_A);

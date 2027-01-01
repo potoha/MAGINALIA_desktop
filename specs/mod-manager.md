@@ -20,39 +20,48 @@
 
 ### MOD-01 有効・無効
 - 受け入れ条件：MOD を無効にすると、その MOD の処理を起動しない（コマンド・メニュー・フックが消える）。一覧には「無効」と出る。状態は `userData/mods-state.json` に保存され、再起動しても保たれる。ファイルが壊れていたら、どの MOD も起動せずにその旨を出す（黙って全部を有効にしない）。
-- テスト：`src/mod-host.management.test.ts`、`src/features/mod-manager/main/mod-manager-main.test.ts`、`test/mod-manager-smoke.mjs`（`npm run smoke:mod-manager`）
+- 関連コード：`features/mod-manager/main/mod-manager-main.ts`（`createModStateStore`、`MOD_STATE_FILE`）、`mod-host.ts`（`ModHost`）
+- テスト：`mod-host.management.test.ts`、`features/mod-manager/main/mod-manager-main.test.ts`、`test/mod-manager-smoke.mjs`（`npm run smoke:mod-manager`。今回は未実行）。NOT VERIFIED：再起動しても保たれることと、コマンドやメニューが消えること（smoke を実行する）
 
 ### MOD-02 フォルダから導入
 - 受け入れ条件：パレット「MOD を導入する（フォルダから）…」でフォルダを選ぶ。`maginalia.mod.json` と `main` のファイルを確かめ、D-MOD-01 の警告に「導入する」と答えたときだけ `userData/mods/<id>/` に写す。リンク・特殊なファイル・2,000 個または 64 MB を超えるものは断る。`.git` は写さない。やめたときは何も書かない。
-- テスト：同上
+- 関連コード：`features/mod-manager/main/mod-manager-main.ts`（`createModManagerHandlers`、`describeInstallConfirmation`）、`features/mod-manager/main/mod-package.ts`（`stageFolder`、`MAX_PACKAGE_FILES`、`MAX_PACKAGE_BYTES`）
+- テスト：`features/mod-manager/main/mod-manager-main.test.ts`、`test/mod-manager-smoke.mjs`（`npm run smoke:mod-manager`。今回は未実行）。NOT VERIFIED：2,000 個・64 MB の上限を超える導入が断られること（上限を超えるフォルダで試す）
 
 ### MOD-03 ZIP から導入
 - 受け入れ条件：パレット「MOD を導入する（ZIP から）…」。マニフェストは ZIP の直下か、1 つのフォルダの中。外を指すパス（`..`・絶対パス・ドライブ名・`\`）が 1 つでもあれば何も書かずに断る。壊れた ZIP、マニフェストや `main` が無いときは理由を出す。
-- テスト：同上
+- 関連コード：`features/mod-manager/main/mod-package.ts`（`stageZip`、`safePackagePath`）、`features/mod-manager/main/mod-manager-main.ts`（`createModManagerHandlers`）
+- テスト：`features/mod-manager/main/mod-manager-main.test.ts`、`test/mod-manager-smoke.mjs`（`npm run smoke:mod-manager`。今回は未実行）
 
 ### MOD-04 削除
 - 受け入れ条件：一覧の「削除…」またはパレット「MOD を削除する…」で MOD を選び、確認に答えるとフォルダをごみ箱へ移す（D-MOD-03）。無効の記録も消す。
-- テスト：同上
+- 関連コード：`features/mod-manager/main/mod-manager-main.ts`（`createModManagerHandlers`）、`features/mod-manager/renderer/register.ts`（`registerModManager`）
+- テスト：`features/mod-manager/main/mod-manager-main.test.ts`、`test/mod-manager-smoke.mjs`（`npm run smoke:mod-manager`。今回は未実行）。NOT VERIFIED：実物のごみ箱へ移ること（Windows の実機で削除する）
 
 ### MOD-05 一覧（パレットから）
 - 受け入れ条件：パレット「MOD の一覧と管理…」で、名前・版・状態（有効・無効・エラー）・id・権限（日本語）・説明・エラーの理由を出し、有効・無効と削除ができる。「MOD を有効・無効にする…」は MOD を選ぶだけで切り替える。パレットは「もっど」「導入」「有効」などの日本語でも見つかる。
-- テスト：`src/features/mod-manager/boundary.test.ts`、`test/mod-manager-smoke.mjs`
+- 関連コード：`features/mod-manager/renderer/register.ts`（`registerModManager`）、`features/mod-manager/manifest.ts`、`features/mod-manager/shared/mod-contract.ts`（`MOD_PERMISSION_LABELS`）
+- テスト：`features/mod-manager/boundary.test.ts`、`test/mod-manager-smoke.mjs`（`npm run smoke:mod-manager`。今回は未実行）。NOT VERIFIED：一覧の画面に出る項目と、一覧からの有効・無効と削除（アプリで操作する）
 
 ### MOD-09 フォルダーを開く・読み込み直す（2026-12-29 にコードから書き起こした）
 - 受け入れ条件：「MOD のフォルダーを開く」は、MOD を置く場所を OS のファイルの画面で開く。「MOD を読み込み直す」は、フォルダーの今の中身で読み直し、無くなった MOD のコマンドを外す。原稿と書きかけは変わらない。
-- テスト：`renderer/mod-controller.test.ts`
+- 関連コード：`renderer/mod-controller.ts`（`openFolder`、`reload`）、`mod-host.ts`（`reloadMods`）、`renderer/main.ts`（`openFolder`）
+- テスト：`renderer/mod-controller.test.ts`、`mod-host.test.ts`。NOT VERIFIED：OS のファイルの画面が開くこと、原稿と書きかけが変わらないことの実機確認（アプリで実行する）
 
 ### MOD-06 権限
 - 受け入れ条件：マニフェストの `permissions` は `editor.read`（本文と選択範囲を読む）・`editor.write`（選択範囲を置き換える、1 回の取り消しで戻る）・`export.transform`（整形フック）だけ。宣言の無い本文の読み書きは本体が断り、宣言の無いフックを登録した MOD は起動に失敗する。
-- テスト：`src/mod-host.management.test.ts`、`src/renderer/mod-controller.capabilities.test.ts`
+- 関連コード：`features/mod-manager/shared/mod-contract.ts`（`MOD_PERMISSIONS`、`CAPABILITY_PERMISSION`）、`mod-host.ts`（`modHasPermission`、`parseModManifest`）
+- テスト：`mod-host.management.test.ts`、`renderer/mod-controller.capabilities.test.ts`、`test/mod-manager-smoke.mjs`（`npm run smoke:mod-manager`。今回は未実行）。NOT VERIFIED：置き換えが 1 回の取り消しで戻ること（smoke を実行する）
 
 ### MOD-07 整形フック（孫引き・詩歌の MOD のための拡張点）
 - 受け入れ条件：D-MOD-04 のとおり。`export.quote` は引用ごとに順番・段落か文中か・表示する本文（抜粋は（中略）を含む）・表記の自動補完が決めた出典の表記・書誌（著者・題・出版社・年・ページ）を受け取り、`{ quotes: [{ index, text?, provenance? }] }` で変えたい引用だけ返す。複数の MOD は order・MOD の id の順に重ねる。Markdown・PDF・Word のどれでも同じ。
-- テスト：`src/renderer/export-renderer.test.ts`、`src/renderer/export-controller.test.ts`、`src/mod-host.management.test.ts`、`test/mod-manager-smoke.mjs`
+- 関連コード：`mod-host.ts`（`ModHost`）、`features/mod-manager/shared/mod-contract.ts`（`validateTransformOutput`）、`renderer/export-renderer.ts`（`planExportQuoteHookItems`）、`renderer/export-controller.ts`（`transformQuotes`、`transformDocument`）
+- テスト：`renderer/export-renderer.test.ts`、`renderer/export-controller.test.ts`、`mod-host.management.test.ts`、`features/mod-manager/boundary.test.ts`、`test/mod-manager-smoke.mjs`（`npm run smoke:mod-manager`。今回は未実行）。NOT VERIFIED：PDF と Word の実物で同じになること（見本 MOD を入れて書き出す）
 
 ### MOD-08 MOD API の追加
 - 受け入れ条件：`activate(api)` の `api` に `editor.getSelection / getDocumentText / replaceSelection`、`ui.pick / input / notify`（本体が描くダイアログ。答えだけが MOD に戻る）、`storage.get / set`（D-MOD-02）、`registerTransform`、`manifest` を足す。MOD のコマンドは人の答えを待てるよう 10 分まで待つ。見本は `mods/dev.maginalia.example-hooks/`。
-- テスト：`test/mod-manager-smoke.mjs`（見本 MOD を実際の utility process で動かす）
+- 関連コード：`mod-bootstrap.ts`（`installModBootstrap`、`ModContributionApi`）、`renderer/mod-controller.ts`（`handleCapability`）
+- テスト：`renderer/mod-controller.capabilities.test.ts`、`mod-host.management.test.ts`、`test/mod-manager-smoke.mjs`（`npm run smoke:mod-manager`。今回は未実行）。NOT VERIFIED：`ui.pick` などの画面と、10 分まで待つこと、見本 MOD が utility process で動くこと（smoke を実行する）
 
 ## MOD の作り方（要点）
 

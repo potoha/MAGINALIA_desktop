@@ -62,6 +62,7 @@ describe("ModController", () => {
     })).resolves.toEqual({ kind: "error", message: "Open a Markdown document before using this Mod." });
   });
 
+  // MOD-09: reload removes the commands without touching writing state.
   it("removes command contributions after a reload without touching writing state", async () => {
     const { controller, api, getState } = makeController(writingStub());
     api.reloadMods.mockResolvedValueOnce({

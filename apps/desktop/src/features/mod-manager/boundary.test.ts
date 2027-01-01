@@ -15,6 +15,7 @@ function files(dir: string): string[] {
   }).filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts"));
 }
 
+// MOD-05, MOD-07: searchable command ids, permission labels and the hook output.
 describe("MOD manager module boundary", () => {
   it("never imports Electron; shared code imports no DOM/Node; renderer imports no Node or main", () => {
     for (const file of files(moduleRoot)) {

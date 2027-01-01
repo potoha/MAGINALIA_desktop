@@ -1,3 +1,4 @@
+// MOD-01, MOD-02, MOD-03, MOD-04, MOD-05, MOD-06, MOD-07, MOD-08: the manager and the example MOD on the real app.
 // Real Electron smoke for 0.2.17 MOD loader and manager: install the example MOD from a folder (warning
 // confirmed), run its palette command on the selection, export through its hooks, turn it off (survives a
 // restart, the command and the hooks stop), remove it to the trash, and install it again from a ZIP.

@@ -77,6 +77,7 @@ async function createMod(userData: string, id: string, extra: Record<string, unk
 
 const BASE = { id: "dev.example.poetry", name: "詩歌", version: "0.1.0", apiVersion: 1, main: "index.js" } as const;
 
+// MOD-01, MOD-06, MOD-07, MOD-08: disabled MODs, permissions, formatting hooks and capabilities.
 describe("0.2.17 manifest fields", () => {
   it("accepts an optional description and known permissions, and refuses unknown or repeated ones", () => {
     const parsed = parseModManifest({ ...BASE, description: "詩の改行を「/」に切り替える", permissions: ["editor.read", "export.transform"] });

@@ -26,6 +26,7 @@ function controllerWith(writing: WritingController, ui?: ModUiPort) {
 
 const ask = (controller: ModController, kind: string, value: unknown) => controller.handleCapability({ modId: "dev.example.poetry", kind: kind as never, requestId: "r", value });
 
+// MOD-06, MOD-08: editor and dialog capabilities.
 describe("ModController 0.2.17 capabilities", () => {
   it("reads the selection and the document, and replaces the selection as one command edit", async () => {
     const { writing, edits } = editorStub("春すぎて\n夏来にけらし", { start: 0, end: 11 });
