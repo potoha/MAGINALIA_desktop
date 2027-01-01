@@ -6,7 +6,7 @@
 - 注意：`MAGINALIA_IDE/plan/17`（`17_CAPTURE_REVIEW_UX_SPEC.md` の §17.6）に書き戻し済み（2026-12-04 時点で IDE 側は未コミット）。canonical-plan gate は plan/17・plan/31 を確認。
 
 ## 背景
-- 古い形式（`schema: 1`）の `.magicap` は、`sourceKind` と取得日（`get.date`）を持たない。0.2.0 の Desktop は、そのような引用を `source-provenance-missing` で保留にし、Shelf に書かなかった（0.2.0 の時点では `apps/desktop/src/reviewer-shelf-reconciliation.ts:224-228`。現行では同ファイルの `sourceKind` 検査、約 :249-252）。
+- 古い形式（`schema: 1`）の `.magicap` は、`sourceKind` と取得日（`get.date`）を持たない。0.2.0 の Desktop は、そのような引用を `source-provenance-missing` で保留にし、Shelf に書かなかった（0.2.0 の時点では `apps/desktop/src/reviewer-shelf-reconciliation.ts`（`stableDigestRecord`）。現行では同ファイルの `createReviewerReconciliationCandidate` の `sourceKind` 検査）。
 - 実機調査（2026-11-29）では、承認済み 8 件のうち 7 件がこれで止まっていた。
 - schema 1 の取り込みにも、`packageId`、`createdAt`、`book.isbn13` は入っている（`sidecars/contracts/magicap-v1-manifest.schema.json`）。足りないのは種別と取得日だけ。
 - schema 2・3 は `source` と `get` を必ず持つので、この件の対象外（変更しない）。
@@ -30,57 +30,57 @@
 - 時刻の扱い：導出した取得日を UTC で整形すると、日本時間では最大 9 時間ずれて、日付が変わりうる。ローカル時刻にするか、実装で決める（決定 2 を参照）。
 - Shelf が 2 つあるとき（登録先を変えたとき）：補足は sidecar にあり、有効な Shelf に適用される。もう一方は、有効になったときに追いつく。
 - ユーザーが注釈を消した・壊した場合は、その注釈を飛ばす。有効な編集は、書き換えの対象外の項目なので残る。
-- 書いた後に OS のタイムゾーンを変えると、派生記録の `getDate` が変わる。S3 の `annotationUpdatable`（reviewer-shelf-materializer.ts:201-216）は、`stableDigest` が一致し、`source.kind`・`get.date` が書いたときの `valueDigest` のままなら、派生から派生への `getDate` の更新も許すので、この場合は `conflict` にならない。利用者がその 2 項目を直していれば `values-changed` で書き換えない。このタイムゾーン変更の経路を直接確かめる自動テストは確認していない（NOT VERIFIED）。
+- 書いた後に OS のタイムゾーンを変えると、派生記録の `getDate` が変わる。S3 の `annotationUpdatable`（reviewer-shelf-materializer.ts（`annotationUpdatable`））は、`stableDigest` が一致し、`source.kind`・`get.date` が書いたときの `valueDigest` のままなら、派生から派生への `getDate` の更新も許すので、この場合は `conflict` にならない。利用者がその 2 項目を直していれば `values-changed` で書き換えない。このタイムゾーン変更の経路を直接確かめる自動テストは確認していない（NOT VERIFIED）。
 - ログには、件数とコードだけを出す（ISBN・本文・パスは出さない）。
 
 ## 要件
 
 ### REV-42 暫定の導出を目印付きで Shelf に書く
 - 受け入れ条件：Desktop が `provenanceDerived: true` の承認済み引用を同期したとき、書かれた注釈の `deviceMetadata.maginaliaReviewer.provenance` は `"derived"`、`derivedFields` は `["sourceKind","getDate"]`、`stableDigest` を持つ。
-- 関連コード：apps/desktop/src/reviewer-ipc.ts（`provenanceDerived` の受け渡し）、reviewer-shelf-sync.ts（`toApprovedReviewerRecord`）、reviewer-shelf-reconciliation.ts（`stableDigestRecord`、`materializeReviewerReconciliationCandidate`）。書き込みは reviewer-shelf-materializer.ts の既存の経路をそのまま通る。
-- テスト：reviewer-shelf-reconciliation.test.ts（目印の 3 項目、`stableDigest` が `sourceKind`・`getDate` を除く）、reviewer-shelf-materializer.test.ts（実ファイルへ書き込み、検証を通る）、reviewer-shelf-sync.test.ts（`provenanceDerived` の受け渡し）
+- 関連コード：`apps/desktop/src/reviewer-ipc.ts`（`provenanceDerived`）、`apps/desktop/src/reviewer-shelf-sync.ts`（`toApprovedReviewerRecord`）、`apps/desktop/src/reviewer-shelf-reconciliation.ts`（`stableDigestRecord`、`materializeReviewerReconciliationCandidate`）。書き込みは `apps/desktop/src/reviewer-shelf-materializer.ts`（`materializeReviewerRecords`） の既存の経路をそのまま通る。
+- テスト：`apps/desktop/src/reviewer-ipc.test.ts`（`provenanceDerived` の受け渡し）、`apps/desktop/src/reviewer-shelf-sync.test.ts`（同）、`apps/desktop/src/reviewer-shelf-reconciliation.test.ts`（目印の 3 項目、`stableDigest` が `sourceKind`・`getDate` を除く）、`apps/desktop/src/reviewer-shelf-materializer.test.ts`（実ファイルへの書き込みと検証）
 - 状態：検証済み（最終チェック 2026-12-04、Opus 判定、HEAD da9e4ed）
 - 備考：実機確認：PASS（2026-12-03、ビルド 3ae45e8。太宰 7 件の同期）。Book には目印を付けられない（Book のスキーマに `deviceMetadata` が無い）。
 
 ### REV-43 schema 2・3 の記録は変わらない
 - 受け入れ条件：入力が schema 2 または 3 の引用のとき、書かれた注釈に `provenance` キーはなく、`digest` の値は 0.2.0 と同じである。
-- 関連コード：apps/desktop/src/reviewer-shelf-reconciliation.ts（`digestRecord` の式は変更なし。目印は `provenanceDerived` が true のときだけ付く）
-- テスト：reviewer-shelf-reconciliation.test.ts（派生と明示で digest が同じ・目印キーがない）、reviewer-shelf-materializer.test.ts（キーの集合が 0.2.0 と同じ）
+- 関連コード：`apps/desktop/src/reviewer-shelf-reconciliation.ts`（`digestRecord`、`provenanceDerived`）（式は変更なし。目印は `provenanceDerived` が true のときだけ付く）
+- テスト：`apps/desktop/src/reviewer-shelf-reconciliation.test.ts`（0.2.0 の digest の値、派生と明示で同じ・目印キーがない）、`apps/desktop/src/reviewer-shelf-materializer.test.ts`（キーの集合が 0.2.0 と同じ）
 - 状態：検証済み（最終チェック 2026-12-04、Opus 判定、HEAD da9e4ed）
 - 備考：
 
 ### REV-44 同じ入力を 2 回同期しても変わらない
 - 受け入れ条件：同じ入力で 2 回同期したとき、2 回目の結果は `unchanged` で、Shelf のファイルは更新されない。
-- 関連コード：apps/desktop/src/reviewer-shelf-materializer.ts（既存の alias 照合。`digest` が一致すれば `unchanged`）
-- テスト：reviewer-shelf-materializer.test.ts（2 回目は `unchanged: 1`、注釈ファイルの内容が 1 回目と同じ）
+- 関連コード：`apps/desktop/src/reviewer-shelf-materializer.ts`（`existingAliases`）（alias の照合。`digest` が一致すれば `unchanged`）
+- テスト：`apps/desktop/src/reviewer-shelf-materializer.test.ts`（2 回目は `unchanged: 1`、Book と注釈のファイルが 1 回目と同じ）
 - 状態：検証済み（最終チェック 2026-12-04、Opus 判定、HEAD da9e4ed）
 - 備考：
 
 ### REV-45 補足を保存できる
 - 受け入れ条件：パッケージに補足（種類と入手日）を保存したとき、そのパッケージの全引用が `provenanceSupplemented: true` と補足の値を検索の応答に含める。
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/db.py（テーブル `import_provenance_supplements`、`validate_provenance_supplement`、`set_provenance_supplement`、`_manifest_provenance` の `supplement` 引数）、app.py（`PUT /api/imports/{import_id}/provenance-supplement`）
-- テスト：sidecars/reviewer/tests/test_provenance_supplement.py（保存と検索の応答、再補足、再起動後も残る、CSRF、存在しない取り込みは 404、明示の出所を持つ取り込みは 409、ゴミ箱の取り込みは対象外）
+- 関連コード：`sidecars/reviewer/src/marginalia_reviewer/db.py`（`import_provenance_supplements`、`validate_provenance_supplement`、`set_provenance_supplement`、`_manifest_provenance`）、`sidecars/reviewer/src/marginalia_reviewer/app.py`（`put_provenance_supplement`）
+- テスト：`sidecars/reviewer/tests/test_provenance_supplement.py`（1 パッケージの 3 引用がすべて補足の値を返す、再補足、再起動後も残る、CSRF、404、409、ゴミ箱は対象外）
 - 状態：検証済み（最終チェック 2026-12-04、Opus 判定、HEAD da9e4ed）
 - 備考：本文は `{"sourceKind": "book" | "selfpublish", "acquiredDate": "YYYY-MM-DD"}`。保存先は取り込み（import）単位で 1 行、`YYYYMMDD0000`（時刻部分は常に 0000）。補足済みの引用は検索の応答で `provenanceDerived` を外し、`provenanceSupplemented: true` と補足の値（`sourceKind`、`getDate`）に加え、導出した元の値（`derivedSourceKind`、`derivedGetDate`）を返す。補足は、出所を導出した（schema 1 の）取り込みにだけ付けられる。既存の PUT と同じ CSRF の保護を受ける。応答には、Desktop の同期を起こすための承認済みの引用 ID（`annotationId`）を含む。Desktop 側の適用は S3（REV-48 以降）。S3 より前の Desktop は、補足済みの記録を Shelf の暫定の記録と食い違う入力として `conflict` にしうる。
 
 ### REV-46 不正な補足を保存しない
 - 受け入れ条件：実在しない日付、未来の日付、年の範囲外、形式違いの日付、許可されていない種類のとき、422 と日本語のメッセージを返し、何も保存しない。余分な項目を含む本文や配列の本文も 422 で何も保存しないが、メッセージは pydantic 既定のもの（日本語ではない）である。
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/db.py（`validate_provenance_supplement`）、app.py（`ProvenanceSupplementRequest`。値の型は検証側で判定する）
-- テスト：sidecars/reviewer/tests/test_provenance_supplement.py（実在しない日・未来・年の範囲外・形式違い・空・数値・欠落・許可外の種類・余分な項目は 422 で日本語、保存されない。今日は受け付ける）
+- 関連コード：`sidecars/reviewer/src/marginalia_reviewer/db.py`（`validate_provenance_supplement`）、`sidecars/reviewer/src/marginalia_reviewer/app.py`（`ProvenanceSupplementRequest`）（値の型は検証側で判定する）
+- テスト：`sidecars/reviewer/tests/test_provenance_supplement.py`（実在しない日・未来・年の範囲外・形式違い・空・数値・欠落・許可外の種類は 422 で日本語、余分な項目と配列は 422。いずれも保存されない。今日は受け付ける）
 - 状態：検証済み（最終チェック 2026-12-04、Opus 判定、HEAD da9e4ed）
 - 備考：「未来」は、sidecar を動かしている PC のローカル日付で判定する。
 
 ### REV-47 補足が必要な引用を画面に表示する
 - 受け入れ条件：暫定の記録を持つ承認済み引用があるとき、Reviewer の画面に「入手情報の補足が必要 (N)」と件数が表示され、パッケージごとの一覧とフォーム（種類・入手日）が開ける。補足を保存すると、その件数から外れる。
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/ui.py（`#supplementSection`、`#supplementDialog`、`loadSupplementsNeeded`、`saveSupplement`、`friendlyError('supplement')`）、db.py（`provenance_supplements_needed`）、app.py（`GET /api/provenance/supplements-needed`）
-- テスト：sidecars/reviewer/tests/test_provenance_supplement.py（一覧と件数、承認前・明示の出所は対象外、補足後は件数から外れても一覧に残る、画面の部品と日付だけの入力、`node --check`）
+- 関連コード：`sidecars/reviewer/src/marginalia_reviewer/ui.py`（`loadSupplementsNeeded`、`renderSupplements`、`openSupplementDialog`、`saveSupplement`、`friendlyError`）、`sidecars/reviewer/src/marginalia_reviewer/db.py`（`provenance_supplements_needed`）、`sidecars/reviewer/src/marginalia_reviewer/app.py`（`provenance_supplements_needed`）
+- テスト：`sidecars/reviewer/tests/test_provenance_supplement.py`（一覧と件数、承認前・明示の出所は対象外、画面の関数を偽の DOM で動かして「入手情報の補足が必要 (1)」・一覧・フォーム・保存後に件数が消える、`node --check`）。NOT VERIFIED：実際のブラウザーでの表示とフォーカス。確認方法は実機の Reviewer 画面
 - 状態：検証済み（最終チェック 2026-12-04、Opus 判定、HEAD da9e4ed）
 - 備考：画面の挙動（ダイアログの開閉・フォーカス・日付入力・保存後の同期の起動）は、実機確認：PASS（2026-12-03、ビルド 3ae45e8。補足の適用・再補足・ローカル日付）。自動テストの根拠は画面ソースの検査と API のテストだけ。補足済みのパッケージは「修正する…」で何度でも直せる（PO 決定 1）。フォームは日付だけ（PO 決定 2）。保存後は、既存の `captureApproved(annotationId)` を使って同期を起こす。手動の代わりは、既存の `maginalia.shelf.refresh`。
 
 ### REV-48 暫定の注釈に補足を適用する
 - 受け入れ条件：暫定の注釈に補足が届いたとき、同じ `ann:` ID のまま `get.date` と `source.kind` を補足の値に置き換え、`provenance` を `"supplemented"` にする。ユーザーが直した他の項目は変えない。
-- 関連コード：reviewer-shelf-materializer.ts（`applyProvenanceSupplement`、`existingAliases`）、shelf-write-core.ts（`replaceShelfFileIfUnchanged`、`readExistingShelfBookEntries`）、reviewer-shelf-reconciliation.ts（`provenanceSupplemented`、補足済みの目印 `provenance: "supplemented"`）、reviewer-ipc.ts と reviewer-shelf-sync.ts（`provenanceSupplemented` の受け渡し。同期の結果に `supplemented` を足し、反映後の再読み込みを起こす）
-- テスト：reviewer-shelf-materializer.test.ts（ジャーナルなしの経路。メモの保持の確認は、非 native と native の両方：派生→補足、補足→再補足、ユーザーが直したメモの保持、2 回目は変更なし、未同期の補足済みは最初から `supplemented` で書く、補足値が暫定値と同じでも `supplemented` にする、ユーザーが直した `get.date` は上書きしない）、reviewer-shelf-supplement-native.test.ts（ネイティブ調整の分岐。OS の排他だけを差し替え、レイアウトとジャーナルは本物。利用者がメモを直した注釈への補足、ジャーナルだけ付け替わった状態からの再実行（同じ補足と別の補足）、置き換え拒否でのジャーナルの復元、`valueDigest` の無い記録の `supplement-conflict`）、shelf-write-core.test.ts（`replaceShelfFileIfUnchanged`：sha 不一致、同一内容、欠落、rename 拒否で一時ファイルが残らない）、reviewer-shelf-sync.test.ts（受け渡し）
+- 関連コード：`apps/desktop/src/reviewer-shelf-materializer.ts`（`applyProvenanceSupplement`、`existingAliases`）、`apps/desktop/src/shelf-annotation-replace.ts`（`replaceShelfAnnotationUnderJournal`）、`apps/desktop/src/shelf-write-core.ts`（`replaceShelfFileIfUnchanged`、`readExistingShelfBookEntries`）、`apps/desktop/src/reviewer-shelf-reconciliation.ts`（`provenanceSupplemented`）、`apps/desktop/src/reviewer-ipc.ts`（`provenanceSupplemented`）、`apps/desktop/src/reviewer-shelf-sync.ts`（`provenanceSupplemented`、`supplemented`）
+- テスト：`apps/desktop/src/reviewer-shelf-materializer.test.ts`（ジャーナルなしの経路）、`apps/desktop/src/reviewer-shelf-supplement-native.test.ts`（ネイティブ調整の分岐。ジャーナルの付け替えと復元、クラッシュ状態）、`apps/desktop/src/shelf-write-core.test.ts`、`apps/desktop/src/reviewer-ipc.test.ts`、`apps/desktop/src/reviewer-shelf-sync.test.ts`。NOT VERIFIED：OS の本物の排他と 2 プロセスの同時書き込み（自動テストは排他だけを差し替える）。確認方法は Windows の実機で 2 つの書き込みを重ねる
 - 状態：検証済み（最終チェック 2026-12-04、Opus 判定、HEAD da9e4ed）
 - 備考：条件付きの置き換えは、読んだ内容の sha256 と一致するときだけ、一時ファイルから rename する。`.json` 以外（YAML）のファイルは書き換えず、`conflict` にする。`captureApproved(annotationId)` が起こす同期は承認済みの全件を対象にするので（ID はログ用）、補足はパッケージ内の全引用へ届く。ネイティブの書き込み調整の下では、更新は同じ排他区間の中で行い、元の書き込みのジャーナル（committed）の `annotationDigest` も付け替える（下の追記）。更新済みの暫定の記録の再同期は、ジャーナルを経由せず、Shelf のファイルの目印と digest で「変更なし」と判定する（元のジャーナルは古い値のままのため）。この経路の実機確認：PASS（2026-12-03、ビルド 3ae45e8。補足の適用・再補足）。ただし native の実排他（OS の本物の排他）での確認は NOT VERIFIED。
 
@@ -98,8 +98,8 @@
 
 ### REV-49 共有されている Book は変えない
 - 受け入れ条件：次のすべてを満たすときだけ、Book も補足の値に更新する：ネイティブ調整の下で、元の書き込みのジャーナルが committed である。`bookReused` が偽である。Book の現在の `source.kind` と `get.date` が暫定値の `valueDigest` と一致する。Book と注釈の走査が完全である。その Book を参照する兄弟の注釈がすべて同じパッケージの暫定のもので、今回の同期に含まれ、更新できる（または更新済み）。満たさないときは Book を変更せず、補足の種類が Book の種類と同じなら注釈だけ更新し、違うときは適用せず `supplement-conflict` として数える。
-- 関連コード：reviewer-shelf-materializer.ts（`applyProvenanceSupplement`。Book を参照する全注釈が、同じパッケージの暫定のものかどうかを判定する）
-- テスト：reviewer-shelf-materializer.test.ts（共有 Book の種類の食い違いは `supplementConflicts` で、ファイルは変わらない。同じ種類なら注釈だけ更新し Book は変わらない）
+- 関連コード：`apps/desktop/src/reviewer-shelf-materializer.ts`（`applyProvenanceSupplement`、`bookOnlyUsedByUpdatableSiblings`）
+- テスト：`apps/desktop/src/reviewer-shelf-materializer.test.ts`（共有 Book）、`apps/desktop/src/reviewer-shelf-supplement-native.test.ts`（再利用した Book、今回の同期に無い兄弟、直された兄弟、読めない注釈・Book のファイル、手で直した Book）。NOT VERIFIED：OS の本物の排他と 2 プロセスの同時書き込み（自動テストは排他だけを差し替える）。確認方法は Windows の実機で 2 つの書き込みを重ねる
 - 状態：実装済み
 - 据え置き理由：native の実排他・2 プロセス・本物のクラッシュは NOT VERIFIED（最終チェック 2026-12-04）。
 - 備考：`supplement-conflict` は `conflicts` にも含めて数え、`supplementConflicts` に内訳を出す（同期の結果とログにも出る）。Book が見つからない・同じ ID の Book が複数ある・`.json` でないときも同じ扱い。迷ったら書き換えない。
@@ -109,8 +109,8 @@
 
 ### REV-50 出所が変わっていれば書き換えない
 - 受け入れ条件：REV-58 の訂正を適用したあとも `stableDigest` が一致しない（ISBN・URL・元の資料が変わっている、または本文が Reviewer と Shelf の両方で別々に直されている）とき、結果は `conflict` で、ファイルを書き換えない。
-- 関連コード：reviewer-shelf-materializer.ts（`applyProvenanceSupplement`。保存された `stableDigest` と候補の値が違うときは対象外）
-- テスト：reviewer-shelf-materializer.test.ts（ISBN が変わっていると `conflict` で、Book も注釈も書き換えない）
+- 関連コード：`apps/desktop/src/reviewer-shelf-materializer.ts`（`annotationUpdatable`、`applyReviewerCorrection`）（保存された `stableDigest` と候補の値が違うときは対象外）
+- テスト：`apps/desktop/src/reviewer-shelf-materializer.test.ts`（ISBN・URL・元の資料の変更、両側で違う本文の訂正はいずれも conflict で、ファイルは変わらない）
 - 状態：実装済み（2026-12-04 に検証済みとした条件は「本文やコメントが変わっていれば `conflict`」。2026-12-24 に PO の指示で、本文の訂正は REV-58 で届けるように変えた）
 - 備考：`stableDigest` は sidecar の入力から作る。Shelf 上でユーザーが直した項目は、`stableDigest` の判定には使わず、書き換えもしない（ただし `source.kind` と `get.date` は `valueDigest` で守る。REV-48 の備考）。補足済みから派生に戻す更新はしない。
 
@@ -122,21 +122,21 @@
   - 両方で同じ内容に直してあるときは、食い違いにせず受け入れる。`conflict` になった引用は、Reviewer の本文を Shelf と同じにすれば解ける。
   - ISBN・URL・元の資料が変わったときは従来どおり `conflict`。
   - 書き込みは REV-48・51 と同じ保護の下で行う（排他、レイアウトの検査、読んだ内容と一致するときだけの置き換え、ジャーナルの付け替えと復元、途中で落ちたときの次の同期での収束）。
-- 関連コード：reviewer-shelf-materializer.ts（`applyReviewerCorrection`、`lastWrittenText`）、reviewer-shelf-reconciliation.ts（`reviewerCandidateDigests`）、shelf-annotation-replace.ts（`replaceShelfAnnotationUnderJournal`。補足・訂正・SHC-07 で共通）
-- テスト：reviewer-shelf-materializer.test.ts と reviewer-shelf-supplement-native.test.ts の「correction made in the Reviewer (REV-58)」
+- 関連コード：`apps/desktop/src/reviewer-shelf-materializer.ts`（`applyReviewerCorrection`、`lastWrittenText`）、`apps/desktop/src/reviewer-shelf-reconciliation.ts`（`reviewerCandidateDigests`）、`apps/desktop/src/shelf-annotation-replace.ts`（`replaceShelfAnnotationUnderJournal`）（置き換えは補足・訂正・SHC-07 で共通）
+- テスト：`apps/desktop/src/reviewer-shelf-materializer.test.ts`、`apps/desktop/src/reviewer-shelf-supplement-native.test.ts`（レシートの更新と復元、途中で落ちたあとの収束、排他を失う・フォルダーが差し替わると書かない）、`apps/desktop/src/shelf-write-core.test.ts`、`apps/desktop/src/reviewer-shelf-sync.test.ts`（Reviewer へは読むだけ）。NOT VERIFIED：OS の本物の排他と 2 プロセスの同時書き込み（自動テストは排他だけを差し替える）。確認方法は Windows の実機で 2 つの書き込みを重ねる
 - 状態：実装済み
 - 備考：前回書いた本文そのものは保存しておらず、ハッシュ（`digest`）だけがある。今の Shelf の値と今の Reviewer の値の組み合わせからハッシュが一致するものを探し、前回の値を割り出す（両方が直した項目は一致しないので `conflict` になる）。直した注釈の目印には `corrected: true` を付ける（元のジャーナルの要求の値とは合わなくなるため、再同期は Shelf のファイルの目印で「変更なし」と判定する）。同期の結果に `corrected` の件数を足した。OS の本物の排他での確認は NOT VERIFIED。
 
 ### REV-59 原稿や本棚から、Reviewer のその引用を開く
 - 受け入れ条件：Reviewer から来た引用で「この引用の誤りを直す…」（SHC-07）を実行すると、Reviewer が開き、その引用の確認画面が出る。Reviewer がすでに開いていれば、その画面に移る。保存していない入力があるときは、従来どおり確認してから移る。Reviewer の記録に無い（ゴミ箱に入れた、別の PC で取り込んだ、結合された）ときは、見つからないことを画面に出す。
-- 関連コード：reviewer-view-controller.ts（`open(annotationId)`。URL の `#annotation=` だけを変え、行き先のサーバーは選べない）、sidecars/reviewer の app.py（`GET /api/annotations/{id}/page`）、db.py（`page_of_annotation`）、ui.py（`openLinkedAnnotation`）
-- テスト：reviewer-view-controller.test.ts、sidecars/reviewer/tests/test_combine.py::test_page_of_annotation_follows_combine_and_trash、apps/desktop/test/quote-correction-smoke.mjs（実 Electron と実 sidecar、Linux）
+- 関連コード：`apps/desktop/src/features/quote-correction/renderer/register.ts`（`openReviewer`）、`apps/desktop/src/renderer/main.ts`（`openReviewerAt`）、`apps/desktop/src/reviewer-view-controller.ts`（`open`）、`sidecars/reviewer/src/marginalia_reviewer/app.py`（`page_of_annotation`）、`sidecars/reviewer/src/marginalia_reviewer/db.py`（`page_of_annotation`）、`sidecars/reviewer/src/marginalia_reviewer/ui.py`（`openLinkedAnnotation`、`confirmLeaveReview`）
+- テスト：`apps/desktop/src/features/quote-correction/quote-correction.test.ts`、`apps/desktop/src/reviewer-view-controller.test.ts`、`sidecars/reviewer/tests/test_combine.py`（`test_page_of_annotation_follows_combine_and_trash`）、`sidecars/reviewer/tests/test_reviewer_requirements.py`（画面の関数）、`apps/desktop/test/quote-correction-smoke.mjs`（実 Electron と実 sidecar）。スモークは 2027-01-01 に PASS。NOT VERIFIED：実機の確認（「この引用の誤りを直す…」で確かめる）。`main.ts` の `openReviewerAt`（natural の別窓の経路）も自動テストで確かめていない
 - 状態：実装済み
 
 ### REV-51 途中で失敗しても、再実行で収束する
 - 受け入れ条件：補足の適用が途中で失敗したあとにもう一度同期したとき、重複も欠落もなく、すべての注釈が補足済みになる。
-- 関連コード：reviewer-shelf-materializer.ts（書き込みの順序：ジャーナルの付け替え、Book、注釈）
-- テスト：reviewer-shelf-materializer.test.ts（2 件目の注釈だけ戻した状態から再実行）、reviewer-shelf-supplement-native.test.ts（付け替え後・置き換え前のクラッシュ：ファイルの digest の受け入れ、利用者が直した注釈、連続クラッシュ、ログ、放棄された排他での Collector の書き込み、次の同期での収束、利用者の編集では停止、旧版のジャーナル、committed 以外での項目の拒否。Book だけ書かれ、注釈とジャーナルが元のままの状態から再実行して、元の結果と復旧確認の成功に戻る。注釈の置き換えが拒否されたあと、Book は新しい値、注釈とジャーナルは元の値のままで、書き込めるようにして再同期すると 3 つがそろう）
+- 関連コード：`apps/desktop/src/reviewer-shelf-materializer.ts`（`applyProvenanceSupplement`）、`apps/desktop/src/shelf-annotation-replace.ts`（`replaceShelfAnnotationUnderJournal`）（書き込みの順序：ジャーナルの付け替え、Book、注釈）
+- テスト：`apps/desktop/src/reviewer-shelf-materializer.test.ts`（2 件目の注釈だけ戻した状態から再実行）、`apps/desktop/src/reviewer-shelf-supplement-native.test.ts`（付け替え後・置き換え前のクラッシュ、連続クラッシュ、Book だけ書かれた状態、置き換えの拒否）。NOT VERIFIED：OS の本物の排他と 2 プロセスの同時書き込み（自動テストは排他だけを差し替える）。確認方法は Windows の実機で 2 つの書き込みを重ねる
 - 状態：実装済み
 - 据え置き理由：native の実排他・2 プロセス・本物のクラッシュは NOT VERIFIED（最終チェック 2026-12-04）。
 - 備考：書き込みの順序は、ジャーナルの付け替え、Book、注釈。Book と注釈の置き換えは、読んだ内容の sha256 に対する条件付きで、ジャーナルの付け替えは現在の値を読んで置き換える（戻すときだけ、今の値を確かめる条件付き）。どの段も繰り返して同じ結果になり、注釈は最後に書くので、途中で止まった場合は次の同期で続きから完了する。注釈の置き換えだけが `conflict` になったとき、先に書いた Book は新しい値のまま残りうる（兄弟がすべて更新できると確認できた場合に限る）。

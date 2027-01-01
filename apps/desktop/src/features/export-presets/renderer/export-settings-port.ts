@@ -81,6 +81,12 @@ export function createRegistryExportSettingsPort(registry: Pick<SettingsRegistry
         citationNotation: value(EXPORT_SETTING_IDS.citationNotation),
         notePlacement: value(EXPORT_SETTING_IDS.notePlacement),
         noteSectionLevel: noteSectionLevel === undefined ? undefined : Number(noteSectionLevel),
+        noteFormat: value(EXPORT_SETTING_IDS.noteFormat),
+        headNoteShare: value(EXPORT_SETTING_IDS.headNoteShare),
+        footNoteShare: value(EXPORT_SETTING_IDS.footNoteShare),
+        headNoteFontSize: value(EXPORT_SETTING_IDS.headNoteFontSize),
+        footNoteFontSize: value(EXPORT_SETTING_IDS.footNoteFontSize),
+        noteRule: value(EXPORT_SETTING_IDS.noteRule),
         headingNumbers: value(EXPORT_SETTING_IDS.headingNumbers),
         headingNumberSeparator: value(EXPORT_SETTING_IDS.headingNumberSeparator)
       });

@@ -1,3 +1,4 @@
+# 仕様: REV-52
 from __future__ import annotations
 
 import io

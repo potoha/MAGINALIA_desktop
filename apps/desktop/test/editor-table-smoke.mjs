@@ -1,4 +1,6 @@
+// NTB-06: editing a table on the real screen.
 // Real Electron smoke for editing a drawn table (EDT-18): the bars are never on the screen, and typing (also with a
+// Requirements: EDT-18 (specs/cm6-editor.md).
 // Japanese input method), the keys, the mouse tools, the menu and the clipboard work in the cells.
 // Usage: npm run build && node test/editor-table-smoke.mjs [--shots <dir>] [--keep]
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";

@@ -1,7 +1,7 @@
 import type { ProjectAssetResult } from "./project-assets";
 import { parseMarkdownInlines, type MarkdownInline } from "./renderer/markdown-inline";
 import type { ExportDocumentBlock, ExportDocumentModel } from "./renderer/export-document-model";
-import { parseMarkdownHeading, parseMarkdownListItem } from "./renderer/markdown-structure";
+import { parseMarkdownHeading, parseMarkdownListItem, quoteParagraphs } from "./renderer/markdown-structure";
 
 export type ExportImageMimeType = "image/png" | "image/jpeg" | "image/webp";
 
@@ -32,7 +32,7 @@ function inlineSourceForBlock(block: ExportDocumentBlock): readonly string[] {
     return [parseMarkdownHeading(line)?.content ?? line];
   }
   if (block.kind === "blockquote") {
-    return [content.split(/\r?\n/u).map((line) => line.replace(/^>\s?/u, "")).join("\n")];
+    return quoteParagraphs(content.split(/\r?\n/u));
   }
   if (block.kind === "list") {
     return content.split(/\r?\n/u).map((line) => parseMarkdownListItem(line)?.content ?? line);

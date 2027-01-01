@@ -1,3 +1,4 @@
+// 仕様: REV-37
 import { describe, expect, it } from "vitest";
 import {
   createMarkdownPreloadApi,
@@ -65,6 +66,7 @@ import { CLEAR_COLLECTOR_SAVE_DESTINATION_CHANNEL, CONFIGURE_COLLECTOR_SAVE_DEST
 import { COLLECTOR_LINK_CHANNEL } from "./collector-link-ipc";
 import { APPLICATION_MENU_COMMAND_CHANNEL, UPDATE_APPLICATION_MENU_CHANNEL } from "./application-menu-contract";
 
+// SET-08, SET-15.
 describe("preload boundary", () => {
   it("exposes only the narrow semantic methods", async () => {
     const calls: Array<{ channel: string; args: unknown[] }> = [];
@@ -143,6 +145,7 @@ describe("preload boundary", () => {
       "useRepositoryShelf",
       "onAutosaveFlushRequest",
       "settingsPanel",
+      // THM-10.
       "theme",
       "backup",
       "exportPresets",

@@ -43,6 +43,16 @@ describe("Export presentation settings single writer", () => {
     expect(registry.getValue(EXPORT_SETTING_IDS.paperSize)).toMatchObject({ kind: "value", value: DEFAULT_EXPORT_PRESENTATION_SETTINGS.paperSize });
   });
 
+  it("offers 引用の出典の表記 with the three notations under 書き出し (CNT-06)", () => {
+    const { registry, current } = setup();
+    const setting = registry.list().find((item) => item.id === "maginalia.export.citation-notation");
+    expect(setting).toMatchObject({ title: "引用の出典の表記", category: "書き出し", options: ["author-date", "ibid", "full"] });
+    expect(registry.setValue("maginalia.export.citation-notation", "ibid").kind).toBe("updated");
+    expect(current().citationNotation).toBe("ibid");
+    expect(registry.setValue("maginalia.export.citation-notation", "chicago").kind).not.toBe("updated");
+    expect(current().citationNotation).toBe("ibid");
+  });
+
   it("routes export-panel control changes through the Settings Registry adapter", () => {
     const { registry, update, current } = setup();
     let paper = "B5";
@@ -85,7 +95,7 @@ describe("Export presentation settings single writer", () => {
     expect(current().orientation).toBe(DEFAULT_EXPORT_PRESENTATION_SETTINGS.orientation);
   });
 
-  it("edits margins, fonts, size and line height through the registry and rejects out-of-range values (EXP-01..03)", () => {
+  it("edits margins, fonts, size and line height through the registry and rejects out-of-range values (EXP-01, EXP-02, EXP-03)", () => {
     const { registry, current } = setup();
     expect(registry.setValue(EXPORT_SETTING_IDS.marginLeft, 30)).toMatchObject({ kind: "updated" });
     expect(current().margins).toEqual({ ...DEFAULT_EXPORT_PRESENTATION_SETTINGS.margins, left: 30 });

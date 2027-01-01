@@ -1,3 +1,4 @@
+// IUI-01, IUI-02, IUI-03, IUI-04, IUI-05: toolbar, ruby, notes, context menu and palette on the real screen.
 // Real Electron smoke for the 0.2.8 insertion UI (#160, INS-01..05): grouped Japanese toolbar with arrow-key
 // navigation, ruby through the dialog (IME composition in the reading field), notes from the toolbar, context
 // menu and palette, Japanese palette keywords for core commands.

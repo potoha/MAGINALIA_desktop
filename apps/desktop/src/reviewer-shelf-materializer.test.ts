@@ -177,8 +177,10 @@ describe("Shelf v0.4 Reviewer materializer", () => {
     const snapshot = async () => Promise.all((await readdir(directory)).map(async (name) =>
       [name, await readFile(path.join(directory, name), "utf8")] as const));
     const before = await snapshot();
+    const books = await entityFiles(path.join(root, "books"));
     expect(await materializeReviewerRecords(root, [derived], LOOKUP)).toMatchObject({ materialized: 0, unchanged: 1, conflicts: 0, pending: [] });
     expect(await snapshot()).toEqual(before);
+    expect(await entityFiles(path.join(root, "books"))).toEqual(books);
     const [annotation] = await entityFiles(directory);
     expect(annotation.deviceMetadata).toMatchObject({
       maginaliaReviewer: { version: 2, provenance: "derived", derivedFields: ["sourceKind", "getDate"] }
@@ -284,6 +286,37 @@ describe("Shelf v0.4 Reviewer materializer", () => {
       const before = await readAll(root);
       const changed = supplementOf({ ...derived, isbn13: "9784101010014" }, "selfpublish", "202603040000");
       expect(await materializeReviewerRecords(root, [changed], LOOKUP)).toMatchObject({ conflicts: 1, supplemented: 0 });
+      expect(await readAll(root)).toEqual(before);
+    });
+
+    it("writes nothing when the URL changed, or the text was corrected differently on both sides (REV-50)", async () => {
+      const root = await shelfRoot();
+      const derived = derivedOf(ID_A, "日本語の引用");
+      await materializeReviewerRecords(root, [derived], LOOKUP);
+      const before = await readAll(root);
+      const moved = supplementOf({ ...derived, url: "https://example.test/別のページ" } as typeof derived, "book", "202603040000");
+      expect(await materializeReviewerRecords(root, [moved], LOOKUP)).toMatchObject({ conflicts: 1, supplemented: 0, corrected: 0 });
+      expect(await readAll(root)).toEqual(before);
+      const name = Object.keys(before.annotations)[0]!;
+      await writeFile(path.join(root, "annotations", name), `${JSON.stringify({ ...only(before.annotations), quote: "本棚で直した引用" }, null, 2)}\n`, "utf8");
+      const edited = await readAll(root);
+      const both = supplementOf({ ...derived, quote: "レビュワーで直した引用" }, "book", "202603040000");
+      expect(await materializeReviewerRecords(root, [both], LOOKUP)).toMatchObject({ conflicts: 1, supplemented: 0, corrected: 0 });
+      expect(await readAll(root)).toEqual(edited);
+    });
+
+    it("writes nothing when the source files changed (REV-50)", async () => {
+      const root = await shelfRoot();
+      const source = (text: string) => {
+        const bytes = Uint8Array.from([0xff, 0xd8, 0xff, ...Buffer.from(text)]);
+        const sha256 = createHash("sha256").update(bytes).digest("hex");
+        return [{ path: "images/原資料.jpg", mediaType: "image/jpeg" as const, sha256, originalName: "原資料.jpg", bytes }];
+      };
+      const record = { ...approved(ID_A, PACKAGE_ID, "筆記の引用"), sourceKind: "Handwritten" as const, isbn13: null, url: null, sourceFiles: source("a") };
+      expect(await materializeReviewerRecords(root, [record], LOOKUP)).toMatchObject({ materialized: 1 });
+      const before = await readAll(root);
+      expect(await materializeReviewerRecords(root, [{ ...record, sourceFiles: source("b") }], LOOKUP))
+        .toMatchObject({ conflicts: 1, corrected: 0, materialized: 0 });
       expect(await readAll(root)).toEqual(before);
     });
 

@@ -13,7 +13,7 @@ const CAUSES: readonly NeedsReviewCause[] = [
   "remote-public",
 ];
 
-describe("state wording", () => {
+describe("state wording (SYNC-27)", () => {
   const labels: readonly (readonly [Exclude<SyncState, "NEEDS_REVIEW">, string])[] = [
     ["NOT_CONFIGURED", "バックアップは未設定です"],
     ["SYNCED", "同期済み"],

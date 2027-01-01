@@ -1,4 +1,5 @@
 // Real Electron smoke for EDT-16 (2026-12-21): in an open Project the editor draws the image itself at its size;
+// Requirements: EDT-16 (specs/cm6-editor.md).
 // dragging its corner rewrites `|N%` (one undo restores it); the right-click menu aligns one image, written to the
 // front matter `image-align` (not the body); the Properties panel sets the document's default; the export preview
 // places image paragraphs by that property.

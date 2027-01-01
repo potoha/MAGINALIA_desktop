@@ -27,7 +27,7 @@
 | KNW-05 | テキスト PDF：ページごとに文字の層を読み、段落にまとめてページ番号をつける。文字の無いページ・PDF 全体に文字が無いことを問題として知らせる。パスワード付き・壊れた PDF は取り込まない |
 | KNW-06 | 取り込みの安全：拡張子と中身の不一致（PDF の印・ZIP の印）を拒否する。1 ファイル 100MB、1 回 50 ファイルまで。ファイルは main が OS の画面で選び、renderer はパスを送らず受け取らない |
 | KNW-07 | 検索：取り込んだ全文書の本文を検索し、文書名・ページ・前後の抜粋を返す。新しく取り込むと索引を作り直す |
-| KNW-08 | 画面とコマンド：「資料」ダイアログ（一覧・検索・取り込み）。コマンド `maginalia.knowledge.open` / `import` / `search`。IPC 4 本（import / list / search / get）は送り主を確かめ、確かめられないときはすべて拒否する |
+| KNW-08 | 画面とコマンド：「資料」ダイアログ（一覧・検索・取り込み）。コマンド `maginalia.knowledge.open` / `import` / `search`。IPC 5 本（import / list / search / get / ocr）は送り主を確かめ、確かめられないときはすべて拒否する |
 
 ## 設計
 
@@ -114,3 +114,24 @@ apps/desktop/src/features/knowledge/
 - 本物の NDLOCR-Lite の出力形式は Reviewer の実装に合わせた推定で、Windows 実機では未確認。
 - 1 ページに複数の写真がある PDF では、一番大きい画像だけを OCR する。
 - 取り込みのたびに OCR を全ページ行うため、ページの多いスキャン PDF は時間がかかる（進み具合の表示はまだ無い）。 2 段以上のページは段の数だけ NDLOCR-Lite を起動するので、その分長くなる（コンテナの実測：1 回 約 8 秒、2 段 約 16 秒、4 段 約 31〜34 秒）。
+
+## 対応
+| ID | 関連コード | テスト |
+| --- | --- | --- |
+| KNW-01 | `features/knowledge/shared/normalized-document.ts`（`validateNormalizedDocument`、`detectSourceFormat`、`documentPlainText`） | `features/knowledge/shared/normalized-document.test.ts`；`features/knowledge/main/knowledge-store.test.ts`（壊れた記録を信用しない） |
+| KNW-02 | `features/knowledge/main/knowledge-store.ts`（`createKnowledgeStore`、`publishNow`） | `features/knowledge/main/knowledge-store.test.ts`。NOT VERIFIED：書き込みの途中で失敗したときに中途半端な文書が残らないこと（自動テストが無い。取り込み中にアプリを終了させて確かめる） |
+| KNW-03 | `features/knowledge/main/adapters/markdown-adapter.ts`（`adaptMarkdown`、`markdownInlineToText`） | `features/knowledge/main/adapters/adapters.test.ts` |
+| KNW-04 | `features/knowledge/main/adapters/docx-adapter.ts`（`adaptDocx`）；`features/knowledge/main/adapters/xml-lite.ts`（`parseXml`） | `features/knowledge/main/adapters/adapters.test.ts`。NOT VERIFIED：脚注・コメント・テキストボックスがあるときに問題として知らせること（それを含む DOCX を取り込んで確かめる） |
+| KNW-05 | `features/knowledge/main/adapters/pdf-adapter.ts`（`adaptPdf`、`pageLines`、`linesToParagraphs`） | `features/knowledge/main/adapters/adapters.test.ts`。NOT VERIFIED：パスワード付きの PDF を取り込まないこと（そのような PDF を取り込んで確かめる） |
+| KNW-06 | `features/knowledge/main/knowledge-main.ts`（`createKnowledgeHandlers`、`electronKnowledgePicker`、`MAX_FILES_PER_IMPORT`）；`features/knowledge/main/knowledge-store.ts`（`MAX_IMPORT_FILE_BYTES`） | `features/knowledge/main/knowledge-store.test.ts`（拡張子と中身の不一致）；`features/knowledge/main/knowledge-main.test.ts`。NOT VERIFIED：100MB を超えるファイルを断ること（大きいファイルを取り込んで確かめる） |
+| KNW-07 | `features/knowledge/main/knowledge-store.ts`（`normalizeForSearch`、`excerptAround`） | `features/knowledge/main/knowledge-store.test.ts` |
+| KNW-08 | `features/knowledge/manifest.ts`（`KNOWLEDGE_COMMANDS`）；`features/knowledge/renderer/knowledge-dialog.ts`（`createKnowledgeDialog`）；`features/knowledge/renderer/register.ts`（`registerKnowledge`）；`features/knowledge/main/knowledge-main.ts`（`registerKnowledgeMain`） | `features/knowledge/main/knowledge-main.test.ts`；`features/knowledge/boundary.test.ts`。NOT VERIFIED：「資料」ダイアログの一覧・検索・取り込みの画面（アプリで操作する） |
+| OCR-01 | `features/knowledge/main/adapters/image-adapter.ts`（`adaptImage`）；`features/knowledge/main/ocr/ocr-engine.ts`（`imageInfo`） | `features/knowledge/main/ocr/ocr.test.ts`；`test/knowledge-ocr-smoke.mjs`（`npm run smoke:knowledge-ocr`。2027-01-01 PASS。Windows では偽の実行ファイルの 4 項目を省略） |
+| OCR-02 | `features/knowledge/main/adapters/pdf-adapter.ts`（`adaptPdf`）；`features/knowledge/main/adapters/page-image.ts`（`addPageImage`） | `features/knowledge/main/ocr/ocr.test.ts` |
+| OCR-03 | `features/knowledge/main/ocr/ndlocr-engine.ts`（`createNdlocrEngine`、`parseNdlocrOutput`） | `features/knowledge/main/ocr/ocr.test.ts`。偽の NDLOCR を起動するテストは Windows でも走る（Windows に付属する C# コンパイラーで偽の実行ファイルを作る）。NOT VERIFIED：本物の NDLOCR-Lite（Windows の実機で使う） |
+| OCR-04 | `features/knowledge/main/ocr/ocr-engine.ts`（`ocrLinesToParagraphs`）；`features/knowledge/main/adapters/page-image.ts`（`addPageImage`） | `features/knowledge/main/ocr/ocr.test.ts`；`test/knowledge-ocr-smoke.mjs`（`npm run smoke:knowledge-ocr`。2027-01-01 PASS。Windows では偽の実行ファイルの 4 項目を省略） |
+| OCR-05 | `features/knowledge/main/adapters/page-image.ts`（`addPageImage`） | `features/knowledge/main/ocr/ocr.test.ts`；`test/knowledge-ocr-smoke.mjs`（`npm run smoke:knowledge-ocr`。2027-01-01 PASS。Windows では偽の実行ファイルの 4 項目を省略） |
+| OCR-06 | `features/knowledge/main/knowledge-store.ts`（`runOcr`）；`features/knowledge/shared/ipc-contract.ts`（`KNOWLEDGE_OCR_CHANNEL`）；`features/knowledge/renderer/register.ts`（`describeOcrRun`） | `features/knowledge/main/ocr/ocr.test.ts`；`features/knowledge/main/knowledge-main.test.ts`；`test/knowledge-ocr-smoke.mjs`（`npm run smoke:knowledge-ocr`。2027-01-01 PASS。Windows では偽の実行ファイルの 4 項目を省略）。NOT VERIFIED：結果が状態欄に出ること（smoke の成功時の確認は Windows では省略される） |
+| OCR-07 | `features/knowledge/shared/normalized-document.ts`（`validateNormalizedDocument`）；`features/knowledge/main/knowledge-store.ts`（`createKnowledgeStore`） | `features/knowledge/main/ocr/ocr.test.ts`；`test/knowledge-ocr-smoke.mjs`（`npm run smoke:knowledge-ocr`。2027-01-01 PASS。Windows では偽の実行ファイルの 4 項目を省略）。NOT VERIFIED：形の違う `origin`・`provenance.ocr` を信用しないこと（自動テストが無い。保存した記録を書き換えて一覧を開く） |
+| OCR-08 | `features/knowledge/main/ocr/ocr-engine.ts`（`NO_OCR_ENGINE`）；`features/knowledge/main/ocr/ndlocr-engine.ts`（`createNdlocrEngine`）；`main.ts`（`createNdlocrEngine`） | `features/knowledge/boundary.test.ts`（Electron を使わないこと、登録の呼び出しが 1 か所） |
+| OCR-09 | `features/knowledge/main/ocr/ndlocr-engine.ts`（`createNdlocrEngine`、`parsePageReaderOutput`）；`page_ocr.py` | `features/knowledge/main/ocr/ocr.test.ts`；`sidecars/reviewer/tests/test_page_ocr.py`。偽の NDLOCR と偽のページ読み取りを起動するテストは Windows でも走る。NOT VERIFIED：本物の NDLOCR-Lite と配布版のページ読み取り（Windows の実機で使う） |

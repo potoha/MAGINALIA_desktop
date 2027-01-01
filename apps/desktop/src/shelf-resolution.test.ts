@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Annotation, Book } from "@maginalia/format";
-import { serializeQuoteRef } from "@maginalia/writing-core";
+import { createQuoteExcerpt, serializeQuoteRef } from "@maginalia/writing-core";
 import { resolveShelfQuoteRefs, type CanonicalShelfEntities } from "./shelf-resolution";
 
 const ISBN = "9780306406157";
@@ -175,5 +175,16 @@ describe("canonical Shelf QuoteRef resolution", () => {
     });
     expect(afterRestart).toEqual(first);
     expect(fetcher).not.toHaveBeenCalled();
+  });
+});
+
+describe("a changed quotation under an excerpt (QIN-02)", () => {
+  it("is reported as excerpt-stale, not resolved by guessing", async () => {
+    const excerpt = createQuoteExcerpt("前の引用文です。", [[0, 3]], { lead: false, tail: true })!;
+    const result = await resolveShelfQuoteRefs(serializeQuoteRef({ quoteId: ANNOTATION_ID, mode: "normal", excerpt }), {
+      annotations: [annotation(REVIEWER_ANNOTATION_UUID)],
+      books: [book()]
+    });
+    expect(result).toMatchObject({ kind: "resolved", resolved: [], unresolved: [{ code: "excerpt-stale" }] });
   });
 });

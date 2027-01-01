@@ -2,6 +2,7 @@
 // the manuscript is wiped, found again under ファイル → この文書の前の状態を見る…, restored, the restore taken back, and
 // all of it still there after a restart and after a rename. Undo and redo (#74) belong to each document: they are there
 // again after a change of tab and after a restart, and the end of a branch left by writing on after undo is kept. No `.git` appears in the Project.
+// Requirements: DHI-03, DHI-04, DHI-06, DHI-08, DHI-09, DHI-10.
 // SHOTS=<folder> writes pictures. Usage: npm run build && node test/document-history-smoke.mjs
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";

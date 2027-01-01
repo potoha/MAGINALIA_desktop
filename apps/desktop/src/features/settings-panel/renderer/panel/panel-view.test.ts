@@ -46,6 +46,7 @@ const rowIds = (rig: Rig) => rig.root.findAll((e) => e.tagName === "article").ma
 const search = (rig: Rig) => rig.root.find((e) => e.className === "settings-panel-search-input")!;
 const status = (rig: Rig) => rig.root.find((e) => e.className === "settings-panel-status")!;
 
+// SET-02, SET-03, SET-04, SET-11, SET-13.
 describe("panel DOM: structure and rows (SET-03)", () => {
   it("renders a labelled panel with a nav, a search input and every setting row", () => {
     const rig = setup();

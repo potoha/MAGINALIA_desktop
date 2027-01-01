@@ -24,6 +24,7 @@ function mount(executeCommand?: (commandId: string) => unknown) {
   return { ...rig, toolbarButton };
 }
 
+// SET-09.
 describe("shortcuts toolbar (SET-15 UI, SET-10 command dispatch)", () => {
   it("has a labelled toolbar whose buttons dispatch the shared command ids", () => {
     const calls: string[] = [];

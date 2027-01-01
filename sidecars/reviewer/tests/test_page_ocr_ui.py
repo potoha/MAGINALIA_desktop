@@ -22,6 +22,7 @@ def _function(name: str) -> str:
     return re.search(rf"^function {name}\(.*$", INDEX_HTML, re.M).group(0)  # type: ignore[union-attr]
 
 
+# ORQ-09
 def test_ui_has_a_labelled_checkbox_that_does_not_mark_the_review_as_edited() -> None:
     assert re.search(r'<label class="check-row"><input id="pageOcrLineBreaks" type="checkbox"[^<]*<span>行ごとに改行する</span></label>', INDEX_HTML)
     assert not re.search(r'id="pageOcrLineBreaks"[^>]*\bname=', INDEX_HTML)  # not part of the saved form data

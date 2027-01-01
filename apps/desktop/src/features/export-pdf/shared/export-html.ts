@@ -4,7 +4,7 @@ import { findMediaReferences, type MediaSize } from "../../image-size/shared/med
 import { imageAlignFor, imageOnlyTargets, NO_IMAGE_ALIGNMENT, readImageAlignment, type ImageAlignment } from "../../image-size/shared/image-align";
 import { startsWithNoIndent, stripNoIndent } from "../../paragraph-indent/shared/no-indent";
 import { isMarkdownFenceClosing, openingMarkdownFence, parseMarkdownHeading } from "../../../renderer/markdown-fence";
-import { parseMarkdownListItem, parseTaskItem } from "../../../renderer/markdown-structure";
+import { parseMarkdownListItem, parseTaskItem, quoteParagraphs } from "../../../renderer/markdown-structure";
 import { numberExportHeadings } from "../../chapter-outline/shared/export-numbering";
 import { collectNotes, fillNoteCalls } from "../../special-syntax/shared/note-section";
 import { parseSpecialSyntax, rewrite } from "../../special-syntax/shared/special-syntax";
@@ -168,8 +168,8 @@ function blockHtml(block: ExportDocumentBlock, images: ExportImageAssets, alignm
     return `<p class="body-paragraph${flush ? " no-indent" : ""}${imageAlignClass(text, alignment)}">${inline(text.replace(/\r?\n$/u, "").replace(/\r?\n/gu, "\n"), images)}</p>`;
   }
   if (block.kind === "blockquote") {
-    const text = block.markdown.split(/\r?\n/gu).filter((line) => line.length > 0).map((line) => line.replace(/^>\s?/u, "")).join("\n");
-    return `<blockquote>${inline(text, images)}</blockquote>`;
+    const paragraphs = quoteParagraphs(block.markdown.split(/\r?\n/gu).filter((line) => line.length > 0));
+    return `<blockquote>${paragraphs.map((paragraph) => inline(paragraph, images)).join("\n")}</blockquote>`;
   }
   if (block.kind === "code") {
     const lines = block.markdown.split(/\r?\n/gu);

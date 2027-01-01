@@ -13,6 +13,7 @@ function setup(overrides: Partial<UserGuideDependencies> = {}) {
   return { url, isOnline: () => true, fetch, openExternal, openPath, exists: () => true, files: ["index.html", "guide.pdf"], ...overrides, spies: { openExternal, openPath, fetch } };
 }
 
+// INS-10
 describe("openUserGuide", () => {
   it("opens the site when it answers", async () => {
     const guide = setup();

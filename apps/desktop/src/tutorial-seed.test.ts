@@ -27,6 +27,7 @@ async function withShelf(run: (root: string) => Promise<void>): Promise<void> {
   }
 }
 
+// TUT-06
 describe("Tutorial Shelf seed materialization", () => {
   it("adds missing v0.1 records idempotently and preserves the marker, library, and existing bytes", async () => {
     await withShelf(async (shelfRoot) => {

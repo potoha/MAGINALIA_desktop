@@ -1,4 +1,5 @@
 // NTF: typesets 頭注・脚注 page by page with the built PDF path, horizontal and vertical, with the usual look and with
+// NTF-01: makes the PDFs to look at.
 // 注の書式設定 on. Usage: electron test/note-pages-pdf.cjs <dist> <outDir> <userDataDir>
 const { app, BrowserWindow } = require("electron");
 const path = require("path");

@@ -39,7 +39,7 @@ describe("history tree (#74)", () => {
     }
   });
 
-  it("keeps the abandoned branch, and reaches every state from any other", async () => {
+  it("DHI-11: keeps the abandoned branch, and reaches every state from any other", async () => {
     const page = editor("一");
     const keeper = createTreeKeeper({ surface: page.surface, api: () => null, now: () => 0 });
     keeper.enter("a");
@@ -73,7 +73,7 @@ describe("history tree (#74)", () => {
     expect(labels(keeper.rows()!.rows)).toEqual(["「漢字」を追加", "*はじめの状態"]);
   });
 
-  it("is the same tree after closing, with a change made elsewhere as a step of its own", async () => {
+  it("DHI-12: is the same tree after closing, with a change made elsewhere as a step of its own", async () => {
     const api = memory();
     const first = editor("本文");
     const before = createTreeKeeper({ surface: first.surface, api: () => api, now: () => 0 });
@@ -92,7 +92,7 @@ describe("history tree (#74)", () => {
     expect(second.surface.body()).toBe("本文");
   });
 
-  it("drops side branches first, then the beginning, and stays readable", () => {
+  it("DHI-12: drops side branches first, then the beginning, and stays readable", () => {
     const tree = createTree(0);
     let text = "";
     const write = (next: string, at: number) => { addStep(tree, spliceBetween(text, next), () => text, at); text = next; };

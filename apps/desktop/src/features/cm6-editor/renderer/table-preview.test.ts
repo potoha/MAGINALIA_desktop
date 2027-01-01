@@ -32,6 +32,7 @@ const type = (state: EditorState, text: string, event = "input.type"): EditorSta
   state.update({ ...state.replaceSelection(text), userEvent: event } as TransactionSpec).state;
 const erase = (state: EditorState, from: number, to: number): EditorState => state.update({ changes: { from, to }, userEvent: "delete" }).state;
 
+// NTB-06: a table drawn in the writing view (EDT-18).
 describe("the drawing of a table (EDT-18)", () => {
   it.each([["outside", DOC.length], ["in a cell", at("1868", 1)]])("never shows bars or the divider row with the caret %s", (_name, cursor) => {
     const text = shownText(open(DOC, cursor));
@@ -55,7 +56,7 @@ describe("the drawing of a table (EDT-18)", () => {
     }
   });
 
-  it("does not take a code fence or a lone bar for a table", () => {
+  it("EDT-13: does not take a code fence or a lone bar for a table", () => {
     expect(findTables("```\n| a | b |\n|---|---|\n```\n")).toHaveLength(0);
     expect(findTables("a | b\n本文\n")).toHaveLength(0);
     let state = open(DOC, 0);

@@ -138,6 +138,16 @@ describe("Reviewer to Private Shelf sync adapter", () => {
     expect(seen.map((record) => record.provenanceDerived)).toEqual([true, undefined]);
   });
 
+  it("only reads from the Reviewer: nothing on the Shelf is written back (REV-58)", async () => {
+    const options = adapterOptions([page([reviewerRow("annotation-1", "引用")], 1, 0, 2)]);
+    const materialize = vi.fn(async () => fakeMaterialization({ corrected: 1 }));
+    const sync = createReviewerShelfSyncAdapter({ ...options, materialize });
+    expect(await sync("unused-by-fake-materializer")).toMatchObject({ kind: "completed" });
+    const calls = vi.mocked(options.reviewerFetcher).mock.calls;
+    expect(calls.length).toBeGreaterThan(0);
+    expect(calls.map(([, init]) => [init?.method ?? "GET", init?.body])).toEqual(calls.map(() => ["GET", undefined]));
+  });
+
   it("forwards provenanceSupplemented and its supplement values to the materializer (REV-48)", async () => {
     const supplementedRow = {
       ...reviewerRow("annotation-1", "補足"), sourceKind: "selfpublish", getDate: "202603040000", provenanceSupplemented: true,

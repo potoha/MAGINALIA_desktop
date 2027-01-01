@@ -1,3 +1,4 @@
+// 仕様: SLF-02
 import { describe, expect, it, vi } from "vitest";
 import {
   isDirty,
@@ -650,6 +651,8 @@ describe("WritingController", () => {
 
     expect(result.kind).toBe("inserted");
     expect(surface.appliedEdits).toHaveLength(1);
+    // SLF-02: the marker goes where the cursor is.
+    expect(surface.appliedEdits[0]).toMatchObject({ range: { start: 2, end: 2 } });
     expect(surface.text).toContain(
       '<!-- maginalia:quote-ref v1 {"quoteId":"reviewer-annotation-1","mode":"normal"} -->'
     );
@@ -723,7 +726,19 @@ describe("WritingController", () => {
     expect(surface.appliedEdits).toHaveLength(1);
   });
 
-  it("rejects a quotation target after an edit", async () => {
+  it("EDT-01: refuses an editor command whose target is no longer current", async () => {
+    const { controller, surface } = makeHarness();
+    await openDefault(controller);
+    const target = controller.captureInsertionTarget()!;
+    surface.edit("newer");
+
+    const result = controller.applyCommandEdit({ ...target, replacement: "x" }, { start: 0, end: 0 });
+
+    expect(result).toMatchObject({ kind: "error", code: "stale-target" });
+    expect(surface.appliedEdits).toHaveLength(0);
+  });
+
+  it("EDT-01: rejects a quotation target after an edit", async () => {
     const { controller, surface } = makeHarness();
     await openDefault(controller);
     const target = controller.captureInsertionTarget();

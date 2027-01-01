@@ -108,6 +108,8 @@ describe("one Workdesk backup that holds its child Projects (SYNC-34)", () => {
     await writeFile(deskA, "projects/卒論/assets/図.png", "png");
     await writeFile(deskA, "projects/演習/notes/消す.md", "あとで消す\n");
     await writeFile(deskA, "projects/私物/日記.txt", "Project ではない\n");
+    await writeFile(deskA, "projects/卒論/.maginalia/knowledge/doc-1/original.pdf", "%PDF-1.4\n");
+    await writeFile(deskA, "projects/卒論/.env", "TOKEN=ghp_1234567890abcdefghij1234567890\n");
     const bare = host.controls.repoPath(host.login, "maginalia-workdesk-bbcdef60");
     const sent = () => git.listFiles({ fs: gitFs(), gitdir: bare, ref: "main" });
     const at = (desk: string, path: string) => fs.readFile(join(desk, ...path.split("/")), "utf8");
@@ -117,7 +119,7 @@ describe("one Workdesk backup that holds its child Projects (SYNC-34)", () => {
     expect(created).toMatchObject({ kind: "done", status: { state: "SYNCED", unsent: false, projects: { include: true, included: 2, independent: 0, outside: 0 } } });
     const first = await sent();
     expect(first).toEqual(expect.arrayContaining(["projects/卒論/manuscript.md", "projects/卒論/notes/構想.md", "projects/演習/notes/消す.md"]));
-    expect(first.filter((path) => /\.git\/|assets\/|私物/u.test(path))).toEqual([]);
+    expect(first.filter((path) => /\.git\/|assets\/|私物|\.maginalia\/knowledge\/|\.env$/u.test(path))).toEqual([]);
     expect(host.controls.repoRecord(host.login, "maginalia-project-bbcdef61")).toBeNull();
 
     // Seen from the Project, its backup is the Workdesk's; syncing there sends the Workdesk.
@@ -145,6 +147,7 @@ describe("one Workdesk backup that holds its child Projects (SYNC-34)", () => {
     expect(a.received).toContain(deskA);
 
     // Its own destination: the Workdesk lets go of it by itself at the next sync.
+    const past = bareHead(bare)!;
     const own = await a.invoke<BackupActionResult>(BACKUP_CREATE_DESTINATION_CHANNEL, { projectId: "thesis", send: "manual" });
     expect(own.message).toContain("次に Workdesk を同期したときに外れます");
     expect(bareHead(host.controls.repoPath(host.login, "maginalia-project-bbcdef61"))).toBe(await readMain(join(deskA, "projects", "卒論")));
@@ -152,6 +155,10 @@ describe("one Workdesk backup that holds its child Projects (SYNC-34)", () => {
     expect(await a.status()).toMatchObject({ unsent: true, projects: { included: 1, independent: 1 } });
     expect((await a.sync()).kind).toBe("done");
     expect((await sent()).filter((path) => path.startsWith("projects/")).every((path) => path.startsWith("projects/演習/"))).toBe(true);
+    // Only the Project's UUID tells other PCs, and the earlier versions are left as they were.
+    const note = await git.readBlob({ fs: gitFs(), gitdir: bare, oid: bareHead(bare)!, filepath: ".maginalia/workdesk-independent-projects.json" });
+    expect(JSON.parse(Buffer.from(note.blob).toString("utf8"))).toEqual({ schemaVersion: 1, projects: ["bbcdef61-2222-4333-8444-555555555555"] });
+    expect(await git.isDescendent({ fs: gitFs(), gitdir: bare, oid: bareHead(bare)!, ancestor: past, depth: -1 })).toBe(true);
     expect(await at(deskA, "projects/卒論/manuscript.md")).toContain("第二稿");
 
     // On B its files stay, and B does not put it back.

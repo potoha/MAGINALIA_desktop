@@ -5,6 +5,7 @@ import path from "node:path";
 import sharp from "sharp";
 import { assertElectronSmokeMarker, runElectronSmoke } from "./electron-smoke-launcher.mjs";
 
+// EXP-04: the app exports a real PDF with the bundled engine.
 const marker = "MAGINALIA_ELECTRON_EXPORT_SMOKE_OK";
 const annotationId = "e5c6d7a8-9012-4b3c-8d7e-6f5a4b3c2d1e";
 const dirtyChildAnnotationId = "f6d7e8a9-0123-4c5d-9e8f-7a6b5c4d3e2f";
@@ -13,6 +14,7 @@ const quote = "これはExport smokeの解決済み引用です。";
 const dirtyChildQuote = "これはExport smokeの未保存子引用です。";
 const title = "Export Smoke Book";
 const author = "Export Smoke Author";
+// CNT-01: the exported Markdown carries the full citation form, after Synced Blocks are composed.
 const captureId = "capture-export-smoke";
 const canonicalAnnotationId = "ann:01ARZ3NDEKTSV4RRFFQ69G5FAV";
 const dirtyChildCanonicalAnnotationId = "ann:01ARZ3NDEKTSV4RRFFQ69G5FB0";

@@ -7,6 +7,7 @@ import { parseXml, XmlParseError } from "./xml-lite";
 
 const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
 
+// KNW-03
 describe("Markdown adapter (KNW-03)", () => {
   it("reads headings, paragraphs, lists, quotes, code and tables in reading order", () => {
     const output = adaptMarkdown(utf8([
@@ -57,6 +58,7 @@ describe("Markdown adapter (KNW-03)", () => {
   });
 });
 
+// KNW-04
 describe("DOCX adapter (KNW-04)", () => {
   it("reads headings by style, paragraphs, list items, tables, images and the core title", () => {
     const body = [
@@ -106,6 +108,7 @@ describe("xml-lite", () => {
   });
 });
 
+// KNW-05
 describe("PDF adapter (KNW-05)", () => {
   it("joins lines into paragraphs", () => {
     expect(pageLines([{ str: "a", hasEOL: false }, { str: "b", hasEOL: true }, { str: "", hasEOL: true }, { str: "c" }])).toEqual(["ab", "", "c"]);

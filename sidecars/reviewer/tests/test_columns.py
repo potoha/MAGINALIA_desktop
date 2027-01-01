@@ -1,3 +1,4 @@
+# 仕様: REV-14, REV-15, REV-16
 from marginalia_reviewer.candidates import ocr_columns, ocr_transcription
 from marginalia_reviewer.columns import detect_columns, order_regions
 

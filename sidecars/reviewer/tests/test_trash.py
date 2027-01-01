@@ -1,6 +1,8 @@
+# 仕様: REV-06, REV-08, REV-09, REV-19, REV-20, REV-21, REV-22, REV-23, REV-24, REV-25, REV-26, REV-27
 """Trash (soft delete / restore / purge) for quotes, pages and imports."""
 from __future__ import annotations
 
+import logging
 import os
 import re
 import shutil
@@ -376,6 +378,22 @@ def test_purge_of_a_page_keeps_the_unrotated_original_of_other_pages_and_removes
     assert delete(client, headers, f"/api/pages/{page_id}").status_code == 200
     assert delete(client, headers, f"/api/trash/page/{page_id}").status_code == 200
     assert not image.exists()
+
+
+def test_purging_a_page_keeps_a_file_that_another_page_references_as_its_original(tmp_path: Path) -> None:
+    client, headers = make_client(tmp_path)
+    import_bundle(client, headers, tmp_path, [cap("c1", 12), cap("d1", 40)])
+    ids = annotation_ids(client)
+    page_id, other_page = page_of(client, ids["c1"]), page_of(client, ids["d1"])
+    image = Path(sql(tmp_path, "SELECT image_path FROM pages WHERE id=?", (page_id,))[0][0])
+    other_image = Path(sql(tmp_path, "SELECT image_path FROM pages WHERE id=?", (other_page,))[0][0])
+    assert image != other_image
+    # Only original_image_path of the other page points at this file.
+    sql(tmp_path, "UPDATE pages SET original_image_path=? WHERE id=?", (str(image), other_page))
+    assert delete(client, headers, f"/api/pages/{page_id}").status_code == 200
+    purged = delete(client, headers, f"/api/trash/page/{page_id}")
+    assert purged.status_code == 200 and purged.json()["filesFailed"] == 0
+    assert image.is_file()
 
 
 def test_purge_import_removes_rows_and_the_extracted_directory(tmp_path: Path) -> None:
@@ -867,6 +885,24 @@ def test_sweep_moves_old_orphans_into_dot_orphaned_and_never_deletes(tmp_path: P
     assert not again.exists()
     assert (imports_dir / ".orphaned" / f"{name}.1" / "images" / "x.jpg").is_file()
     assert (moved / "images" / "x.jpg").is_file()
+
+
+def test_sweep_logs_a_failed_move_without_the_absolute_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    client, headers = make_client(tmp_path)
+    import_bundle(client, headers, tmp_path, [cap("c1", 12)])
+    orphan = _orphan(tmp_path / "workspace" / "imports")
+    _age(orphan)
+
+    def locked(self: Path, target: object) -> None:
+        raise PermissionError(13, "locked", str(self), None, str(target))  # the OS message names both full paths
+
+    monkeypatch.setattr(Path, "rename", locked)
+    with caplog.at_level(logging.INFO, logger="marginalia_reviewer"):
+        create_app(Settings(workspace=tmp_path / "workspace"))
+    assert orphan.name in caplog.text and "PermissionError" in caplog.text
+    assert tmp_path.name not in caplog.text
 
 
 def test_sweep_does_nothing_when_the_imports_table_is_empty(tmp_path: Path) -> None:

@@ -1,4 +1,4 @@
-import { parseMarkdownHeading } from "./markdown-fence";
+import { isMarkdownFenceClosing, openingMarkdownFence, parseMarkdownHeading, type MarkdownFence } from "./markdown-fence";
 
 export interface MarkdownListItem {
   readonly ordered: boolean;
@@ -34,3 +34,23 @@ export function isMarkdownBlockquoteLine(line: string): boolean {
 }
 
 export { parseMarkdownHeading };
+
+/**
+ * A quotation's lines without their `>`, cut where inline syntax cannot pair across: at each empty quoted line outside
+ * a fenced block. Every export reads inline code this way; joining the parts with "\n" gives the whole text back.
+ */
+export function quoteParagraphs(lines: readonly string[]): readonly string[] {
+  const parts: string[][] = [];
+  let fence: MarkdownFence | null = null;
+  let open = false;
+  for (const line of lines.map((quoted) => quoted.replace(/^>\s?/u, ""))) {
+    const blank = fence === null && /^[\s>]*$/u.test(line);
+    if (blank || !open) parts.push([line]);
+    else parts.at(-1)!.push(line);
+    open = !blank;
+    if (fence !== null) {
+      if (isMarkdownFenceClosing(line, fence)) fence = null;
+    } else fence = openingMarkdownFence(line);
+  }
+  return parts.map((part) => part.join("\n"));
+}

@@ -240,6 +240,40 @@ describe("LibraryService search and quotation resolution", () => {
       expect(result.results).toHaveLength(100);
       expect(result.results[0].annotationId).toBe(annotationId(0));
       expect(result.results[99].annotationId).toBe(annotationId(99));
+      // SLF-01: a query with more matches than that is bounded the same way.
+      expect(searchResults(service.searchForOwner(owner, openedResult.library.libraryId, "Quote")).results)
+        .toHaveLength(100);
+    });
+  });
+
+  it("ignores letter case and full or half width, and finds by title or author alone (SLF-01)", async () => {
+    await withTempDirectory(async (directory) => {
+      const root = await createSearchFixture(directory);
+      await writeRecord(root, 3, generatedBookId(3), {}, { quote: "カタカナの引用" });
+      const owner = {};
+      const service = new LibraryService();
+      const openedResult = opened(await service.openForOwner(owner, root));
+      const ids = (query: string) => searchResults(service.searchForOwner(owner, openedResult.library.libraryId, query))
+        .results.map((result) => result.annotationId);
+
+      expect(ids("ＮＥＥＤＬＥ　ＱＵＯＴＥ")).toEqual([annotationId(1)]);
+      expect(ids("ｶﾀｶﾅ")).toEqual([annotationId(3)]);
+      expect(ids("third TITLE")).toEqual([annotationId(2)]);
+      expect(ids("著者")).toEqual([annotationId(0)]);
+    });
+  });
+
+  it("opens and searches a Shelf with conflicting markers, and says so (SLF-01)", async () => {
+    await withTempDirectory(async (directory) => {
+      const root = await createSearchFixture(directory);
+      await writeFile(path.join(root, "one.magi"), "version = 1\ntype = shelf\nid = 11111111-1111-4111-8111-111111111111\n", "utf8");
+      await writeFile(path.join(root, "two.magi"), "version = 1\ntype = shelf\nid = 22222222-2222-4222-8222-222222222222\n", "utf8");
+      const owner = {};
+      const service = new LibraryService();
+      const openedResult = opened(await service.openPrivateShelfForOwner(owner, root));
+
+      expect(openedResult.folderIdentityRecovery?.code).toBe("marker-conflict");
+      expect(searchResults(service.searchForOwner(owner, openedResult.library.libraryId, "")).results).toHaveLength(3);
     });
   });
 

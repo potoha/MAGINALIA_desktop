@@ -197,12 +197,9 @@ function digest(parts: readonly string[]): string {
   return hash.digest("hex").slice(0, 32);
 }
 
-/** The Shelf as the index saw it: ids, words and memos of every book and annotation (in memory, no file access). */
+/** The Shelf as the index saw it: exactly what is indexed from it (in memory, no file access). */
 export function shelfFingerprint(entities: ShelfEntitiesLike): string {
-  const parts: string[] = [];
-  for (const book of entities.books) parts.push(`b:${book.id}:${book.title ?? ""}:${book.authors?.join("、") ?? ""}:${book.publisher ?? ""}:${book.year ?? ""}:${book.url ?? ""}`);
-  for (const annotation of entities.annotations) parts.push(`a:${annotation.id}:${annotation.quote}:${annotation.privateMemo ?? ""}:${annotation.comment ?? ""}:${annotation.location?.page ?? ""}`);
-  return digest(parts.sort());
+  return digest(shelfEntries(entities).map((entry) => JSON.stringify(entry)).sort());
 }
 
 async function statPart(file: string, label: string): Promise<string> {

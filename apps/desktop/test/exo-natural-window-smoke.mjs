@@ -1,3 +1,5 @@
+// NWN-01, NWN-02, NWN-03, NWN-04, NWN-05, NWN-06, NWN-07, NWN-08, NWN-09, NWN-10, NWN-11, NWN-12, NWN-13: native windows on the real app.
+// NTB-01: the bar keeps its place after a resize.
 // Real Electron smoke for natural's native windows (N5). Unit 1: the core foundation, driven through
 // `window.maginalia.exoWindows` and `window.open`: which windows may open, what a child can reach, its events, and
 // that no child outlives the main window; then natural's dedicated work windows. SHOTS=<folder> writes pictures.

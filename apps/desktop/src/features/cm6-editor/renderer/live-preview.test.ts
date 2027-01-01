@@ -1,9 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ensureSyntaxTree } from "@codemirror/language";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { EditorSelection, EditorState } from "@codemirror/state";
 import type { Decoration, DecorationSet } from "@codemirror/view";
-import { canShiftHeadingLabels, headingLabels, livePreviewDecorationsForTest, quotePreviewField, setQuotePreviewEffect, syncedPreviewField, updateHeadingLabels, type QuotePreviewMap } from "./live-preview";
+import { canShiftHeadingLabels, headingLabels, livePreview, livePreviewDecorationsForTest, quotePreviewField, setQuotePreviewEffect, syncedPreviewField, updateHeadingLabels, type QuotePreviewMap } from "./live-preview";
+import { tablePreviewField } from "./table-preview";
 
 function stateOf(doc: string, cursor = doc.length, quotes: QuotePreviewMap = new Map()): EditorState {
   let state = EditorState.create({ doc, selection: EditorSelection.cursor(cursor), extensions: [markdown({ base: markdownLanguage }), quotePreviewField, syncedPreviewField] });
@@ -72,6 +74,7 @@ describe("live preview: 字下げなし `<<` (EDT-15)", () => {
   });
 });
 
+// SYN-08, SYN-11: numbers and 傍点 in the editor.
 describe("live preview: note numbers and 傍点 (#174)", () => {
   const chips = (doc: string, cursor?: number): string[] => list(livePreviewDecorationsForTest(stateOf(doc, cursor)))
     .map((item) => (item.decoration.spec.widget as { label?: string } | undefined)?.label).filter((label): label is string => label !== undefined);
@@ -88,6 +91,7 @@ describe("live preview: note numbers and 傍点 (#174)", () => {
       for (const cursor of [2, undefined]) expect(() => livePreviewDecorationsForTest(stateOf(`${doc}\n\n末尾`, cursor)), doc).not.toThrow();
     }
   });
+  // NTB-07: the new marks in the writing view.
   it("shows strike, underline, highlight, check boxes and rules, and the raw marks under the cursor", () => {
     const doc = "~~消~~<u>線</u>==色== a == b `==c==`\n\n- [ ] まだ\n- [x] 済み\n\n---\n\n末尾";
     const found = (cursor?: number) => list(livePreviewDecorationsForTest(stateOf(doc, cursor)));
@@ -169,3 +173,88 @@ describe("live preview: incremental chapter number labels (Issue 8)", () => {
   });
 });
 
+
+/** The text, class and title of every widget, drawn into a stand-in for the DOM. */
+function drawn(doc: string, cursor = doc.length, quotes: QuotePreviewMap = new Map()) {
+  const element = () => {
+    const made = { className: "", textContent: "", title: "", dataset: {} as Record<string, string>,
+      setAttribute: () => undefined, addEventListener: () => undefined,
+      append: (...children: { textContent: string }[]) => { for (const child of children) made.textContent += child.textContent; } };
+    return made;
+  };
+  vi.stubGlobal("document", { createElement: element });
+  return list(livePreviewDecorationsForTest(stateOf(doc, cursor, quotes)))
+    .filter((item) => item.decoration.spec.widget !== undefined)
+    .map((item) => (item.decoration.spec.widget as { toDOM(): ReturnType<typeof element> }).toDOM());
+}
+
+describe("live preview: quotations in the sentence (QIN-02, QIN-04)", () => {
+  it("draws an inline quotation inline with a dotted underline", () => {
+    const [widget] = drawn(`彼は${INLINE}と言う。`, 0, new Map([[INLINE, { state: "resolved", display: "inline", text: "思想" }]]));
+    expect(widget).toMatchObject({ className: "cm-mg-quote", textContent: "「思想」", dataset: { quoteDisplay: "inline", quoteState: "resolved" } });
+    const css = readFileSync(new URL("./cm6-editor.css", import.meta.url), "utf8");
+    expect(css).toMatch(/\.cm-mg-quote\[data-quote-display="inline"\] \{[^}]*border-bottom: 1px dotted/u);
+  });
+
+  it("draws a stale excerpt as unresolved", () => {
+    const [widget] = drawn(`彼は${INLINE}と言う。`, 0, new Map([[INLINE, { state: "unresolved", display: "inline", reason: "引用元の文が変わった" }]]));
+    expect(widget).toMatchObject({ textContent: "〔引用：未解決〕", title: "引用元の文が変わった" });
+  });
+});
+
+describe("live preview: Markdown marks (EDT-03)", () => {
+  const doc = "# 見出し\n\n*斜* と **太** と `code` と [名](https://a.test)\n\n```\nx\n```\n\n末尾";
+  const hidden = (cursor: number): string[] => list(livePreviewDecorationsForTest(stateOf(doc, cursor)))
+    .filter((item) => item.from !== item.to && item.decoration.spec.widget === undefined && item.decoration.spec.class === undefined)
+    .map((item) => doc.slice(item.from, item.to));
+
+  it("hides the marks of headings, emphasis, code and links, and gives fences their line look", () => {
+    expect(hidden(doc.length)).toEqual(["# ", "*", "*", "**", "**", "`", "`", "[", "](https://a.test)"]);
+    const found = list(livePreviewDecorationsForTest(stateOf(doc)));
+    expect(lineClasses(found, doc.indexOf("```"))).toContain("cm-md-fence");
+    expect(lineClasses(found, doc.indexOf("x\n"))).toContain("cm-md-fence");
+  });
+
+  it("shows the marks only of the element that the cursor touches", () => {
+    expect(hidden(doc.indexOf("太"))).toEqual(["# ", "*", "*", "`", "`", "[", "](https://a.test)"]);
+  });
+});
+
+describe("live preview: MAGINALIA markers (EDT-04)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("shows a resolved quotation with its source, and an unresolved one as such", () => {
+    const doc = `${QUOTE}\n\n末尾`;
+    expect(drawn(doc, doc.length, new Map([[QUOTE, { state: "resolved", text: "引用文", provenance: "山田、『本』、p.1" }]]))[0]!.textContent)
+      .toBe("「引用文」（山田、『本』、p.1）");
+    expect(drawn(doc, doc.length, new Map([[QUOTE, { state: "unresolved" }]]))[0]!.textContent).toBe("〔引用：未解決〕");
+  });
+
+  it("labels a synced block marker inside a sentence with its target", () => {
+    expect(drawn('前 <!-- maginalia:synced-block v1 {"target":"1.md"} --> 後\n\n末尾')[0]!.textContent).toBe("⧉ 同期ブロック：1.md");
+  });
+});
+
+describe("live preview: lists and images (EDT-10)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const doc = "- 一\n  * 二\n    + 三\n\n![図の説明](a.png)\n\n末尾";
+
+  it("shows bullets by depth and an image as a chip", () => {
+    const widgets = drawn(doc).map((item) => item.textContent);
+    expect(widgets.slice(0, 3)).toEqual(["•", "◦", "▪"]);
+    expect(widgets[3]).toContain("🖼 図の説明");
+  });
+
+  it("returns to the marks where the cursor touches", () => {
+    expect(drawn(doc, 0).map((item) => item.textContent).slice(0, 2)).toEqual(["◦", "▪"]);
+    expect(drawn(doc, doc.indexOf("図の説明"))).toHaveLength(3);
+  });
+});
+
+describe("live preview off (EDT-13)", () => {
+  it("adds nothing, so a table stays as its text", () => {
+    const state = EditorState.create({ doc: "| a |\n|---|\n| 1 |", extensions: [livePreview(false)] });
+    expect(livePreview(false)).toEqual([]);
+    expect(state.field(tablePreviewField, false)).toBeUndefined();
+  });
+});

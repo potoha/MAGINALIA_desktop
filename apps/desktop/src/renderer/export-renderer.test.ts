@@ -87,6 +87,7 @@ function success(
   return { kind: "resolved", sources, resolved: refs, unresolved: [] };
 }
 
+// PRV-08: export still works without the old preview.
 describe("resolved Markdown renderer", () => {
   it("renders one QuoteRef as a readable quote with minimal provenance and no internal IDs", () => {
     const quoteMarker = marker(ANNOTATION_A);
@@ -284,6 +285,7 @@ describe("resolved Markdown renderer", () => {
   });
 });
 
+// MOD-07: the export.quote hook.
 describe("MOD export.quote hook (0.2.17)", () => {
   it("hands over each quotation in reading order with the auto-completed citation, and applies overrides", () => {
     const first = marker(ANNOTATION_A);
@@ -315,6 +317,7 @@ describe("MOD export.quote hook (0.2.17)", () => {
   });
 });
 
+// PRV-03, PRV-04: the preview renders like the export and marks what would stop it.
 describe("preview mode (never blocks, marks what an export would stop on)", () => {
   const preview = { mode: "preview" as const };
 
@@ -380,5 +383,35 @@ describe("preview mode (never blocks, marks what an export would stop on)", () =
     if (result.kind !== "rendered") return;
     expect(result.text).toContain("本文");
     expect(result.issues).toMatchObject([{ code: "reference-marker-conflict" }]);
+  });
+});
+
+describe("what export does with quotations it must not show", () => {
+  const stale = (text: string): ReviewerResolutionResult => ({
+    kind: "resolved",
+    sources: [],
+    resolved: [],
+    unresolved: [{ occurrence: { offset: 0, marker: text, quoteRef: { quoteId: ANNOTATION_A, mode: "normal" } }, quoteRef: { quoteId: ANNOTATION_A, mode: "normal" }, code: "excerpt-stale" }]
+  });
+
+  it("QIN-02: stops on a stale excerpt, and the preview shows an unresolved mark", () => {
+    const text = marker(ANNOTATION_A);
+    expect(renderResolvedMarkdown(snapshot(text), stale(text))).toMatchObject({ kind: "blocked", code: "unresolved-quote" });
+    expect(renderResolvedMarkdown(snapshot(text), stale(text), { mode: "preview" })).toMatchObject({ kind: "rendered", text: expect.stringContaining("〔引用：未解決〕") });
+  });
+
+  it("QIN-01: stops on a non-canonical v2 marker and leaves the manuscript as it was", () => {
+    const text = `<!-- maginalia:quote-ref v2 {"quoteId":"${ANNOTATION_A}","mode":"normal","display":"block"} -->`;
+    const input = snapshot(text);
+    expect(renderResolvedMarkdown(input, { kind: "resolved", sources: [], resolved: [], unresolved: [] })).toMatchObject({ kind: "blocked", code: "unresolved-quote" });
+    expect(input.currentText).toBe(text);
+  });
+
+  it("QIN-04: the preview keeps an inline quotation inside its sentence", () => {
+    const quoteRef = { quoteId: ANNOTATION_A, mode: "normal" as const, display: "inline" as const };
+    const inline = serializeQuoteRef(quoteRef);
+    const item = { ...resolved(ANNOTATION_A, 2, "一行目\n二行目"), quoteRef, occurrence: { offset: 2, marker: inline, quoteRef } };
+    const result = renderResolvedMarkdown(snapshot(`彼は${inline}と言う。`), { kind: "resolved", sources: [sourceA], resolved: [item], unresolved: [] }, { mode: "preview" });
+    expect(result.kind === "rendered" && result.text).toMatch(/^彼は「一行目 二行目」（[^\n]+）と言う。/u);
   });
 });

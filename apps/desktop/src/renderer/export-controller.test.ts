@@ -1,6 +1,7 @@
 // 仕様: OUT-01, OUT-02, OUT-03, OUT-04
 import { openDocument, serializeQuoteRef, type DocumentState } from "@maginalia/writing-core";
 import { describe, expect, it, vi } from "vitest";
+import { adaptBookSource, type IsbnBookSource } from "@maginalia/source-core";
 import type {
   ResolveExportRequest,
   ResolveExportResult,
@@ -345,6 +346,7 @@ describe("MOD export hooks (0.2.17)", () => {
       writing: new FakeWriting({ documentId: "a", text: "# A\n" }),
       view,
       modHooks: {
+        // MOD-07: a failing hook does not stop the export.
         transformQuotes: async () => { throw new Error("no quotes expected"); },
         transformDocument: async (input) => ({ output: { ...input, text: `${input.text}<!-- mod -->\n` }, failures: [{ modId: "dev.example.bad", message: "boom" }] })
       }
@@ -368,5 +370,53 @@ describe("MOD export hooks (0.2.17)", () => {
     await controller.exportMarkdown();
     expect(writes[0]?.text).toBe("# A\n");
     expect(controller.getState().status).toBe("success");
+  });
+});
+
+describe("citation notation at export (CNT-01)", () => {
+  const source = adaptBookSource({ isbn13: "9780306406157", title: "開かれた作品", authors: ["エーコ"], publisher: "青土社", publishedDate: "1990" }) as IsbnBookSource;
+  const marker = (id: string) => serializeQuoteRef({ quoteId: id, mode: "normal" });
+
+  const resolveComposed = async (request: ResolveExportRequest): Promise<ResolveExportResult> => ({
+    kind: "resolved",
+    exportId: "export-1",
+    documentId: request.documentId,
+    revision: request.revision,
+    resolution: {
+      kind: "resolved",
+      sources: [source],
+      unresolved: [],
+      resolved: ["q1", "q2", "hidden"].filter((id) => request.currentText.includes(marker(id))).map((id) => ({
+        occurrence: { offset: request.currentText.indexOf(marker(id)), marker: marker(id), quoteRef: { quoteId: id, mode: "normal" as const } },
+        quoteRef: { quoteId: id, mode: "normal" as const },
+        quotation: {
+          annotationId: id, captureId: `c-${id}`, pageId: `p-${id}`, sourcePageId: "sp", isbn13: source.identifiers.isbn13,
+          title: "開かれた作品", authors: ["エーコ"], quote: `本文${id}`, pageLabel: "1", comment: "", reviewState: "APPROVED" as const, reviewedAtMs: 1
+        },
+        source
+      })).sort((left, right) => left.occurrence.offset - right.occurrence.offset)
+    }
+  });
+
+  // SYN-02: retreated parts leave Markdown, PDF and DOCX before quotations are resolved.
+  it.each(["exportMarkdown", "exportPdf", "exportDocx"] as const)("%s decides the notation on the composed text without retreated parts", async (method) => {
+    const parent = "# 親\n<!-- maginalia:synced-block v1 {\"target\":\"child.md\"} -->\n";
+    const composed = `# 親\n\n%%退避 ${marker("hidden")}\n\n${marker("q1")}\n\n${marker("q2")}\n`;
+    const write = vi.fn(async (_request: WriteExportRequest) => exported());
+    const { controller, writing } = createHarness({
+      writing: new FakeWriting({ documentId: "a", text: parent }),
+      resolve: resolveComposed,
+      write,
+      compose: async () => ({ kind: "composed", text: composed })
+    });
+
+    await controller[method]();
+
+    const text = write.mock.calls[0]![0].text;
+    expect(text).toContain("> 本文q1\n\n（エーコ『開かれた作品』青土社、1990年、p.1）");
+    expect(text).toContain("> 本文q2\n\n（エーコ 1990、p.1）");
+    expect(text).not.toContain("退避");
+    expect(text).not.toContain("本文hidden");
+    expect(writing.getDocumentState()?.currentText).toBe(parent);
   });
 });

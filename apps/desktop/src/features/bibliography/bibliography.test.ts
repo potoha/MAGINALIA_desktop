@@ -1,8 +1,10 @@
+// 仕様: SLF-05
+import { readFileSync } from "node:fs";
 import { mkdtemp, readFile, readdir, rm, writeFile, mkdir } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createBibliographyHandlers, createBibliographyStore } from "./main/bibliography-main";
+import { createBibliographyHandlers, createBibliographyStore, registerBibliographyMain } from "./main/bibliography-main";
 import { BIBLIOGRAPHY_COMMANDS } from "./manifest";
 import { createBibliographyService } from "./renderer/bibliography-service";
 import { applyBibliography, missingFields, type SourceLike } from "./shared/apply";
@@ -42,6 +44,13 @@ describe("bibliography file (BIB-01)", () => {
   });
 });
 
+describe("bibliography file values (BIB-01)", () => {
+  it("strips control characters and drops unknown kinds and source ids with control characters", () => {
+    const parsed = parseBibliographyFile(JSON.stringify({ version: 1, overrides: { "a\u0001b": { title: "x" } }, manual: [{ id: MANUAL_ID, kind: "film", title: "x" }, { id: MANUAL_ID, kind: "book", title: "題\u0000名\u007f" }] }));
+    expect(parsed).toMatchObject({ kind: "ok", dropped: 2, value: { overrides: {}, manual: [{ id: MANUAL_ID, title: "題 名" }] } });
+  });
+});
+
 describe("applying the bibliography (BIB-02, BIB-03)", () => {
   it("replaces only the corrected fields and adds the included manual entries", () => {
     const applied = applyBibliography([book, web], file);
@@ -69,7 +78,7 @@ describe("applying the bibliography (BIB-02, BIB-03)", () => {
   });
 });
 
-describe("Project store and IPC (BIB-04)", () => {
+describe("Project store and IPC (BIB-01, BIB-05)", () => {
   it("saves atomically into .maginalia and loads it back; a missing file is empty", async () => {
     const root = await projectRoot();
     const store = createBibliographyStore(root);
@@ -102,6 +111,36 @@ describe("Project store and IPC (BIB-04)", () => {
     await createBibliographyPreloadApi(async (...args) => { calls.push(args); return { kind: "saved" }; }).save("p", { ...file, extra: "x" } as BibliographyFile);
     expect(Object.keys(calls[0]![1] as object)).toEqual(["projectId", "file"]);
     expect(Object.keys((calls[0]![1] as { file: object }).file)).toEqual(["version", "overrides", "manual"]);
+  });
+});
+
+describe("module wiring (BIB-02, BIB-05)", () => {
+  const source = (file: string): string => readFileSync(path.resolve(__dirname, "../..", file), "utf8");
+
+  it("registers two channels that check the sender and never answer with a path", async () => {
+    const root = await projectRoot();
+    const trusted = {};
+    const channels = new Map<string, (event: { sender: object }, request: unknown) => unknown>();
+    registerBibliographyMain({
+      ipcMain: { handle: (channel, listener) => { channels.set(channel, listener); }, removeHandler: () => undefined },
+      resolveProjectRoot: async () => ({ kind: "resolved", canonicalRoot: root }),
+      isTrustedSender: (sender) => sender === trusted
+    });
+    expect([...channels.keys()]).toEqual(["maginalia:bibliography:load", "maginalia:bibliography:save"]);
+    const saveChannel = channels.get("maginalia:bibliography:save")!;
+    expect(await saveChannel({ sender: {} }, { projectId: "p", file })).toMatchObject({ kind: "error" });
+    await writeFile(path.join(root, ".maginalia"), "not a folder");
+    const failed = await saveChannel({ sender: trusted }, { projectId: "p", file });
+    expect(failed).toMatchObject({ kind: "error" });
+    expect(JSON.stringify(failed)).not.toContain(path.basename(root));
+  });
+
+  it("adds one registration to each entry and three wrappers around the resolution", () => {
+    expect(source("main.ts").match(/registerBibliographyMain\(\{/gu)).toHaveLength(1);
+    expect(source("preload-api.ts").match(/createBibliographyPreloadApi\(invoke\)/gu)).toHaveLength(1);
+    const renderer = source("renderer/main.ts");
+    expect(renderer.match(/registerBibliography\(\{/gu)).toHaveLength(1);
+    expect(renderer.match(/bibliographyService\.apply\(/gu)).toHaveLength(3);
   });
 });
 

@@ -20,6 +20,7 @@ function dependencies(current: CollectorFixture, inspect: (target: string) => un
   return { resolveLocalAppDataPath: () => current.localAppData, inspectPathSecurity: inspect };
 }
 
+// COL-10
 describe("read-only Collector Shelf configuration", () => {
   itOnWindows("is valid only for an existing, strict, matching binding and returns no extra data", async () => {
     fixture = await createCollectorFixture();

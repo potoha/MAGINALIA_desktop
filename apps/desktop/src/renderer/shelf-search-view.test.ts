@@ -40,7 +40,7 @@ describe("canonical Shelf search presentation", () => {
       .toEqual([withUrl, withoutUrl]);
   });
 
-  it("keeps what the main process matched: NFKC like main, and annotation or source ids (#116)", () => {
+  it("keeps what the main process matched: NFKC like main, and annotation or source ids (#116, FIX-01)", () => {
     // Full-width Latin typed through an IME matches the half-width quote (main normalises with NFKC too).
     expect(filterCanonicalShelfResults([withUrl, withoutUrl], "ＣＯＬＬＥＣＴＯＲ", new Set(["quote"]))).toEqual([withUrl]);
     // Half-width kana matches full-width kana.
@@ -49,6 +49,19 @@ describe("canonical Shelf search presentation", () => {
     // An id match is kept whatever fields are chosen.
     expect(filterCanonicalShelfResults([withUrl, withoutUrl], "9780306406157", new Set(["quote"]))).toEqual([withoutUrl]);
     expect(filterCanonicalShelfResults([withUrl, withoutUrl], "5FAV", new Set(["title"]))).toEqual([withUrl]);
+  });
+
+  it("narrows to each chosen field alone (SLF-01)", () => {
+    const record: CanonicalShelfSearchReference = {
+      ...withoutUrl, annotationId: "ann:fields", sourceId: "src", quote: "alpha", privateMemo: "bravo",
+      title: "charlie", authors: ["delta"], page: 77, url: "https://example.com/echo",
+    };
+    const terms = { quote: "alpha", privateMemo: "bravo", title: "charlie", authors: "delta", page: "77", url: "echo" } as const;
+    for (const field of DEFAULT_CANONICAL_SHELF_SEARCH_FIELDS) {
+      const others = new Set(DEFAULT_CANONICAL_SHELF_SEARCH_FIELDS.filter((other) => other !== field));
+      expect(filterCanonicalShelfResults([record], terms[field], new Set([field]))).toEqual([record]);
+      expect(filterCanonicalShelfResults([record], terms[field], others)).toEqual([]);
+    }
   });
 
   it("renders an optional URL as text and omits it for records without provenance", () => {

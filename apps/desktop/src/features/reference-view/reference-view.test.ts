@@ -62,6 +62,7 @@ async function windowOnA() {
   return { owner, workspace, markdown, projects, assets, projectId: opened.document.documentId };
 }
 
+// MPV-03, MPV-04
 describe("reading a document of another Project (MPV-03, MPV-04)", () => {
   it("answers with that Project's own text, link, synced source and picture", async () => {
     const service = new ReferenceViewService(sources());
@@ -107,6 +108,7 @@ describe("reading a document of another Project (MPV-03, MPV-04)", () => {
   });
 });
 
+// MPV-05
 describe("the open Project while another one is viewed (MPV-05)", () => {
   it("still saves, imports pictures and lists into its own folder only", async () => {
     const before = await snapshot(roots[B]!);
@@ -197,6 +199,7 @@ describe("the channels", () => {
   });
 });
 
+// MPV-02, MPV-06
 describe("words of the frame (MPV-02, MPV-06)", () => {
   it("tells typing from scrolling, copying and moving", () => {
     const key = (name: string, chord: Partial<Record<"ctrlKey" | "metaKey" | "altKey", boolean>> = {}) => ({ key: name, ctrlKey: false, metaKey: false, altKey: false, ...chord });

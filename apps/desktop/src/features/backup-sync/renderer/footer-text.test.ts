@@ -9,7 +9,7 @@ const base: BackupStatusView = {
 };
 const now = new Date(2026, 11, 28, 10, 0);
 
-describe("footerText", () => {
+describe("footerText (SYNC-33)", () => {
   it("says when it was last synced, with the date on another day", () => {
     expect(footerText(base, now)).toBe("09:05 同期しました");
     expect(footerText(base, new Date(2026, 11, 29, 10, 0))).toBe("12/28 09:05 同期しました");
@@ -26,11 +26,12 @@ describe("footerText", () => {
 
   it("does not hide a problem behind the unsent message", () => {
     expect(footerText({ ...base, state: "NEEDS_REVIEW", label: "同期に確認が必要", unsent: true }, now)).toBe("同期に確認が必要");
+    expect(footerText({ ...base, state: "RECONNECT", label: "再接続が必要", unsent: true }, now)).toBe("再接続が必要");
     expect(footerText(null, now)).toBe("バックアップは未設定です");
   });
 });
 
-describe("footerIcon", () => {
+describe("footerIcon (SYNC-33)", () => {
   it("follows the sentence beside it", () => {
     expect(footerIcon(null)).toBe("cloud");
     expect(footerIcon(base)).toBe("done");

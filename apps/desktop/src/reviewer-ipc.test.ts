@@ -66,7 +66,19 @@ describe("Reviewer Shelf IPC", () => {
     expect(calls[0].init?.redirect).toBe("error");
   });
 
-  it("passes supplemented provenance and its derived values, and drops them otherwise", async () => {
+  it("passes provenanceDerived only when it is true (REV-42)", async () => {
+    const derived = { ...quotation, provenanceDerived: true };
+    const stated = { ...quotation, annotationId: "2b6c4e0c-7268-4da0-9ad3-f5d1c8b7f2a2", provenanceDerived: false };
+    const fetcher = vi.fn(async () => new Response(JSON.stringify({ results: [derived, stated], total: 2 }), {
+      status: 200, headers: { "content-type": "application/json" }
+    }));
+    const result = await createReviewerSearchAdapter({ baseUrl: "http://127.0.0.1:8765", fetcher })("日本語");
+    const rows = (result as unknown as { results: ReviewerQuotation[] }).results;
+    expect(rows[0]).toMatchObject({ provenanceDerived: true });
+    expect(rows[1]).not.toHaveProperty("provenanceDerived");
+  });
+
+  it("passes supplemented provenance (REV-48) and its derived values, and drops them otherwise", async () => {
     const supplemented = {
       ...quotation, sourceKind: "selfpublish", getDate: "202603040000", provenanceSupplemented: true,
       derivedSourceKind: "book", derivedGetDate: "202608270000"

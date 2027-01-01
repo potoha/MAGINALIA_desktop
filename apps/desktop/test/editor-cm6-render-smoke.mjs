@@ -1,5 +1,6 @@
 // Real Electron smoke for the CodeMirror live preview fixes before 0.3.0 (2026-12-21):
-// - quotations (`>` lines and block QuoteRefs) are indented two characters, also under headings (EDT-12)
+// Requirements: EDT-14, EDT-15, EDT-18, EDT-19 (specs/cm6-editor.md).
+// - quotations (`>` lines and block QuoteRefs) are indented two characters, also under headings (EDT-19)
 // - Markdown tables are drawn as tables, also where the cursor is (EDT-18; the editing itself: editor-table-smoke.mjs)
 // - image size `![[…|50%]]`: the chip shows it, and the size command rewrites it (EDT-14)
 // - 「この段落は字下げしない」: `<<` at the paragraph start, its chip, and a flush first line in the preview (EDT-15)
@@ -108,7 +109,7 @@ try {
   await page.waitForTimeout(300);
   await page.waitForFunction(() => document.querySelector(".cm-mg-quote")?.dataset.quoteState === "resolved", undefined, { timeout: 20_000 }).catch(() => undefined);
 
-  // ---- 1. quotation indent (EDT-12)
+  // ---- 1. quotation indent (EDT-19)
   const indent = async () => page.evaluate(() => {
     const lines = Array.from(document.querySelectorAll(".maginalia-cm6 .cm-line"));
     const pad = (element) => element === undefined ? NaN : parseFloat(getComputedStyle(element).paddingLeft);

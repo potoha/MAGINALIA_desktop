@@ -1,3 +1,4 @@
+// 仕様: REV-34
 import { describe, expect, it, vi } from "vitest";
 import type { ReviewerShelfSyncResult } from "./reviewer-shelf-sync";
 import {
@@ -191,5 +192,21 @@ describe("approval materialization diagnostics", () => {
     expect(JSON.stringify(entry)).not.toContain("Private Shelf");
     expect(describeReviewerApprovalMaterializationFailure(ANNOTATION_ID, "boom").detail)
       .toEqual({ annotation: "123e4567", errorName: "string" });
+  });
+});
+
+describe("approval log codes and levels (REV-34)", () => {
+  const ANNOTATION_ID = "123e4567-e89b-42d3-a456-426614174000";
+  const clean: ReviewerShelfSyncResult = {
+    kind: "completed", materialized: 1, unchanged: 0, pending: 0, pendingRecords: [], conflicts: 0, failed: 0,
+  };
+
+  it("uses the MATERIALIZED code and warns when anything is left to check", () => {
+    const info = describeReviewerApprovalMaterialization(ANNOTATION_ID, clean);
+    expect([info.code, info.level]).toEqual(["MAGINALIA_REVIEWER_APPROVAL_MATERIALIZED", "info"]);
+    for (const left of [{ pending: 1 }, { conflicts: 1 }, { failed: 1 }, { kind: "error" as const }]) {
+      expect(describeReviewerApprovalMaterialization(ANNOTATION_ID, { ...clean, ...left }).level).toBe("warn");
+    }
+    expect(MAX_LOGGED_PENDING_CODES).toBe(20);
   });
 });

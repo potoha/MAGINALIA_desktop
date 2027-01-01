@@ -1,3 +1,4 @@
+# 仕様: REV-28, REV-29, REV-30, REV-31, REV-32
 from __future__ import annotations
 
 import re

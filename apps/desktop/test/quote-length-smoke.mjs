@@ -1,4 +1,5 @@
-// Real Electron smoke for 0.2.9 length-based inline -> block (#123, D-QIN-06): 「文中に」 on a quotation longer than
+// PRE-07: the check warns about the long inline quotation on the real screen.
+// Real Electron smoke for 0.2.9 length-based inline -> block (#123, QIN-07, D-QIN-06): 「文中に」 on a quotation longer than
 // the inline limit inserts it as its own paragraph and says so; toggling it back to inline is allowed; the
 // pre-export check then warns that the inline quotation is too long.
 // Usage: npm run build && node test/quote-length-smoke.mjs [--shots <dir>] [--json <file>] [--keep]

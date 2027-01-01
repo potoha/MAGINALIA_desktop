@@ -58,6 +58,33 @@ describe("export settings port", () => {
 });
 
 describe("export presets service (EXP-06, EXP-07)", () => {
+  it("CNT-06: a preset keeps the citation notation", async () => {
+    const { registry, current } = settingsHarness();
+    const { api, files } = fakeApi();
+    const service = createExportPresetsService({ api, settings: createRegistryExportSettingsPort(registry), notify: vi.fn() });
+    await service.setProject("p1");
+    registry.setValue(EXPORT_SETTING_IDS.citationNotation, "ibid");
+    await service.saveCurrentAs("前掲");
+    const saved = files.get("p1")!.presets[0]!;
+    expect(saved.settings.citationNotation).toBe("ibid");
+    registry.setValue(EXPORT_SETTING_IDS.citationNotation, "full");
+    service.apply(saved.id);
+    expect(current().citationNotation).toBe("ibid");
+  });
+
+  it("EXP-06: a preset keeps the note format settings", async () => {
+    const { registry, current } = settingsHarness();
+    const { api, files } = fakeApi();
+    const port = createRegistryExportSettingsPort(registry);
+    const service = createExportPresetsService({ api, settings: port, notify: vi.fn() });
+    await service.setProject("p1");
+    const noteFormat = { noteFormat: true, headNoteShare: 25, footNoteShare: 30, headNoteFontSize: 7, footNoteFontSize: 9, noteRule: false };
+    expect(port.apply(createExportPresentationSettings(noteFormat))).toEqual([]);
+    expect(current()).toMatchObject(noteFormat);
+    await service.saveCurrentAs("注");
+    expect(files.get("p1")!.presets[0]!.settings).toMatchObject(noteFormat);
+  });
+
   it("saves the current settings as a preset, applies it later, and keeps it per Project", async () => {
     const { registry, current } = settingsHarness();
     const { api, files } = fakeApi();

@@ -1,4 +1,4 @@
-// 仕様: SLF-03
+// 仕様: SLF-03, REV-37
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -62,20 +62,13 @@ describe("shelfRefreshSuccessMessage", () => {
   });
 });
 
-describe("runShelfRefresh with an active query", () => {
-  it("labels counts as displayed search results", async () => {
-    const h = harness([1, 2], async () => refreshed, "term");
-    await h.controller.search("term");
-    expect((await h.run()).message).toBe("更新しました。表示中の検索結果 2 件（前回から 1 件追加）");
-  });
-
-  it("labels unchanged and decreased search results", async () => {
-    const same = harness([2, 2], async () => refreshed, "term");
-    await same.controller.search("term");
-    expect((await same.run()).message).toBe("更新しました。表示中の検索結果に変更はありません（2 件）");
-    const less = harness([5, 2], async () => refreshed, "term");
-    await less.controller.search("term");
-    expect((await less.run()).message).toBe("更新しました。表示中の検索結果 2 件（前回から 3 件減少）");
+describe("runShelfRefresh with an active query (SLF-03)", () => {
+  it("gives only the count, with no change in number, while a query is active (SLF-03)", async () => {
+    for (const [before, after] of [[1, 2], [2, 2], [5, 2]] as const) {
+      const h = harness([before, after], async () => refreshed, "term");
+      await h.controller.search("term");
+      expect((await h.run()).message).toBe(`更新しました。表示中の検索結果 ${after} 件`);
+    }
   });
 
   it("uses the no-previous form for the first load with a query", async () => {
@@ -84,10 +77,10 @@ describe("runShelfRefresh with an active query", () => {
     expect((await h.run()).message).toBe("更新しました。表示中の検索結果 2 件");
   });
 
-  it("uses the no-previous form when the query changed between reads", async () => {
-    const h = harness([9, 1], async () => refreshed, "term");
-    await h.controller.search("");
-    expect((await h.run()).message).toBe("更新しました。表示中の検索結果 1 件");
+  it("gives no change in number when the query changed between reads", async () => {
+    const h = harness([9, 1], async () => refreshed, "");
+    await h.controller.search("term");
+    expect((await h.run()).message).toBe("更新しました。引用 1 件");
   });
 });
 

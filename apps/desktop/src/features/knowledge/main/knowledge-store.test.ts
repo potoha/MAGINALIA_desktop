@@ -21,6 +21,7 @@ afterEach(async () => {
 
 const fixed = () => new Date("2026-12-07T01:00:00.000Z");
 
+// KNW-01, KNW-02, KNW-06, KNW-07
 describe("knowledge store (KNW-02, KNW-06, KNW-07)", () => {
   it("imports Markdown, DOCX and PDF, keeps a byte-identical original and a valid document", async () => {
     const { root, source } = await project();

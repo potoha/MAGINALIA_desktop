@@ -1,3 +1,4 @@
+// NUM-01, NUM-02, NUM-03, NUM-04, NUM-05, NUM-06: the planners, the era conversion and the dictionary.
 import { describe, expect, it } from "vitest";
 import { effectiveDictionary, parseDictionaryLines, restoreUserDictionary } from "./shared/dictionary";
 import { eraByName, eraToWestern, findEraConversion, westernToEra } from "./shared/era";

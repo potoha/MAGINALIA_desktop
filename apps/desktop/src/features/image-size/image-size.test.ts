@@ -48,6 +48,8 @@ describe("image size notation (EDT-14)", () => {
       expect(tags[1]).toContain('style="width: 300px; height: auto"');
       expect(tags[2]).not.toContain("style=");
       expect(html).toContain("img { max-width: 100%; max-height:");
+      expect(html).toContain("object-fit: contain");
+      expect(html.includes("img.sized { max-width:")).toBe(writingMode === "vertical");
     }
   });
 

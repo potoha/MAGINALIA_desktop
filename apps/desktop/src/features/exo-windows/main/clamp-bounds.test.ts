@@ -7,6 +7,7 @@ const min = { width: 280, height: 200 };
 const clamp = (x: number, y: number, width: number, height: number) => clampBounds({ x, y, width, height }, [primary, left], primary, min);
 const centered = { x: 720, y: 320, width: 480, height: 400 };
 
+// NWN-02: a window is always placed on a display.
 describe("clampBounds", () => {
   it("keeps a window that is already on a display, including one with negative coordinates", () => {
     expect(clamp(100, 100, 480, 400)).toEqual({ x: 100, y: 100, width: 480, height: 400 });

@@ -3,6 +3,7 @@ import { CommandRegistry } from "../../renderer/command-registry";
 import { ContextMenuRegistry } from "../../renderer/context-menu-registry";
 import { planSpecialSyntaxEdit, registerSpecialSyntax } from "./renderer/register";
 
+// SYN-06: half-width leaves code, QuoteRefs and link URLs alone.
 describe("planSpecialSyntaxEdit toHalfWidth", () => {
   it("converts prose only and leaves code, QuoteRefs, and link URLs untouched", () => {
     const input = '本文Ａ `ＣＯＤＥ１` <!-- maginalia:quote-ref v1 {"id":"１２３"} --> [名](https://example.test/ＡＢ)';

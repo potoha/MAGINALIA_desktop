@@ -5,7 +5,7 @@ import { decideCommitPair } from "./japanese-pairs";
 import { detectLineEnding, posToText, textToPos } from "./offsets";
 import { outlineDepths } from "./outline-indent";
 
-describe("outline depths", () => {
+describe("outline depths (EDT-06)", () => {
   it("indents headings by level - 1 and their body by level", () => {
     expect(outlineDepths(["前置き", "# 一", "本文", "## 一・一", "本文", "### 深い", "本文", "## 一・二", "本文", "# 二", "本文"]))
       .toEqual([0, 0, 1, 1, 2, 2, 3, 1, 2, 0, 1]);
@@ -18,7 +18,7 @@ describe("outline depths", () => {
   });
 });
 
-describe("Japanese pair decisions", () => {
+describe("Japanese pair decisions (EDT-05)", () => {
   it("inserts the closer after a committed opener", () => {
     expect(decideCommitPair("「", "", false)).toEqual({ kind: "insert-closer", closer: "」" });
     expect(decideCommitPair("「あいう", "", false)).toEqual({ kind: "insert-closer", closer: "」" });
@@ -37,7 +37,7 @@ describe("Japanese pair decisions", () => {
   });
 });
 
-describe("offset mapping", () => {
+describe("offset mapping (EDT-01)", () => {
   const table = (text: string) => {
     const doc = Text.of(text.replace(/\r\n|\r/gu, "\n").split("\n"));
     const starts: number[] = [];
@@ -71,7 +71,7 @@ describe("offset mapping", () => {
   });
 });
 
-describe("editor preferences", () => {
+describe("editor preferences (EDT-09)", () => {
   it("drops the engine choice of older versions (Monaco was removed, #72), keeps the rest and survives corrupt data", () => {
     expect(restoreEditorPreferences(null)).toEqual(DEFAULT_EDITOR_PREFERENCES);
     expect(restoreEditorPreferences({ version: 1, engine: "monaco", livePreview: false, outlineIndent: true }))

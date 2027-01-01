@@ -16,6 +16,7 @@ const themesPath = () => path.join(dir, "themes", "themes.json");
 const userTheme = { ...paperTheme(), id: "user.abc", name: "自作の紙" };
 const event: ThemeInvokeEvent = { sender: {} };
 
+// THM-03, THM-08, THM-09.
 describe("theme store (THM-08)", () => {
   it("missing file: paper theme, no presets; save then load round-trips (non-ASCII userData path)", async () => {
     const store = createThemeStore(dir);

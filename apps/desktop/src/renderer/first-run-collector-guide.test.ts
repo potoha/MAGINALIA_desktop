@@ -10,6 +10,7 @@ function stubButton() {
   return { button: { addEventListener: (_type: "click", listener: () => void) => { listeners.push(listener); } }, click: () => listeners.forEach((listener) => listener()) };
 }
 
+// WIZ-02
 describe("first-run Collector guide", () => {
   it("opens the wizard only when the button is pressed", () => {
     const { button, click } = stubButton();

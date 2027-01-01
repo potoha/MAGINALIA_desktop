@@ -39,6 +39,7 @@ function setup(initial: { resetProject: ActionAvailability; createProjectTemplat
   };
 }
 
+// SET-05, SET-06.
 describe("actions bar (SET-05, SET-06, SET-07)", () => {
   it("has the three buttons, each bound to its command id and labelled in Japanese", () => {
     const rig = setup();

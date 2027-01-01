@@ -63,6 +63,7 @@ describe("Core command adapters", () => {
     expect(commands.get("maginalia.preview.toggleBold")).toBeNull();
   });
 
+  // NTB-02: the caret and the selection stay after a formatting command.
   it("keeps the caret at its character and the selection on its words", () => {
     expect(changedPart("段落", "## 段落", { start: 1, end: 1 })).toEqual({ range: { start: 0, end: 0 }, replacement: "## ", selection: { start: 4, end: 4 } });
     expect(changedPart("## 段落", "段落", { start: 4, end: 4 }).selection).toEqual({ start: 1, end: 1 });

@@ -55,6 +55,7 @@ const value = (registry: SettingsRegistry, id: string) => {
   return read.kind === "value" ? read.value : read.kind;
 };
 
+// SET-06, SET-08.
 describe("user settings sync: hydrate and mirror", () => {
   it("hydrates file -> registry (absent ids fall back to the default) without writing back or migrating", async () => {
     const { registry } = userFixture({ direction: "vertical", optimize: false });

@@ -40,6 +40,7 @@ const setSearch = (rig: Rig, text: string) => {
   fire(rig.search(), "input", { isComposing: false });
 };
 
+// SET-09.
 describe("shortcuts category: command list (SET-09 a)", () => {
   it("lists every public command with its current and default chord, and not internal commands", () => {
     const rig = mount();

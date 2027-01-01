@@ -41,6 +41,7 @@ PHOTO = os.environ.get("MAGINALIA_LAYOUT_PHOTO")
 needs_photo = pytest.mark.skipif(not PHOTO or not Path(PHOTO).is_file(), reason="MAGINALIA_LAYOUT_PHOTO not set")
 
 
+# LAY-01, LAY-02
 @needs_font
 @pytest.mark.parametrize("orientation", ["VERTICAL", "HORIZONTAL"])
 @pytest.mark.parametrize("columns", [1, 2, 3, 4])
@@ -51,6 +52,7 @@ def test_clean_synthetic_pages(orientation: str, columns: int) -> None:
     assert len(layout.bands) == columns
 
 
+# LAY-01, LAY-02
 @needs_font
 @pytest.mark.parametrize("orientation,columns", [("VERTICAL", 4), ("HORIZONTAL", 3), ("VERTICAL", 2)])
 def test_tilt_shadow_and_perspective(orientation: str, columns: int) -> None:
@@ -60,6 +62,7 @@ def test_tilt_shadow_and_perspective(orientation: str, columns: int) -> None:
     assert 3.5 <= layout.skew_degrees <= 6.5  # undoing the -5° tilt (plus the perspective lean)
 
 
+# LAY-01
 @needs_font
 def test_evidence_is_reported() -> None:
     layout = probe(render_page("VERTICAL", 3, seed=5)).to_json()
@@ -72,6 +75,7 @@ def test_evidence_is_reported() -> None:
         assert rejected["reason"]
 
 
+# LAY-03
 @needs_font
 def test_vertical_crops_run_top_to_bottom() -> None:
     page = render_page("VERTICAL", 3, seed=6)
@@ -85,6 +89,7 @@ def test_vertical_crops_run_top_to_bottom() -> None:
         assert crop.height < page.height / 2
 
 
+# LAY-03
 @needs_font
 def test_horizontal_crops_run_left_to_right() -> None:
     page = render_page("HORIZONTAL", 2, seed=7)
@@ -99,6 +104,7 @@ def test_horizontal_crops_run_left_to_right() -> None:
     assert left_ink.any()
 
 
+# LAY-04
 def test_recognize_by_band_joins_in_reading_order(tmp_path: Path) -> None:
     paths = []
     for i in range(3):
@@ -119,6 +125,7 @@ def test_recognize_by_band_joins_in_reading_order(tmp_path: Path) -> None:
     assert "raw" not in result["bands"][0]["provenance"]
 
 
+# LAY-05
 @needs_font
 def test_evaluate_reports_accuracy(tmp_path: Path) -> None:
     import json
@@ -163,6 +170,7 @@ def line(left, top, right, bottom, text, band=None):  # type: ignore[no-untyped-
     return region
 
 
+# LAY-06
 def test_band_tags_order_four_dan_and_place_manual_lines() -> None:
     regions = []
     for band in (1, 2, 3, 4):  # 4 段 (the plain geometry fallback stops at 3)
@@ -195,6 +203,7 @@ def test_crop_boxes_map_back_onto_the_page(degrees: int) -> None:
             assert original[max(0, py - 3): py + 4, max(0, px - 3): px + 4].min() < 128  # still on ink
 
 
+# LAY-06
 @needs_font
 def test_recognize_page_reads_each_dan_and_tags_lines(tmp_path: Path) -> None:
     page = render_page("VERTICAL", 4, seed=12)
@@ -232,6 +241,7 @@ def test_recognize_page_keeps_single_dan_whole(tmp_path: Path) -> None:
     assert provenance["layout"]["mode"] == "whole-page" and "band" not in regions[0]
 
 
+# LAY-06
 @needs_font
 def test_reviewer_ocr_button_reads_one_dan_at_a_time(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from fastapi.testclient import TestClient
@@ -316,6 +326,7 @@ def _fake_two_dan(monkeypatch: pytest.MonkeyPatch, size: tuple[int, int]) -> Non
     ])
 
 
+# ORQ-08
 def test_capture_ocr_reads_one_dan_at_a_time_without_font(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from marginalia_reviewer.candidates import capture_ocr_candidates
 
@@ -510,6 +521,7 @@ def _crease_mid_x(layout) -> float:  # type: ignore[no-untyped-def]
     return a["x"] + (b["x"] - a["x"]) * (0.5 - a["y"]) / (b["y"] - a["y"])
 
 
+# ORQ-04
 @needs_font
 @pytest.mark.parametrize("orientation,side", [("VERTICAL", "right"), ("VERTICAL", "left"), ("HORIZONTAL", "right")])
 def test_spread_crease_is_found_and_the_decision_is_unchanged(orientation: str, side: str) -> None:

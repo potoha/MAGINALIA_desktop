@@ -38,7 +38,7 @@ function setup(options: { saves?: boolean[]; kept?: Awaited<ReturnType<DocumentH
 
 describe("going back to an earlier state", () => {
   afterEach(() => { dialogs.choice = null; });
-  it("saves and keeps the current text before one edit replaces it, then saves", async () => {
+  it("DHI-04: saves and keeps the current text before one edit replaces it, then saves", async () => {
     dialogs.choice = { text: "前", label: "12:00" };
     const target = setup();
     await target.run();
@@ -46,7 +46,7 @@ describe("going back to an earlier state", () => {
     expect(target.text()).toBe("前");
     expect(target.notices).toEqual(["info"]);
   });
-  it("changes nothing when closed, when the text cannot be saved, or when it cannot be kept", async () => {
+  it("DHI-04: changes nothing when closed, when the text cannot be saved, or when it cannot be kept", async () => {
     const closed = setup();
     await closed.run();
     dialogs.choice = { text: "前", label: "12:00" };

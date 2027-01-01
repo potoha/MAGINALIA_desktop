@@ -174,6 +174,7 @@ describe("ModHost", () => {
     });
   });
 
+  // MOD-09: the Mods directory is opened through the host.
   it("opens the explicit Mods directory through the host callback", async () => {
     await withTemporaryDirectory(async (root) => {
       let opened = "";

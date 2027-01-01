@@ -49,6 +49,7 @@
 
 ### WBN-09 natural のパネルを動かす
 - 受け入れ条件：表示する、閉じる、移動先を選ぶ、浮かせる、戻す、ほかの枠とまとめる、フォーカスを移す、をコマンドでもできる。左・右・下のペインはそれぞれ隠せ、片方を隠しても、もう片方の幅と中身は変わらない。
+- 関連コード：`exo/natural/src/dock.ts`（`createNaturalDock`、`togglePane`）
 - テスト：`test/exo-natural-dock-smoke.mjs`
 
 ### WBN-10 natural で原稿を並べる

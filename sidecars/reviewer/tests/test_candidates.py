@@ -1,3 +1,4 @@
+# 仕様: REV-18
 import random
 
 from marginalia_reviewer.candidates import (
@@ -90,6 +91,7 @@ def test_transcription_default_joins_lines_without_any_break() -> None:
     assert "\n" not in ocr_transcription(regions, "VERTICAL")
 
 
+# ORQ-07
 def test_transcription_breaks_put_a_blank_line_between_dan_only() -> None:
     regions, texts = _banded_page(random.Random(71))
     result = ocr_transcription(list(reversed(regions)), "VERTICAL", breaks=True)
@@ -144,6 +146,7 @@ def test_quote_candidates_never_contain_a_line_break_even_on_a_banded_page() -> 
 # ---------------------------------------------------------------- ORQ-09: the optional one-line-per-row view
 
 
+# ORQ-09
 def test_line_breaks_put_each_line_on_its_own_row_and_keep_the_blank_line_between_dan() -> None:
     regions, texts = _banded_page(random.Random(90))
     manual = _random_text(random.Random(91), 4)

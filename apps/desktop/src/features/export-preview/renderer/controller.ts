@@ -39,6 +39,8 @@ export class ExportPreviewController {
   private dirty = true;
   private generation = 0;
   private timer: unknown = null;
+  /** Generation of the build that is running. */
+  private building: number | null = null;
   private built: { readonly value: BuiltPreview; readonly settings: ExportPresentationSettings } | null = null;
 
   public constructor(options: ExportPreviewControllerOptions) {
@@ -60,7 +62,8 @@ export class ExportPreviewController {
     this.layout = layout;
     if (layout === null) {
       this.cancelPending();
-      // A build in flight is no longer wanted.
+      // A build in flight is no longer wanted: what it read is not what is kept, so build again when reopened.
+      if (this.building === this.generation) this.dirty = true;
       this.generation += 1;
       this.options.view.setBusy(false);
       return;
@@ -112,6 +115,7 @@ export class ExportPreviewController {
     const settings = this.options.getSettings();
     const generation = ++this.generation;
     this.dirty = false;
+    this.building = generation;
     this.options.view.setBusy(true);
     let built: BuiltPreview;
     try {

@@ -101,6 +101,7 @@ function setup(files: Record<string, string> = {}, project: string | null = "a")
   };
 }
 
+// NWN-09: the Project's windows are saved and restored.
 describe("layout persistence", () => {
   const inWindow: readonly WindowEntry[] = [{ id: "w1", panels: ["library"], active: "library", bounds: { x: 1, y: 2, width: 400, height: 300 }, returnTo: { group: "r1", index: 0 } }];
   const withWindow = (): string => serializeLayout(createLayoutFile(of("manuscript"), { scope: "project", windows: inWindow }));

@@ -78,6 +78,7 @@ afterEach(async () => {
   await Promise.all(temporaryRoots.splice(0).map((root) => fs.rm(root, { recursive: true, force: true })));
 });
 
+// INS-09: the app checks the pack against its contract before configuring it.
 describe("managed NDLOCR runtime configuration", () => {
   it("reports the optional component unavailable without creating configuration", async () => {
     const fixture = await createFixture(false);

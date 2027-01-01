@@ -1,3 +1,5 @@
+// WIZ-01, WIZ-03, WIZ-04, WIZ-11, WIZ-13
+// COL-13
 // Real Electron check of the 3-step Collector wizard (Collector shrink K2 / C5).
 // The main-process Collector handler is replaced by a fake that answers like an installed Windows
 // build, so the steps render on any OS. Registry, browsers and Windows paths are NOT exercised here

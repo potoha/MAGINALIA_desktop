@@ -71,6 +71,7 @@ export function createLibraryIndexHandlers(options: Omit<RegisterLibraryIndexMai
   let memory: LibraryIndexFile | null = null;
   let keepInMemoryOnly = false;
   let building: Promise<LibraryIndexFile> | null = null;
+  let loading: Promise<{ file: LibraryIndexFile | null; corrupt: boolean }> | null = null;
   let checkedAt = Number.NEGATIVE_INFINITY;
 
   const trusted = (event: LibraryIndexInvokeEvent): boolean => {
@@ -107,22 +108,33 @@ export function createLibraryIndexHandlers(options: Omit<RegisterLibraryIndexMai
       await rename(filePath, target);
       return;
     }
+    throw new Error("no free name to set the index aside");
   }
 
-  async function loadCache(): Promise<{ file: LibraryIndexFile | null; corrupt: boolean }> {
+  /** A file that could not be set aside is never written over. */
+  async function setAside(): Promise<{ file: null; corrupt: true }> {
+    await quarantine().catch(() => { keepInMemoryOnly = true; });
+    return { file: null, corrupt: true };
+  }
+
+  /** Shared by concurrent calls: a second reader would find the file already set aside and stop saving the index. */
+  function loadCache(): Promise<{ file: LibraryIndexFile | null; corrupt: boolean }> {
+    loading ??= readCache().finally(() => { loading = null; });
+    return loading;
+  }
+
+  async function readCache(): Promise<{ file: LibraryIndexFile | null; corrupt: boolean }> {
     try {
       const info = await stat(filePath);
-      if (!info.isFile() || info.size > MAX_INDEX_FILE_BYTES) {
-        await quarantine().catch(() => undefined);
-        return { file: null, corrupt: true };
-      }
+      if (!info.isFile() || info.size > MAX_INDEX_FILE_BYTES) return await setAside();
       const parsed = parseLibraryIndex(await readFile(filePath, "utf8"));
       if (parsed.kind === "ok") return { file: parsed.value, corrupt: false };
       if (parsed.kind === "unsupported-version") { keepInMemoryOnly = true; return { file: null, corrupt: false }; }
-      await quarantine().catch(() => undefined);
-      return { file: null, corrupt: true };
-    } catch {
-      return { file: null, corrupt: false };
+      return await setAside();
+    } catch (error) {
+      // Missing is the ordinary first run. Anything else (a lock, a permission) is a file that cannot be read.
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return { file: null, corrupt: false };
+      return await setAside();
     }
   }
 
@@ -167,7 +179,11 @@ export function createLibraryIndexHandlers(options: Omit<RegisterLibraryIndexMai
 
   async function obtain(owner: object, projectId: string | null, force: boolean): Promise<{ file: LibraryIndexFile; origin: LibraryIndexSummary["origin"]; openKey?: string }> {
     const { openKey } = await projectList(owner, projectId);
-    if (force) return { file: await build(owner, projectId), origin: "built", ...(openKey === undefined ? {} : { openKey }) };
+    if (force) {
+      // The cache is looked at before it is first written: a newer or unreadable file is never written over.
+      if (memory === null) await loadCache();
+      return { file: await build(owner, projectId), origin: "built", ...(openKey === undefined ? {} : { openKey }) };
+    }
     let origin: LibraryIndexSummary["origin"] = "memory";
     if (memory === null) {
       const cached = await loadCache();

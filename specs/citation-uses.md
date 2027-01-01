@@ -44,3 +44,15 @@
 - ほかの Project をまたぐ「使っている Project」の一覧は無い（#45 の索引が要る）。
 - 出典の詳細画面（書誌の全項目）は無い。一覧の見出しに題名と著者だけを出す。
 - 文書の数が多い Project では、実行のたびに全文書を読む（索引は持たない）。
+
+## 対応
+
+| ID | 関連コード | テスト |
+| --- | --- | --- |
+| CIT-01 | `features/citation-uses/renderer/register.ts`（`findUses`、`place`）、`features/citation-uses/shared/scan.ts`（`scanCitations`、`usesOf`、`contextAround`）、`features/citation-uses/manifest.ts`（`CITATION_USES_COMMANDS`、`CITATION_USES_MENU`） | `features/citation-uses/register.test.ts`、`features/citation-uses/citation-uses.test.ts`、`test/citation-uses-smoke.mjs` |
+| CIT-02 | `features/citation-uses/renderer/register.ts`（`reveal`） | `features/citation-uses/register.test.ts`、`features/citation-uses/citation-uses.test.ts`、`test/citation-uses-smoke.mjs` |
+| CIT-03 | `features/citation-uses/renderer/register.ts`（`list`）、`features/citation-uses/shared/scan.ts`（`groupBySource`）、`features/citation-uses/renderer/citation-dialog.ts`（`openCitationDialog`） | `features/citation-uses/register.test.ts`、`features/citation-uses/citation-uses.test.ts`、`test/citation-uses-smoke.mjs`。NOT VERIFIED：本物の Shelf の出典でのまとめと、一覧の画面の見え方（Shelf のある実アプリで実行して目で見る） |
+| CIT-04 | `features/citation-uses/renderer/register.ts`（`collect`、`unreadableProblems`、`list`、`findUses`）、`features/citation-uses/shared/scan.ts`（`UNRESOLVED_GROUP_TITLE`） | `features/citation-uses/register.test.ts`、`features/citation-uses/citation-uses.test.ts`、`test/citation-uses-smoke.mjs` |
+| CIT-05 | `features/citation-uses/manifest.ts`（`CITATION_USES_CATEGORY`）、`features/citation-uses/shared/scan.ts`（`scanCitations`）、`features/citation-uses/renderer/register.ts`（`registerCitationUses`）、`renderer/main.ts`（`registerCitationUses`） | `features/citation-uses/register.test.ts`、`features/citation-uses/citation-uses.test.ts` |
+| FIX-01 | `renderer/shelf-search-view.ts`（`filterCanonicalShelfResults`）、`renderer/unified-search.ts`（`normalizeSearchText`） | `renderer/shelf-search-view.test.ts` |
+| FIX-02 | `export-error-message.ts`（`describeExportWriteError`）、`export-ipc.ts`（`describeExportWriteError`） | `export-error-message.test.ts` |

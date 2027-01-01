@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   collectMarkdownTables,
@@ -113,6 +115,7 @@ describe("Markdown table authoring transforms", () => {
   });
 });
 
+// NTB-05: an empty table of a chosen size.
 describe("an empty table of a chosen size", () => {
   const put = (text: string, offset: number, size: { columns: number; rows: number }) => {
     const made = insertEmptyTable(text, offset, size);
@@ -145,7 +148,15 @@ describe("an empty table of a chosen size", () => {
   });
 });
 
+// NTB-06: editing a table in place (EDT-18).
 describe("table operations (EDT-18)", () => {
+  it("are all commands", () => {
+    const main = readFileSync(path.join(__dirname, "main.ts"), "utf8");
+    const operations = ["addRowAbove", "addRowBelow", "deleteRow", "addColumnBefore", "addColumnAfter", "deleteColumn", "moveRowUp", "moveRowDown",
+      "duplicateRow", "moveColumnLeft", "moveColumnRight", "duplicateColumn", "alignLeft", "alignCenter", "alignRight", "sortAscending", "sortDescending", "delete"];
+    expect(operations.filter((operation) => !main.includes(`"maginalia.table.${operation}"`))).toEqual([]);
+  });
+
   const table = collectMarkdownTables("| 名 | 数 |\n| --- | ---: |\n| い | 10 |\n| あ | 9 |\n| う |  |")[0]!;
   const at = (rowIndex: number, columnIndex: number) => ({ rowKind: "body" as const, rowIndex, columnIndex });
   const column = (operation: Parameters<typeof operateOnTable>[2], index: number) => operateOnTable(table, at(0, index), operation)!.table.rows.map((row) => row[index]);

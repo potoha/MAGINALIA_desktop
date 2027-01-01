@@ -142,6 +142,7 @@ describe("renderer exo windows: open", () => {
   });
 });
 
+// NWN-10: styles, theme and keys in the child.
 describe("renderer exo windows: adopt", () => {
   const styles = (h: ReturnType<typeof harness>) => h.child.head.children
     .filter((node) => node.tagName === "STYLE" || node.tagName === "LINK")

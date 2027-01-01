@@ -44,6 +44,7 @@ async function storedBinding(current: CollectorFixture) {
   return parsed.binding;
 }
 
+// COL-10
 describe("maginalia.collector.configureSaveDestination", () => {
   itOnWindows("shows the configured Shelf by name, asks once, then writes generation 1 atomically", async () => {
     fixture = await createCollectorFixture();

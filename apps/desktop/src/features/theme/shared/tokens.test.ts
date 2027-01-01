@@ -8,6 +8,7 @@ import { CORE_COLOR_TOKENS, ROLE_COLOR_TOKENS } from "./tokens.generated";
 const appRoot = path.resolve(__dirname, "../../../..");
 const read = (relative: string): string => readFileSync(path.join(appRoot, relative), "utf8");
 
+// THM-01, THM-02.
 describe("design tokens (THM-01)", () => {
   it("the committed generated files match the token sources (npm run tokens:check)", async () => {
     const { core, roles } = await readTokenSources(appRoot);

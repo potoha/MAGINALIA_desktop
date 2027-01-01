@@ -6,6 +6,7 @@ import {
 
 const settings = (value: unknown) => JSON.stringify({ version: 1, values: { "maginalia.exo.active": value }, keybindings: { overrides: {} } });
 
+// NWN-12: the main window frame.
 describe("main window frame", () => {
   it("hides the title bar unless a screen without its own band is stored", () => {
     for (const id of ["classic", "simple"]) expect(mainFrameKind(settings(id))).toBe("ordinary");

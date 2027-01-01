@@ -1,3 +1,4 @@
+// OCR-01, OCR-04, OCR-05, OCR-06, OCR-07
 // Real Electron smoke for 0.2.11 「資料の OCR 取り込み」 (#49): open a Project (native dialogs stubbed in the main
 // process), import a scanned page image with no OCR runtime (kept as an image, partial), run 「資料の文字認識を
 // やり直す」 (unchanged), then add a verified fake NDLOCR-Lite runtime to the profile and run it again: the page

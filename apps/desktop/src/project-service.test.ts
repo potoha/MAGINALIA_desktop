@@ -448,6 +448,43 @@ describe("Project service", () => {
     expect(withCopiedDocumentType("Plain body\n", "draft")).toBe("---\ntype: draft\n---\n\nPlain body\n");
   });
 
+  it("searches symbols literally, ignoring case but not full or half width (SLF-04)", async () => {
+    await withTempDirectory(async (directory) => {
+      const root = path.join(directory, "literal");
+      await mkdir(root);
+      await writeFile(path.join(root, "symbols.md"), "Alpha (a.*b)? [x]", "utf8");
+      await writeFile(path.join(root, "plain.md"), "aXXb x", "utf8");
+      await writeFile(path.join(root, "wide.md"), "ＡＬＰＨＡ", "utf8");
+      const owner = {};
+      const service = new ProjectService(new DocumentWorkspaceService(), new MarkdownFileService(), new MemoryProjectPathStore());
+      const project = opened(await service.openForOwner(owner, root));
+      const names = async (query: string) => (await service.searchMarkdownForOwner(owner, project.project.projectId, query))
+        .results.map((result) => result.displayName);
+
+      expect(await names("(a.*b)?")).toEqual(["symbols.md"]);
+      expect(await names("[x]")).toEqual(["symbols.md"]);
+      expect(await names("aLPHa")).toEqual(["symbols.md"]);
+      expect(await names("ａｌｐｈａ")).toEqual(["wide.md"]);
+    });
+  });
+
+  it("returns at most one hundred documents and counts every match (SLF-04)", async () => {
+    await withTempDirectory(async (directory) => {
+      const root = path.join(directory, "many");
+      await mkdir(root);
+      for (let index = 0; index < 105; index += 1) {
+        await writeFile(path.join(root, `note-${String(index).padStart(3, "0")}.md`), "needle", "utf8");
+      }
+      const owner = {};
+      const service = new ProjectService(new DocumentWorkspaceService(), new MarkdownFileService(), new MemoryProjectPathStore());
+      const project = opened(await service.openForOwner(owner, root));
+      const result = await service.searchMarkdownForOwner(owner, project.project.projectId, "needle");
+
+      expect(result.results).toHaveLength(100);
+      expect(result.total).toBe(105);
+    });
+  });
+
   it("searches only the current Project Markdown with opaque ids and literal Unicode matching", async () => {
     await withTempDirectory(async (directory) => {
       const root = path.join(directory, "searchable");

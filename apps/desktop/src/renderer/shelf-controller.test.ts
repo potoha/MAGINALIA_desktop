@@ -128,12 +128,39 @@ describe("ShelfController", () => {
     expect(view.state.error).toBe("Open a manuscript before inserting a quotation.");
   });
 
-  it("rejects a stale insertion target", async () => {
+  it("inserts into the manuscript as it is when Insert is pressed, not as it was at selection (SLF-02)", async () => {
+    const { controller, writing } = makeHarness();
+    await controller.search("q");
+    controller.selectResult(quotation.annotationId);
+    writing.target = { documentId: "document-1", revision: 2, range: { start: 3, end: 3 } };
+    await controller.insertResult();
+    expect(writing.insertions.map((insertion) => insertion.target)).toEqual([writing.target]);
+  });
+
+  it("gives the reason when Writing finds the manuscript changed after Insert was pressed (SLF-02)", async () => {
+    const { controller, view, writing } = makeHarness();
+    await controller.search("q");
+    vi.spyOn(writing, "insertQuoteRef").mockReturnValue({ kind: "error", code: "stale-target", message: "stale" });
+    await controller.insertResult(quotation.annotationId);
+    expect(view.state.error).toBe("The writing target changed before insertion. Select Insert again.");
+  });
+
+  it("rejects a stale insertion target (SLF-02)", async () => {
     const { controller, view, writing } = makeHarness();
     await controller.search("q");
     writing.targetCurrent = false;
     await controller.insertResult(quotation.annotationId);
     expect(writing.insertions).toHaveLength(0);
     expect(view.state.error).toBe("The writing target changed before insertion. Select Insert again.");
+  });
+});
+
+describe("ShelfController with a quotation shape (QIN-06)", () => {
+  it("hands the display and excerpt to Writing with the captured target", async () => {
+    const { controller, writing } = makeHarness();
+    await controller.search("q");
+    const excerpt = { ranges: [[0, 3]] as const, lead: false, tail: true, basis: "b" };
+    await controller.insertResult(quotation.annotationId, { display: "inline", excerpt });
+    expect(writing.insertions).toEqual([{ target: writing.target, ref: { quoteId: quotation.annotationId, mode: "normal", display: "inline", excerpt } }]);
   });
 });

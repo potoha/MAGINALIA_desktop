@@ -1,4 +1,4 @@
-// 仕様: PRJ-10
+// 仕様: PRJ-10, LNK-04（開いた文書がふつうのタブになる部分）
 import { describe, expect, it, vi } from "vitest";
 import type { OpenMarkdownResult, SaveMarkdownRequest } from "../markdown-ipc";
 import type { ProjectFileOpenResult, ProjectOpenResult } from "../project-ipc";

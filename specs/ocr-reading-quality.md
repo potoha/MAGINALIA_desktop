@@ -4,7 +4,7 @@
 - 追加バージョン：未定（作業ブランチ `feat/ocr-reading-quality`、土台は `release/0.2.20` f0d36c7）
 - 状態：PO 承認済み（2026-12-20。ORQ-01〜07 と D-ORQ-04〜06）。ORQ-08 は同日に追加した下書き。
 - 計画：PO 依頼 2026-12-20「ちょっと改善したいよね」（縦書き・2 段組みの書籍ページ p.67〜70 の写真 4 枚で、Reviewer のページ OCR ボタンの結果が Gemini より大きく崩れた）。続けて PO 指示「A〜D を先に Reviewer で直す。エンジンの切り替えは別機能」「OCR の結果をデバッグ・開発のために OCR 詳細から見られるようにする」「Python による前処理で、ページを分割したりするのもひとつ」。
-- 計画の正本（`MAGINALIA_IDE/plan`）：LAY・OCR 詳細に当たる行は無い。`10_MAINTENANCE_AND_EXTENSION.md` §3.3（OCR の出力は小さな result contract。エンジン固有の生 JSON にしない）、`02_ARCHITECTURE.md:305`（raw OCR は public projection に入れない）、`17_CAPTURE_REVIEW_UX_SPEC.md` §17.4（「段組みの自動判定: 未着手」は ALPHA の LAY と食い違う古い記述）に反しない範囲で進める。plan への書き戻しは、完了後に最小限で行う。
+- 計画の正本（`MAGINALIA_IDE/plan`）：LAY・OCR 詳細に当たる行は無い。`10_MAINTENANCE_AND_EXTENSION.md` §3.3（OCR の出力は小さな result contract。エンジン固有の生 JSON にしない）、`02_ARCHITECTURE.md`（raw OCR は public projection に入れない）、`17_CAPTURE_REVIEW_UX_SPEC.md` §17.4（「段組みの自動判定: 未着手」は ALPHA の LAY と食い違う古い記述）に反しない範囲で進める。plan への書き戻しは、完了後に最小限で行う。
 - 範囲外：NDLOCR と NDLOCR-Lite の選択（別機能。配布方式・出力形式・サイズの調査から始める）、Desktop の knowledge importer への段分割の適用（Reviewer で確立してから）、LLM による補正、見開きの左右 2 面を 1 枚に撮ったページを 2 ページに割ること（ORQ-04 は「隣の面の文字を除く」までで、割らない）。
 
 ## 実装方針
@@ -29,8 +29,8 @@
 
 ### ORQ-01 OCR 詳細（読み取り専用の確認）
 - 受け入れ条件：OCR 済みのページについて、判別の結果（`layout.mode`、全体読みなら `reason`、`confidence`、向き、傾き、段数）と、段ごとの領域（段の番号、行ごとの座標と生テキスト）を、アプリの画面から読み取り専用で見られる。画面の取得には OCR 結果をそのまま返す GET API を使い、新しい保存先は作らない。応答に端末の絶対パスを含めない。OCR 前のページでは「未実行」と出る。
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/ocr_details.py（ocr_details、scrub_paths）、app.py の GET /api/pages/{page_id}/ocr-details、ui.py の「OCR結果の詳細（読み取り専用）」パネル（ocrReadoutHtml / bindOcrReadout）
-- テスト：sidecars/reviewer/tests/test_ocr_details.py（API 経由：NOT_RUN・全体読み・段ごと・壊れた保存データ・パスの漏れなし）
+- 関連コード：`ocr_details.py`（`ocr_details`、`scrub_paths`）；`app.py` の GET /api/pages/{page_id}/ocr-details；`ui.py`（`ocrReadoutHtml`、`bindOcrReadout`。「OCR結果の詳細（読み取り専用）」パネル）
+- テスト：`tests/test_ocr_details.py`（API 経由：NOT_RUN・全体読み・段ごと・壊れた保存データ・パスの漏れなし）。NOT VERIFIED：画面の描画（Electron で開いて見る。2026-12-23 の PO の目視は PASS）
 - 状態：実装済み
 - 実機：画面（Electron・ブラウザ）の目視は NOT VERIFIED。pytest 全件 464 PASS・4 SKIP・1 FAIL（既知の test_magicap_bundle_contract.py::test_deep_json_string_validation_is_reported_as_bundle_error。変更前から失敗）
 - 備考：現状は OCR 専用の GET が無く、`ocr_provenance` を描く画面も無い（`ui.py`、`app.py` の GET 一覧）。`/api/pages/{id}` は結果を含む。コマンド ID は付けない（D-ORQ-05）。
@@ -38,24 +38,24 @@
 
 ### ORQ-02 段ごとの OCR の出所を全段分残す
 - 受け入れ条件：段ごとに読んだページの `ocr_provenance` から、全段のエンジン情報と生テキストを復元できる。現状は段 1 の出所だけがトップレベルに残り、段 2 以降は `raw` にしか残らない。
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/layout_probe.py の recognize_page（layout.bands[] に engine・lineCount・text）
-- テスト：sidecars/reviewer/tests/test_ocr_details.py（test_per_band_provenance_keeps_every_band と、フォント無しで走る版）
+- 関連コード：`layout_probe.py`（`recognize_page`。layout.bands の engine・lineCount・text）
+- テスト：`tests/test_ocr_details.py`（test_per_band_provenance_keeps_every_band と、フォント無しで走る版）
 - 状態：実装済み
 - 実機：画面（Electron・ブラウザ）の目視は NOT VERIFIED。pytest 全件 464 PASS・4 SKIP・1 FAIL（既知の test_magicap_bundle_contract.py::test_deep_json_string_validation_is_reported_as_bundle_error。変更前から失敗）
 - 備考：既存のページの保存形式を壊さない（読み込み側は旧形式を受ける）。
 
 ### ORQ-03 評価データ（実写 4 枚）
 - 受け入れ条件：PO の写真 4 枚（p.67〜70）の正解の読み順（段ごとの行の並び）を、リポジトリ外のファイルとして用意し、環境変数で指して Reviewer の OCR 経路を実行すると、段の数・全体読みか段ごとか・行の並びの一致率を PASS／FAIL で出す。環境変数が無いときは SKIP し、リポジトリに写真を含めない。
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/orq_eval.py（`python -m marginalia_reviewer.orq_eval <評価フォルダ>`。結果は評価フォルダの result.json。NDLOCR は MARGINALIA_NDLOCR_CONFIG、無ければ配布版の manifest から一時設定を作る）
-- テスト：sidecars/reviewer/tests/test_orq_eval.py（単体 8 件。実写の 1 件は環境変数 MAGINALIA_ORQ_EVAL_DIR があるときだけ）
+- 関連コード：`orq_eval.py`（`python -m marginalia_reviewer.orq_eval` で評価フォルダを指定。結果は評価フォルダに書く。NDLOCR は MARGINALIA_NDLOCR_CONFIG、無ければ配布版の manifest から一時設定を作る）
+- テスト：`tests/test_orq_eval.py`。NOT VERIFIED：実写 4 枚での実行（環境変数 MAGINALIA_ORQ_EVAL_DIR と NDLOCR を指定して実行する）
 - 状態：実装済み
 - 基準値（2026-12-21、配布版 NDLOCR-Lite 1.3.1、閾値 recall ≥ 0.90・extra ≤ 0.05）：4 枚すべて・ページ全体と選択範囲の両方で layout.mode = per-band（columns 2、band 2、confidence 0.913〜1.000、最低は p.67 の 0.913）。recall は 0.975〜1.000。extra（出力のうち正解に無い文字の割合）は、ページ全体で 0.19〜0.29、選択範囲で 0.00〜0.21。全体判定は FAIL（原因は extra）。extra の出所（可視化、2026-12-21）：隣の面の行、指の下の本文の断片、注・ノンブル。後の二つは正解の文字列に無いため、extra に数えられる。隣の面の混入は、評価フォルダの `pages.json`（手で付けた境目）で直接数える（ORQ-04 の評価）。1 ページの所要は 30〜35 秒（NDLOCR を段ごとに 2 回呼ぶ）。
 - 備考：4 枚の撮影条件は、p.67 が指の写り込み、p.68 が湾曲とクリップ、p.69 がほぼ正面、p.70 が指と斜め。どれも縦書き・上下 2 段組み・行頭に太字の話者名。合成画像は乱数の文字で作る（実在の文章を使わない）。
 
 ### ORQ-04 見開きの隣の面の文字を、OCR の入力から除く（Python の前処理）
 - 受け入れ条件：ORQ-03 の 4 枚（隣の面が左右どちらかに写る）で、ページ全体の OCR の出力に、隣の面の行が含まれない。評価は、評価フォルダの `pages.json`（写真ごとの隣の面の側と境目の位置。手で付けた正解）に対して、行の中心が境目の向こう側にある行の数が 0 になること。判別の根拠に、除いた領域の位置と理由（境目の検出結果）を残す。境目が検出できない写真（隣の面が写らない・単ページ）では、何も除かず、従来と同じ読みになる。既存の合成 133 枚＋乱数 89 枚の正解率は下がらない（向き 100%、段数 100%）。選んだ矩形の OCR（ORQ-08）は、矩形が引用の範囲を決めるので、この要件の対象外。
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/layout_probe.py（綴じ目＝crease の検出 `_crease_valley` ほか、段の切り出しでの隣の面の白塗り、`provenance.layout.neighbor`）、ocr.py（選択範囲は exclude_neighbor=False）、orq_eval.py（pages.json と neighborLines）
-- テスト：sidecars/reviewer/tests/test_layout_probe.py（合成の見開き・罫線／折り目の偽陽性・傾き±5°・細すぎる段の破棄・split 失敗の記録ほか）、tests/test_orq_eval.py、tests/layout_testdata.py（spread）
+- 関連コード：`layout_probe.py`（綴じ目の検出 `detect_neighbor`、`_crease_scores`、`_crease_shading`、段の切り出しでの隣の面の白塗り `_paint_neighbor_white`。判別の根拠は layout の neighbor）；`ocr.py`（選択範囲は `exclude_neighbor`=False）；`orq_eval.py`（境目の正解ファイルと neighborLines）
+- テスト：`tests/test_layout_probe.py`（合成の見開き・罫線と折り目の偽陽性・傾き・細すぎる段の破棄・split 失敗の記録ほか）；`tests/test_orq_eval.py`；`tests/layout_testdata.py`（spread）。NOT VERIFIED：実写 4 枚で隣の面の行が 0 になること、合成 133 枚と乱数 89 枚の正解率（写真と評価フォルダを指定して `orq_eval` と `layout_probe eval` を実行する）
 - 状態：実装済み
 - 実機：実写 4 枚（p.67〜70、配布版 NDLOCR-Lite 1.3.1）で、隣の面の行が 11/15/9/10 → 0/0/0/0、recall 0.991/0.998/1.000/0.9965、1 ページ 30〜34 秒 → 約 26 秒。単ページ・折りたたんだ紙・横書きの実写、実機の画面（OCR 詳細に neighbor は未表示）は NOT VERIFIED。pytest 521 PASS・5 SKIP・1 FAIL（既知の test_magicap_bundle_contract.py::test_deep_json_string_validation_is_reported_as_bundle_error）。
 - 検出の方法と安全策：薄い暗い線（綴じ目）の検出。採用の条件は、線の強さ・両側に自ページと同じ向きの文字・小さい側が幅の 30% 以下・両側の紙の明るさの差・次点の 1.6 倍・除外側の ink 割合 0.40 以下・傾き 0.08 以下。どれかが外れたら何も除かない。しきい値の余裕は実写で薄い（p.67 の score 0.161／基準 0.15、窓数 12／基準 12、p.68 の側の明るさの差 0.079／基準 0.05）。物理的な折り目は、綴じ目と同じ明るさの差を持つので、幅の上限と ink 割合だけが守る（弱点）。1 段・低 confidence で全体読みに落ちたページでは、綴じ目が見つかっても除かない（excluded: false を記録）。
@@ -82,8 +82,8 @@
 
 ### ORQ-07 文字起こしで話者の行と段の切れ目を残す
 - 受け入れ条件：段をまたぐ位置・行頭の太字の話者名（領域の大きさと位置で判別できる場合）では改行が入り、同じ発言の途中の行送りでは改行が入らない。引用本文（選んだ範囲の文字）は、これまでどおり行送りでは改行を入れない。
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/candidates.py（ocr_transcription の breaks）、columns.py（order_regions_with_bands）、db.py（page_ocr_transcription）
-- テスト：sidecars/reviewer/tests/test_candidates.py（test_transcription_breaks_* 系、test_quote_candidates_never_contain_a_line_break_even_on_a_banded_page）、test_magicap.py::test_page_transcription_breaks_between_dan_but_capture_quote_stays_joined
+- 関連コード：`candidates.py`（`ocr_transcription` の `breaks`）；`columns.py`（`order_regions_with_bands`）；`db.py`（`page_ocr_transcription`）
+- テスト：`tests/test_candidates.py`（test_transcription_breaks_* 系、test_quote_candidates_never_contain_a_line_break_even_on_a_banded_page）；`tests/test_magicap.py`（test_page_transcription_breaks_between_dan_but_capture_quote_stays_joined）。NOT VERIFIED：画面の表示と実写での確認
 - 状態：実装済み（段の切れ目のみ。話者名の行の改行は行わない）
 - 範囲：ORQ-09 のオプションが無効のとき、改行（空行）が入るのは、段ごとに読んだページ（行に band がある）の段の切れ目だけ。全体読み・旧形式のページは、画面の段数の判定が 2 以上でも改行しない。全ページの文字起こし欄から手で引用欄へ貼ると空行も一緒に入る（D-ORQ-06 の対象に含めるかは PO 判断待ち）。
 - 実機：画面の表示と実写 4 枚での確認は NOT VERIFIED。
@@ -93,8 +93,8 @@
 
 ### ORQ-08 選んだ範囲（キャプチャ）の OCR も、ページ全体と同じ前処理と段分割を通す
 - 受け入れ条件：選んだ矩形の OCR で、切り出した画像に傾き補正と段の判別をかけ、2 段以上なら段ごとに読む（ページ全体の ORQ-04・05 と同じ処理）。ORQ-03 の 4 枚の上下 2 段にまたがる選択で、上段の行が下段の行の間に入らない。選んだ矩形が引用の範囲を決める性質（矩形外の行を拾わない）は変えない。
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/ocr.py（NdlocrLiteAdapter._recognize_crop、recognize_selected_region）、layout_probe.py の recognize_page（切り出し失敗時の1回読みへのフォールバック）
-- テスト：sidecars/reviewer/tests/test_layout_probe.py（test_capture_ocr_* 系、test_split_failure_falls_back_to_one_read_for_page_and_capture、test_engine_failure_is_not_swallowed_or_retried ほか）
+- 関連コード：`ocr.py`（`_recognize_crop`、`recognize_selected_region`）；`layout_probe.py`（`recognize_page`。切り出し失敗時の 1 回読み）
+- テスト：`tests/test_layout_probe.py`（test_capture_ocr_* 系、test_split_failure_falls_back_to_one_read_for_page_and_capture、test_engine_failure_is_not_swallowed_or_retried ほか）。NOT VERIFIED：本物の NDLOCR と実写での順序（ORQ-03 の写真で選択範囲の OCR を実行する）
 - 状態：実装済み
 - 実機：実 NDLOCR・実写真（ORQ-03 の 4 枚）での確認は NOT VERIFIED。pytest 全件 475 PASS・4 SKIP・1 FAIL（既知の test_magicap_bundle_contract.py::test_deep_json_string_validation_is_reported_as_bundle_error）
 - 備考：現状は `ocr.py` の `recognize_selected_region`（矩形をそのまま切って NDLOCR に渡す）→ `columns.order_regions`（幾何、最大 3 段）。ページ全体は `layout_probe.recognize_page`。この差が、ページ全体では読めて選択範囲は崩れる原因。PO の p.70 の出力で確認した（2026-12-20）：選択範囲は上段と下段の行が x 座標順に交互に混ざった。さらに、ページ全体では出ない誤読があり、切り抜いて JPEG に保存し直す経路の差かもしれない（未確認）。D-LAY（範囲外）にあった「選んだ矩形の OCR への適用」を、PO 依頼 2026-12-20 で範囲に入れる。ORQ-03 に、選択範囲の正解（矩形と文字列）を足す。
@@ -102,8 +102,8 @@
 
 ### ORQ-09 行ごとに改行するオプション
 - 受け入れ条件：Page OCR 欄の近くのチェックボックス「行ごとに改行する」が有効のとき、ページ全体の文字起こしは OCR の行ごとに改行し、段の境目は空行のままになる。段の番号が無いページ（全体読み・旧形式）でも行ごとに改行する。無効（既定）のときの出力は ORQ-07 と完全に同じ。選択は次の起動でも保たれる。引用本文（quote、contextBefore/After、保存・書き出し）には影響しない（D-ORQ-06）。
-- 関連コード：sidecars/reviewer/src/marginalia_reviewer/candidates.py（ocr_transcription の line_breaks）、db.py（get_page の page_ocr_transcription_lines）、ui.py（pageOcrLineBreaks / pageOcrText / bindPageOcr）
-- テスト：sidecars/reviewer/tests/test_candidates.py（test_line_breaks_* の 3 件）、test_magicap.py::test_page_transcription_breaks_between_dan_but_capture_quote_stays_joined、test_page_ocr_ui.py
+- 関連コード：`candidates.py`（`ocr_transcription` の `line_breaks`）；`db.py`（`page_ocr_transcription_lines`）；`ui.py`（`pageOcrLineBreaks`、`pageOcrText`、`bindPageOcr`）
+- テスト：`tests/test_candidates.py`（test_line_breaks_* の 3 件）；`tests/test_magicap.py`；`tests/test_page_ocr_ui.py`。NOT VERIFIED：Electron での再起動後の選択の保持（アプリを再起動して確かめる）
 - 状態：実装済み
 - 実機：ブラウザー（乱数の文字の一時 workspace）で、切り替え、Enter で送信されないこと、Space での操作、未保存扱いにならないこと、ポートを変えても選択が残ることを確認した。Electron での確認（再起動後の保持を含む）と、PO の画面の目視は NOT VERIFIED。
 - 備考：PO の指示（2026-12-23）。話者名の自動判別は行わない。サーバーに状態は持たず、API が両方の文字列を返し、画面が選ぶ。選択は cookie に覚える（Desktop は起動ごとに Reviewer のポートを変えるので、localStorage では残らない）。

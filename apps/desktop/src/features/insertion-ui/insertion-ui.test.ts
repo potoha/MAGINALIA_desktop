@@ -13,6 +13,7 @@ function files(dir: string): string[] {
   }).filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts"));
 }
 
+// IUI-01: ruby and note insertion.
 describe("ruby insertion (INS-02)", () => {
   it("wraps the selection as group or mono ruby that the #120 parser reads back", () => {
     const text = "漢字を読む";
@@ -56,6 +57,7 @@ describe("note insertion (INS-03)", () => {
   });
 });
 
+// IUI-06: 〔 〕, （ママ） and （傍点引用者）.
 describe("editorial marks (0.2.9, #123)", () => {
   it("wraps a supplement in 〔〕 or leaves the caret inside an empty one", () => {
     const text = "彼はそう言った。";
@@ -72,6 +74,7 @@ describe("editorial marks (0.2.9, #123)", () => {
   });
 });
 
+// IUI-02, IUI-05: the toolbar entries and the independent module.
 describe("insertion UI module (INS-01, INS-05)", () => {
   it("is an independent module registered by one call; the core toolbar list moved into it", () => {
     for (const file of files(__dirname)) {

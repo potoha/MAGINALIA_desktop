@@ -38,6 +38,7 @@ def store(app, page_id: str, regions: list, provenance: dict | None) -> None:  #
 ENGINE = {"engine": "NDLOCR-Lite", "version": "1.0", "commit": "abc", "executedAt": "2026-12-20T00:00:00+00:00"}
 
 
+# ORQ-01
 def test_ocr_details_before_ocr_is_not_run(tmp_path: Path) -> None:
     app, client, page_id = make_client(tmp_path)
     assert client.get(f"/api/pages/{page_id}/ocr-details").json() == {"status": "NOT_RUN"}
@@ -86,6 +87,7 @@ def test_ocr_details_reads_old_provenance_without_band_engines() -> None:
     assert ocr_details([line(.1, .1, .2, .2, "x")], {"engine": "NDLOCR-Lite"})["layout"] is None  # no layout at all
 
 
+# ORQ-02
 @needs_font
 def test_per_band_provenance_keeps_every_band(tmp_path: Path) -> None:
     page = render_page("VERTICAL", 3, seed=21)

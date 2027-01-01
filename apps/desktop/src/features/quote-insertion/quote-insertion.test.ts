@@ -84,6 +84,12 @@ describe("showing inline quotations and excerpts (QIN-02, QIN-04)", () => {
     expect(renderResolvedQuote(resolvedItem(serializeQuoteRef(ref), ref))).toBe("> 思想は時代（後略）\n\n（山田太郎『近代日本の思想』、p.42）");
   });
 
+  it("names the source as author, title and page (EDT-04, EDT-11)", () => {
+    const ref = { quoteId: "ann:1", mode: "normal" as const };
+    const marker = serializeQuoteRef(ref);
+    expect(createPreviewQuoteMap([resolvedItem(marker, ref)], []).get(marker)?.provenance).toBe("山田太郎、『近代日本の思想』、p.42");
+  });
+
   it("the preview map carries the display and the excerpt text", () => {
     const excerpt = createQuoteExcerpt(QUOTE, [[0, 5]], { lead: true, tail: false })!;
     const ref = { quoteId: "ann:1", mode: "normal" as const, display: "inline" as const, excerpt };
@@ -95,7 +101,7 @@ describe("showing inline quotations and excerpts (QIN-02, QIN-04)", () => {
   });
 });
 
-describe("length-based inline to block (0.2.9, D-QIN-06)", () => {
+describe("length-based inline to block (QIN-07, D-QIN-06)", () => {
   it("counts the text the reader sees, in code points", () => {
     expect(displayedQuoteLength("𠮷野家の文", { quoteId: "a", mode: "normal" })).toBe(5);
   });

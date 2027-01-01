@@ -43,7 +43,7 @@ async function snapshot(root: string): Promise<Map<string, string>> {
   return files;
 }
 
-describe("portable / machine-local boundary", () => {
+describe("portable / machine-local boundary (SYNC-02, SYNC-03)", () => {
   it("never writes into the folder and leaves no path, account, remote URL or token in any folder file", async () => {
     const parent = await mkdtemp(path.join(os.tmpdir(), "maginalia-sync-portable-"));
     temporaryDirectories.push(parent);

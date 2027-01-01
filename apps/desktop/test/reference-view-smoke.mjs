@@ -1,3 +1,4 @@
+// MPV-01, MPV-02, MPV-03, MPV-04, MPV-05, MPV-06
 // Real Electron smoke for the read-only side view (MPV, specs/multi-project.md §4): Project 甲 is open and 乙 is looked
 // at. Both hold a 本文.md, an assets/図.png and a Synced Block source of the same names with different contents. Every
 // step that could write is done with the real mouse and keyboard, and 乙 is compared byte for byte (times included).

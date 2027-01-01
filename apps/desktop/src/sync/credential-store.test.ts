@@ -50,7 +50,7 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-describe("SafeStorageCredentialStore", () => {
+describe("SafeStorageCredentialStore (SYNC-14)", () => {
   it("round-trips a credential and never writes the token in plaintext", async () => {
     const dir = tempDir();
     const store = new SafeStorageCredentialStore(dir, fakeBackend());

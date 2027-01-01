@@ -21,7 +21,7 @@ function derive(overrides: Partial<SyncStateInputs>): { state: SyncState; review
   return deriveSyncState({ ...BASE, ...overrides });
 }
 
-describe("deriveSyncState: one row per user-facing state", () => {
+describe("deriveSyncState: one row per user-facing state (SYNC-24)", () => {
   const rows: readonly { readonly name: string; readonly inputs: Partial<SyncStateInputs>; readonly state: SyncState }[] = [
     { name: "no registration", inputs: { connection: "not-configured", relation: "unknown" }, state: "NOT_CONFIGURED" },
     { name: "authenticated, equal, clean", inputs: {}, state: "SYNCED" },
@@ -42,7 +42,7 @@ describe("deriveSyncState: one row per user-facing state", () => {
   });
 });
 
-describe("deriveSyncState: priority", () => {
+describe("deriveSyncState: priority (SYNC-24)", () => {
   it("RECONNECT beats NEEDS_REVIEW, PENDING and local states", () => {
     expect(derive({ connection: "auth-required", relation: "diverged", reviewCause: "remote-missing", local: "dirty" }).state).toBe("RECONNECT");
   });
@@ -89,7 +89,7 @@ describe("deriveSyncState: review cause", () => {
   );
 });
 
-describe("deriveSyncState: exhaustive and pure", () => {
+describe("deriveSyncState: exhaustive and pure (SYNC-24)", () => {
   const connections: readonly SyncConnection[] = ["not-configured", "authenticated", "auth-required", "offline"];
   const relations: readonly SyncRelation[] = ["equal", "ahead", "behind", "diverged", "unknown"];
   const locals: readonly SyncLocalState[] = ["clean", "dirty", "unsaved"];
