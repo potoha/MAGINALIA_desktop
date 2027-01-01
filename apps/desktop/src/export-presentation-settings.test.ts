@@ -41,6 +41,7 @@ describe("ExportPresentationSettings", () => {
     });
   });
 
+  // NTF-02: the switch and the ranges.
   it("keeps the note format apart until it is switched on (NTF)", () => {
     const own = { headNoteShare: 10, footNoteShare: 35, headNoteFontSize: 7, footNoteFontSize: 9, noteRule: false };
     expect(effectiveNoteFormat(createExportPresentationSettings(own))).toEqual(effectiveNoteFormat(DEFAULT_EXPORT_PRESENTATION_SETTINGS));

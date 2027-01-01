@@ -1,4 +1,5 @@
 // Real Electron smoke for NTF: natural's tabs 「書き出し」「注の書式設定」, the order of a page in the print view
+// NTF-01, NTF-02, NTF-03: the two tabs, the print view and the order on a page.
 // PRV-05: a change of direction while the pages are still being laid out.
 // (頭注, body, 脚注) in both directions, and the writing mode going back and forth, also while a long text is being
 // laid out and after a restart.

@@ -14,6 +14,7 @@ describe("special syntax in the PDF HTML", () => {
     expect(render("(漢字)[かん|じ]\n")).toContain("<ruby>漢<rt>かん</rt>字<rt>じ</rt></ruby>");
   });
 
+  // NTF-01: 頭注 and vertical 脚注 go to the bands.
   it("sets 頭注, and vertical 脚注, in bands numbered on their own (NTF)", () => {
     const source = "上^[\"頭の*注*]下^[_足の注]\n";
     const horizontal = render(source);

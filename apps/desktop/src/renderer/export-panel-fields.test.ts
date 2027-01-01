@@ -19,6 +19,7 @@ function registry() {
   };
 }
 
+// NTF-02, NTF-03: the fields of the two tabs, and a refused value.
 describe("export settings as panel fields", () => {
   it("gives each tab the settings of its own category", () => {
     const source = registry() as never;

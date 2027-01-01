@@ -60,3 +60,5 @@
 | PRV-05 | 要確認（未再現）：プレビューを組み直すきっかけは、開いている文書と設定と引用の変化だけで、同期ブロックの子のファイルがアプリの外で変わった場合のきっかけは見つからなかった | `renderer/main.ts` の `exportPreviewController.invalidate` を呼ぶ箇所 |
 | CHO-01, CHO-02 | `chapter-outline-smoke.mjs` は、この PC に `playwright-core` が無く実行していない。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認。索引の 19/19 は過去の記録 | 2027-01-01 |
 | MSC-01, MSC-02, MSC-04 | `manuscript-count-smoke.mjs` は、この PC に `playwright-core` が無く実行していない。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認 | 2027-01-01 |
+| NTF-02 | 要件は「書き出しプリセットにも入り」とするが、プリセットの保存は注の書式の 6 項目を読まず、既定値になる（上の CNT-06、EXP-06 の行と同じ原因）。このブランチには未修正 | `features/export-presets/renderer/export-settings-port.ts` の `read` |
+| NTF-01〜NTF-03 | `note-format-smoke.mjs` は、この PC に `playwright-core` が無く実行していない。`note-pages-pdf.cjs` も実行していない。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認 | 2027-01-01 |
