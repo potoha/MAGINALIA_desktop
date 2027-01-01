@@ -417,6 +417,7 @@ def test_capture_orientation_override_is_stored_and_replaces_auto_detection(tmp_
     assert page["page_ocr_transcription"] == "左右"
 
 
+# ORQ-07, ORQ-09
 def test_page_transcription_breaks_between_dan_but_capture_quote_stays_joined(tmp_path: Path) -> None:
     # ORQ-07 / D-ORQ-06: the page transcription a person reads separates 段; the quote candidates do not.
     workspace, service = importer(tmp_path)

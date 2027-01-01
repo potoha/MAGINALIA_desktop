@@ -80,3 +80,4 @@
 | INS-08, INS-09 | `web-install-smoke.mjs` は今回実行していない（画面を通す検査は実行しない指示。NDLOCR のパックも要る）。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認 | 2027-01-01 |
 | COL-13 | `collector-wizard-smoke.mjs` は今回実行していない（画面を通す検査は実行しない指示。`playwright-core` も無い）。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認 | 2027-01-01 |
 | WIZ-01, WIZ-03, WIZ-04, WIZ-11, WIZ-13 | `collector-wizard-smoke.mjs` は今回実行していない。対応表に名前を挙げたのは中身を読んだ結果で、合否は未確認 | 2027-01-01 |
+| ORQ-04 | 要件の「関連コード」は `_crease_valley` を挙げていたが、今のコードに無い。対応表は `detect_neighbor`・`_crease_scores`・`_crease_shading` にした | `sidecars/reviewer/src/marginalia_reviewer/layout_probe.py` |

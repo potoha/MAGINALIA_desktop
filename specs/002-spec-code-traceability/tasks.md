@@ -90,7 +90,7 @@
 - [x] T051 [US1] 対応づけ: `specs/wizard.md`
 - [x] T052 [US1] 対応づけ: `specs/license.md`
 - [x] T053 [US1] 対応づけ: `specs/layout-probe.md`
-- [ ] T054 [US1] 対応づけ: `specs/ocr-reading-quality.md`
+- [x] T054 [US1] 対応づけ: `specs/ocr-reading-quality.md`
 - [ ] T055 [US1] 対応づけ: `specs/tutorial.md`
 - [ ] T056 [US1] 対応づけ: `specs/knowledge-importer.md`（表型）
 - [ ] T057 [US1] 対応づけ: `specs/writing-stats.md`（表型）

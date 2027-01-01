@@ -326,6 +326,7 @@ def _fake_two_dan(monkeypatch: pytest.MonkeyPatch, size: tuple[int, int]) -> Non
     ])
 
 
+# ORQ-08
 def test_capture_ocr_reads_one_dan_at_a_time_without_font(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from marginalia_reviewer.candidates import capture_ocr_candidates
 
@@ -520,6 +521,7 @@ def _crease_mid_x(layout) -> float:  # type: ignore[no-untyped-def]
     return a["x"] + (b["x"] - a["x"]) * (0.5 - a["y"]) / (b["y"] - a["y"])
 
 
+# ORQ-04
 @needs_font
 @pytest.mark.parametrize("orientation,side", [("VERTICAL", "right"), ("VERTICAL", "left"), ("HORIZONTAL", "right")])
 def test_spread_crease_is_found_and_the_decision_is_unchanged(orientation: str, side: str) -> None:
