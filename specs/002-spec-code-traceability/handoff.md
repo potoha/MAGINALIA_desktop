@@ -7,7 +7,7 @@
 
 ## 次の一手
 1. このブランチをレビューして取り込む。
-2. SYNC-30 を調べる。
+2. SYNC-30 の直し方を PO に確認する（`.specify/bugs/sync-30-*/assessment.md` の Open Questions）。
 
 ## PO 回答分（2027-01-01 に実装）
 - DOCX のキャプション（案 B）：`![[パス]]` はファイル名を印字しない（bug `docx-embed-file-name-caption`）。
@@ -17,7 +17,14 @@
 - SLF-02、SLF-05：要件の文を直した。
 
 ## 未実装
-- SYNC-30：調べる（秘密情報のファイル名が画面に出ない件、16 MiB を超えるファイルでバックアップが進まない件。どちらも未再現）。
+- SYNC-30：2 件とも再現した。直し方は PO が決める（未修正）。
+  - 秘密情報のファイル名が画面に出ない（bug `sync-30-secret-path-not-shown`）。
+  - 16 MiB を超えるファイルでバックアップが進まず、名前も出ない（bug `sync-30-large-file-stays-pending`）。
+
+## レビュー後の修正（2027-01-01）
+- DOCX：同じ段落に対になっていない `` ` `` があると `![[…]]` の画像が落ちる回帰（db29914 で混入）を直した。
+- LIX-01：壊れた控えを同時に読むと、再起動まで控えを保存しなくなる点を直した。
+- 未修正（db29914 より前から）：DOCX の画像の書き換えは、表のセルや箇条書きの項目をまたいで `` ` `` を対にする。
 
 ## 未回答
 - EXP-09、EXP-05、PRV-05（内容は `findings.md`）。
@@ -25,12 +32,13 @@
 ## テストの状態（2027-01-01）
 - `fix/traceability-round2` で実行した。
 - 型検査：成功。
-- Desktop（`npm test`）：3,385 件中 3,340 成功、7 失敗、38 スキップ。
+- Desktop（`npm test`）：3,392 件中 3,341 成功、13 失敗、38 スキップ。このあと git-sync の spec-command-coverage の 1 件を直した。
 - spec-command-coverage：63 件成功。
 - Reviewer の pytest：このブランチでは実行していない（Python の変更は無い）。取り込み直後の値は 584 成功、0 失敗、6 スキップ。
-- Desktop の 7 件の内訳
+- 残る 12 件の内訳
   - CRLF の既知の 3 件：`installer-shortcut.test.ts`。
-  - 時間切れ 1 件：`project-service.test.ts` の SLF-04。単独の再実行では 21 件すべて PASS。
+  - SYNC-30 の再現 5 件：`features/backup-sync/main/backup-sync-main.test.ts`。
+  - 時間切れ 1 件：`project-service.test.ts` の SLF-04。単独の再実行では PASS。
   - 作業ツリーの環境の 3 件：`renderer-notices.test.ts`、`exo/natural` の `icons.test.ts`、`shelf-native-mutex.test.ts`。作業ツリーの `node_modules` に依存が入っておらず、native の addon もビルドしていないため。
 - Word で開いた見た目、実アプリの画面は NOT VERIFIED。
 - smoke はこのブランチでは実行していない。下の記録は取り込み直後のもの。
