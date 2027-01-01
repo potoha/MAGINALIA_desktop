@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { serializeQuoteRef } from "@maginalia/writing-core";
 import { LIBRARY_INDEX_COMMANDS } from "./manifest";
 import { parseQuoteRef } from "@maginalia/writing-core";
-import { buildLibraryIndex, linkCitations, markdownEntries, shelfEntries, withRecordMemos } from "./main/builder";
+import { buildLibraryIndex, linkCitations, markdownEntries, shelfEntries, shelfFingerprint, withRecordMemos } from "./main/builder";
 import { createLibraryIndexHandlers, registerLibraryIndexMain } from "./main/library-index-main";
 import { LIBRARY_INDEX_REBUILD_CHANNEL, LIBRARY_INDEX_SEARCH_CHANNEL } from "./shared/ipc-contract";
 import { MAX_INDEX_ENTRIES, MAX_INDEX_FILE_BYTES, MAX_SEARCH_RESULTS, highlightTerms, parseLibraryIndex, parseQuery, searchIndex, serializeLibraryIndex, type IndexEntry, type LibraryIndexFile } from "./shared/model";
@@ -497,6 +497,21 @@ describe("noticing changes (LIX-08, 0.2.15 h4)", () => {
     const { search, setShelf } = await watched();
     setShelf({ ...SHELF, books: [{ ...SHELF.books[0]!, isbn13: "9784101010014" }] });
     expect(await search("isbn:9784101010014")).toEqual([2, "refreshed"]);
+  });
+
+  it("changes the Shelf fingerprint when any indexed field changes (LIX-08)", () => {
+    const annotation = { ...SHELF.annotations[0]!, location: {} };
+    const base = { books: SHELF.books, annotations: [annotation] };
+    const changed = [
+      { url: "https://example.test/q" },
+      { isbn13: "9784101010014" },
+      { source: "isbn:other" },
+      { location: { path: "chapter-2" } },
+      { deviceMetadata: { maginaliaReviewer: { annotationId: "rev-2" } } }
+    ].map((patch) => ({ books: SHELF.books, annotations: [{ ...annotation, ...patch }] }));
+    changed.push({ books: [{ ...SHELF.books[0]!, isbn13: "9784101010014" }], annotations: [annotation] });
+    for (const entities of changed) expect(shelfFingerprint(entities), JSON.stringify(entities)).not.toBe(shelfFingerprint(base));
+    expect(shelfFingerprint({ books: [...base.books], annotations: [{ ...annotation }] })).toBe(shelfFingerprint(base));
   });
 
   it("narrows by kinds and refuses unknown kinds", async () => {
