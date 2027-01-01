@@ -394,6 +394,7 @@ describe("advanced search (LIX-06, LIX-07)", () => {
     const context = { openProjectKey: "open:1", canOpenProject: (key: string) => key === "project:2" };
     expect(actionsOf(doc("open:1"), context).actions[0]).toMatchObject({ kind: "open-document", relativePath: "a.md" });
     expect(actionsOf(doc("project:2"), context).actions[0]).toMatchObject({ kind: "open-in-project", projectKey: "project:2" });
+    // MPV-01: the search result action.
     // MPV-01: another registered Project's document can also be looked at without opening that Project.
     const viewing = { ...context, canViewDocuments: true };
     expect(actionsOf(doc("project:2"), viewing).actions.map((action) => action.label)).toEqual(["Project を開いて移動", "見るだけで開く"]);
