@@ -223,33 +223,8 @@ import {
 import { LocalRepositoryService } from "./repository-service";
 import { readIdentity as readRepositoryIdentity } from "./repository-local-history";
 import { createSecureWebPreferences } from "./security";
-import {
-  parseQuotationSmokeMode,
-  parseD5SmokeMode,
-  parseExportSmokeMode,
-  parseGSmokeMode,
-  parseH5SmokeMode,
-  parseHSmokeMode,
-  parseProjectSmokeMode,
-  parseRepositorySmokeMode,
-  parseShelfSmokeMode,
-  parseWritingSmokeMode,
-  parseEditorSmokeMode,
-  parseWorkspaceSmokeMode,
-  parseWorkdeskPersistenceSmokeMode
-} from "./smoke-mode";
-import { runQuotationSmoke } from "./quotation-smoke";
-import { runProjectRestoreSmoke, runProjectSmoke } from "./project-smoke";
-import { runRepositorySmoke } from "./repository-smoke";
-import { runShelfSmoke } from "./shelf-smoke";
-import { runWorkspaceSmoke } from "./workspace-smoke";
-import { runWritingSmoke } from "./writing-smoke";
-import { runD5Smoke, runD5RestoreSmoke } from "./d5-smoke";
-import { runExportSmoke } from "./export-smoke";
-import { runGRestoreSmoke, runGSmoke } from "./g-smoke";
-import { runHNavigationAcceptanceSmoke, runHSmoke } from "./h-smoke";
-import { runH5Smoke } from "./h5-smoke";
-import { runWorkdeskPersistenceSmoke } from "./workdesk-persistence-smoke";
+import { readMainSmokeModes, smokePageQuery } from "./smoke/smoke-modes";
+import { createSmokePickerState, createSmokeRunner } from "./smoke/smoke-runner";
 import {
   LOAD_WORKSPACE_STATE_CHANNEL,
   SAVE_WORKSPACE_STATE_CHANNEL,
@@ -269,8 +244,6 @@ import { createExoWindows } from "./features/exo-windows/main/exo-windows-main";
 import { enforceE2EIsolationBeforeStartup } from "./e2e-isolation";
 import { FirstRunCoordinator } from "./first-run-coordinator";
 import { FirstRunJournalStore } from "./first-run-setup";
-import { runFirstRunRestoreSmoke, runFirstRunSmoke } from "./first-run-smoke";
-import { runSettingsSmoke } from "./settings-smoke";
 import {
   createApplicationMenuTemplate,
   createApplicationMenuUpdateHandler,
@@ -306,50 +279,12 @@ if (!hasSingleInstanceLock) {
   // process. The first process remains the sole owner of the app data root.
   app.quit();
 } else {
-const quickSmokeMode = process.argv.includes("--smoke");
-const brandProgressSmoke = process.argv.includes("--brand-progress-smoke");
-const firstRunSmoke = process.argv.includes("--first-run-smoke");
-const firstRunRestoreSmoke = process.argv.includes("--first-run-restore-smoke");
-const settingsSmokeRequested = process.argv.includes("--smoke-settings") || process.argv.includes("--smoke-settings-restore");
-const settingsSmokeRestore = process.argv.includes("--smoke-settings-restore");
-const writingSmoke = parseWritingSmokeMode(process.argv);
-const editorSmoke = parseEditorSmokeMode(process.argv);
-const workspaceSmoke = parseWorkspaceSmokeMode(process.argv);
-const quotationSmoke = parseQuotationSmokeMode(process.argv);
-const projectSmoke = parseProjectSmokeMode(process.argv);
-const repositorySmoke = parseRepositorySmokeMode(process.argv);
-const shelfSmoke = parseShelfSmokeMode(process.argv);
-const d5Smoke = parseD5SmokeMode(process.argv);
-const exportSmoke = parseExportSmokeMode(process.argv);
-const gSmoke = parseGSmokeMode(process.argv);
-const hSmoke = parseHSmokeMode(process.argv);
-const h5Smoke = parseH5SmokeMode(process.argv);
-const workdeskPersistenceSmoke = parseWorkdeskPersistenceSmokeMode(process.argv);
-let workdeskPersistencePickerInvocationCount = 0;
-let hSmokePickerInvocationCount = 0;
-let hSmokeProjectPickerInvocationCount = 0;
-let hSmokeRegistrationPromptInvocationCount = 0;
-let hSmokeWorkdeskRoot: string | null = hSmoke.acceptance ? hSmoke.rootPath ?? null : null;
-let hSmokeProjectRoot: string | null = hSmoke.acceptance ? hSmoke.projectRootPath ?? null : null;
-const hSmokeProjectRoots: string[] = [];
-const smokeMode = quickSmokeMode
-  || editorSmoke.requested
-  || settingsSmokeRequested
-  || writingSmoke.requested
-  || workspaceSmoke.requested
-  || quotationSmoke.requested
-  || projectSmoke.requested
-  || repositorySmoke.requested
-  || shelfSmoke.requested
-  || d5Smoke.requested
-  || exportSmoke.requested
-  || gSmoke.requested
-  || hSmoke.requested
-  || h5Smoke.requested
-  || workdeskPersistenceSmoke.requested
-  || brandProgressSmoke
-  || firstRunSmoke
-  || firstRunRestoreSmoke;
+const smokeModes = readMainSmokeModes(process.argv);
+const {
+  brandProgressSmoke, firstRunSmoke, writingSmoke, editorSmoke, workspaceSmoke, quotationSmoke, projectSmoke, repositorySmoke,
+  shelfSmoke, d5Smoke, exportSmoke, gSmoke, hSmoke, workdeskPersistenceSmoke, smokeMode
+} = smokeModes;
+const smokePickers = createSmokePickerState(smokeModes);
 // Earlier states of every document (#64), in the app's own folder on this PC: never in a Project, never sent anywhere.
 const documentHistoryStore = new HistoryStore({ root: path.join(userDataPath, "document-history"), findHome: findDocumentHome });
 const documentHistory = new DocumentHistory(documentHistoryStore);
@@ -1004,15 +939,15 @@ const projectHandlers = createProjectHandlers({
 const workdeskHandlers = createWorkdeskHandlers({
   pickWorkdeskFolder: () => {
     if (workdeskPersistenceSmoke.requested) {
-      workdeskPersistencePickerInvocationCount += 1;
+      smokePickers.persistencePickerCalls += 1;
       const rootPath = workdeskPersistenceSmoke.rootPath;
       return Promise.resolve(workdeskPersistenceSmoke.restore !== true && rootPath
         ? { canceled: false, filePaths: [rootPath] }
         : { canceled: true, filePaths: [] });
     }
     if (hSmoke.requested) {
-      hSmokePickerInvocationCount += 1;
-      const rootPath = hSmokeWorkdeskRoot ?? hSmoke.rootPath;
+      smokePickers.hWorkdeskPickerCalls += 1;
+      const rootPath = smokePickers.hWorkdeskRoot ?? hSmoke.rootPath;
       return Promise.resolve({ canceled: false, filePaths: rootPath ? [rootPath] : [] });
     }
     return dialog.showOpenDialog({
@@ -1028,8 +963,8 @@ const workdeskHandlers = createWorkdeskHandlers({
   }),
   pickExistingProjectFolder: () => {
     if (hSmoke.requested) {
-      hSmokeProjectPickerInvocationCount += 1;
-      const rootPath = hSmokeProjectRoots[hSmokeProjectPickerInvocationCount - 1] ?? hSmokeProjectRoot;
+      smokePickers.hProjectPickerCalls += 1;
+      const rootPath = smokePickers.hProjectRoots[smokePickers.hProjectPickerCalls - 1] ?? smokePickers.hProjectRoot;
       return Promise.resolve({
         canceled: !rootPath,
         filePaths: rootPath ? [rootPath] : [],
@@ -1059,9 +994,9 @@ const workdeskHandlers = createWorkdeskHandlers({
   },
   confirmRegisterExistingProject: async (): Promise<ExistingProjectRegistrationChoice> => {
     if (hSmoke.requested) {
-      hSmokeRegistrationPromptInvocationCount += 1;
-      if (hSmokeRegistrationPromptInvocationCount === 2) return "cancel";
-      if (hSmokeRegistrationPromptInvocationCount === 3) return "open-without-registration";
+      smokePickers.hRegistrationPrompts += 1;
+      if (smokePickers.hRegistrationPrompts === 2) return "cancel";
+      if (smokePickers.hRegistrationPrompts === 3) return "open-without-registration";
       return "register";
     }
     const options: MessageBoxOptions = {
@@ -1383,19 +1318,23 @@ const modHost = new ModHost({
 // activation is still in flight.
 let modHostReady: Promise<unknown> | undefined;
 
-let writingSmokeFinished = false;
-let settingsSmokeFinished = false;
-let workspaceSmokeFinished = false;
-let projectSmokeFinished = false;
-let quotationSmokeFinished = false;
-let repositorySmokeFinished = false;
-let shelfSmokeFinished = false;
-let d5SmokeFinished = false;
-let exportSmokeFinished = false;
-let gSmokeFinished = false;
-let hSmokeFinished = false;
-let h5SmokeFinished = false;
-let workdeskPersistenceSmokeFinished = false;
+const smokeRunner = createSmokeRunner({
+  modes: smokeModes,
+  pickers: smokePickers,
+  applicationName: applicationIdentity.applicationName,
+  userDataPath,
+  workdeskPathStorePath,
+  preloadPath: path.join(__dirname, "preload.js"),
+  workdesks: workdeskService,
+  repositories: repositoryService,
+  projects: projectService,
+  libraryService,
+  modsDirectory: () => modHost.modsDirectory,
+  reviewer: getReviewerProcessManager,
+  reviewerView: getReviewerViewController,
+  reviewerWebContents: () => reviewerWebContentsForH5Smoke,
+  configuredShelf: getConfiguredPrivateShelf
+});
 
 /** The renderer document URL without query or hash (smoke runs add a query). */
 function rendererDocumentUrl(url: string): string | null {
@@ -1503,203 +1442,6 @@ app.on("second-instance", () => {
     mainWindow.focus();
   }
 });
-
-function failWritingSmoke(error: unknown): void {
-  if (writingSmokeFinished) return;
-  writingSmokeFinished = true;
-  const message = error instanceof Error ? error.message : String(error);
-  console.error(`MAGINALIA_ELECTRON_WRITING_SMOKE_FAILED ${message}`);
-  app.exit(1);
-}
-
-function completeWritingSmoke(): void {
-  if (writingSmokeFinished) return;
-  writingSmokeFinished = true;
-  console.log("MAGINALIA_ELECTRON_WRITING_SMOKE_OK");
-  app.quit();
-}
-
-function failSettingsSmoke(error: unknown): void {
-  if (settingsSmokeFinished) return;
-  settingsSmokeFinished = true;
-  const message = error instanceof Error ? error.message : String(error);
-  console.error(`MAGINALIA_SETTINGS_SMOKE_FAILED ${message}`);
-  app.exit(1);
-}
-
-function completeSettingsSmoke(): void {
-  if (settingsSmokeFinished) return;
-  settingsSmokeFinished = true;
-  console.log("MAGINALIA_SETTINGS_SMOKE_OK");
-  app.exit(0);
-}
-
-function failWorkspaceSmoke(error: unknown): void {
-  if (workspaceSmokeFinished) return;
-  workspaceSmokeFinished = true;
-  const message = error instanceof Error ? error.message : String(error);
-  console.error(`MAGINALIA_ELECTRON_WORKSPACE_SMOKE_FAILED ${message}`);
-  app.exit(1);
-}
-
-function completeWorkspaceSmoke(): void {
-  if (workspaceSmokeFinished) return;
-  workspaceSmokeFinished = true;
-  console.log("MAGINALIA_ELECTRON_WORKSPACE_SMOKE_OK");
-  app.quit();
-}
-
-function failProjectSmoke(error: unknown): void {
-  if (projectSmokeFinished) return;
-  projectSmokeFinished = true;
-  const message = error instanceof Error ? error.message : String(error);
-  console.error(`MAGINALIA_ELECTRON_PROJECT_SMOKE_FAILED ${message}`);
-  app.exit(1);
-}
-
-function completeProjectSmoke(): void {
-  if (projectSmokeFinished) return;
-  projectSmokeFinished = true;
-  console.log("MAGINALIA_ELECTRON_PROJECT_SMOKE_OK");
-  app.quit();
-}
-
-function failQuotationSmoke(error: unknown): void {
-  if (quotationSmokeFinished) return;
-  quotationSmokeFinished = true;
-  const message = error instanceof Error ? error.message : String(error);
-  console.error(`MAGINALIA_ELECTRON_QUOTATION_SMOKE_FAILED ${message}`);
-  app.exit(1);
-}
-
-function completeQuotationSmoke(): void {
-  if (quotationSmokeFinished) return;
-  quotationSmokeFinished = true;
-  console.log("MAGINALIA_ELECTRON_QUOTATION_SMOKE_OK");
-  app.quit();
-}
-
-function failRepositorySmoke(error: unknown): void {
-  if (repositorySmokeFinished) return;
-  repositorySmokeFinished = true;
-  const message = error instanceof Error ? error.message : String(error);
-  console.error(`MAGINALIA_ELECTRON_REPOSITORY_SMOKE_FAILED ${message}`);
-  app.exit(1);
-}
-
-function completeRepositorySmoke(): void {
-  if (repositorySmokeFinished) return;
-  repositorySmokeFinished = true;
-  console.log("MAGINALIA_ELECTRON_REPOSITORY_SMOKE_OK");
-  app.quit();
-}
-
-function failShelfSmoke(error: unknown): void {
-  if (shelfSmokeFinished) return;
-  shelfSmokeFinished = true;
-  const message = error instanceof Error ? error.message : String(error);
-  console.error(`MAGINALIA_ELECTRON_SHELF_SMOKE_FAILED ${message}`);
-  app.exit(1);
-}
-
-function completeShelfSmoke(): void {
-  if (shelfSmokeFinished) return;
-  shelfSmokeFinished = true;
-  console.log("MAGINALIA_ELECTRON_SHELF_SMOKE_OK");
-  app.quit();
-}
-
-function failD5Smoke(error: unknown): void {
-  if (d5SmokeFinished) return;
-  d5SmokeFinished = true;
-  const message = error instanceof Error ? error.message : String(error);
-  console.error(`MAGINALIA_ELECTRON_D5_SMOKE_FAILED ${message}`);
-  app.exit(1);
-}
-
-function completeD5Smoke(): void {
-  if (d5SmokeFinished) return;
-  d5SmokeFinished = true;
-  console.log("MAGINALIA_ELECTRON_D5_SMOKE_OK");
-  app.quit();
-}
-
-function failExportSmoke(error: unknown): void {
-  if (exportSmokeFinished) return;
-  exportSmokeFinished = true;
-  const message = error instanceof Error ? error.message : String(error);
-  console.error(`MAGINALIA_ELECTRON_EXPORT_SMOKE_FAILED ${message}`);
-  app.exit(1);
-}
-
-function completeExportSmoke(): void {
-  if (exportSmokeFinished) return;
-  exportSmokeFinished = true;
-  console.log("MAGINALIA_ELECTRON_EXPORT_SMOKE_OK");
-  app.quit();
-}
-
-function failGSmoke(error: unknown): void {
-  if (gSmokeFinished) return;
-  gSmokeFinished = true;
-  const message = error instanceof Error ? error.message : String(error);
-  console.error(`MAGINALIA_ELECTRON_G_SMOKE_FAILED ${message}`);
-  app.exit(1);
-}
-
-function completeGSmoke(): void {
-  if (gSmokeFinished) return;
-  gSmokeFinished = true;
-  console.log("MAGINALIA_ELECTRON_G_SMOKE_OK");
-  app.quit();
-}
-
-function failHSmoke(error: unknown): void {
-  if (hSmokeFinished) return;
-  hSmokeFinished = true;
-  const message = error instanceof Error ? error.message : String(error);
-  console.error(`MAGINALIA_ELECTRON_H_SMOKE_FAILED ${message}`);
-  app.exit(1);
-}
-
-function completeHSmoke(): void {
-  if (hSmokeFinished) return;
-  hSmokeFinished = true;
-  console.log("MAGINALIA_ELECTRON_H_SMOKE_OK");
-  app.quit();
-}
-
-function failWorkdeskPersistenceSmoke(error: unknown): void {
-  if (workdeskPersistenceSmokeFinished) return;
-  workdeskPersistenceSmokeFinished = true;
-  const message = error instanceof Error ? error.message : String(error);
-  console.error(`MAGINALIA_ELECTRON_WORKDESK_PERSISTENCE_FAILED ${message}`);
-  app.exit(1);
-}
-
-function completeWorkdeskPersistenceSmoke(): void {
-  if (workdeskPersistenceSmokeFinished) return;
-  workdeskPersistenceSmokeFinished = true;
-  const stage = workdeskPersistenceSmoke.restore ? "restore" : "first-run";
-  console.log(`MAGINALIA_ELECTRON_WORKDESK_PERSISTENCE_OK appName=${JSON.stringify(applicationIdentity.applicationName)} stage=${stage} pickerCalls=${workdeskPersistencePickerInvocationCount} userData=${JSON.stringify(userDataPath)} pathStore=${JSON.stringify(workdeskPathStorePath)}`);
-  app.quit();
-}
-
-function failH5Smoke(error: unknown): void {
-  if (h5SmokeFinished) return;
-  h5SmokeFinished = true;
-  const message = error instanceof Error ? error.message : String(error);
-  console.error(`MAGINALIA_ELECTRON_H5_SMOKE_FAILED ${message}`);
-  // H.5 may already own Python. Stop it through the production graceful path
-  // before failing the smoke process, rather than using immediate app.exit.
-  void getReviewerProcessManager().shutdown().finally(() => app.exit(1));
-}
-
-function completeH5Smoke(): void {
-  if (h5SmokeFinished) return;
-  h5SmokeFinished = true;
-  app.quit();
-}
 
 async function handleOpenMarkdown(event: IpcMainInvokeEvent): Promise<OpenMarkdownResult> {
   if (editorSmoke.requested && editorSmoke.filePath) return markdownFileService.openForOwner(event.sender, editorSmoke.filePath);
@@ -2365,33 +2107,9 @@ function failMainRendererLoad(window: BrowserWindow, error: unknown): void {
   if (brandProgressSmoke) {
     console.error("MAGINALIA_BRAND_RENDERER_LOAD_FAILED", error);
     app.exit(1);
-  } else if (settingsSmokeRequested) {
-    failSettingsSmoke(error);
-  } else if (writingSmoke.requested) {
-    failWritingSmoke(error);
-  } else if (workspaceSmoke.requested) {
-    failWorkspaceSmoke(error);
-  } else if (projectSmoke.requested) {
-    failProjectSmoke(error);
-  } else if (quotationSmoke.requested) {
-    failQuotationSmoke(error);
-  } else if (repositorySmoke.requested) {
-    failRepositorySmoke(error);
-  } else if (shelfSmoke.requested) {
-    failShelfSmoke(error);
-  } else if (d5Smoke.requested) {
-    failD5Smoke(error);
-  } else if (exportSmoke.requested) {
-    failExportSmoke(error);
-  } else if (hSmoke.requested) {
-    failHSmoke(error);
-  } else if (h5Smoke.requested) {
-    failH5Smoke(error);
-  } else if (gSmoke.requested) {
-    failGSmoke(error);
-  } else if (quickSmokeMode) {
-    app.exit(1);
-  } else if (!smokeMode) {
+  } else if (smokeMode) {
+    smokeRunner.rendererLoadFailed(error);
+  } else {
     dialog.showErrorBox(
       "MAGINALIAを起動できませんでした",
       "編集画面を読み込めませんでした。MAGINALIAを終了します。\nもう一度起動してください。問題が続く場合は、アプリのインストール状態を確認してください。",
@@ -2420,19 +2138,7 @@ function createMainWindow(replacement?: MainWindowReplacement): BrowserWindow {
     ...replacement?.bounds,
     title: MAGINALIA_APPLICATION_NAME,
     ...(icon === null ? {} : { icon }),
-    show: writingSmoke.requested
-      || editorSmoke.requested
-      || workspaceSmoke.requested
-      || projectSmoke.requested
-      || quotationSmoke.requested
-      || repositorySmoke.requested
-      || shelfSmoke.requested
-      || d5Smoke.requested
-      || exportSmoke.requested
-      || gSmoke.requested
-      || workdeskPersistenceSmoke.requested
-      || h5Smoke.requested
-      || firstRunSmoke,
+    show: smokeModes.showsWindow,
     webPreferences: createSecureWebPreferences(path.join(__dirname, "preload.js"))
   });
   if (!smokeMode) updateStartupProgress("編集画面を準備しています", 0.82);
@@ -2488,534 +2194,14 @@ function createMainWindow(replacement?: MainWindowReplacement): BrowserWindow {
   exoWindows.attachMainWindow(window);
   window.webContents.on("will-attach-webview", (event) => event.preventDefault());
 
-  if (firstRunSmoke) {
-    const smokeOptions = {
-      window,
-      workdeskRoot: process.env.MAGINALIA_FIRST_RUN_SMOKE_WORKDESK ?? "",
-      shelfRoot: process.env.MAGINALIA_FIRST_RUN_SMOKE_SHELF ?? "",
-      downloadsRoot: process.env.MAGINALIA_FIRST_RUN_SMOKE_DOWNLOADS ?? "",
-      userDataRoot: userDataPath,
-      expectedUserDataRoot: process.env.MAGINALIA_SMOKE_EXPECTED_USER_DATA,
-      outputDirectory: process.env.MAGINALIA_FIRST_RUN_SMOKE_OUTPUT ?? app.getPath("temp"),
-      exit: (code: number) => app.exit(code),
-    };
-    if (!smokeOptions.workdeskRoot || !smokeOptions.shelfRoot || !smokeOptions.downloadsRoot) {
-      console.error("MAGINALIA_FIRST_RUN_SMOKE_FAILED Temporary Research Table, Shelf, or Downloads path was not provided.");
-      app.exit(1);
-    } else {
-      window.webContents.once("did-finish-load", () => {
-        void runFirstRunSmoke(smokeOptions).catch((error: unknown) => {
-          console.error(`MAGINALIA_FIRST_RUN_SMOKE_FAILED ${error instanceof Error ? error.message : String(error)}`);
-          app.exit(1);
-        });
-      });
-      window.webContents.on("did-fail-load", (_event, errorCode, errorDescription, _validatedUrl, isMainFrame) => {
-        if (isMainFrame) {
-          console.error(`MAGINALIA_FIRST_RUN_SMOKE_FAILED Renderer load ${errorCode}: ${errorDescription}`);
-          app.exit(1);
-        }
-      });
-      window.webContents.on("render-process-gone", (_event, details) => {
-        console.error(`MAGINALIA_FIRST_RUN_SMOKE_FAILED Renderer process exited: ${details.reason}`);
-        app.exit(1);
-      });
-    }
-  } else if (firstRunRestoreSmoke) {
-    const workdeskRoot = process.env.MAGINALIA_FIRST_RUN_SMOKE_WORKDESK ?? "";
-    if (!workdeskRoot) {
-      console.error("MAGINALIA_FIRST_RUN_RESTORE_SMOKE_FAILED Temporary Research Table path was not provided.");
-      app.exit(1);
-    } else {
-      window.webContents.once("did-finish-load", () => {
-        void runFirstRunRestoreSmoke({
-          window,
-          workdeskRoot,
-          userDataRoot: userDataPath,
-          expectedUserDataRoot: process.env.MAGINALIA_SMOKE_EXPECTED_USER_DATA,
-          exit: (code: number) => app.exit(code),
-        }).catch((error: unknown) => {
-          console.error(`MAGINALIA_FIRST_RUN_RESTORE_SMOKE_FAILED ${error instanceof Error ? error.message : String(error)}`);
-          app.exit(1);
-        });
-      });
-      window.webContents.on("did-fail-load", (_event, errorCode, errorDescription, _validatedUrl, isMainFrame) => {
-        if (isMainFrame) {
-          console.error(`MAGINALIA_FIRST_RUN_RESTORE_SMOKE_FAILED Renderer load ${errorCode}: ${errorDescription}`);
-          app.exit(1);
-        }
-      });
-    }
-  } else if (workdeskPersistenceSmoke.requested) {
-    if (!workdeskPersistenceSmoke.rootPath) {
-      failWorkdeskPersistenceSmoke(new Error("The Research Table persistence fixture path was not provided."));
-    } else {
-      window.webContents.once("did-finish-load", () => {
-        void runWorkdeskPersistenceSmoke({
-          window,
-          rootPath: workdeskPersistenceSmoke.rootPath!,
-          userDataPath,
-          expectedUserDataPath: process.env.MAGINALIA_SMOKE_EXPECTED_USER_DATA,
-          restore: workdeskPersistenceSmoke.restore === true,
-          pickerInvocationCount: () => workdeskPersistencePickerInvocationCount
-        }).then(
-          () => completeWorkdeskPersistenceSmoke(),
-          (error: unknown) => failWorkdeskPersistenceSmoke(error)
-        );
-      });
-      window.webContents.on("did-fail-load", (_event, errorCode, errorDescription, _validatedUrl, isMainFrame) => {
-        if (isMainFrame) failWorkdeskPersistenceSmoke(new Error(`Renderer load failed (${errorCode}): ${errorDescription}`));
-      });
-      window.webContents.on("preload-error", (_event, preloadPath, error) => {
-        failWorkdeskPersistenceSmoke(new Error(`Preload failed (${preloadPath}): ${error.message}`));
-      });
-      window.webContents.on("render-process-gone", (_event, details) => {
-        failWorkdeskPersistenceSmoke(new Error(`Renderer process exited: ${details.reason}`));
-      });
-    }
-  } else if (settingsSmokeRequested) {
-    if (!writingSmoke.requested || !writingSmoke.filePath) {
-      failSettingsSmoke(new Error("The Settings smoke requires the writing smoke fixture path."));
-    } else {
-      window.webContents.once("did-finish-load", () => {
-        void runSettingsSmoke(window, settingsSmokeRestore).then(
-          () => completeSettingsSmoke(),
-          (error: unknown) => failSettingsSmoke(error)
-        );
-      });
-      window.webContents.on("did-fail-load", (_event, errorCode, errorDescription, _validatedUrl, isMainFrame) => {
-        if (isMainFrame) failSettingsSmoke(new Error(`Renderer load failed (${errorCode}): ${errorDescription}`));
-      });
-      window.webContents.on("preload-error", (_event, preloadPath, error) => {
-        failSettingsSmoke(new Error(`Preload failed (${preloadPath}): ${error.message}`));
-      });
-      window.webContents.on("render-process-gone", (_event, details) => {
-        failSettingsSmoke(new Error(`Renderer process exited: ${details.reason}`));
-      });
-      window.webContents.on("unresponsive", () => {
-        failSettingsSmoke(new Error("Renderer became unresponsive."));
-      });
-    }
-  } else if (writingSmoke.requested) {
-    if (!writingSmoke.filePath) {
-      failWritingSmoke(new Error("The writing smoke fixture path was not provided."));
-    } else {
-      window.webContents.once("did-finish-load", () => {
-        void runWritingSmoke(window, writingSmoke.filePath!).then(
-          () => completeWritingSmoke(),
-          (error: unknown) => failWritingSmoke(error)
-        );
-      });
-      window.webContents.on("did-fail-load", (_event, errorCode, errorDescription, _validatedUrl, isMainFrame) => {
-        if (isMainFrame) failWritingSmoke(new Error(`Renderer load failed (${errorCode}): ${errorDescription}`));
-      });
-      window.webContents.on("preload-error", (_event, preloadPath, error) => {
-        failWritingSmoke(new Error(`Preload failed (${preloadPath}): ${error.message}`));
-      });
-      window.webContents.on("render-process-gone", (_event, details) => {
-        failWritingSmoke(new Error(`Renderer process exited: ${details.reason}`));
-      });
-      window.webContents.on("unresponsive", () => {
-        failWritingSmoke(new Error("Renderer became unresponsive."));
-      });
-      window.webContents.on("console-message", (event) => {
-        if (event.level === "error") {
-          failWritingSmoke(new Error(
-            `Renderer console error at ${event.sourceId}:${event.lineNumber}: ${event.message}`
-          ));
-        }
-      });
-    }
-  } else if (workspaceSmoke.requested) {
-    if (!workspaceSmoke.rootPath) {
-      failWorkspaceSmoke(new Error("The workspace smoke fixture root was not provided."));
-    } else {
-      window.webContents.once("did-finish-load", () => {
-        void runWorkspaceSmoke(window, workspaceSmoke.rootPath!).then(
-          () => completeWorkspaceSmoke(),
-          (error: unknown) => failWorkspaceSmoke(error)
-        );
-      });
-      window.webContents.on("did-fail-load", (_event, errorCode, errorDescription, _validatedUrl, isMainFrame) => {
-        if (isMainFrame) failWorkspaceSmoke(new Error(`Renderer load failed (${errorCode}): ${errorDescription}`));
-      });
-      window.webContents.on("preload-error", (_event, preloadPath, error) => {
-        failWorkspaceSmoke(new Error(`Preload failed (${preloadPath}): ${error.message}`));
-      });
-      window.webContents.on("render-process-gone", (_event, details) => {
-        failWorkspaceSmoke(new Error(`Renderer process exited: ${details.reason}`));
-      });
-      window.webContents.on("unresponsive", () => {
-        failWorkspaceSmoke(new Error("Renderer became unresponsive."));
-      });
-      window.webContents.on("console-message", (event) => {
-        if (event.level === "error") {
-          failWorkspaceSmoke(new Error(
-            `Renderer console error at ${event.sourceId}:${event.lineNumber}: ${event.message}`
-          ));
-        }
-      });
-    }
-  } else if (projectSmoke.requested) {
-    if (!projectSmoke.rootPath) {
-      failProjectSmoke(new Error("The project smoke fixture root was not provided."));
-    } else {
-      window.webContents.once("did-finish-load", () => {
-        const smoke = projectSmoke.restore
-          ? runProjectRestoreSmoke(window, projectSmoke.rootPath!)
-          : runProjectSmoke(window, projectSmoke.rootPath!);
-        void smoke.then(
-          () => completeProjectSmoke(),
-          (error: unknown) => failProjectSmoke(error)
-        );
-      });
-      window.webContents.on("did-fail-load", (_event, errorCode, errorDescription, _validatedUrl, isMainFrame) => {
-        if (isMainFrame) failProjectSmoke(new Error(`Renderer load failed (${errorCode}): ${errorDescription}`));
-      });
-      window.webContents.on("preload-error", (_event, preloadPath, error) => {
-        failProjectSmoke(new Error(`Preload failed (${preloadPath}): ${error.message}`));
-      });
-      window.webContents.on("render-process-gone", (_event, details) => {
-        failProjectSmoke(new Error(`Renderer process exited: ${details.reason}`));
-      });
-      window.webContents.on("unresponsive", () => {
-        failProjectSmoke(new Error("Renderer became unresponsive."));
-      });
-      window.webContents.on("console-message", (event) => {
-        if (event.level === "error") {
-          failProjectSmoke(new Error(
-            `Renderer console error at ${event.sourceId}:${event.lineNumber}: ${event.message}`
-          ));
-        }
-      });
-    }
-  } else if (quotationSmoke.requested) {
-    if (!quotationSmoke.documentRoot || !quotationSmoke.libraryRoot) {
-      failQuotationSmoke(new Error("The quotation smoke fixture roots were not provided."));
-    } else {
-      window.webContents.once("did-finish-load", () => {
-        void runQuotationSmoke(
-          window,
-          quotationSmoke.documentRoot!,
-          quotationSmoke.libraryRoot!
-        ).then(
-          () => completeQuotationSmoke(),
-          (error: unknown) => failQuotationSmoke(error)
-        );
-      });
-      window.webContents.on("did-fail-load", (_event, errorCode, errorDescription, _validatedUrl, isMainFrame) => {
-        if (isMainFrame) failQuotationSmoke(new Error(`Renderer load failed (${errorCode}): ${errorDescription}`));
-      });
-      window.webContents.on("preload-error", (_event, preloadPath, error) => {
-        failQuotationSmoke(new Error(`Preload failed (${preloadPath}): ${error.message}`));
-      });
-      window.webContents.on("render-process-gone", (_event, details) => {
-        failQuotationSmoke(new Error(`Renderer process exited: ${details.reason}`));
-      });
-      window.webContents.on("unresponsive", () => {
-        failQuotationSmoke(new Error("Renderer became unresponsive."));
-      });
-      window.webContents.on("console-message", (event) => {
-        if (event.level === "error") {
-          failQuotationSmoke(new Error(
-            `Renderer console error at ${event.sourceId}:${event.lineNumber}: ${event.message}`
-          ));
-        }
-      });
-    }
-  } else if (repositorySmoke.requested) {
-    if (!repositorySmoke.rootPath) {
-      failRepositorySmoke(new Error("The repository smoke fixture root was not provided."));
-    } else {
-      const security = createSecureWebPreferences(path.join(__dirname, "preload.js"));
-      if (!security.contextIsolation || security.nodeIntegration || !security.sandbox) {
-        failRepositorySmoke(new Error("Repository smoke security preferences are not strict."));
-      }
-      window.webContents.once("did-finish-load", () => {
-        void runRepositorySmoke(window, repositorySmoke.rootPath!).then(
-          () => completeRepositorySmoke(),
-          (error: unknown) => failRepositorySmoke(error)
-        );
-      });
-      window.webContents.on("did-fail-load", (_event, errorCode, errorDescription, _validatedUrl, isMainFrame) => {
-        if (isMainFrame) failRepositorySmoke(new Error(`Renderer load failed (${errorCode}): ${errorDescription}`));
-      });
-      window.webContents.on("preload-error", (_event, preloadPath, error) => {
-        failRepositorySmoke(new Error(`Preload failed (${preloadPath}): ${error.message}`));
-      });
-      window.webContents.on("render-process-gone", (_event, details) => {
-        failRepositorySmoke(new Error(`Renderer process exited: ${details.reason}`));
-      });
-      window.webContents.on("unresponsive", () => {
-        failRepositorySmoke(new Error("Renderer became unresponsive."));
-      });
-      window.webContents.on("console-message", (event) => {
-        if (event.level === "error") {
-          failRepositorySmoke(new Error(
-            `Renderer console error at ${event.sourceId}:${event.lineNumber}: ${event.message}`
-          ));
-        }
-      });
-    }
-  } else if (shelfSmoke.requested) {
-    if (!shelfSmoke.rootPath) {
-      failShelfSmoke(new Error("The Shelf smoke fixture root was not provided."));
-    } else {
-      window.webContents.once("did-finish-load", () => {
-        void runShelfSmoke(window, shelfSmoke.rootPath!).then(
-          () => completeShelfSmoke(),
-          (error: unknown) => failShelfSmoke(error)
-        );
-      });
-      window.webContents.on("did-fail-load", (_event, errorCode, errorDescription, _validatedUrl, isMainFrame) => {
-        if (isMainFrame) failShelfSmoke(new Error(`Renderer load failed (${errorCode}): ${errorDescription}`));
-      });
-      window.webContents.on("preload-error", (_event, preloadPath, error) => {
-        failShelfSmoke(new Error(`Preload failed (${preloadPath}): ${error.message}`));
-      });
-      window.webContents.on("render-process-gone", (_event, details) => {
-        failShelfSmoke(new Error(`Renderer process exited: ${details.reason}`));
-      });
-      window.webContents.on("unresponsive", () => {
-        failShelfSmoke(new Error("Renderer became unresponsive."));
-      });
-      window.webContents.on("console-message", (event) => {
-        if (event.level === "error") {
-          failShelfSmoke(new Error(
-            `Renderer console error at ${event.sourceId}:${event.lineNumber}: ${event.message}`
-          ));
-        }
-      });
-    }
-  } else if (d5Smoke.requested) {
-    if (!d5Smoke.rootPath) {
-      failD5Smoke(new Error("The D.5 smoke fixture root was not provided."));
-    } else {
-      window.webContents.once("did-finish-load", () => {
-        const smoke = d5Smoke.restore
-          ? runD5RestoreSmoke(window, d5Smoke.rootPath!, modHost.modsDirectory)
-          : runD5Smoke(window, d5Smoke.rootPath!, modHost.modsDirectory);
-        void smoke.then(
-          () => completeD5Smoke(),
-          (error: unknown) => failD5Smoke(error)
-        );
-      });
-      window.webContents.on("did-fail-load", (_event, errorCode, errorDescription, _validatedUrl, isMainFrame) => {
-        if (isMainFrame) failD5Smoke(new Error(`Renderer load failed (${errorCode}): ${errorDescription}`));
-      });
-      window.webContents.on("preload-error", (_event, preloadPath, error) => {
-        failD5Smoke(new Error(`Preload failed (${preloadPath}): ${error.message}`));
-      });
-      window.webContents.on("render-process-gone", (_event, details) => {
-        failD5Smoke(new Error(`Renderer process exited: ${details.reason}`));
-      });
-      window.webContents.on("unresponsive", () => {
-        failD5Smoke(new Error("Renderer became unresponsive."));
-      });
-      window.webContents.on("console-message", (event) => {
-        if (event.level === "error") {
-          failD5Smoke(new Error(
-            `Renderer console error at ${event.sourceId}:${event.lineNumber}: ${event.message}`
-          ));
-        }
-      });
-    }
-  } else if (exportSmoke.requested) {
-    if (!exportSmoke.rootPath) {
-      failExportSmoke(new Error("The Export smoke fixture root was not provided."));
-    } else {
-      window.webContents.once("did-finish-load", () => {
-        const shelfRoot = path.join(exportSmoke.rootPath!, "private-shelf");
-        void libraryService.openPrivateShelfForOwner(window.webContents, shelfRoot).then((openedShelf) => {
-          if (openedShelf.kind !== "opened") {
-            throw new Error("The Export smoke canonical Private Shelf could not be opened.");
-          }
-          return runExportSmoke(window, exportSmoke.rootPath!);
-        }).then(
-          () => completeExportSmoke(),
-          (error: unknown) => failExportSmoke(error)
-        );
-      });
-      window.webContents.on("did-fail-load", (_event, errorCode, errorDescription, _validatedUrl, isMainFrame) => {
-        if (isMainFrame) failExportSmoke(new Error(`Renderer load failed (${errorCode}): ${errorDescription}`));
-      });
-      window.webContents.on("preload-error", (_event, preloadPath, error) => {
-        failExportSmoke(new Error(`Preload failed (${preloadPath}): ${error.message}`));
-      });
-      window.webContents.on("render-process-gone", (_event, details) => {
-        failExportSmoke(new Error(`Renderer process exited: ${details.reason}`));
-      });
-      window.webContents.on("unresponsive", () => {
-        failExportSmoke(new Error("Renderer became unresponsive."));
-      });
-      window.webContents.on("console-message", (event) => {
-        if (event.level === "error") {
-          failExportSmoke(new Error(
-            `Renderer console error at ${event.sourceId}:${event.lineNumber}: ${event.message}`
-          ));
-        }
-      });
-    }
-  } else if (h5Smoke.requested) {
-    window.webContents.once("did-finish-load", () => {
-      void runH5Smoke({
-        reviewer: getReviewerProcessManager(),
-        reviewerView: getReviewerViewController(),
-        userDataPath,
-        owner: window.webContents,
-        configuredShelf: getConfiguredPrivateShelf(),
-        libraryService,
-        notifyReviewerApproval: async (annotationId) => {
-          const reviewerWebContents = reviewerWebContentsForH5Smoke;
-          if (reviewerWebContents === undefined || reviewerWebContents.isDestroyed()) {
-            throw new Error("The embedded Reviewer WebContents is unavailable to the smoke harness.");
-          }
-          const safeAnnotationId = JSON.stringify(annotationId);
-          await reviewerWebContents.executeJavaScript(`window.notifyDesktopShelfApproval(${safeAnnotationId})`);
-        }
-      }).then(
-        () => completeH5Smoke(),
-        (error: unknown) => failH5Smoke(error)
-      );
-    });
-    window.webContents.on("did-fail-load", (_event, errorCode, errorDescription, _validatedUrl, isMainFrame) => {
-      if (isMainFrame) failH5Smoke(new Error(`Renderer load failed (${errorCode}): ${errorDescription}`));
-    });
-    window.webContents.on("preload-error", (_event, preloadPath, error) => {
-      failH5Smoke(new Error(`Preload failed (${preloadPath}): ${error.message}`));
-    });
-    window.webContents.on("render-process-gone", (_event, details) => {
-      failH5Smoke(new Error(`Renderer process exited: ${details.reason}`));
-    });
-  } else if (hSmoke.requested) {
-    if (!hSmoke.rootPath || (hSmoke.acceptance && !hSmoke.projectRootPath)) {
-      failHSmoke(new Error("The Research Table smoke root or acceptance Project root was not provided."));
-    } else {
-      window.webContents.once("did-finish-load", () => {
-        const smoke = hSmoke.acceptance
-          ? runHNavigationAcceptanceSmoke({
-            window,
-            workdeskRoot: hSmoke.rootPath!,
-            projectRoot: hSmoke.projectRootPath!,
-            restore: hSmoke.restore === true,
-            workdesks: workdeskService,
-            workdeskPickerInvocationCount: () => hSmokePickerInvocationCount,
-            projectPickerInvocationCount: () => hSmokeProjectPickerInvocationCount,
-            registrationPromptInvocationCount: () => hSmokeRegistrationPromptInvocationCount,
-          })
-          : runHSmoke({
-          window,
-          fixtureRoot: hSmoke.rootPath!,
-          restore: hSmoke.restore === true,
-          workdesks: workdeskService,
-          repositories: repositoryService,
-          projects: projectService,
-          workdeskPickerInvocationCount: () => hSmokePickerInvocationCount,
-          projectPickerInvocationCount: () => hSmokeProjectPickerInvocationCount,
-          registrationPromptInvocationCount: () => hSmokeRegistrationPromptInvocationCount,
-          rememberWorkdeskRoot: (rootPath) => { hSmokeWorkdeskRoot = rootPath; },
-          rememberProjectRoot: (rootPath) => {
-            if (hSmoke.acceptance) hSmokeProjectRoot = rootPath;
-            else hSmokeProjectRoots.push(rootPath);
-          }
-        });
-        void smoke.then(
-          () => completeHSmoke(),
-          (error: unknown) => failHSmoke(error)
-        );
-      });
-      window.webContents.on("did-fail-load", (_event, errorCode, errorDescription, _validatedUrl, isMainFrame) => {
-        if (isMainFrame) failHSmoke(new Error(`Renderer load failed (${errorCode}): ${errorDescription}`));
-      });
-      window.webContents.on("preload-error", (_event, preloadPath, error) => {
-        failHSmoke(new Error(`Preload failed (${preloadPath}): ${error.message}`));
-      });
-      window.webContents.on("render-process-gone", (_event, details) => {
-        failHSmoke(new Error(`Renderer process exited: ${details.reason}`));
-      });
-      window.webContents.on("unresponsive", () => failHSmoke(new Error("Renderer became unresponsive.")));
-    }
-  } else if (gSmoke.requested) {
-    if (!gSmoke.rootPath) {
-      failGSmoke(new Error("The G smoke fixture root was not provided."));
-    } else {
-      window.webContents.once("did-finish-load", () => {
-        void (gSmoke.restore ? runGRestoreSmoke(window) : runGSmoke(window, gSmoke.rootPath!)).then(
-          () => completeGSmoke(),
-          (error: unknown) => failGSmoke(error)
-        );
-      });
-      window.webContents.on("did-fail-load", (_event, errorCode, errorDescription, _validatedUrl, isMainFrame) => {
-        if (isMainFrame) failGSmoke(new Error(`Renderer load failed (${errorCode}): ${errorDescription}`));
-      });
-      window.webContents.on("preload-error", (_event, preloadPath, error) => {
-        failGSmoke(new Error(`Preload failed (${preloadPath}): ${error.message}`));
-      });
-      window.webContents.on("render-process-gone", (_event, details) => {
-        failGSmoke(new Error(`Renderer process exited: ${details.reason}`));
-      });
-      window.webContents.on("unresponsive", () => {
-        failGSmoke(new Error("Renderer became unresponsive."));
-      });
-      window.webContents.on("console-message", (event) => {
-        if (event.level === "error") {
-          failGSmoke(new Error(`Renderer console error at ${event.sourceId}:${event.lineNumber}: ${event.message}`));
-        }
-      });
-    }
-  } else if (quickSmokeMode) {
-    const failQuickSmoke = (message: string) => {
-      console.error(`MAGINALIA_ELECTRON_SMOKE_FAILED ${message}`);
-      app.exit(1);
-    };
-    window.webContents.once("did-finish-load", () => {
-      const expectedUserData = process.env.MAGINALIA_SMOKE_EXPECTED_USER_DATA;
-      if (expectedUserData && path.resolve(userDataPath) !== path.resolve(expectedUserData)) {
-        failQuickSmoke("Electron did not use the requested isolated userData directory");
-        return;
-      }
-      console.log(`MAGINALIA_ELECTRON_SMOKE_OK userData=${JSON.stringify(userDataPath)}`);
-      app.quit();
-    });
-    window.webContents.once("did-fail-load", (_event, errorCode, errorDescription) => {
-      failQuickSmoke(`renderer load ${errorCode}: ${errorDescription}`);
-    });
-    window.webContents.once("preload-error", (_event, preloadPath, error) => {
-      failQuickSmoke(`preload ${preloadPath}: ${error.message}`);
-    });
-    window.webContents.once("render-process-gone", (_event, details) => {
-      failQuickSmoke(`renderer process ${details.reason} (exit ${details.exitCode})`);
-    });
-    window.webContents.once("unresponsive", () => failQuickSmoke("renderer became unresponsive"));
-  }
+  smokeRunner.attach(window);
 
-  // The externally driven editor smoke reuses the writing-smoke renderer path (direct Open of the fixture).
-  const loadOptions: LoadFileOptions | undefined = writingSmoke.requested || editorSmoke.requested
-    ? { query: { smoke: "writing" } }
-    : workspaceSmoke.requested
-      ? { query: { smoke: "workspace" } }
-      : projectSmoke.requested
-        ? { query: { smoke: projectSmoke.restore ? "project-restore" : "project" } }
-      : quotationSmoke.requested
-      ? { query: { smoke: "quotation" } }
-        : repositorySmoke.requested
-          ? { query: { smoke: "repository" } }
-          : shelfSmoke.requested
-            ? { query: { smoke: "shelf" } }
-            : d5Smoke.requested
-              ? { query: { smoke: d5Smoke.restore ? "d5-restore" : "d5" } }
-              : exportSmoke.requested
-                ? { query: { smoke: "export" } }
-                : h5Smoke.requested
-                  ? { query: { smoke: "h5" } }
-                : hSmoke.requested
-                  ? { query: { smoke: hSmoke.acceptance
-                    ? hSmoke.restore ? "h-acceptance-restore" : "h-acceptance"
-                    : hSmoke.restore ? "h-restore" : "h" } }
-                : gSmoke.requested
-                  ? { query: { smoke: gSmoke.restore ? "g-restore" : "g" } }
-                  : firstRunOnLaunch && replacement === undefined
-                    ? { query: { setup: "first-run" } }
-                    : undefined;
+  const smokeQuery = smokePageQuery(smokeModes);
+  const loadOptions: LoadFileOptions | undefined = smokeQuery !== undefined
+    ? { query: smokeQuery }
+    : firstRunOnLaunch && replacement === undefined
+      ? { query: { setup: "first-run" } }
+      : undefined;
   // Smokes written for the classic screen start there while no screen is chosen; a normal start never sets this.
   const testDefaultExo = process.env.MAGINALIA_SMOKE_DEFAULT_EXO;
   const pageOptions = testDefaultExo === undefined
@@ -3058,45 +2244,7 @@ function createMainWindow(replacement?: MainWindowReplacement): BrowserWindow {
 
   window.on("closed", () => {
     if (mainWindowCloseGuard === closeGuard) mainWindowCloseGuard = null;
-    if (settingsSmokeRequested && !settingsSmokeFinished) {
-      failSettingsSmoke(new Error("Settings smoke window closed before completion."));
-    }
-    if (writingSmoke.requested && !settingsSmokeRequested && !writingSmokeFinished) {
-      failWritingSmoke(new Error("Writing smoke window closed before completion."));
-    }
-    if (workspaceSmoke.requested && !workspaceSmokeFinished) {
-      failWorkspaceSmoke(new Error("Workspace smoke window closed before completion."));
-    }
-    if (projectSmoke.requested && !projectSmokeFinished) {
-      failProjectSmoke(new Error("Project smoke window closed before completion."));
-    }
-    if (quotationSmoke.requested && !quotationSmokeFinished) {
-      failQuotationSmoke(new Error("Quotation smoke window closed before completion."));
-    }
-    if (repositorySmoke.requested && !repositorySmokeFinished) {
-      failRepositorySmoke(new Error("Repository smoke window closed before completion."));
-    }
-    if (shelfSmoke.requested && !shelfSmokeFinished) {
-      failShelfSmoke(new Error("Shelf smoke window closed before completion."));
-    }
-    if (d5Smoke.requested && !d5SmokeFinished) {
-      failD5Smoke(new Error("D.5 smoke window closed before completion."));
-    }
-    if (exportSmoke.requested && !exportSmokeFinished) {
-      failExportSmoke(new Error("Export smoke window closed before completion."));
-    }
-    if (hSmoke.requested && !hSmokeFinished) {
-      failHSmoke(new Error("Research Table smoke window closed before completion."));
-    }
-    if (workdeskPersistenceSmoke.requested && !workdeskPersistenceSmokeFinished) {
-      failWorkdeskPersistenceSmoke(new Error("Research Table persistence smoke window closed before completion."));
-    }
-    if (h5Smoke.requested && !h5SmokeFinished) {
-      failH5Smoke(new Error("Reviewer smoke window closed before completion."));
-    }
-    if (gSmoke.requested && !gSmokeFinished) {
-      failGSmoke(new Error("G smoke window closed before completion."));
-    }
+    smokeRunner.windowClosed();
     if (mainWindow === window) {
       mainWindow = null;
     }

@@ -8,15 +8,15 @@
 
 ## Phase 1: Setup（最初の段の前に 1 回）
 
-- [ ] T001 変更前の基準を取る：型検査、全テスト、quickstart.md の M1 の smoke の結果を `specs/003-main-ts-modularization/baseline.md` に書く
+- [x] T001 変更前の基準を取る：型検査、全テスト、quickstart.md の M1 の smoke の結果を `specs/003-main-ts-modularization/baseline.md` に書く
 - [x] T002 `MAGINALIA_IDE/plan` に、分け方と矛盾する記述が無いかを確かめる（結果は `specs/003-main-ts-modularization/research.md` R7）
 
 ## Phase 2: Foundational（M1。ほかの段はこの後）
 
-- [ ] T003 `main-ts-m1.patch` を当て、読んで確かめる：`apps/desktop/src/smoke/smoke-modes.ts`、`smoke-runner.ts`、`smoke-modes.test.ts`、`apps/desktop/src/main.ts`（research.md R2）
-- [ ] T004 `apps/desktop/src/main-size.test.ts` を作る：2 つの `main.ts` の行数が上限以下であることを確かめ、超えたら「`features/` か `app-shell/`、`renderer/shell/` に書く」と出す。上限は今の行数（FR-009）
-- [ ] T005 T004 の確認：`apps/desktop/src/main.ts` に仮に 1 行足すと失敗することを見て、戻す
-- [ ] T006 quickstart.md の M1 を走らせ、`baseline.md` と比べて PR を出す
+- [x] T003 `main-ts-m1.patch` を当て、読んで確かめる：`apps/desktop/src/smoke/smoke-modes.ts`、`smoke-runner.ts`、`smoke-modes.test.ts`、`apps/desktop/src/main.ts`（research.md R2）
+- [x] T004 `apps/desktop/src/main-size.test.ts` を作る：2 つの `main.ts` の行数が上限以下であることを確かめ、超えたら「`features/` か `app-shell/`、`renderer/shell/` に書く」と出す。上限は今の行数（FR-009）
+- [x] T005 T004 の確認：`apps/desktop/src/main.ts` に仮に 1 行足すと失敗することを見て、戻す
+- [x] T006 quickstart.md の M1 を走らせ、`baseline.md` と比べて PR を出す
 
 **Checkpoint**: 本体側 2,400 行以下。smoke の結果が前と同じ。
 
