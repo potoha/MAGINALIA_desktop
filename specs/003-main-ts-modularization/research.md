@@ -42,6 +42,8 @@
 - `specs/004-integrated-review` と `specs/005-quote-library` は、新しいコードを `features/quote-review` と `features/quote-library` に置き、2 つの `main.ts` には登録だけを足す（2027-01-02 に担当と確認）。
 - 004 と 005 が触る `renderer/service-views.ts`、`packages/exo-protocol`、`exo/natural` の `dock.ts`・`chrome.ts`・`windows`、`features/library-index` は、この作業では変えない。
 
-## R7. 計画書との整合
+## R7. 計画書との整合（2027-01-02 に `MAGINALIA_IDE/plan` を語句で検索して確認）
 
-`MAGINALIA_IDE/plan` は、この仕様を書いた環境では読んでいない。動作を変えない作業だが、最初の段の前に、分け方と矛盾する記述が無いかを確かめる（tasks.md T002）。
+- `31_V0_2_X_RELEASE_SEQUENCE.md`：「新機能は独立モジュールとして作り、`main.ts` には登録の 1 行だけを足す」。この仕様と同じ方針。
+- `10_MAINTENANCE_AND_EXTENSION.md`、`14_RISK_REGISTER.md`（R016）、`23_POST_MVP_IMPLEMENTATION_ROADMAP.md`：大きすぎるリファクタを避け、関係のない部分を 2 つ以上含むなら分ける。1 段 = 1 PR とし、どの段でも止められるようにして守る。
+- 矛盾する記述は、検索した範囲では見つからなかった。
