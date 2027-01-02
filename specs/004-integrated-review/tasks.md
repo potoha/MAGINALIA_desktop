@@ -20,7 +20,7 @@ Tests are included because the constitution requires a test per requirement. US 
 - [ ] T008 [US1] Top-bar switch and main-view host in exo/natural/src/chrome.ts and dock.ts; the dock stays mounted and inert
 - [ ] T009 [US1] Queue list, image pane with overlays and zoom, form in apps/desktop/src/features/quote-review/renderer/
 - [ ] T010 [US1] Save on leaving a field; approve, then next; partial-failure message (US1 scenario 4)
-- [ ] T011 [US1] The commands of contracts/commands.md with readings; rebuild both access maps
+- [ ] T011 [US1] The command layer of contracts/commands.md, rules 1 to 6: register first, then bind every control by `data-command`; names, readings, specs/commands.md rows, access maps and the coverage test. Later phases add their commands in the same commit as their controls
 - [ ] T012 [US1] `openReviewerAt` opens the quotation in the new view; remove the Reviewer window from exo/natural/src/windows/
 - [ ] T013 [US1] Mount the same view in classic and simple through apps/desktop/src/renderer/service-views.ts
 - [ ] T014 [US1] Electron smoke apps/desktop/test/quote-review-smoke.mjs: one window, editor state kept, file bytes unchanged after 20 switches, dialog above the photo
