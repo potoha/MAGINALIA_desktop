@@ -34,3 +34,14 @@
  FAIL  src/sync/sync-review-fixes.test.ts > 4: locks left by a dead process > are reclaimed; another tool's lock is left alone
  FAIL  src/sync/sync-review-fixes.test.ts > 6: large or secret-looking files that are never recorded > do not stop setup
 ```
+
+## After M1 (same machine, same commands)
+
+- build and typecheck: success
+- vitest: 3,422 passed, 5 failed, 38 skipped (27 tests added). All 5 failures are in the list above.
+- smoke: every result and printed marker is the same as before. `g` and `h5` fail with the same message.
+- `main.ts`: 3,244 → 2,392 lines; `renderer/main.ts`: 6,725 → 6,725 lines
+- Beyond the prepared patch, `smoke/smoke-runner.ts` was corrected to match the old `main.ts`:
+  - the Research Table persistence "window closed" message had lost the word `smoke`;
+  - a rejected `loadFile` does not fail the persistence run;
+  - the Repository smoke checks the security preferences before the page loads.
