@@ -20,7 +20,7 @@
 | [#45](https://github.com/potoha/MAGINALIA_desktop/issues/45)（完了） | 横断の索引 | 土台として使う |
 | [#43](https://github.com/potoha/MAGINALIA_desktop/issues/43) | 引用の番号・出典・使用のつながりの約束 | 約束は変えない。古い形式の引用も読む（FR-024） |
 | [#117](https://github.com/potoha/MAGINALIA_desktop/issues/117) | 執筆中にカーソルの横で探して入れる小窓 | 別に作る。右の「本棚」の欄も残す |
-| [#114](https://github.com/potoha/MAGINALIA_desktop/issues/114) | 言葉のギャラリー（語を散らして見返す） | 別に作る（2026-11-24 の決定で、大きな版で扱う）。見せ方を足せるつくりにしておく |
+| [#114](https://github.com/potoha/MAGINALIA_desktop/issues/114) | 言葉のギャラリー（語を散らして見返す） | この次に [006-word-gallery](../006-word-gallery/spec.md) で作る（PO 2027-01-02）。「執筆の記録」も 006 でライブラリに入る |
 | [#174](https://github.com/potoha/MAGINALIA_desktop/issues/174) の一部 | 開けない結果の理由を見せる、項目ごとの詳しい検索、引用の誤字をすぐ直す | この仕様で満たす（FR-007、FR-017、FR-023）。ほかの要望は含めない |
 
 画面の切り替えは [004-integrated-review](../004-integrated-review/spec.md) のものを使う。見た目の試作は [mockup/](./mockup/) の画像（引用と書名は架空）。
