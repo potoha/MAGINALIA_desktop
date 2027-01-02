@@ -8,7 +8,7 @@
 
 ## Phase 1: Setup（最初の段の前に 1 回）
 
-- [ ] T001 変更前の基準を取る：型検査、全テスト、quickstart.md の M1 の smoke の結果を `specs/003-main-ts-modularization/baseline.md` に書く
+- [x] T001 変更前の基準を取る：型検査、全テスト、quickstart.md の M1 の smoke の結果を `specs/003-main-ts-modularization/baseline.md` に書く
 - [x] T002 `MAGINALIA_IDE/plan` に、分け方と矛盾する記述が無いかを確かめる（結果は `specs/003-main-ts-modularization/research.md` R7）
 
 ## Phase 2: Foundational（M1。ほかの段はこの後）
